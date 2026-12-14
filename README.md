@@ -44,3 +44,7 @@ Development without Docker for the apps: start only `db` (`docker compose --env-
 `bun run verify` runs prettier check, oxlint, `tsc` (TypeScript 7) in every workspace, and `bun test`.
 
 Rule: always the latest package versions (`bun add <pkg>@latest`; bunfig pins exact versions, Renovate updates).
+
+## Deploy
+
+Every push to `main` deploys the web app to Cloudflare Workers (`.github/workflows/deploy.yml`): `verify`, `cf:build`, `cf:deploy`, then the site audit against production. Changes that only touch docs, Markdown, changesets, the SDK or the indexer skip it. Run `bun run --cwd apps/web audit:site` against the dev server before pushing. Roll back with `bunx wrangler rollback` in `apps/web`.

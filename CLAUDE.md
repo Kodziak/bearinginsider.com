@@ -17,7 +17,7 @@
 - No detail page is a dead end: vaults, markets, equities, stocks and providers link to related vaults, markets, providers or addresses. Contract addresses link to `/address/<addr>`.
 - One value per metric per page: the headline, the sentence and the stat derive from the same number.
 - No placeholders ("Soon", "Not read yet" beyond the budget in the audit config). Empty states say which window was recorded.
-- Run `bun run --cwd apps/web audit:site` (dev server on :3000, or `BASE=https://bearinginsider.com`) before calling work done and before deploy. It must exit 0. Config (patterns, budgets) is at the top of `apps/web/scripts/site-audit.mjs`.
+- Run `bun run --cwd apps/web audit:site` (dev server on :3000, or `BASE=https://bearinginsider.com`) before calling work done and before deploy. It must exit 0. A push to `main` deploys (`.github/workflows/deploy.yml`), so run it before pushing. Config (patterns, budgets) is at the top of `apps/web/scripts/site-audit.mjs`.
 
 ## Visibility switches
 
