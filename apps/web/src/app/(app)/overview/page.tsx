@@ -158,15 +158,13 @@ async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
   const asOf = date(u.now, { year: undefined });
   return (
     <Card className="flex min-w-0 flex-col p-4 sm:p-5 lg:p-6 xl:col-span-2">
-      <CategoryYield rows={rows} lines={lines} weeks={c?.weeks ?? []} tbill={tbill.apy} />
-      <p className="mt-4 text-[12px] leading-relaxed text-faint">
-        Today: reported net APY of {scale.products} products above $100K, median and range, as of{' '}
-        {asOf}. Over time: weekly median of each product&rsquo;s 30-day share-price or NAV change,
-        annualised. 3M T-bill from the US Treasury, {date(tbill.date, { year: undefined })}.
-        {scale.skipped.length
-          ? ` Not shown: ${scale.skipped.map((s) => `${s.label} (${s.count})`).join(', ')}.`
-          : ''}
-      </p>
+      <CategoryYield
+        rows={rows}
+        lines={lines}
+        weeks={c?.weeks ?? []}
+        tbill={tbill.apy}
+        note={`Reported net APY of ${scale.products} products above $100K, as of ${asOf}. 3M T-bill: US Treasury, ${date(tbill.date, { year: undefined })}.`}
+      />
     </Card>
   );
 }

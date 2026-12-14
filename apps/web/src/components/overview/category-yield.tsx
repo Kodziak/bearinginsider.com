@@ -30,14 +30,20 @@ export interface CategoryLine {
 
 type View = 'today' | 'time';
 
-/** Axis top and tick step: steps of 5% above 10%, else 2%. Ratios. */
+/** Tick steps in percent: 1, 2, 2.5 and 5 times a power of ten. */
+const STEPS = [1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+/** Most intervals on an axis, so the labels never crowd each other. */
+const MAX_INTERVALS = 5;
+
+/** Axis top and ticks: the smallest step that covers the values in at most MAX_INTERVALS. Ratios. */
 function axis(values: number[]): { max: number; ticks: number[] } {
   const hi = Math.max(0.04, ...values) * 100;
-  const step = hi > 10 ? 5 : 2;
-  const top = Math.ceil(hi / step) * step;
+  const step =
+    STEPS.find((s) => Math.ceil(hi / s) <= MAX_INTERVALS) ?? Math.ceil(hi / MAX_INTERVALS);
+  const intervals = Math.ceil(hi / step);
   return {
-    max: top / 100,
-    ticks: Array.from({ length: top / step + 1 }, (_, i) => (i * step) / 100),
+    max: (intervals * step) / 100,
+    ticks: Array.from({ length: intervals + 1 }, (_, i) => (i * step) / 100),
   };
 }
 
@@ -51,12 +57,15 @@ export function CategoryYield({
   lines,
   weeks,
   tbill,
+  note,
 }: {
   rows: CategoryRow[];
   lines: CategoryLine[];
   weeks: number[];
   /** 3M T-bill APY, ratio. */
   tbill: number;
+  /** Source and as-of of the Today view, under the title. */
+  note: string;
 }) {
   const [view, setView] = useState<View>('today');
   const uid = useId();
@@ -64,8 +73,15 @@ export function CategoryYield({
   const canTime = lines.length > 0;
   return (
     <LazyMotion features={domMax}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">Net APY by category</h2>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
+            Net APY by category
+          </h2>
+          {view === 'today' || !canTime ? (
+            <p className="mt-1 text-[13px] text-muted">{note}</p>
+          ) : null}
+        </div>
         {canTime ? (
           <div role="group" aria-label="Period" className="inline-flex rounded-full bg-tile p-1">
             {(
