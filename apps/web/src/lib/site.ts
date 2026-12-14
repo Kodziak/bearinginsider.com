@@ -1,0 +1,27 @@
+/** Canonical origin of the site, no trailing slash. Set NEXT_PUBLIC_SITE_URL once a custom domain exists. */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://bearinginsider.com').replace(
+  /\/+$/,
+  '',
+);
+
+/**
+ * The JSON API and its docs are built but not public yet. While false, /api/v1/* and /docs/api
+ * answer 404 and nothing links to them.
+ */
+export const API_PUBLIC = true;
+
+/** The methodology page is hidden for now: /methodology answers 404 and nothing links to it. */
+export const METHODOLOGY_PUBLIC = false;
+
+export const SITE_NAME = 'BearingInsider';
+export const SITE_TAGLINE = 'Tokenized yield, with the facts beside the number';
+export const SITE_DESCRIPTION =
+  'Free, read-only dashboard for tokenized yield: APY against 3-month T-bills, TVL, incentives, curators, lending markets, contracts, oracles and incidents for Midas, Accountable, Morpho, Avant, Atoma, Lagoon, Euler, Upshift and Nest (Plume) products and Tydro markets on Ethereum, Arbitrum, Monad and Ink.';
+
+/** The operator named in the footer, the terms and the privacy policy. */
+export const COMPANY = {
+  name: 'Syncra Labs sp. z o.o.',
+  short: 'Syncra Labs',
+  nip: '5252958231',
+  email: 'contact@syncra.xyz',
+} as const;

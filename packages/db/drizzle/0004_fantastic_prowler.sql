@@ -1,0 +1,1 @@
+ALTER TABLE "vault_tvl_daily" ADD COLUMN "share_price" numeric;

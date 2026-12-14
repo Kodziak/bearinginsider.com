@@ -1,0 +1,16 @@
+{
+  "name": "@bearing/registry",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "sync:midas": "bun scripts/sync-midas.ts && prettier --write src/midas.generated.ts",
+    "sync:accountable": "bun scripts/sync-accountable.ts && prettier --write src/accountable.generated.ts"
+  },
+  "dependencies": {
+    "@bearing/chains": "workspace:*"
+  }
+}

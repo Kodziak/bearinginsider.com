@@ -1,0 +1,485 @@
+import { RollNumber } from '@/components/roll-number';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
+import { AtomaSplitTable, ReturnSplitChart } from '@/components/atoma-split';
+import { MetricLabel } from '@/components/metric-label';
+import { AsOf } from '@/components/as-of';
+import { BUTTON_SECONDARY } from '@/components/page-header';
+import { ProviderSkeleton } from '@/components/skeletons/provider-detail';
+import { TokenMark } from '@/components/token-mark';
+import { Avatar, Card, CardHeader } from '@/components/ui';
+import type { EulerSnapshot, MetricId, UpshiftSnapshot } from '@bearing/core';
+import type { ReactNode } from 'react';
+import { curatorLogo, providerLogo } from '@/lib/logos';
+import { tableRow } from '@/lib/table-rows';
+import { VaultTable } from '@/components/vault-table';
+import { getUniverse, TVL_FLOOR_USD, type VaultSummary } from '@/lib/data';
+import { chainLabel, date, pct, usd } from '@/lib/format';
+import { getAave, tydroStats } from '@/lib/aave';
+import { ReserveTable } from '@/components/markets/reserve-table';
+import { clip } from '@/lib/seo';
+import { isProvider, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/lib/providers';
+import { pageMetadata } from '@/lib/seo';
+
+export async function generateMetadata({
+  params,
+}: PageProps<'/providers/[slug]'>): Promise<Metadata> {
+  const { slug } = await params;
+  if (!isProvider(slug)) return { title: 'Provider', robots: { index: false } };
+  const p = PROVIDERS[slug];
+  return pageMetadata({
+    path: `/providers/${slug}`,
+    title: `${p.name}: products, APY and TVL`,
+    description: clip(`${p.about} Products, APY, TVL and data sources.`, 155),
+  });
+}
+
+const METRIC_OF: Record<string, MetricId | undefined> = {
+  'Tracked TVL': 'tracked-tvl',
+  Products: 'listed-products',
+  'Median net APY': 'median-net-apy',
+};
+
+export default function ProviderPage({ params }: PageProps<'/providers/[slug]'>) {
+  return (
+    <div className="mx-auto max-w-[1600px]">
+      <Suspense fallback={<ProviderSkeleton />}>
+        <Provider params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['params'] }) {
+  const { slug } = await params;
+  if (!isProvider(slug)) notFound();
+  const p = PROVIDERS[slug];
+  const [u, aave] = await Promise.all([getUniverse(), slug === 'tydro' ? getAave() : null]);
+  if (slug === 'tydro' && !aave) notFound();
+  const s = providerStats(u, slug);
+  const ts = aave ? tydroStats(aave) : null;
+  if (ts) s.chains = ts.chains;
+  const vaults = u.vaults.filter((v) => v.provider === slug);
+  // Snapshot-sourced providers have no page until their first snapshot exists.
+  if (SNAPSHOT_PROVIDERS.includes(slug) && vaults.length === 0) notFound();
+  const listed = vaults.filter((v) => v.tvlUsd === null || v.tvlUsd >= TVL_FLOOR_USD);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <nav className="flex items-center gap-2 text-[14px] text-muted">
+        <Link href="/providers" className="hover:text-ink">
+          Providers
+        </Link>
+        <ChevronRight size={14} />
+        <span className="text-ink">{p.name}</span>
+      </nav>
+      <header className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between sm:gap-6">
+        <div className="flex items-center gap-4 sm:gap-5">
+          <Avatar
+            text={p.name.slice(0, 2)}
+            src={providerLogo(slug)}
+            size={64}
+            tone={slug === 'midas' ? 'accent' : 'soft'}
+          />
+          <div>
+            <h1 className="text-[28px] font-medium tracking-[-0.03em] sm:text-[36px]">{p.name}</h1>
+            <p className="text-[15px] text-muted sm:text-[16px]">
+              {p.role} · {s.chains.map(chainLabel).join(' · ')}
+            </p>
+          </div>
+        </div>
+        <a href={p.url} target="_blank" rel="noreferrer" className={BUTTON_SECONDARY}>
+          Open {p.name} <ArrowUpRight size={16} />
+        </a>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+        {(
+          (ts && aave
+            ? [
+                ['Supplied', usd(ts.suppliedUsd), 'All reserves, at oracle prices'],
+                ['Borrowed', usd(ts.borrowedUsd), 'Variable-rate debt'],
+                ['Reserves', `${ts.listed} of ${ts.reserves}`, 'With $10K or more supplied'],
+                ['Chains', chainLabel(aave.market.chainId), null],
+              ]
+            : [
+                s.backfill < 1
+                  ? [
+                      'Tracked TVL',
+                      `Backfill ${pct(s.backfill, 0)}`,
+                      'TVL counts once contract history is complete',
+                    ]
+                  : ['Tracked TVL', usd(s.tvl), 'Products with known TVL'],
+                [
+                  'Products',
+                  `${listed.length} of ${s.products}`,
+                  listed.length > s.listed
+                    ? `Above the $100K TVL floor, plus ${listed.length - s.listed} not yet measured`
+                    : 'Above the $100K TVL floor',
+                ],
+                [
+                  'Median net APY',
+                  pct(s.medianApy),
+                  slug === 'midas'
+                    ? 'Annualised 30d NAV change'
+                    : slug === 'morpho'
+                      ? 'Realized 30d, after fees, no rewards'
+                      : slug === 'avant'
+                        ? 'On-chain 7d share price, not a total'
+                        : slug === 'atoma'
+                          ? 'On-chain 30d share price, after fees'
+                          : slug === 'lagoon'
+                            ? 'Lagoon 30d performance, compounded'
+                            : slug === 'euler'
+                              ? 'Current supply rate, no rewards'
+                              : slug === 'kamino'
+                                ? 'Realized 30d, after fees, no rewards'
+                                : slug === 'upshift'
+                                  ? 'Upshift realised APY, 7 or 30 days, no rewards'
+                                  : slug === 'nest'
+                                    ? 'Realized 30d share price on Plume, after fees'
+                                    : 'Net APY as reported',
+                ],
+                slug === 'midas' ||
+                slug === 'avant' ||
+                slug === 'atoma' ||
+                slug === 'kamino' ||
+                slug === 'upshift' ||
+                slug === 'nest'
+                  ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
+                  : [
+                      'Curators',
+                      String(s.curators.length),
+                      <Link
+                        key="curators"
+                        href={`/vaults?provider=${slug}&all=1`}
+                        className="underline-offset-2 hover:text-ink hover:underline"
+                      >
+                        List the products by curator
+                      </Link>,
+                    ],
+              ]) satisfies [string, string, ReactNode][]
+        ).map(([label, value, hint], i) => (
+          <Card key={label} className="min-w-0 p-4 sm:p-5 lg:p-6">
+            <div className="text-[14px] text-muted">
+              {METRIC_OF[label] ? <MetricLabel id={METRIC_OF[label]}>{label}</MetricLabel> : label}
+            </div>
+            <div className="mt-3 text-[26px] leading-none font-medium tracking-[-0.02em] tabular-nums sm:text-[30px] lg:text-[34px]">
+              {typeof value === 'string' && /\d/.test(value) ? (
+                <RollNumber value={value} delay={i * 80} />
+              ) : (
+                value
+              )}
+            </div>
+            {hint ? <div className="mt-3 text-[13px] text-muted">{hint}</div> : null}
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
+        <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
+          <CardHeader title={`About ${p.name}`} />
+          <p className="mt-3 text-[15px] leading-relaxed text-muted">{p.about}</p>
+          <h3 className="mt-6 text-[15px] font-medium">How we source this provider</h3>
+          <ul className="mt-2 flex flex-col gap-1.5 text-[14px] text-muted">
+            {p.dataSources.map((d) => (
+              <li key={d}>· {d}</li>
+            ))}
+          </ul>
+          {slug === 'lagoon' && u.lagoon && u.lagoon.snapshot.otherChains.length > 0 ? (
+            <p className="mt-4 text-[14px] text-muted">
+              Not listed, chain not indexed:{' '}
+              {u.lagoon.snapshot.otherChains
+                .map((c) => `${c.name} ${c.vaults} vaults, ${usd(c.tvlUsd)}`)
+                .join(' · ')}
+              . Lagoon lists {u.lagoon.snapshot.listed} vaults in all.
+            </p>
+          ) : null}
+          {slug === 'upshift' && u.upshift ? <UpshiftCoverage snap={u.upshift.snapshot} /> : null}
+          {slug === 'nest' && u.nest ? (
+            <p className="mt-4 text-[14px] text-muted">
+              Nest lists {u.nest.snapshot.listed} vaults; {u.nest.snapshot.belowFloor.vaults} are
+              under $100K ({usd(u.nest.snapshot.belowFloor.tvlUsd)} together) and not listed here.
+              {(() => {
+                const held = u.vaults.reduce(
+                  (a, v) => a + (v.provider === 'nest' ? (v.tvlHeldInListedUsd ?? 0) : 0),
+                  0,
+                );
+                return held > 0
+                  ? ` ${usd(held)} of the vaults’ TVL is shares of other listed Nest vaults and is counted once in the totals.`
+                  : '';
+              })()}{' '}
+              As of {u.nest.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+            </p>
+          ) : null}
+        </Card>
+        {slug === 'accountable' ||
+        slug === 'morpho' ||
+        slug === 'lagoon' ||
+        slug === 'euler' ||
+        slug === 'upshift' ? (
+          <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
+            <CardHeader
+              title="Curators"
+              subtitle={
+                slug === 'morpho'
+                  ? 'By TVL, verified curators only'
+                  : slug === 'lagoon'
+                    ? 'By TVL, vaults of $100K or more on chains we index'
+                    : slug === 'euler'
+                      ? 'By TVL, entity named in Euler’s labels'
+                      : slug === 'upshift'
+                        ? 'By TVL, strategist named by Upshift’s API'
+                        : 'By TVL on Ethereum and Monad'
+              }
+            />
+            <ul className="mt-4">
+              {s.curators.slice(0, 8).map((c) => (
+                <li key={c.name} className="border-b border-rule last:border-0">
+                  <Link
+                    href={`/vaults?curator=${encodeURIComponent(c.name)}`}
+                    className="flex items-center justify-between gap-3 py-2.5 text-[14px] hover:underline"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      {/* Square marks only: a wordmark beside the name repeats it at an unreadable
+                          size. Curators with only a wordmark get their initials. */}
+                      <Avatar
+                        text={c.name.slice(0, 2)}
+                        src={curatorLogo(c.name)}
+                        size={20}
+                        tone="soft"
+                      />
+                      <span className="truncate">{c.name}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-muted">
+                      {usd(c.tvl)} · {c.products}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : ts && aave ? (
+          <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
+            <CardHeader title="Largest reserves" subtitle="By supplied USD" />
+            <ul className="mt-4">
+              {aave.reserves.slice(0, 6).map((r) => (
+                <li key={r.id} className="border-b border-rule last:border-0">
+                  <Link
+                    href={`/markets/aave/${r.id}`}
+                    className="flex items-center justify-between py-2.5 text-[14px] hover:underline"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <TokenMark chain={r.chainId} address={r.asset} symbol={r.symbol} size={20} />
+                      {r.symbol}
+                    </span>
+                    <span className="font-mono text-muted">{usd(r.totalSuppliedUsd)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : (
+          <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
+            <CardHeader title="Deployments" subtitle="Products per chain" />
+            <p className="mt-2 text-[13px] text-muted">
+              A product can be on several chains, so these counts add up to more than the{' '}
+              {vaults.length} products.
+            </p>
+            <ul className="mt-4">
+              {s.chains.map((c) => (
+                <li
+                  key={c}
+                  className="flex justify-between border-b border-rule py-2.5 text-[14px] last:border-0"
+                >
+                  <span>{chainLabel(c)}</span>
+                  <span className="font-mono text-muted">
+                    {vaults.filter((v) => v.chains.includes(c)).length}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
+
+      {slug === 'atoma' ? <AtomaSection vaults={vaults} /> : null}
+
+      {ts && aave ? (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-5 sm:px-5 lg:px-7">
+            <h2 className="text-[17px] font-medium tracking-[-0.01em]">Reserves</h2>
+            <Link href="/markets" className="text-[14px] text-accent hover:underline">
+              {ts.listed} listed · all in Lending markets
+            </Link>
+          </div>
+          <ReserveTable
+            reserves={aave.reserves.filter((r) => !r.small)}
+            snapshotAt={aave.snapshotAt}
+          />
+        </Card>
+      ) : (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-5 sm:px-5 lg:px-7">
+            <h2 className="text-[17px] font-medium tracking-[-0.01em]">Products</h2>
+            <Link
+              href={`/vaults?provider=${slug}`}
+              className="text-[14px] text-accent hover:underline"
+            >
+              {listed.length} listed · filter in Vaults
+            </Link>
+          </div>
+          <VaultTable vaults={listed.map(tableRow)} />
+        </Card>
+      )}
+      {slug === 'euler' && u.euler ? (
+        <details className="group rounded-[20px] border border-rule bg-surface">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 py-3 text-[15px] font-medium text-ink sm:px-5 lg:px-7">
+            <ChevronRight
+              size={14}
+              aria-hidden
+              className="text-faint transition-transform duration-150 group-open:rotate-90"
+            />
+            How we source Euler
+          </summary>
+          <div className="px-4 pb-5 sm:px-5 lg:px-7">
+            <EulerCoverage snap={u.euler.snapshot} />
+          </div>
+        </details>
+      ) : null}
+      <AsOf
+        source="provider APIs and on-chain reads, see How we source this provider"
+        at={ts && aave ? aave.snapshotAt : u.updatedAt}
+      />
+    </div>
+  );
+}
+
+/** Atoma: base vs points table and one cumulative chart per vault. */
+function AtomaSection({ vaults }: { vaults: VaultSummary[] }) {
+  const rows = vaults.flatMap((v) =>
+    v.atoma
+      ? [{ slug: v.slug, name: v.name, facts: v.atoma, netApy: v.netApy, tvlUsd: v.tvlUsd }]
+      : [],
+  );
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <AtomaSplitTable rows={rows} />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        {rows.map((r) => {
+          const series = r.facts.issuer?.performance ?? [];
+          return (
+            <Card key={r.slug} className="min-w-0 p-4 sm:p-5 lg:p-7">
+              <CardHeader
+                title={`${r.name}: base vs points return`}
+                subtitle={
+                  series.length >= 2
+                    ? `Cumulative since ${date(series[0]!.t)}, Atoma’s daily series`
+                    : 'Atoma’s daily series since the first deposit'
+                }
+              />
+              <div className="mt-5">
+                {series.length >= 2 ? (
+                  <ReturnSplitChart series={series} height={180} compact />
+                ) : (
+                  <p className="text-[14px] text-muted">— Not in this snapshot yet.</p>
+                )}
+              </div>
+              <p className="mt-3 text-[12px] text-faint">
+                Points at Atoma’s valuation, the third line is Atoma’s sum, not our total
+              </p>
+            </Card>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+const tally = (x: { vaults: number; tvlUsd: number }) =>
+  `${x.vaults} ${x.vaults === 1 ? 'vault' : 'vaults'}, ${usd(x.tvlUsd)}`;
+
+/** What Upshift lists, and what we leave out and why, as the API states each vault. */
+function UpshiftCoverage({ snap }: { snap: UpshiftSnapshot }) {
+  const o = snap.leftOut;
+  const out = [
+    o.hidden.vaults ? `hidden by Upshift (is_visible false) ${tally(o.hidden)}` : null,
+    o['not-active'].vaults ? `closed or migrated ${tally(o['not-active'])}` : null,
+    o['withdrawal-only'].vaults ? `withdrawal-only ${tally(o['withdrawal-only'])}` : null,
+    o.wrapper.vaults ? `wrappers over another vault ${tally(o.wrapper)}` : null,
+    o.testnet.vaults ? `testnets ${tally(o.testnet)}` : null,
+  ].filter(Boolean);
+  return (
+    <div className="mt-4 flex flex-col gap-2 text-[14px] text-muted">
+      <p>
+        Upshift’s API lists {snap.listed} vaults in all. Listed here{' '}
+        {tally(
+          snap.vaults.reduce(
+            (a, v) => ({ vaults: a.vaults + 1, tvlUsd: a.tvlUsd + (v.tvlUsd ?? 0) }),
+            { vaults: 0, tvlUsd: 0 },
+          ),
+        )}
+        . Left out: {out.join(', ')}.
+      </p>
+      {snap.otherChains.length > 0 ? (
+        <p>
+          Active vaults on chains with no name in our table:{' '}
+          {snap.otherChains.map((c) => `chain ${c.chainId} ${tally(c)}`).join(' · ')}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** What Euler lists on the chains we index, and what we leave out and why. */
+function EulerCoverage({ snap }: { snap: EulerSnapshot }) {
+  return (
+    <div className="mt-4 flex flex-col gap-2 text-[14px] text-muted">
+      {snap.chains.map((c) => {
+        const out = [
+          c.collateralOnly.vaults ? `collateral-only ${tally(c.collateralOnly)}` : null,
+          c.deprecated.vaults ? `deprecated ${tally(c.deprecated)}` : null,
+          c.notLendable.vaults ? `not listed by Euler for lending ${tally(c.notLendable)}` : null,
+          c.belowFloor.vaults ? `under the $100K floor ${tally(c.belowFloor)}` : null,
+          c.unpriced ? `without a USD value ${c.unpriced}` : null,
+        ].filter(Boolean);
+        return (
+          <p key={c.chainId}>
+            <span className="text-ink">{chainLabel(c.chainId)}</span>: Euler lists {c.listed}{' '}
+            vaults. Listed here {tally(c.included)}.
+            {out.length ? ` Left out: ${out.join(', ')}.` : ''}
+          </p>
+        );
+      })}
+      {snap.chains.some((c) => c.collateralOnly.vaults) ? (
+        <p>
+          Collateral-only vaults accept no collateral, so nothing is borrowed from them and they pay
+          no interest; many hold a product we already track as collateral for a loan elsewhere.
+        </p>
+      ) : null}
+      {snap.hidden.length > 0 ? (
+        <p>
+          Hidden by Euler after failed checks, $100K or more:{' '}
+          {snap.hidden.map((h) => `${chainLabel(h.chainId)} ${tally(h)}`).join(' · ')}.
+        </p>
+      ) : null}
+      {snap.otherChains.length > 0 ? (
+        <p>
+          Not listed, chain not indexed ($100K or more):{' '}
+          {snap.otherChains.map((c) => `${c.name} ${tally(c)}`).join(' · ')}. Euler has no Ink
+          deployment.
+        </p>
+      ) : null}
+      {snap.failedChains.length > 0 ? (
+        <p>
+          Missing at this snapshot, Euler’s API failed for{' '}
+          {snap.failedChains.map(chainLabel).join(', ')}.
+        </p>
+      ) : null}
+    </div>
+  );
+}

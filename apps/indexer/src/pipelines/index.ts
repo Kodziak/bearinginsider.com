@@ -1,0 +1,117 @@
+import { CHAIN_IDS } from '@bearing/chains';
+import { rpcPool } from '../rpc/pool';
+import { AaveMarketsPipeline } from './aave-markets';
+import { AaveReserveHistoryPipeline } from './aave-reserve-history';
+import { AccountableApiPipeline } from './accountable-api';
+import { AccountableLoansPipeline } from './accountable-loans';
+import { AtomaVaultsPipeline } from './atoma-vaults';
+import { AssetFlowsPipeline } from './asset-flows';
+import type { Pipeline, PipelineDeps } from './base';
+import { BenchmarksPipeline } from './benchmarks';
+import { CoingeckoPegsPipeline } from './coingecko-pegs';
+import { ContractFactsPipeline } from './contract-facts';
+import { DerivePipeline } from './derive';
+import { DerivedFactsPipeline } from './derived-facts';
+import {
+  CoinbaseCatalogPipeline,
+  EquitySupplyPipeline,
+  RobinhoodCatalogPipeline,
+} from './equity-issuers';
+import { EvmLogsPipeline } from './evm-logs';
+import { EulerVaultsPipeline } from './euler-vaults';
+import { EvmStatePipeline } from './evm-state';
+import { KaminoVaultsPipeline } from './kamino-vaults';
+import { LagoonVaultsPipeline } from './lagoon-vaults';
+import { MerklPipeline } from './merkl';
+import { NestVaultsPipeline } from './nest-vaults';
+import { MorphoMarketParamsPipeline } from './morpho-market-params';
+import { MorphoMarketsPipeline } from './morpho-markets';
+import { MorphoVaultHistoryPipeline, MorphoVaultsPipeline } from './morpho-vaults';
+import { MorphoVaultsOnchainPipeline } from './morpho-vaults-onchain';
+import { MorphoMarketsOnchainPipeline } from './morpho-markets-onchain';
+import { MorphoHistoryOnchainPipeline } from './morpho-history-onchain';
+import { SupplyBackfillPipeline } from './supply-backfill';
+import { ReferencePricesPipeline } from './reference-prices';
+import { SnapshotChangesPipeline } from './snapshot-changes';
+import { SnapshotRetentionPipeline } from './snapshot-retention';
+import { TbillsPipeline } from './tbills';
+import { UpshiftHistoryPipeline } from './upshift-history';
+import { UpshiftVaultsPipeline } from './upshift-vaults';
+import { VaultTvlHistoryPipeline } from './vault-tvl-history';
+import {
+  XstocksActionsPipeline,
+  XstocksFeedsPipeline,
+  XstocksCatalogPipeline,
+  XstocksMarketPipeline,
+} from './xstocks-api';
+import { XstocksSupplyPipeline } from './xstocks-supply';
+
+export function createPipelines(deps: PipelineDeps): Pipeline[] {
+  return [
+    ...CHAIN_IDS.flatMap((id) => {
+      const pool = rpcPool(id, deps.logger);
+      return [
+        new EvmLogsPipeline(deps, pool, 'forward'),
+        new EvmLogsPipeline(deps, pool, 'backfill'),
+      ];
+    }),
+    new AccountableApiPipeline(deps),
+    new AccountableLoansPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new MorphoMarketsPipeline(deps),
+    new MorphoVaultsPipeline(deps),
+    new MorphoVaultHistoryPipeline(deps),
+    new MorphoVaultsOnchainPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new MorphoMarketsOnchainPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new MorphoHistoryOnchainPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new MorphoMarketParamsPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new MerklPipeline(deps),
+    new AaveMarketsPipeline(deps),
+    new AaveReserveHistoryPipeline(deps),
+    new AtomaVaultsPipeline(deps),
+    new LagoonVaultsPipeline(deps),
+    new EulerVaultsPipeline(deps),
+    new KaminoVaultsPipeline(deps),
+    new UpshiftVaultsPipeline(deps),
+    new UpshiftHistoryPipeline(deps),
+    new NestVaultsPipeline(deps),
+    new XstocksCatalogPipeline(deps),
+    new XstocksMarketPipeline(deps),
+    new XstocksActionsPipeline(deps),
+    new XstocksFeedsPipeline(deps),
+    new XstocksSupplyPipeline(deps),
+    new RobinhoodCatalogPipeline(deps),
+    new CoinbaseCatalogPipeline(deps),
+    new EquitySupplyPipeline(deps),
+    new SupplyBackfillPipeline(deps),
+    new VaultTvlHistoryPipeline(deps),
+    new BenchmarksPipeline(deps),
+    new TbillsPipeline(deps),
+    new CoingeckoPegsPipeline(deps),
+    new ReferencePricesPipeline(deps, rpcPool(1, deps.logger)),
+    new ContractFactsPipeline(
+      deps,
+      CHAIN_IDS.map((id) => rpcPool(id, deps.logger)),
+    ),
+    new EvmStatePipeline(deps),
+    new AssetFlowsPipeline(deps),
+    new DerivePipeline(deps),
+    new SnapshotChangesPipeline(deps),
+    new DerivedFactsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
+    new SnapshotRetentionPipeline(deps),
+  ];
+}

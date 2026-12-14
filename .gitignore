@@ -1,0 +1,23 @@
+node_modules
+.turbo
+.next
+dist
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+.open-next
+.wrangler
+.dev.vars*
+docker/certs
+
+# docs/ is private by default: research and internal notes stay local. List a doc here to publish it.
+/docs/*
+!/docs/API-CONTRACT.md
+!/docs/DESIGN.md
+!/docs/INDEXING.md
+!/docs/leverage-untracked-collateral.md
+
+# Scratch scripts
+.*.ts

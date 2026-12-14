@@ -1,0 +1,19 @@
+{
+  "name": "@bearing/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./metrics": "./src/metrics.ts",
+    "./api": "./src/api/index.ts",
+    "./mcp": "./src/mcp/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "bun test",
+    "openapi": "bun src/api/generate.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

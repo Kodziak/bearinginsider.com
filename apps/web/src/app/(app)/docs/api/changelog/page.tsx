@@ -1,0 +1,107 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { DocsBody, FileLink, List, Mono, P } from '@/components/docs/parts';
+import { PageHeader } from '@/components/page-header';
+import { API_LAUNCH_DATE, MCP_DOCS_ON, SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
+import { pageMetadata } from '@/lib/seo';
+import { API_PUBLIC } from '@/lib/site';
+
+export const metadata: Metadata = pageMetadata({
+  title: 'API changelog',
+  description:
+    'Changes to the BearingInsider API and MCP server: releases, deprecations and sunsets.',
+  path: '/docs/api/changelog',
+});
+
+const dateLabel = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+export default function ChangelogPage() {
+  if (!API_PUBLIC) notFound();
+  return (
+    <>
+      <PageHeader
+        exports={false}
+        title="API changelog"
+        subtitle="Releases, deprecations and sunsets of the API"
+      />
+      <DocsBody>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Rate limits
+            <time dateTime="2026-12-10" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-10')}
+            </time>
+          </h2>
+          <P>
+            Without a key the limit is now 20 requests a minute per IP, the same on every endpoint
+            and on the MCP server (it was 60 for standard endpoints, 20 for heavy ones and 120 for
+            MCP). Higher limits come with a premium plan and its key; existing keys keep their
+            limits. No change to endpoints or responses.
+          </P>
+        </article>
+        <article className="py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            v1.0.0
+            <time dateTime={API_LAUNCH_DATE} className="text-[15px] font-normal text-muted">
+              {dateLabel(API_LAUNCH_DATE)}
+            </time>
+          </h2>
+          <P>
+            Initial release of the public API, <Mono>/api/v1</Mono>. Read-only, free, no key needed.
+          </P>
+          <List>
+            <li>
+              Twelve data endpoints: vaults (list, detail, history, returns), markets (list, detail,
+              Tydro reserve history), events, documented incidents, providers, overview and
+              benchmarks, plus the{' '}
+              <FileLink href="/api/v1/openapi.json">OpenAPI 3.1 document</FileLink>.
+            </li>
+            <li>
+              Envelope <Mono>{'{ data, meta }'}</Mono> with <Mono>source</Mono>, <Mono>asOf</Mono>,{' '}
+              <Mono>generatedAt</Mono> and <Mono>docs</Mono> on every response. Errors are{' '}
+              <Mono>{'{ error: { code, message, issues? } }'}</Mono>.
+            </li>
+            <li>
+              camelCase keys; rates as fractions; instants as ISO 8601 UTC; calendar days as{' '}
+              <Mono>YYYY-MM-DD</Mono>; unknown values as <Mono>null</Mono>.
+            </li>
+            <li>
+              Lists take <Mono>limit</Mono> (default 50, at most 500) and <Mono>offset</Mono>.
+              History ranges are at most 730 days.
+            </li>
+            <li>
+              Rate limits at release: 60 requests a minute (standard) and 20 (heavy) per IP without
+              a key; 600 and 200 with a key. Responses are cached for 60 or 300 seconds.
+            </li>
+            {SDK_DOCS_ON ? (
+              <li>
+                TypeScript SDK <Mono>{SDK_PACKAGE}</Mono>, built on the same contract.
+              </li>
+            ) : null}
+            {MCP_DOCS_ON ? (
+              <li>
+                Remote MCP server at <Mono>/mcp</Mono>, built on the same contract.
+              </li>
+            ) : null}
+          </List>
+        </article>
+        <section className="border-t border-rule py-8">
+          <h2 className="text-[18px] font-medium tracking-[-0.02em] text-ink">Policy</h2>
+          <P>
+            New endpoints, new keys, new optional parameters and new enum values can arrive within
+            v1; clients must ignore keys they do not know. Breaking changes go to v2, and v1 stays
+            up for at least six months after v2 ships. A deprecated endpoint gets{' '}
+            <Mono>deprecation</Mono> and <Mono>sunset</Mono> response headers and an entry on this
+            page.
+          </P>
+        </section>
+      </DocsBody>
+    </>
+  );
+}

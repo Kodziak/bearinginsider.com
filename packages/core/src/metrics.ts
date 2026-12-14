@@ -1,0 +1,1274 @@
+/**
+ * Metric dictionary: one definition per number the app shows. It feeds the label popovers and the
+ * public /methodology page, so a definition here must match what the code does today. When a
+ * computation changes, change the entry, bump METHODOLOGY_VERSION and add a changelog line.
+ *
+ * Code references (checked 2026-12-04): apps/web/src/lib/{data,overview,vault,morpho,providers}.ts,
+ * packages/core/src/{accountable,morpho}.ts.
+ */
+
+export const METHODOLOGY_VERSION = '1.6.0';
+
+export interface ChangelogEntry {
+  version: string;
+  /** ISO date, UTC. */
+  date: string;
+  changes: string[];
+}
+
+/** Newest first. */
+export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.0',
+    date: '2026-12-07',
+    changes: [
+      'Only products the issuer shows publicly are listed: Midas products that midas.app does not list, and Accountable rows that are not visible or not public on its opportunities page, are no longer shown, counted or ranked anywhere. They are still indexed.',
+      'A product whose net APY is a trailing NAV or share-price change and whose latest value is more than 1% below its 90-day high is marked with the size and date of that fall. It stays in TVL rankings and medians, and is left out of rankings by net APY.',
+      'The APY flag now also applies when net APY is positive while the return since launch is negative, besides a net APY below 0 or above 25%.',
+    ],
+  },
+  {
+    version: '1.5.0',
+    date: '2026-12-06',
+    changes: [
+      'Added Kamino (Solana): Earn vaults whose deposit token is a USD stablecoin (USDC, USDT, USDS, PYUSD, USDG, USD1, AUSD, CASH) with at least $100K, from Kamino’s public API. Net APY is the realised 30-day growth of the vault’s tokens per share, annualised and compounded, which is after the vault’s fees; farm and incentive rewards are shown apart and added as Kamino states them. Vaults on other deposit tokens are counted, not listed',
+    ],
+  },
+  {
+    version: '1.4.1',
+    date: '2026-12-05',
+    changes: [
+      'Atoma now shows its yield split explicitly: base APY (net revenue) is the on-chain 30-day share-price APY we measure, beside Atoma’s own stated net revenue APR; points APY is Atoma’s valuation of venue points, listed per venue and never added to the total; “base plus points” is Atoma’s own sum, shown apart and not our total. Added the daily base-versus-points series Atoma publishes since each vault’s first deposit, and gross leverage per vault as stated arithmetic (notional ÷ equity)',
+    ],
+  },
+  {
+    version: '1.4.0',
+    date: '2026-12-05',
+    changes: [
+      'Added Euler v2: lending vaults (EVK) on Ethereum, Arbitrum and Monad that Euler lists for lending (not deprecated, not hidden) with at least $100K supplied, from Euler’s public Data API V3. Net APY is the current supply rate from the vault’s interest rate model, not a trailing average; live lend-side token rewards and the deposit asset’s own yield are added as Euler states them, points are listed and never added. Collateral-only vaults (no borrowing configured, no interest) are counted apart and not listed',
+    ],
+  },
+  {
+    version: '1.3.0',
+    date: '2026-12-05',
+    changes: [
+      'Added Atoma: its two USDC vaults on Arbitrum (Atoma Index, Atoma RWA), with TVL and share price read on-chain at one block and a 30-day share-price APY. Atoma’s own API is kept as a cross-check, and its points APR is listed at Atoma’s valuation, never added to a total',
+      'Added Lagoon: vaults on the chains we index with at least $100K TVL, from Lagoon’s public app API. Net APY is Lagoon’s 30-day share-price performance compounded to a year (over the vault’s age when younger than 30 days); native yield of the deposit asset is added, listed airdrops and points are not',
+    ],
+  },
+  {
+    version: '1.2.0',
+    date: '2026-12-04',
+    changes: [
+      'Added Ink (chain 57073): Tydro, an Aave v3 market, with every reserve read on-chain (rates as ray converted to APY with per-second compounding, caps, risk parameters, Merkl incentive APR), and the Avant products savkBTC and avkBTCx with an on-chain 7-day share-price APY and Avant’s reported APY as a cross-check',
+      'Added Morpho vaults (V1 and V2) whose curator Morpho marks as verified, with the realized APY after fees from the Morpho Read API',
+      'Lending markets with under $10K supplied are listed apart and their rates are not shown in tables: on a few dollars one deposit sends utilization to 100% and the rate model to meaningless APYs',
+      'Chart scales follow the bulk of the products; values beyond the scale sit on its edge, marked, with the exact figure on hover',
+      'Reward campaigns from Merkl are now counted: for Morpho vaults the reward APR is added to the realized base APY (a vault with no live campaign counts 0), and a Midas product with a Merkl campaign shows it as an incentive. Accountable rewards that Merkl also lists are not added again',
+      'Midas supply and net flows now come from stored end-of-day supply, with the same figures as the earlier per-request sum of mints and burns',
+      'Tracked TVL over time gains a Midas plus Morpho view for the last 90 days; Morpho history is valued at the current asset price',
+      'Public JSON API at /api/v1/vaults with the same fields as the CSV export, plus incentives',
+    ],
+  },
+  {
+    version: '1.1.0',
+    date: '2026-12-04',
+    changes: [
+      'Added the 3-month T-bill benchmark and the spread against it',
+      'Accountable products are now denominated by their asset (BTC, gold, and so on), not always USD',
+    ],
+  },
+  { version: '1.0.0', date: '2026-12-04', changes: ['Initial definitions'] },
+];
+
+export type MetricGroup = 'size' | 'yield' | 'flows' | 'lending' | 'quality';
+
+export const METRIC_GROUPS: { id: MetricGroup; label: string; blurb: string }[] = [
+  { id: 'size', label: 'Size', blurb: 'How much value sits in a product, and how full it is.' },
+  { id: 'yield', label: 'Yield', blurb: 'What a holder earns, and where the number comes from.' },
+  {
+    id: 'flows',
+    label: 'Flows and holders',
+    blurb: 'Who holds a product and how money moves in and out.',
+  },
+  {
+    id: 'lending',
+    label: 'Lending markets',
+    blurb:
+      'Morpho markets where tracked tokens can serve as collateral, and Tydro (Aave v3) reserves on Ink.',
+  },
+  {
+    id: 'quality',
+    label: 'Data quality',
+    blurb: 'When a number is shown, and when we hold it back.',
+  },
+];
+
+export type SourceKind =
+  | 'on-chain'
+  | 'accountable-api'
+  | 'morpho-api'
+  | 'merkl-api'
+  | 'avant-api'
+  | 'atoma-api'
+  | 'lagoon-api'
+  | 'euler-api'
+  | 'kamino-api'
+  | 'upshift-api'
+  | 'nest-api'
+  | 'treasury'
+  | 'derived';
+
+export const SOURCE_LABEL: Record<SourceKind, string> = {
+  'on-chain': 'On-chain',
+  'accountable-api': 'Accountable API',
+  'morpho-api': 'Morpho API',
+  'merkl-api': 'Merkl API',
+  'avant-api': 'Avant API',
+  'atoma-api': 'Atoma API',
+  'lagoon-api': 'Lagoon API',
+  'euler-api': 'Euler API',
+  'kamino-api': 'Kamino API',
+  'upshift-api': 'Upshift API',
+  'nest-api': 'Nest API',
+  treasury: 'U.S. Treasury',
+  derived: 'Derived',
+};
+
+export interface MetricSource {
+  kind: SourceKind;
+  /** Who it applies to, for example "Midas" or "Accountable". */
+  scope: string;
+  /** What we take from that source. */
+  detail: string;
+}
+
+export interface MetricDef {
+  group: MetricGroup;
+  /** Sentence case. */
+  label: string;
+  /** One sentence. */
+  definition: string;
+  /** Plain text. */
+  formula: string;
+  unit: string;
+  /** Averaging or look-back window, when there is one. */
+  window?: string;
+  sources: MetricSource[];
+  caveats: string[];
+}
+
+const defs = {
+  tvl: {
+    group: 'size',
+    label: 'TVL',
+    definition: 'The USD value of the tokens held by depositors in one product.',
+    formula:
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: TVL in USD as reported.\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+    unit: 'USD',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Midas',
+        detail:
+          'Token supply from Transfer events to and from the zero address, stored as end-of-UTC-day supply, NAV from the product feed (AnswerUpdated), USD price of the quote unit (USD, BTC, ETH, gold or EUR) from the latest Chainlink snapshot.',
+      },
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail: 'tvl_in_usd from the hourly API snapshot.',
+      },
+      {
+        kind: 'morpho-api',
+        scope: 'Morpho markets',
+        detail: 'Total supply assets and the loan token price from the Morpho Read API.',
+      },
+      {
+        kind: 'morpho-api',
+        scope: 'Morpho vaults',
+        detail: 'Vault TVL in USD from the hourly vault snapshot.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Avant on Ink',
+        detail:
+          'savkBTC totalAssets and avkBTCx supply × lastPrice at one block, valued at the Tydro (Aave) oracle price of kBTC. avkBTC is treated as 1:1 with kBTC, a documented assumption.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Tydro (Ink)',
+        detail:
+          'Per reserve: aToken total supply and variable debt from PoolDataProvider at one block, priced with the Aave oracle (AaveOracle.getAssetPrice, 8 decimals USD).',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Atoma on Arbitrum',
+        detail:
+          'totalAssets() of each vault at one block. The figure is the NAV Atoma’s operator last posted on-chain (updateTotalAssets), so it is the issuer’s valuation of positions held on perp venues.',
+      },
+      {
+        kind: 'lagoon-api',
+        scope: 'Lagoon',
+        detail: 'state.totalAssetsUsd from the hourly snapshot of app.lagoon.finance/api/vault.',
+      },
+      {
+        kind: 'euler-api',
+        scope: 'Euler',
+        detail:
+          'totalSupplyUsd from the hourly snapshot of v3.euler.finance/v3/evk/vaults: cash plus total borrows, priced off-chain by Euler.',
+      },
+      {
+        kind: 'kamino-api',
+        scope: 'Kamino',
+        detail:
+          'tokensInvestedUsd plus tokensAvailableUsd from the hourly snapshot of api.kamino.finance/kvaults/{address}/metrics.',
+      },
+      {
+        kind: 'upshift-api',
+        scope: 'Upshift',
+        detail:
+          'tvl from the hourly snapshot of api.upshift.finance/v1/tokenized_vaults (equal to latest_reported_tvl, USD), with freshness.apy_computed_at as the time Upshift last recomputed it. Wrapper vaults over another vault are left out so a deposit is counted once.',
+      },
+      {
+        kind: 'nest-api',
+        scope: 'Nest (Plume)',
+        detail:
+          'tvl per vault from api.nest.credit/v1/vaults/tvl (USD, one reading per UTC day), every 6 hours. Where a vault holds shares of another listed Nest vault (positions endpoint), totals leave those dollars out so they are counted once.',
+      },
+    ],
+    caveats: [
+      'Atoma and Lagoon TVL rest on NAVs the vault operator or curator posts. We do not revalue the positions behind them.',
+      'Midas TVL is hidden until the product has finished its backfill, and when no price exists for its quote unit.',
+      'Each chain is counted separately. We do not yet net out bridged supply.',
+      'Accountable TVL is the API figure. We do not recompute it from chain data.',
+    ],
+  },
+  'tracked-tvl': {
+    group: 'size',
+    label: 'Tracked TVL',
+    definition:
+      'The sum of TVL across every vault and tokenized product whose TVL we can currently measure. Lending-market supply (Tydro) is not included: see Lending market supply.',
+    formula:
+      'Sum of TVL over products where TVL is known. Unknown TVL is left out, not set to zero. Avant products are counted once, as products.',
+    unit: 'USD',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'All products',
+        detail: 'Sum of the per-product TVL values above.',
+      },
+      {
+        kind: 'derived',
+        scope: 'History chart',
+        detail:
+          'Midas: daily supply × NAV. Morpho: vault total assets (monthly since launch, weekly for a year, daily for 90 days) at the asset’s current USD price. Accountable: share supply × share price from daily samples, at the asset’s current USD price. Avant: savkBTC and avkBTCx supply × current share price × the daily kBTC oracle price. Tydro lending supply is shown as its own band, apart from this total.',
+      },
+    ],
+    caveats: [
+      'History for Morpho, Accountable and Avant uses the current asset or share price, so past days ignore later price moves of non-USD assets. The chart’s Accountable figure is share supply × share price and can differ a little from the API TVL used in the headline.',
+      'Not the size of the market. It covers the products in our registry, and only those we can measure.',
+      'The Overview says how many products are not yet measured. Midas products count once their backfill completes. A Midas product whose price feed changes scale by a power of ten has no usable NAV, so it has no TVL.',
+      'The total includes products below the listing floor of $100K. Listing only affects what the tables show.',
+    ],
+  },
+  'lending-supply': {
+    group: 'size',
+    label: 'Lending market supply',
+    definition:
+      'The total supplied to the Tydro lending market on Ink, across all reserves. It is lending supply, not the TVL of a product, so it is never added to vault TVL.',
+    formula:
+      'Sum over reserves of aToken supply × Aave oracle price, from the latest aave:markets snapshot.',
+    unit: 'USD',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Tydro supplied',
+        detail:
+          'Market total from the latest aave:markets snapshot: aToken supply × Aave oracle price, summed over reserves.',
+      },
+    ],
+    caveats: ['Reserve prices are the Aave oracle prices at the snapshot, not market prices.'],
+  },
+  'listed-products': {
+    group: 'size',
+    label: 'Vaults & products listed',
+    definition:
+      'The number of tracked products that appear in tables: unknown TVL, or measured TVL of at least $100,000.',
+    formula: 'Count of products where TVL is unknown or TVL ≥ $100,000.',
+    unit: 'count',
+    sources: [{ kind: 'derived', scope: 'All products', detail: 'Count over the registry.' }],
+    caveats: [
+      'Products with unknown TVL stay listed so they are not silently hidden.',
+      'The $100K floor is a display rule. It does not change any product’s own numbers.',
+    ],
+  },
+  'capacity-used': {
+    group: 'size',
+    label: 'Capacity used',
+    definition: 'The share of a vault’s published deposit cap that is already filled.',
+    formula: 'TVL in the vault’s asset units ÷ capacity in the same units.',
+    unit: 'percent',
+    sources: [
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail: 'Both tvl and capacity from the hourly API snapshot.',
+      },
+    ],
+    caveats: [
+      'Only Accountable vaults publish a cap. Midas products show a dash.',
+      'Shown only when the API reports both a capacity and a TVL.',
+    ],
+  },
+  'share-price': {
+    group: 'size',
+    label: 'Share price / NAV',
+    definition: 'The value of one token or share, in the unit the product is quoted in.',
+    formula:
+      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.',
+    unit: 'quote unit per token',
+    window: 'One point per UTC day',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Midas',
+        detail: 'NAV feed events (AnswerUpdated).',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Accountable',
+        detail: 'Deposit and Withdraw events of the shares contract.',
+      },
+    ],
+    caveats: [
+      'Midas NAV is the price the issuer’s feed publishes. We do not verify it against the underlying assets.',
+      'Accountable share price exists only on days with a deposit or withdrawal. Other days are gaps, not interpolated.',
+      'Shown only after the product’s backfill completes.',
+    ],
+  },
+  'net-apy': {
+    group: 'yield',
+    label: 'Net APY',
+    definition: 'The annualised yield a holder earns after fees, as each source defines it.',
+    formula:
+      'Midas: (latest NAV ÷ NAV 30 days earlier) ^ (365 ÷ days between the two points) − 1.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realized 30-day APY after fees + live Merkl reward APR.\nAvant: the 7-day share-price APY + live Merkl token reward APR. Points are never added.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price). Points are never added.\nLagoon: (1 + 30-day performance rate)^(365 ÷ window days) − 1, plus the deposit asset’s native yield where Lagoon states one.\nEuler: current supply APY from the interest rate model, plus live lend-side token reward APR and the deposit asset’s intrinsic APY where Euler states them.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1, plus the farm and incentive reward APYs Kamino states.',
+    unit: 'percent per year',
+    window:
+      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days. Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7).',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Midas',
+        detail:
+          'From on-chain NAV. The earlier point is the most recent daily NAV on or before 30 days ago.',
+      },
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail:
+          'net_apy from the hourly snapshot. In our checks it is after the performance fee and after the incentives it counts.',
+      },
+      {
+        kind: 'morpho-api',
+        scope: 'Morpho vaults',
+        detail: 'Realized 30-day net APY of the vault, after the curator fee.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Avant on Ink',
+        detail: 'The 7-day share-price APY (see APY, 7d share price).',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Atoma on Arbitrum',
+        detail: 'The 30-day share-price APY (see APY, 30d share price).',
+      },
+      {
+        kind: 'lagoon-api',
+        scope: 'Lagoon',
+        detail:
+          'monthlyPerformanceRate (share-price change over 30 days, percent) from app.lagoon.finance/api/vault, compounded by us; native yields from monthlyApr.nativeYields. Lagoon’s own linearNetApr is kept as a cross-check. No APY when Lagoon disables annualization for the vault.',
+      },
+      {
+        kind: 'euler-api',
+        scope: 'Euler',
+        detail:
+          'supplyApy (percent) from v3.euler.finance/v3/evk/vaults: the rate the interest rate model pays at current utilization, after the interest fee, without rewards.',
+      },
+      {
+        kind: 'kamino-api',
+        scope: 'Kamino',
+        detail:
+          'Daily tokensPerShare from /kvaults/{address}/metrics/history (our own 30-day growth); apyFarmRewards and apyIncentives from /kvaults/{address}/metrics.',
+      },
+      {
+        kind: 'upshift-api',
+        scope: 'Upshift',
+        detail:
+          'historical_compound_apy (historical_apy where it is missing) over default_apy_horizon days from api.upshift.finance/v1/tokenized_vaults.',
+      },
+      {
+        kind: 'nest-api',
+        scope: 'Nest (Plume)',
+        detail:
+          'Daily share price on Plume from api.nest.credit/v1/vaults/{slug}/price-history (our own 30-day growth, compounded). Nest’s navApy and compositionApy are kept as a cross-check.',
+      },
+      {
+        kind: 'merkl-api',
+        scope: 'Morpho, Midas and Avant',
+        detail: 'Live token reward APR, added on top as a simple sum.',
+      },
+    ],
+    caveats: [
+      'The two providers do not compute it the same way, so compare across them with care.',
+      'Midas net APY is backward-looking and compounds the 30-day change. It is not a forecast.',
+      'When the NAV points are more than 30 days apart, the exponent uses the real gap.',
+      'Midas: a figure is the base only, unless the product has a Merkl campaign, which is then added as an incentive. Morpho: the realized base APY plus the Merkl reward APR (an APR, not compounded).',
+      'Midas net APY is hidden until the backfill completes.',
+    ],
+  },
+  'median-net-apy': {
+    group: 'yield',
+    label: 'Median net APY',
+    definition:
+      'The middle net APY among listed products that have both a measured TVL and a net APY.',
+    formula:
+      'Median of net APY over products with TVL ≥ $100,000 and a net APY. For an even count, the mean of the two middle values.',
+    unit: 'percent per year',
+    sources: [{ kind: 'derived', scope: 'All products', detail: 'Median over the product list.' }],
+    caveats: [
+      'Mixes Midas (30-day NAV change) and Accountable (as reported) definitions of net APY.',
+      'Unweighted. A $200K product counts as much as a $200M one.',
+      'The Overview shows how many products went into the median.',
+    ],
+  },
+  'base-yield': {
+    group: 'yield',
+    label: 'Base yield',
+    definition: 'The part of net APY that does not come from incentives.',
+    formula:
+      'Midas: the 30-day NAV change; it is the net APY unless a Merkl campaign is added on top.\nMorpho: realized 30-day APY after fees.\nAccountable: net APY − incentives counted in it, shown only when quoted rate × (1 − performance fee) + counted incentives reproduces net APY.\nWith no counted incentives, base = net APY.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Accountable',
+        detail: 'From apy, performance_fee, net_apy and the boost fields of the API snapshot.',
+      },
+      { kind: 'derived', scope: 'Midas', detail: 'The 30-day NAV change.' },
+      { kind: 'morpho-api', scope: 'Morpho vaults', detail: 'Realized 30-day APY after fees.' },
+      { kind: 'on-chain', scope: 'Avant on Ink', detail: 'The 7-day share-price APY.' },
+    ],
+    caveats: [
+      'When net APY is NAV-derived or manager-set and does not reproduce, the split cannot be proven. We then show the total and mark the split as unknown, not a guess.',
+      'For a Midas product without a Merkl campaign the base is not a total, because other incentives are not tracked.',
+    ],
+  },
+  incentives: {
+    group: 'yield',
+    label: 'Incentives',
+    definition:
+      'Extra APY-equivalent from points programmes or token rewards, listed separately from base yield.',
+    formula:
+      'Accountable: each boost as reported, percent ÷ 100. Counted in net APY: points always; token rewards only when the vault includes rewards and the token is not excluded.\nMerkl: the live reward APR of the campaigns on the token or vault address, percent ÷ 100, summed over campaigns. Simple interest, not compounded.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail:
+          'Points boosts (all_points_apy_boost) and token boosts (rewards_apy_boost), for example rewards distributed through Merkl.',
+      },
+      {
+        kind: 'merkl-api',
+        scope: 'Morpho, Midas and Avant',
+        detail:
+          'Reward APR (apr, not nativeApr) of the live campaigns whose identifier is the vault or token address. Refreshed hourly; used only while the snapshot is under 3 hours old.',
+      },
+      {
+        kind: 'merkl-api',
+        scope: 'Tydro (Ink)',
+        detail:
+          'Live campaigns of the tydro protocol on Ink, matched per reserve by the campaign token: the underlying or aToken for supply, the variable debt token for borrow. Token campaigns give an APR; points campaigns (reward token type PRETGE) give points a day.',
+      },
+    ],
+    caveats: [
+      'Points are an APY-equivalent estimate made by Accountable. Their value is not guaranteed.',
+      'Token rewards not counted in net APY are listed and labelled as not included.',
+      'Merkl rewards are an APR on the vault’s TVL at the time of the snapshot and change with it. Adding an APR to a realized APY is a simple sum.',
+      'Morpho vaults: a vault with no live Merkl campaign counts 0. Campaigns that Merkl does not index, or paid off-platform, are not seen. When the Merkl snapshot is older than 3 hours the rewards are marked not tracked instead.',
+      'Accountable rewards that Accountable already lists from Merkl are not added a second time.',
+      'Midas: only a product with a Merkl campaign shows incentives. Other Midas programmes are not tracked, so for the rest the base is not a total.',
+      'Tydro: reward APR is shown beside the reserve APY and never added into it.',
+      'Points (Tydro, Avant) have no price, so they are shown as points a day and never as an APY in any total. See Implied points APY.',
+    ],
+  },
+  'tbill-3m': {
+    group: 'yield',
+    label: '3-month T-bill',
+    definition:
+      'The U.S. Treasury 13-week bill rate, the risk-free yardstick a USD product has to beat.',
+    formula:
+      'Coupon-equivalent 13-week yield r as published (a simple rate, 365-day basis).\nAs APY, assuming the bill is rolled at the same rate: (1 + r × 91 ÷ 365) ^ (365 ÷ 91) − 1.',
+    unit: 'percent per year',
+    window: 'One business day. The rate is published the next business day.',
+    sources: [
+      {
+        kind: 'treasury',
+        scope: 'Benchmark',
+        detail:
+          'Daily Treasury Bill Rates, 13 weeks coupon equivalent (not the bank discount rate, which understates what a holder earns). Fetched into our own database; the newest fetch wins per date.',
+      },
+    ],
+    caveats: [
+      'The value is one business day old at best, and older over weekends and holidays.',
+      'Rolling at a constant rate is an assumption. Real bills reprice at every auction.',
+      'It is a pre-tax, pre-fee, no-credit-risk rate. It is a yardstick, not a recommendation.',
+    ],
+  },
+  'spread-vs-tbill': {
+    group: 'yield',
+    label: 'Spread vs T-bill',
+    definition:
+      'How far a USD product’s base yield and total yield sit above or below the 3-month T-bill, in percentage points.',
+    formula:
+      'Base spread = base yield − T-bill APY.\nTotal spread = net APY − T-bill APY.\nClasses: base above (base spread ≥ 0); incentives carry (base below, total at or above, so incentives make the difference); below (total below too); split unknown (total compared, base unknown); not comparable.',
+    unit: 'percentage points',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'USD products',
+        detail: 'Base yield and net APY of the product against the 3-month T-bill as APY.',
+      },
+    ],
+    caveats: [
+      'Points are an Accountable dollar estimate, not cash. A product that beats T-bills only with points is marked as relying on them.',
+      'Products earning in BTC, ETH, gold, EUR or another asset are not compared: a USD rate says nothing about them.',
+      'A Midas total is measured only for products with a Merkl campaign. The others are classed on base yield alone.',
+      'The T-bill rate is converted from a simple rate to an APY so both sides are compounding rates. Vault yields are used as reported, and the two providers define them differently.',
+      'A Midas product still backfilling has no APY yet. It is listed as waiting for data, not as below.',
+    ],
+  },
+  'aave-reserve-apy': {
+    group: 'lending',
+    label: 'Reserve APY (Aave v3)',
+    definition:
+      'What a lender earns or a borrower pays on an Aave v3 reserve at its current utilization, excluding incentives.',
+    formula:
+      'The pool stores each rate as an annual rate in ray (1e27 = 100%).\nAPR = ray ÷ 1e27.\nAPY = (1 + APR ÷ 31,536,000)^31,536,000 − 1, which is per-second compounding.\nSupply uses liquidityRate, borrow uses variableBorrowRate.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Tydro (Ink)',
+        detail:
+          'PoolDataProvider.getReserveData at one block: liquidityRate and variableBorrowRate, plus supply, debt, caps and risk parameters. Prices from the Aave oracle.',
+      },
+      {
+        kind: 'merkl-api',
+        scope: 'Tydro (Ink)',
+        detail: 'Live campaign APR per reserve, shown next to the APY, never added into it.',
+      },
+    ],
+    caveats: [
+      'Instantaneous at the snapshot block, not an average. The rate moves with every deposit, borrow and repayment.',
+      'Variable rate only. Stable-rate borrowing does not exist on Aave v3.',
+      'Merkl rewards are a simple APR and are listed apart from the APY.',
+      'Reserves with under $10K supplied are listed apart and their rates are not shown.',
+    ],
+  },
+  'avant-apy-7d': {
+    group: 'yield',
+    label: 'APY, 7d share price',
+    definition:
+      'The 7-day change of the product’s price against its underlying (avkBTC), compounded to a year. Measured on-chain, in BTC terms.',
+    formula:
+      'APY = (price now ÷ price 7 days ago)^(365 days ÷ window) − 1.\nsavkBTC (senior): price = ERC-4626 convertToAssets(1 share), read now and at the block closest to 7 days ago.\navkBTCx (junior): price = PriceStorage.lastPrice(), the latest price update at or before each time.',
+    unit: 'percent per year',
+    window: '7 days',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Avant on Ink',
+        detail: 'Share price of savkBTC and price feed of avkBTCx, read at one block.',
+      },
+      {
+        kind: 'avant-api',
+        scope: 'Avant',
+        detail:
+          'Avant’s reported APY (app.avantprotocol.com/api/apy), shown as a cross-check, never used as the APY.',
+      },
+    ],
+    caveats: [
+      'A 7-day window is short and noisy: a single price update moves it. Avant’s own reported APY is shown beside it as a cross-check, and the two can differ.',
+      'Earned in BTC terms, not USD. These products are not compared with T-bills.',
+      'No rewards or points are counted.',
+    ],
+  },
+  'atoma-apy-30d': {
+    group: 'yield',
+    label: 'APY, 30d share price',
+    definition:
+      'The 30-day change of an Atoma vault’s share price in USDC, compounded to a year. Read on-chain, after the performance fee.',
+    formula:
+      'price = convertToAssets(10^18 share units) ÷ 10^12 (USDC per share), read now and at the block nearest 30 days earlier.\nAPY = (price now ÷ price then)^(365 days ÷ window) − 1, window from the two blocks’ timestamps.',
+    unit: 'percent per year',
+    window: '30 days (7 days shown beside it)',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Atoma on Arbitrum',
+        detail:
+          'ERC-4626 views of the AtomaVault proxies at one block; the older reads on an archive endpoint. Share price moves when Atoma’s operator posts NAV (TotalAssetsUpdated).',
+      },
+      {
+        kind: 'atoma-api',
+        scope: 'Atoma',
+        detail:
+          'apr and points_apr from atoma.fi/api/vault/stats: shown as Atoma states them, as a cross-check. The apr window is not documented, so it is never used as the APY.',
+      },
+    ],
+    caveats: [
+      'The NAV is posted by Atoma’s operator within limits the contract enforces; it is not an independent valuation of the positions on the venues.',
+      'The 0.5% withdrawal fee is charged at claim and is not in the share price.',
+      'Venue points are valued by Atoma at its own USD-per-point figures. They are listed, never added to the total.',
+    ],
+  },
+  'atoma-net-revenue-apr': {
+    group: 'yield',
+    label: 'Net revenue APR, Atoma stated',
+    definition:
+      'The trading return of an Atoma vault as Atoma’s API states it (apr in vault/stats). Its averaging window is not documented, so it sits beside our measured base APY and is never used as one.',
+    formula:
+      'As stated by Atoma; not recomputed.\nShown with the difference to our on-chain 30-day APY, in percentage points: on-chain APY − stated APR.',
+    unit: 'percent per year',
+    window: 'Not documented by Atoma',
+    sources: [
+      {
+        kind: 'atoma-api',
+        scope: 'Atoma',
+        detail:
+          'apr from atoma.fi/api/vault/stats, hourly. docs.atoma.fi does not define its window.',
+      },
+    ],
+    caveats: [
+      'APR is a simple rate, our APY is compounded: the two differ a little even over the same window.',
+      'The difference to the on-chain figure can come from the window, the compounding, or the timing of NAV posts; we cannot tell which.',
+    ],
+  },
+  'atoma-points-apy': {
+    group: 'yield',
+    label: 'Points APY, Atoma valuation',
+    definition:
+      'The value of the venue points a vault earns, as a yearly rate, at the USD-per-point figures Atoma assumes (points_apr in vault/stats). Points have no market price, so it is listed and never added to the total.',
+    formula:
+      'As stated by Atoma; not recomputed.\nPer venue: points × USD per point = value, from points_breakdown. The USD-per-point figures are Atoma’s assumptions, not prices.',
+    unit: 'percent per year',
+    window: 'Not documented by Atoma',
+    sources: [
+      {
+        kind: 'atoma-api',
+        scope: 'Atoma',
+        detail:
+          'points_apr, points_breakdown and total_points_value from atoma.fi/api/vault/stats, hourly.',
+      },
+    ],
+    caveats: [
+      'Atoma’s docs say 20% of venue points go to Atoma as a performance fee and the rest to depositors; whether the API figure is before or after that is not stated.',
+      'Points are distributed by venues on their own terms and may be worth less, or nothing.',
+    ],
+  },
+  'atoma-base-plus-points': {
+    group: 'yield',
+    label: 'Base plus points, Atoma valuation',
+    definition:
+      'Atoma’s own sum of net revenue and valued points (roi_with_points in vault/performance, or the two APRs added). It depends on Atoma’s points valuation, so it is not Bearing’s total.',
+    formula:
+      'Headline lines: net revenue APR + points APR, both as Atoma states them.\nChart: cumulative roi, points_roi and roi_with_points since the first day of Atoma’s daily series.',
+    unit: 'percent per year, or cumulative percent',
+    window: 'Not documented by Atoma',
+    sources: [
+      {
+        kind: 'atoma-api',
+        scope: 'Atoma',
+        detail:
+          'apr and points_apr from vault/stats; daily roi, points_roi and roi_with_points from vault/performance (range since the first deposit), hourly.',
+      },
+    ],
+    caveats: [
+      'Our net APY for these vaults stays the base only. This line is shown so the split is visible, not as a yield to expect.',
+      'Cumulative points return is a valuation at the USD-per-point figures Atoma uses on each day.',
+    ],
+  },
+  'atoma-gross-leverage': {
+    group: 'quality',
+    label: 'Gross leverage, notional over equity',
+    definition:
+      'Total notional of the vault’s perpetual positions divided by its equity on the venues, both from Atoma’s health endpoint. Arithmetic on Atoma’s figures: the positions are not independently verified.',
+    formula:
+      'Gross leverage = total_notional ÷ total_equity.\nMargin ratio per venue: as Atoma states it.',
+    unit: 'multiple (x)',
+    sources: [
+      {
+        kind: 'atoma-api',
+        scope: 'Atoma',
+        detail:
+          'total_notional, total_equity and venues[].equity, margin_ratio from atoma.fi/api/vault/health, hourly.',
+      },
+    ],
+    caveats: [
+      'Positions are market-neutral by design per Atoma, so gross notional is not net exposure.',
+      'Equity is on the venues; the vault’s idle USDC is separate.',
+    ],
+  },
+  'lagoon-apy-30d': {
+    group: 'yield',
+    label: 'APY, Lagoon 30d performance',
+    definition:
+      'A Lagoon vault’s share-price change over the last 30 days as Lagoon reports it, compounded to a year by us.',
+    formula:
+      'APY = (1 + monthlyPerformanceRate ÷ 100)^(365 ÷ window) − 1.\nwindow = 30 days, or the vault’s age when younger. Under 7 days: no APY.\nTotal = APY + native yield of the deposit asset (APR) where Lagoon states one.',
+    unit: 'percent per year',
+    window: '30 days',
+    sources: [
+      {
+        kind: 'lagoon-api',
+        scope: 'Lagoon',
+        detail:
+          'monthlyPerformanceRate, pricePerShare, fees and monthlyApr (linearNetApr, nativeYields, airdrops, incentives) from app.lagoon.finance/api/vault, hourly.',
+      },
+    ],
+    caveats: [
+      'We do not recompute the share price from chain data; it is Lagoon’s figure for the NAV the curator last posted.',
+      'Lagoon’s own APR is linear (not compounded) and can differ from ours.',
+      'Airdrops and points Lagoon lists are its estimates of unpriced rewards: listed, never added.',
+      'Directional vaults where Lagoon disables annualization show no APY.',
+    ],
+  },
+  'euler-supply-apy': {
+    group: 'yield',
+    label: 'APY, Euler supply rate',
+    definition:
+      'The supply rate an Euler lending vault pays at the moment of the snapshot, from its interest rate model at current utilization, after the interest fee.',
+    formula:
+      'APY = supplyApy ÷ 100, as Euler’s API states it.\nTotal = APY + live lend-side token reward APR + intrinsic APY of the deposit asset, where Euler states them. Points are listed, never added.',
+    unit: 'percent per year',
+    window: 'None: the current rate, refreshed hourly',
+    sources: [
+      {
+        kind: 'euler-api',
+        scope: 'Euler',
+        detail:
+          'supplyApy, borrowApy and utilization from /v3/evk/vaults; reward campaigns from /v3/apys/rewards (active euler_lend campaigns only); intrinsic APY from /v3/apys/intrinsic. Hourly.',
+      },
+    ],
+    caveats: [
+      'A spot rate, not a realised one: it moves with every deposit, borrow and repay, and can differ a lot from what a holder earned over the past month.',
+      'At very high utilization the interest rate model can send the rate far above its usual level until borrowers repay.',
+      'Reward and intrinsic APRs are Euler’s figures (simple, not compounded) added as a simple sum.',
+    ],
+  },
+  'kamino-apy': {
+    group: 'yield',
+    label: 'APY, Kamino realised 30 days',
+    definition:
+      'What a holder of a Kamino Earn vault earned over about the last 30 days: the growth of the tokens one share redeems for, annualised and compounded. It is after the vault’s performance and management fees, because those are taken out of what shares are worth.',
+    formula:
+      'APY = (tokens per share today ÷ tokens per share ~30 days earlier) ^ (365 ÷ days between) − 1, from Kamino’s daily history.\nTotal = APY + the farm and incentive reward APYs Kamino states now. Reserve-level rewards are inside the reserve APYs Kamino reports and are not added again.',
+    unit: 'percent per year',
+    window:
+      '30 days, needs at least 7 days of history; otherwise Kamino’s own 30-day APY less its stated rewards',
+    sources: [
+      {
+        kind: 'kamino-api',
+        scope: 'Kamino',
+        detail:
+          'tokensPerShare daily points from /kvaults/{address}/metrics/history, apyFarmRewards, apyIncentives and apy30d from /kvaults/{address}/metrics. Hourly; history merged into a stored daily series.',
+      },
+    ],
+    caveats: [
+      'Kamino’s own 30-day figure (apy30d) can include farm rewards (seen on a vault whose apy30d was about 3 points above its share growth); we do not use it when share growth is available.',
+      'Reward APYs are Kamino’s current rates, not a trailing average.',
+    ],
+  },
+  'upshift-apy': {
+    group: 'yield',
+    label: 'APY, Upshift realised',
+    definition:
+      'The realised APY Upshift states for a vault over its default window, 7 or 30 days (30 days when it states none). Upshift derives it from the vault’s share price; its API does not say whether fees are deducted.',
+    formula:
+      'APY = historical_compound_apy[window], or historical_apy[window] when the compounded form is missing, as Upshift’s API states it.\nNo APY when all three windows (1, 7, 30 days) are exactly 0, or when the vault is younger than the window.',
+    unit: 'percent per year',
+    window: 'default_apy_horizon (7 or 30 days), 30 days when not stated',
+    sources: [
+      {
+        kind: 'upshift-api',
+        scope: 'Upshift',
+        detail:
+          'historical_apy, historical_compound_apy and default_apy_horizon from api.upshift.finance/v1/tokenized_vaults, hourly.',
+      },
+    ],
+    caveats: [
+      'reported_apy (a figure the vault’s operator enters, often months old) is shown as a cross-check and never used.',
+      'Campaign APY is listed only on vaults Upshift flags as topping up to a target, as the gap to that target, and is never added.',
+      'Points and token rewards Upshift lists have no APR, so they are shown and never added.',
+      'The figure is Upshift’s, over a trailing window: it is not a forecast and can be negative.',
+    ],
+  },
+  'implied-points-apy': {
+    group: 'yield',
+    label: 'Implied points APY',
+    definition:
+      'What a Merkl points campaign would be worth as an APY at an INK valuation the reader enters. Hypothetical, never part of any total.',
+    formula:
+      'INK price = FDV ÷ 1,000,000,000.\nAPR = (points a day ÷ eligible TVL) × INK price × 365, counting one point as one INK.\nAPY = (1 + APR ÷ 365)^365 − 1.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'merkl-api',
+        scope: 'Tydro and Avant',
+        detail:
+          'Points a day = campaign amount ÷ campaign days; eligible TVL = the TVL Merkl reports for the opportunity.',
+      },
+    ],
+    caveats: [
+      'Mirrors the calculator in the Tydro app. One point = one INK is that app’s assumption, not a published conversion we have verified.',
+      'Tydro states points are discretionary and may carry eligibility requirements.',
+      'Tydro takes points per $1,000 from its own backend, we derive it from Merkl’s TVL, so the two can differ slightly.',
+      'Empty until the reader enters a valuation. We never pick one.',
+    ],
+  },
+  'apy-7d': {
+    group: 'yield',
+    label: 'APY 7d',
+    definition: 'The 7-day APY as Accountable reports it.',
+    formula: 'apy_7d ÷ 100.',
+    unit: 'percent per year',
+    window: '7 days',
+    sources: [
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail: 'apy_7d from the hourly snapshot.',
+      },
+    ],
+    caveats: [
+      'We do not recompute it. Accountable does not publish its method, so treat it as their number.',
+      'Not available for Midas products.',
+    ],
+  },
+  'apy-30d': {
+    group: 'yield',
+    label: 'APY 30d',
+    definition: 'The 30-day APY as Accountable reports it.',
+    formula: 'apy_30d ÷ 100.',
+    unit: 'percent per year',
+    window: '30 days',
+    sources: [
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail: 'apy_30d from the hourly snapshot.',
+      },
+    ],
+    caveats: [
+      'We do not recompute it. It can differ from net APY, which has its own window and includes incentives.',
+      'Not available for Midas products. Midas net APY is itself a 30-day figure.',
+    ],
+  },
+  'total-return': {
+    group: 'yield',
+    label: 'Total return',
+    definition: 'The cumulative return Accountable reports for the vault (total_return_all).',
+    formula: 'total_return_all ÷ 100.',
+    unit: 'percent, cumulative',
+    sources: [
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail: 'total_return_all from the hourly snapshot.',
+      },
+    ],
+    caveats: [
+      'Not annualised. A young vault and an old one are not comparable on this number.',
+      'Reported by Accountable. We have not recomputed it or checked its start date.',
+    ],
+  },
+  'performance-fee': {
+    group: 'yield',
+    label: 'Performance fee',
+    definition: 'The share of yield the vault manager keeps, as Accountable reports it.',
+    formula: 'performance_fee ÷ 1,000,000.',
+    unit: 'percent of yield',
+    sources: [
+      {
+        kind: 'accountable-api',
+        scope: 'Accountable',
+        detail: 'performance_fee, reported in units of 1e-6.',
+      },
+    ],
+    caveats: [
+      'Midas shows no performance fee here. Its NAV is what the feed publishes.',
+      'Other fees, such as redemption fees, are not part of this number.',
+    ],
+  },
+  'net-flows-30d': {
+    group: 'flows',
+    label: 'Net flows, 30d',
+    definition: 'Money that entered a product minus money that left it over the last 30 days.',
+    formula:
+      'Midas: sum over days of (tokens minted − tokens burned) × NAV × USD price.\nAccountable vault page: sum of deposit assets − withdrawal assets, in the vault’s asset.',
+    unit: 'USD (Midas), vault asset (Accountable)',
+    window: 'Last 30 days',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Midas',
+        detail:
+          'Daily minted minus burned, from Transfer events to and from the zero address on the token contract.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Accountable',
+        detail: 'Deposit and Withdraw events of the shares contract.',
+      },
+    ],
+    caveats: [
+      'The Overview total adds Midas products only. Accountable flows are shown per vault, in the vault’s asset.',
+      'Midas mints and burns include moves between chains if a bridge mints or burns the token.',
+      'The Overview values each day at that day’s NAV. A vault page values the whole window at the latest NAV, so the two can differ slightly.',
+      'Hidden until the backfill completes.',
+    ],
+  },
+  holders: {
+    group: 'flows',
+    label: 'Holders',
+    definition: 'The number of addresses with a positive token balance.',
+    formula: 'Count of addresses where sum of received − sent tokens is above zero.',
+    unit: 'addresses',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'All on-chain products',
+        detail: 'Every Transfer event of the product’s token or shares contract.',
+      },
+    ],
+    caveats: [
+      'Addresses, not people. One investor can use many wallets, and a contract can hold for many investors.',
+      'Balances are grouped by address across the product’s chains.',
+      'Hidden until the backfill completes.',
+    ],
+  },
+  'top-10-share': {
+    group: 'flows',
+    label: 'Top 10 holders',
+    definition: 'The share of total supply held by the ten largest addresses.',
+    formula: 'Sum of the ten largest balances ÷ sum of all positive balances.',
+    unit: 'percent of supply',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'All on-chain products',
+        detail: 'Balances rebuilt from Transfer events.',
+      },
+    ],
+    caveats: [
+      'Includes contract addresses such as vaults, bridges and lending markets, which may hold for many investors.',
+      'Shows concentration of addresses, not of beneficial owners.',
+      'Hidden until the backfill completes.',
+    ],
+  },
+  lltv: {
+    group: 'lending',
+    label: 'LLTV',
+    definition:
+      'The loan-to-value ratio at which a position on this market can be liquidated, set when the market is created.',
+    formula: 'lltv_wad ÷ 10^18.',
+    unit: 'percent',
+    sources: [{ kind: 'morpho-api', scope: 'Morpho', detail: 'Market config, lltv_wad.' }],
+    caveats: ['It never changes for a given market. A new LLTV means a new market.'],
+  },
+  utilization: {
+    group: 'lending',
+    label: 'Utilization',
+    definition: 'The share of supplied assets that is currently borrowed.',
+    formula: 'total borrow assets ÷ total supply assets, capped at 100%.',
+    unit: 'percent',
+    sources: [
+      {
+        kind: 'morpho-api',
+        scope: 'Morpho',
+        detail: 'Market state, total_supply_assets and total_borrow_assets.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Tydro (Ink)',
+        detail:
+          'Total variable debt ÷ total aToken supply from PoolDataProvider at one block. The optimal utilization comes from the reserve’s rate strategy contract.',
+      },
+    ],
+    caveats: [
+      'Empty when the market has no supply.',
+      'State as of the API’s last indexed block, not live.',
+    ],
+  },
+  'supply-apy': {
+    group: 'lending',
+    label: 'Supply APY',
+    definition:
+      'What a lender earns on this market at its current utilization, excluding incentives.',
+    formula:
+      'rate = borrow rate × utilization × (1 − fee), per second.\nAPY = exp(rate × 31,536,000) − 1.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Morpho',
+        detail:
+          'Computed from the market’s rate at target, utilization and fee, using the adaptive curve.',
+      },
+    ],
+    caveats: [
+      'Shown only for markets whose rate model we verified on-chain. Others show a dash.',
+      'Instantaneous at the last indexed state, not an average over time. The history chart uses the API’s own averaged figures.',
+      'Excludes any rewards paid on top.',
+    ],
+  },
+  'borrow-apy': {
+    group: 'lending',
+    label: 'Borrow APY',
+    definition: 'What a borrower pays on this market at its current utilization.',
+    formula:
+      'borrow rate = rate at target × (1 + k × error), per second.\nerror = (utilization − 90%) ÷ 90% below target, ÷ 10% above. k = 0.75 below target, 3 above.\nAPY = exp(rate × 31,536,000) − 1.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Morpho',
+        detail:
+          'Computed from the market’s rate at target and utilization with the AdaptiveCurveIRM.',
+      },
+    ],
+    caveats: [
+      'Shown only for markets whose rate model we verified on-chain.',
+      'Instantaneous at the last indexed state. The rate at target drifts over time with utilization.',
+      'Excludes any rewards paid to borrowers.',
+    ],
+  },
+  'rate-at-target': {
+    group: 'lending',
+    label: 'Rate at target',
+    definition: 'The borrow APY the market would charge at 90% utilization.',
+    formula: 'APY = exp(rate_at_target_per_second × 31,536,000) − 1.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'morpho-api',
+        scope: 'Morpho',
+        detail: 'rate_at_target_per_second_wad from market state, converted to APY by us.',
+      },
+    ],
+    caveats: [
+      'The rate model moves this value up when utilization stays above 90% and down when it stays below.',
+      'The rate curve on a market page is valid only for today’s rate at target.',
+      'Shown as APY only for verified rate models.',
+    ],
+  },
+  'net-apy-max-leverage': {
+    group: 'lending',
+    label: 'Net APY at max leverage',
+    definition:
+      'The net yield of looping the collateral token up to the leverage where the position sits exactly at its LLTV.',
+    formula: 'L = 1 ÷ (1 − LLTV).\nNet APY = L × collateral net APY − (L − 1) × borrow APY.',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Morpho',
+        detail: 'Combines a tracked product’s net APY with the market’s borrow APY.',
+      },
+    ],
+    caveats: [
+      'A position at exactly its LLTV has no liquidation buffer. Treat it as a ceiling, not a recommendation.',
+      'Shown only when the collateral is a product we track, the loan is not, the borrow APY is known, and both sides are quoted in the same unit.',
+      'Ignores swap costs, oracle risk and any change in the borrow rate. Uses the collateral’s trailing net APY.',
+    ],
+  },
+  'leveraged-net-apy': {
+    group: 'lending',
+    label: 'Net APY at chosen leverage',
+    definition:
+      'The yield on your own money if you deposit a yield-bearing collateral, borrow a loan asset against it and re-deposit, at the leverage you pick.',
+    formula:
+      'Net APY = L × collateral APY − (L − 1) × borrow APY.\nL is the chosen leverage, capped at 1 ÷ (1 − max LTV), the highest borrowable LTV of the market.\nMax investment = available to borrow ÷ (L − 1).',
+    unit: 'percent per year, on equity',
+    window:
+      'Collateral APY: the product’s headline net APY, or its 7-day or 30-day price change annualised. Borrow APY: the higher of today’s rate and the stored average (7 days on Morpho, 30 days on Tydro), or today’s rate alone where no history is stored (Euler) or when you choose spot only.',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Morpho',
+        detail:
+          'A tracked product’s APY, the market’s borrow APY (adaptive curve, verified models only), its LLTV and available liquidity.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Tydro (Ink)',
+        detail:
+          'Reserve LTV, liquidation threshold, variable borrow APY and available liquidity from PoolDataProvider; the collateral’s APY from our own product data.',
+      },
+    ],
+    caveats: [
+      'Arithmetic, not a forecast: the collateral APY is trailing and the borrow APY moves with utilization. Using the higher of spot and the stored average means a rate that has just dropped does not flatter the result.',
+      'Ignores swap and entry costs, borrow-rate changes, depeg and oracle risk. Excludes incentives and points.',
+      'Collateral and loan must be quoted in the same unit (dollar with dollar, BTC with BTC); other pairs are not listed. On Tydro the supply APY an aToken earns on the collateral is not added.',
+      'On Morpho the only LTV limit is the LLTV, which is also the liquidation level, so the maximum leverage has no buffer. On Tydro the max borrowable LTV is below the liquidation threshold.',
+      'Negative figures are shown: they are what the arithmetic gives.',
+    ],
+  },
+  'break-even-borrow': {
+    group: 'lending',
+    label: 'Break-even borrow APY',
+    definition:
+      'The borrow APY at which net APY on your own money is exactly 0 at the leverage shown. A borrow rate above it makes the loop lose money at that leverage.',
+    formula:
+      'Net APY = L × collateral APY − (L − 1) × borrow APY = 0\nBreak-even borrow APY = collateral APY × L ÷ (L − 1).',
+    unit: 'percent per year',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Morpho, Tydro and Euler',
+        detail: 'The collateral APY on the chosen basis and the leverage in use for the row.',
+      },
+    ],
+    caveats: [
+      'It moves with leverage: more leverage lowers it, towards the collateral APY. It is not defined at 1×, where nothing is borrowed.',
+      'Compare it with the borrow APY the net figure uses. It does not include swap costs or rate changes.',
+      'The borrow APY at which net APY equals the unlevered collateral APY is the collateral APY itself, at every leverage, so it is not shown separately.',
+    ],
+  },
+  'liquidation-buffer': {
+    group: 'lending',
+    label: 'Liquidation buffer',
+    definition:
+      'How far the collateral’s price can fall against the loan asset, from today’s price, before the position can be liquidated.',
+    formula:
+      'LTV used = (L − 1) ÷ L.\nBuffer = 1 − LTV used ÷ liquidation LTV.\nLiquidation LTV: the LLTV on Morpho, the liquidation threshold on Tydro.',
+    unit: 'percent',
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Morpho and Tydro',
+        detail: 'The chosen leverage and the market’s liquidation LTV.',
+      },
+    ],
+    caveats: [
+      'Assumes the oracle follows the collateral’s market price one for one. A stale or manipulated oracle, or a depeg the oracle does not see, moves liquidation without this number changing.',
+      'Interest accrues on the debt, so the buffer shrinks over time.',
+      'Zero at max leverage on Morpho.',
+    ],
+  },
+  'worst-drawdown': {
+    group: 'lending',
+    label: 'Worst drawdown',
+    definition:
+      'The largest fall from a peak to a later low in the collateral product’s stored price series, with the two dates.',
+    formula: 'max over days t of (1 − price(t) ÷ highest price before or on t).',
+    unit: 'percent',
+    window:
+      'All the history we store for the product, its NAV or share price series. Each row states the days: “NAV-based, N days of history”. 0.0% means no fall in that history.',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Midas, Accountable and Avant',
+        detail: 'Daily NAV (feed answers) or share price (ERC-4626 reads and events).',
+      },
+      { kind: 'morpho-api', scope: 'Morpho vaults', detail: 'Daily share price, last 90 days.' },
+    ],
+    caveats: [
+      'A NAV or share price, not a market price: a secondary-market depeg, or a delay between NAV updates and trading, does not appear here.',
+      'Short histories understate it. A dash means we hold fewer than two points.',
+      'Past falls say nothing about future ones.',
+    ],
+  },
+  'available-to-borrow': {
+    group: 'lending',
+    label: 'Available to borrow',
+    definition: 'Loan assets supplied to this market and not yet borrowed.',
+    formula: '(total supply assets − total borrow assets) × loan token USD price.',
+    unit: 'USD',
+    sources: [
+      {
+        kind: 'morpho-api',
+        scope: 'Morpho',
+        detail: 'Market state and the loan token price.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Tydro (Ink)',
+        detail: 'aToken supply − variable debt at one block, priced with the Aave oracle.',
+      },
+    ],
+    caveats: [
+      'Morpho: does not include liquidity that vaults could move into the market, so a borrower may reach more than this.',
+      'Tydro reserves show it as available liquidity, in the reserve asset, also capped by the borrow cap.',
+      'Empty when the API has no price for the loan token.',
+    ],
+  },
+  'total-supplied': {
+    group: 'lending',
+    label: 'Total supplied',
+    definition: 'The USD value of loan assets supplied to this market.',
+    formula: 'total supply assets × loan token USD price.',
+    unit: 'USD',
+    sources: [
+      { kind: 'morpho-api', scope: 'Morpho', detail: 'Market state and the loan token price.' },
+      {
+        kind: 'on-chain',
+        scope: 'Tydro (Ink)',
+        detail: 'aToken total supply at one block × Aave oracle price.',
+      },
+    ],
+    caveats: [
+      'Empty when the API has no price for the loan token.',
+      'Tydro uses the price the pool itself uses for liquidations, which can differ from a market price.',
+    ],
+  },
+  coverage: {
+    group: 'quality',
+    label: 'Coverage and backfill',
+    definition:
+      'How much of a product’s on-chain history our indexer has read. Numbers that depend on history stay hidden until it is complete.',
+    formula:
+      'For each contract: (synced block − start block + 1) ÷ (finalized head − start block + 1). A product takes the lowest value among its contracts. Complete at 99.99% or more.',
+    unit: 'percent',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'All on-chain products',
+        detail: 'Indexer progress per contract against the latest finalized block of each chain.',
+      },
+    ],
+    caveats: [
+      'Gated while incomplete: Midas TVL, net APY, flows, holders, price history and sparkline. A partial history would show drops that never happened.',
+      'Accountable TVL, APY and capacity come from its API and show regardless. Its price history, holders and flows wait for coverage.',
+      'We index only finalized blocks, so on-chain numbers trail the chain head by minutes.',
+    ],
+  },
+} as const satisfies Record<string, MetricDef>;
+
+export type MetricId = keyof typeof defs;
+
+export interface Metric extends MetricDef {
+  id: MetricId;
+}
+
+export const METRICS: Metric[] = (Object.entries(defs) as [MetricId, MetricDef][]).map(([id, d]) =>
+  Object.assign({ id }, d),
+);
+
+const byId = new Map<string, Metric>(METRICS.map((m) => [m.id, m]));
+
+export function metric(id: MetricId): Metric {
+  return byId.get(id)!;
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bearing",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Apex is a Worker custom domain; www 308s to it via the www-to-apex Worker.
+  "routes": [{ "pattern": "bearinginsider.com", "custom_domain": true }],
+  "assets": { "binding": "ASSETS", "directory": ".open-next/assets" },
+  // DB is in Europe: run the Worker near it instead of near the visitor.
+  // "placement": { "mode": "smart" },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bearing" }],
+  "kv_namespaces": [
+    // KV namespace bearing-cache.
+    { "binding": "NEXT_INC_CACHE_KV", "id": "853484fd0c58489f8c0d95a6701b22ce" },
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      // Hyperdrive bearing-db → Workers VPC service bearing-db → tunnel → Postgres on the VPS.
+      "id": "14119b617d6a42df9e9946958e1db2dc",
+      // Local `cf:preview` only. Prefer the env var instead of putting a password here:
+      //   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=$DATABASE_URL
+      "localConnectionString": "postgres://bearing:unused@localhost:5432/bearing",
+    },
+  ],
+  // Fair-use limits. Per location,
+  // eventually consistent. Keep the numbers in step with LIMITS in src/lib/api/limits.ts.
+  // namespace_id must be unique within the Cloudflare account: 41001-41006 are ours.
+  "ratelimits": [
+    { "name": "RL_STANDARD", "namespace_id": "41001", "simple": { "limit": 20, "period": 60 } },
+    {
+      "name": "RL_STANDARD_KEYED",
+      "namespace_id": "41002",
+      "simple": { "limit": 600, "period": 60 },
+    },
+    { "name": "RL_HEAVY", "namespace_id": "41003", "simple": { "limit": 20, "period": 60 } },
+    { "name": "RL_HEAVY_KEYED", "namespace_id": "41004", "simple": { "limit": 200, "period": 60 } },
+    { "name": "RL_MCP", "namespace_id": "41005", "simple": { "limit": 20, "period": 60 } },
+    { "name": "RL_MCP_KEYED", "namespace_id": "41006", "simple": { "limit": 600, "period": 60 } },
+  ],
+  // Layer 8: one data point per API request, no IPs.
+  "analytics_engine_datasets": [{ "binding": "API_USAGE", "dataset": "bearinginsider_api" }],
+}

@@ -1,0 +1,722 @@
+import { afterLastRebase, curatedIncidentsForProduct } from '@bearing/core';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Suspense, type ReactNode } from 'react';
+import { AsOf } from '@/components/as-of';
+import { ComparePicker, type PickItem } from '@/components/compare-picker';
+import { HistoryChart, type HistorySeries } from '@/components/compare/history-chart';
+import { SERIES_COLORS } from '@/lib/palette';
+import { PageHeader } from '@/components/page-header';
+import { CompareSkeleton } from '@/components/skeletons/compare';
+import {
+  Avatar,
+  Card,
+  CardHeader,
+  ChainMark,
+  CuratorMark,
+  Marked,
+  ProviderMark,
+} from '@/components/ui';
+import { getUniverse, type ApySource, type Universe, type VaultSummary } from '@/lib/data';
+import { getProductEvents, providerCoverage } from '@/lib/events';
+import { getProductFacts, type ProductFacts } from '@/lib/facts';
+import { EXIT_LABEL, STATUS_LABEL, accessLabel } from '@/lib/filters';
+import {
+  CATEGORY_LABEL,
+  chainLabel,
+  date,
+  initials,
+  ISSUER_RUN,
+  pct,
+  PROVIDER_NAME,
+  usd,
+} from '@/lib/format';
+import { getTerms } from '@/lib/terms';
+import { productLogo } from '@/lib/logos';
+import { listedOf } from '@/lib/overview';
+import { getReturns, type ReturnsReady } from '@/lib/returns';
+import { getVaultDetail, type VaultDetail } from '@/lib/vault';
+
+export const metadata: Metadata = {
+  title: 'Compare vaults',
+  robots: { index: false, follow: true },
+};
+
+const MAX = 4;
+const DAY = 86_400_000;
+const stamp = (v: string | number) =>
+  `${new Date(v).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
+const APY_SOURCE: Record<ApySource, string> = {
+  'nav-30d': 'annualised 30-day NAV change',
+  'accountable-api': 'net APY as the Accountable API reports it',
+  'morpho-api': 'Morpho API, realized share-price APY after fees, no rewards',
+  'morpho-onchain': 'realized 30-day share-price APY after fees, read on-chain, no rewards',
+  'share-price-7d': 'annualised 7-day share-price change',
+  'share-price-30d': 'annualised 30-day share-price change',
+  'lagoon-api': 'Lagoon 30-day share-price rate, compounded',
+  'euler-api': 'supply rate now, from the interest rate model',
+  'kamino-api': 'Kamino 30-day tokens-per-share growth, annualised',
+  'upshift-api': 'Upshift realised APY over its default window (7 or 30 days)',
+  'nest-api': 'Realised 30d APY from Nest’s daily share price on Plume',
+};
+
+export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
+  return (
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
+      <PageHeader
+        title="Compare vaults"
+        exports={false}
+        subtitle="Facts side by side, each with its source and as-of time"
+      />
+      <Suspense fallback={<CompareSkeleton max={MAX} />}>
+        <Compare searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+interface Col {
+  v: VaultSummary;
+  detail: VaultDetail | null;
+  facts: ProductFacts | null;
+  /** Documented incidents that name the product, dated in the last 90 days. */
+  incidents90d: number;
+  /** Rule-detected events (unverified) in the last 90 days. Null when the read failed. */
+  detected90d: number | null;
+  curated: number;
+  asOf: string | number;
+  terms: Awaited<ReturnType<typeof getTerms>>[string] | undefined;
+  /** Our own windows from the price series, as on the vault page. Null when not ready. */
+  returns: ReturnsReady | null;
+}
+
+function asOfOf(v: VaultSummary, u: Universe): string | number {
+  return (
+    v.accountable?.fetchedAt ??
+    v.lagoon?.fetchedAt ??
+    v.euler?.fetchedAt ??
+    v.atoma?.fetchedAt ??
+    (v.morpho ? u.morphoFetchedAt : null) ??
+    v.chains
+      .map((c) => u.heads[c]?.at)
+      .filter((x): x is string => Boolean(x))
+      .toSorted()
+      .at(-1) ??
+    u.now
+  );
+}
+
+async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['searchParams'] }) {
+  const sp = await searchParams;
+  const raw = Array.isArray(sp.slugs) ? sp.slugs[0] : sp.slugs;
+  const asked = [
+    ...new Set(
+      (raw ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, MAX);
+  const u = await getUniverse();
+  const vaults = asked.flatMap((s) => u.vaults.find((v) => v.slug === s) ?? []);
+  const unknown = asked.filter((s) => !vaults.some((v) => v.slug === s));
+  const picker = (
+    <ComparePicker items={pickItems(u)} selected={vaults.map((v) => v.slug)} max={MAX} />
+  );
+
+  if (vaults.length === 0)
+    return (
+      <>
+        {unknown.length ? (
+          <p className="text-[14px] text-muted">Not found: {unknown.join(', ')}.</p>
+        ) : null}
+        {picker}
+      </>
+    );
+
+  const terms = await getTerms(u);
+  const cols: Col[] = await Promise.all(
+    vaults.map(async (v): Promise<Col> => {
+      const [detail, facts, events] = await Promise.all([
+        getVaultDetail(v.slug).catch(() => null),
+        getProductFacts(v.slug).catch(() => null),
+        getProductEvents(v.slug, 300).catch(() => null),
+      ]);
+      const r = detail ? await getReturns(v.slug, detail).catch(() => null) : null;
+      return {
+        v,
+        detail,
+        returns: r?.status === 'ready' ? r : null,
+        facts,
+        incidents90d: curatedIncidentsForProduct(v.slug).filter(
+          (i) => Date.parse(`${i.date}T00:00:00Z`) >= u.now - 90 * DAY,
+        ).length,
+        detected90d: events
+          ? events.filter((e) => e.category === 'detected' && Date.parse(e.at) >= u.now - 90 * DAY)
+              .length
+          : null,
+        curated: curatedIncidentsForProduct(v.slug).length,
+        asOf: asOfOf(v, u),
+        terms: terms[v.slug],
+      };
+    }),
+  );
+
+  const rows = buildRows(cols, u);
+  const colored = cols.map((c, i) => ({ c, color: SERIES_COLORS[i % SERIES_COLORS.length]! }));
+  const priceLines: HistorySeries[] = colored.map(({ c, color }) => ({
+    slug: c.v.slug,
+    name: c.v.name,
+    color,
+    points: levelSeries(c),
+  }));
+  const apyLines: HistorySeries[] = priceLines.map((s) => ({ ...s, points: rollingApy(s.points) }));
+  const units = [...new Set(cols.map((c) => c.v.denomination))];
+  const href = (slugs: string[]) => `/compare?slugs=${slugs.join(',')}`;
+
+  return (
+    <>
+      {unknown.length ? (
+        <p className="text-[14px] text-muted">
+          Not found: {unknown.join(', ')}. They are left out.
+        </p>
+      ) : null}
+      {picker}
+      <AsOf source="each vault’s provider API or on-chain reads" at={u.updatedAt} className="px-1">
+        The As of row gives each vault’s own read time.
+      </AsOf>
+
+      <Card>
+        {/* No sideways scroll: wide, it is a grid with one column per vault. Narrow, each fact stacks
+            its values, one per vault with the vault's name above, so every number stays on screen. */}
+        <div className="@container">
+          <table className="block w-full text-[14px] @min-[880px]:table @min-[880px]:table-fixed">
+            <colgroup>
+              <col className="@min-[880px]:w-[150px]" />
+              {cols.map((c) => (
+                <col key={c.v.slug} />
+              ))}
+            </colgroup>
+            <thead className="block @min-[880px]:table-header-group">
+              <tr className="block border-b border-rule bg-wash text-left @min-[880px]:table-row">
+                <th className="hidden py-3 pr-3 pl-4 align-top text-[13px] font-medium text-muted sm:pl-5 lg:pl-7 @min-[880px]:table-cell">
+                  Vault
+                </th>
+                {cols.map((c) => (
+                  <th
+                    key={c.v.slug}
+                    scope="col"
+                    className="block px-4 py-3 text-left align-top font-medium wrap-anywhere sm:px-5 @min-[880px]:table-cell @min-[880px]:px-3 @min-[880px]:sm:px-3"
+                  >
+                    <Link
+                      href={`/vaults/${c.v.slug}`}
+                      className="flex items-center gap-2.5 text-ink hover:text-accent"
+                    >
+                      <Avatar
+                        text={initials(c.v.name)}
+                        src={productLogo(c.v)}
+                        tone="soft"
+                        size={28}
+                      />
+                      <span className="min-w-0">{c.v.name}</span>
+                    </Link>
+                    <Link
+                      href={href(vaults.filter((x) => x.slug !== c.v.slug).map((x) => x.slug))}
+                      className="mt-1 inline-flex min-h-11 items-center text-[13px] font-normal text-muted hover:text-ink sm:min-h-0"
+                    >
+                      Remove from comparison
+                    </Link>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="block @min-[880px]:table-row-group">
+              {rows.map((r) => (
+                <tr
+                  key={r.label}
+                  className="block border-b border-rule align-top last:border-0 @min-[880px]:table-row"
+                >
+                  <th
+                    scope="row"
+                    className="block px-4 pt-3 text-left text-[13px] font-medium text-muted sm:px-5 lg:pl-7 @min-[880px]:table-cell @min-[880px]:py-3 @min-[880px]:pr-3 @min-[880px]:pl-5"
+                  >
+                    {r.label}
+                  </th>
+                  {r.cells.map((cell, i) => (
+                    <td
+                      key={cols[i]!.v.slug}
+                      className="block px-4 py-2 wrap-anywhere text-ink sm:px-5 @min-[880px]:table-cell @min-[880px]:px-3 @min-[880px]:py-3"
+                    >
+                      <span className="block text-[12px] text-muted @min-[880px]:hidden">
+                        {cols[i]!.v.name}
+                      </span>
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
+          Add up to {MAX} vaults. Figures are each vault’s own, with the method shown under each
+          value; where two vaults measure a number differently, the difference is the point. Holders
+          and top-10 share come from indexed Transfer events and exist only for vaults whose share
+          token we index.
+        </p>
+      </Card>
+
+      <Card>
+        <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
+          <CardHeader
+            title="Share price or NAV, indexed to 100"
+            subtitle="Each line is rebased to 100 on a shared first day, or on its own first day when vaults differ in age"
+          />
+        </div>
+        <div className="px-4 pb-5 sm:px-5 lg:px-7">
+          <HistoryChart
+            series={priceLines}
+            mode="index"
+            now={u.now}
+            label="Share price or NAV of the selected vaults, indexed to 100"
+          />
+        </div>
+        <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
+          Daily NAV (Midas) or share price (vaults) from each vault’s own series, as on its page.
+          {units.length > 1
+            ? ` These vaults are priced in different units (${units.join(', ')}); each line is indexed in its own unit, so levels compare growth, not dollar value.`
+            : ''}{' '}
+          A vault without a usable series is named in the legend and not drawn.
+        </p>
+      </Card>
+
+      <Card>
+        <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
+          <CardHeader
+            title="APY history"
+            subtitle="Rolling 30-day change of the share price or NAV, annualised"
+          />
+        </div>
+        <div className="px-4 pb-5 sm:px-5 lg:px-7">
+          <HistoryChart
+            series={apyLines}
+            mode="apy"
+            now={u.now}
+            label="Rolling 30-day annualised APY of the selected vaults"
+          />
+        </div>
+        <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
+          Computed from the same price series, so it is our own measure and can differ from the net
+          APY in the table, which each provider states by its own method. A point needs a price
+          about 30 days earlier; vaults with a shorter or sparser history start later. Rewards are
+          not included.
+        </p>
+      </Card>
+    </>
+  );
+}
+
+const DAY_MS = 86_400_000;
+
+/** A vault's daily price level; Midas NAV is cut at its last re-denomination, as on the vault page. */
+function levelSeries(c: Col): { day: number; v: number }[] {
+  const raw = c.detail?.priceSeries ?? [];
+  if (c.v.provider !== 'midas') return raw;
+  return afterLastRebase(raw.map((p) => ({ t: p.day, nav: p.v }))).series.map((p) => ({
+    day: p.t,
+    v: p.nav,
+  }));
+}
+
+/** Trailing 30-day annualised change at each point that has a price 30 to 37 days before it. */
+function rollingApy(points: { day: number; v: number }[]): { day: number; v: number }[] {
+  const out: { day: number; v: number }[] = [];
+  let j = 0;
+  for (const p of points) {
+    while (j + 1 < points.length && points[j + 1]!.day <= p.day - 30 * DAY_MS) j++;
+    const base = points[j]!;
+    const span = (p.day - base.day) / DAY_MS;
+    if (span < 30 || span > 37 || base.v <= 0) continue;
+    const apy = (p.v / base.v) ** (365 / span) - 1;
+    if (Number.isFinite(apy)) out.push({ day: p.day, v: apy });
+  }
+  return out;
+}
+
+const Sub = ({ children }: { children: ReactNode }) => (
+  <span className="mt-0.5 block text-[12px] leading-snug text-muted">{children}</span>
+);
+const Dash = () => <span className="text-faint">—</span>;
+const Val = ({ children }: { children: ReactNode }) => (
+  <span className="font-mono tabular-nums">{children}</span>
+);
+
+function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[] }[] {
+  const row = (label: string, f: (c: Col) => ReactNode) => ({ label, cells: cols.map(f) });
+  return [
+    row('Provider', (c) => {
+      const name = PROVIDER_NAME[c.v.provider] ?? c.v.provider;
+      return <Marked mark={<ProviderMark id={c.v.provider} name={name} />}>{name}</Marked>;
+    }),
+    row('Curator', (c) =>
+      ISSUER_RUN.has(c.v.provider) ? (
+        <span className="text-muted">Issued by {PROVIDER_NAME[c.v.provider] ?? c.v.provider}</span>
+      ) : c.v.curator ? (
+        <Marked mark={<CuratorMark name={c.v.curator} />}>
+          <Link
+            href={`/vaults?curator=${encodeURIComponent(c.v.curator)}&all=1`}
+            className="hover:text-accent hover:underline"
+          >
+            {c.v.curator}
+          </Link>
+        </Marked>
+      ) : (
+        <Dash />
+      ),
+    ),
+    row('Category', (c) => CATEGORY_LABEL[c.v.category] ?? c.v.category),
+    row('Chains', (c) => (
+      <span className="flex flex-wrap gap-x-3 gap-y-1">
+        {c.v.chains.map((id) => (
+          <Marked key={id} mark={<ChainMark chainId={id} name={chainLabel(id)} />}>
+            {chainLabel(id)}
+          </Marked>
+        ))}
+      </span>
+    )),
+    row('Net APY', (c) =>
+      c.v.netApy === null ? (
+        <Dash />
+      ) : (
+        <>
+          <Val>{pct(c.v.netApy)}</Val>
+          {c.v.apySource ? <Sub>{APY_SOURCE[c.v.apySource]}</Sub> : null}
+        </>
+      ),
+    ),
+    row('APY, 7 days', (c) => {
+      const v = c.v;
+      const x = v.accountable?.apy7d ?? v.lagoon?.apr7d ?? null;
+      const own = c.returns?.apy7 ?? null;
+      if (x === null && own)
+        return (
+          <>
+            <Val>{pct(own.apy)}</Val>
+            <Sub>
+              {c.returns!.measure} change over {Math.round(own.actualDays)} days to {date(own.toT)},
+              annualised
+            </Sub>
+          </>
+        );
+      return x === null ? (
+        <Dash />
+      ) : (
+        <>
+          <Val>{pct(x)}</Val>
+          <Sub>{v.accountable ? 'Accountable API' : 'Lagoon linear net APR'}</Sub>
+        </>
+      );
+    }),
+    row('APY, 30 days', (c) => {
+      const v = c.v;
+      const x =
+        v.accountable?.apy30d ??
+        (v.morpho ? v.apyWindows?.d30 : null) ??
+        v.lagoon?.apy30d ??
+        (v.apySource === 'nav-30d' || v.apySource === 'share-price-30d' ? v.netApy : null);
+      return x === null ? (
+        <Dash />
+      ) : (
+        <>
+          <Val>{pct(x)}</Val>
+          <Sub>
+            {v.accountable
+              ? 'Accountable API'
+              : v.morpho
+                ? 'Morpho API, realized'
+                : v.lagoon
+                  ? 'Lagoon, compounded'
+                  : 'Annualised change over 30 days'}
+          </Sub>
+        </>
+      );
+    }),
+    row('Return since inception', (c) => {
+      const x = c.v.lagoon?.returnSinceInception ?? null;
+      const own = c.returns?.periodic.sinceInception ?? null;
+      if (x === null && own)
+        return (
+          <>
+            <Val>{pct(own.ret)}</Val>
+            <Sub>
+              {c.returns!.measure} change {date(own.fromT)} – {date(own.toT)}, not annualised
+            </Sub>
+          </>
+        );
+      return x === null ? (
+        <Dash />
+      ) : (
+        <>
+          <Val>{pct(x)}</Val>
+          <Sub>Lagoon share price change, not annualised</Sub>
+        </>
+      );
+    }),
+    row('TVL', (c) =>
+      c.v.tvlUsd !== null ? (
+        <Val>{usd(c.v.tvlUsd)}</Val>
+      ) : (
+        <>
+          <Dash />
+          <Sub>
+            {c.v.tvlGap === 'backfill'
+              ? 'History still backfilling'
+              : c.v.tvlGap === 'no-nav'
+                ? 'No NAV on record'
+                : c.v.tvlGap === 'no-price'
+                  ? 'No USD price for the quote unit'
+                  : 'Not stated'}
+          </Sub>
+        </>
+      ),
+    ),
+    row('Holders', (c) =>
+      c.detail?.holders ? (
+        <Val>{c.detail.holders.count.toLocaleString('en-US')}</Val>
+      ) : (
+        <>
+          <Dash />
+          <Sub>Share token not indexed</Sub>
+        </>
+      ),
+    ),
+    row('Top 10 holders’ share', (c) =>
+      c.detail?.holders ? (
+        <>
+          <Val>{pct(c.detail.holders.top10Share, 1)}</Val>
+          <Sub>Of supply, from Transfer events</Sub>
+        </>
+      ) : (
+        <Dash />
+      ),
+    ),
+    row('Exit', (c) =>
+      c.terms ? (
+        <>
+          {EXIT_LABEL[c.terms.exit]}
+          {c.terms.exitBasis ? <Sub>{c.terms.exitBasis}</Sub> : null}
+        </>
+      ) : (
+        <Dash />
+      ),
+    ),
+    row('Access', (c) =>
+      c.terms ? (
+        <>
+          {accessLabel(c.terms.access)}
+          {c.terms.accessBasis ? <Sub>{c.terms.accessBasis}</Sub> : null}
+        </>
+      ) : (
+        <Dash />
+      ),
+    ),
+    row('Deposit status', (c) =>
+      c.terms ? (
+        <>
+          {STATUS_LABEL[c.terms.status]}
+          {c.terms.statusBasis ? <Sub>{c.terms.statusBasis}</Sub> : null}
+        </>
+      ) : (
+        <Dash />
+      ),
+    ),
+    row('Fees', (c) => <Fees c={c} />),
+    row('Capacity used', (c) =>
+      c.v.capacityUsed === null ? (
+        <Dash />
+      ) : (
+        <>
+          <Val>{pct(c.v.capacityUsed, 0)}</Val>
+          <Sub>Of the deposit cap the source states</Sub>
+        </>
+      ),
+    ),
+    row('Price or NAV source', (c) =>
+      c.detail ? (
+        <>
+          {c.detail.priceLabel}
+          <Sub>{c.detail.priceSource}</Sub>
+        </>
+      ) : (
+        <Dash />
+      ),
+    ),
+    row('Contract control', (c) => <Control facts={c.facts} />),
+    row('Incidents, last 90 days', (c) => (
+      <>
+        <Val>{c.incidents90d}</Val> documented
+        <Sub>Curated notes that name this product and are dated in the period.</Sub>
+        {c.curated > 0 ? (
+          <Sub>
+            <Link href="/incidents" className="text-accent hover:underline">
+              {c.curated} documented {c.curated === 1 ? 'incident' : 'incidents'} name this product
+              in all
+            </Link>
+          </Sub>
+        ) : null}
+      </>
+    )),
+    row('Detected, unverified, last 90 days', (c) => {
+      const cov = providerCoverage(c.v.provider);
+      return (
+        <>
+          <Val>{c.detected90d ?? '—'}</Val> found by rules
+          <Sub>
+            {cov
+              ? `Automatic rules for ${PROVIDER_NAME[c.v.provider]}. Not verified, not incidents.`
+              : `${PROVIDER_NAME[c.v.provider]} is not covered by detection, so 0 says nothing.`}
+          </Sub>
+        </>
+      );
+    }),
+    row('As of', (c) => (
+      <>
+        <Val>{stamp(c.asOf)}</Val>
+        <Sub>{asOfNote(c.v, u)}</Sub>
+      </>
+    )),
+  ];
+}
+
+function asOfNote(v: VaultSummary, u: Universe): string {
+  if (v.accountable) return 'Accountable API snapshot';
+  if (v.lagoon) return 'Lagoon API snapshot';
+  if (v.euler) return 'Euler API snapshot';
+  if (v.atoma) return 'On-chain read';
+  if (v.morpho) return u.morphoFetchedAt ? 'Morpho API snapshot' : 'No snapshot time';
+  return 'Latest finalized block the indexer has for its chains';
+}
+
+function Fees({ c }: { c: Col }) {
+  const v = c.v;
+  const parts: [string, number | null][] = v.morpho
+    ? [
+        ['Performance', v.morpho.performanceFee],
+        ['Management', v.morpho.managementFee],
+      ]
+    : v.lagoon
+      ? [
+          ['Management', v.lagoon.fees.management],
+          ['Performance', v.lagoon.fees.performance],
+          ['Protocol', v.lagoon.fees.protocol],
+          ['Entry', v.lagoon.fees.entry],
+          ['Exit', v.lagoon.fees.exit],
+        ]
+      : v.euler
+        ? [['Interest fee', v.euler.interestFee]]
+        : v.accountable
+          ? [['Performance', v.accountable.performanceFee]]
+          : [];
+  const shown = parts.filter(([, x]) => x !== null) as [string, number][];
+  const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
+  if (shown.length === 0 && !instant)
+    return (
+      <>
+        <Dash />
+        <Sub>Not stated by the source we read</Sub>
+      </>
+    );
+  return (
+    <>
+      {shown.map(([k, x]) => (
+        <span key={k} className="block">
+          {k} <Val>{pct(x, 2)}</Val>
+        </span>
+      ))}
+      {instant ? (
+        <span className="block">
+          Instant redemption fee <Val>{instant.value}</Val>
+        </span>
+      ) : null}
+      <Sub>
+        {v.morpho
+          ? 'Morpho API'
+          : v.lagoon
+            ? 'Lagoon API'
+            : v.euler
+              ? 'Euler API'
+              : v.accountable
+                ? 'Accountable API'
+                : 'Redemption vault contract'}
+      </Sub>
+    </>
+  );
+}
+
+function Control({ facts }: { facts: ProductFacts | null }) {
+  const contracts = facts?.contracts ?? [];
+  if (contracts.length === 0)
+    return (
+      <>
+        <Dash />
+        <Sub>No contract facts read yet</Sub>
+      </>
+    );
+  const withCode = contracts.filter((r) => r.facts.kind !== 'morpho-oracle');
+  const upgradeable = withCode.filter(
+    (r) =>
+      (r.facts.kind === 'vault' || r.facts.kind === 'token') &&
+      r.facts.proxy.pattern !== 'none' &&
+      r.facts.proxy.pattern !== 'unknown',
+  ).length;
+  const controllers = new Set(
+    withCode.flatMap((r) =>
+      r.facts.kind === 'vault' || r.facts.kind === 'token'
+        ? r.facts.controllers.map((x) => x.address.toLowerCase())
+        : [],
+    ),
+  );
+  const paused = withCode.filter(
+    (r) => (r.facts.kind === 'vault' || r.facts.kind === 'token') && r.facts.paused === true,
+  ).length;
+  const timelocks = [...(facts?.admins.values() ?? [])].filter((a) => a.facts.timelock).length;
+  return (
+    <>
+      <span className="block">
+        <Val>{withCode.length}</Val> contracts read
+      </span>
+      <span className="block">
+        <Val>{upgradeable}</Val> behind an upgradeable proxy
+      </span>
+      <span className="block">
+        <Val>{controllers.size}</Val> controller {controllers.size === 1 ? 'address' : 'addresses'}
+        {timelocks ? `, ${timelocks} timelocked` : ''}
+      </span>
+      {paused ? <span className="block">{paused} reporting paused</span> : null}
+      <Sub>Read from the chain, six-hourly. The vault page has each address.</Sub>
+    </>
+  );
+}
+
+/** Every listed vault, largest first, with what the picker shows and searches. */
+function pickItems(u: Universe): PickItem[] {
+  return listedOf(u)
+    .toSorted((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0))
+    .map((v) => {
+      const provider = PROVIDER_NAME[v.provider] ?? v.provider;
+      const chains = v.chains.map(chainLabel);
+      const category = CATEGORY_LABEL[v.category] ?? v.category;
+      return {
+        slug: v.slug,
+        name: v.name,
+        meta: [provider, chains.join(', '), category].filter(Boolean).join(' · '),
+        haystack: [v.name, provider, v.curator ?? '', ...chains, category, v.slug]
+          .join(' ')
+          .toLowerCase(),
+        apy: pct(v.netApy),
+        tvl: usd(v.tvlUsd),
+        logo: productLogo(v),
+      };
+    });
+}

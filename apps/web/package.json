@@ -1,0 +1,49 @@
+{
+  "name": "@bearing/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "dev:vps": "bash scripts/dev-vps.sh",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc -p .",
+    "sync:logos": "bun scripts/sync-logos.ts && prettier --write src/lib/logos.generated.ts",
+    "sync:chain-logos": "bun scripts/sync-chain-logos.ts && prettier --write src/lib/chain-logos.generated.ts scripts/chain-logo-sources.json",
+    "sync:token-logos": "bun scripts/sync-token-logos.ts && prettier --write src/lib/token-logos.generated.ts",
+    "sync:equity-logos": "bun scripts/sync-equity-logos.ts && prettier --write src/lib/equity-logos.generated.ts scripts/equity-logo-sources.json",
+    "cf:build": "CLOUDFLARE_BUILD=1 next build && node scripts/patch-open-next.mjs pre && CLOUDFLARE_BUILD=1 opennextjs-cloudflare build --skipNextBuild && node scripts/patch-open-next.mjs post",
+    "cf:preview": "opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare deploy",
+    "audit:site": "node scripts/site-audit.mjs",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+  },
+  "dependencies": {
+    "@bearing/chains": "workspace:*",
+    "@bearing/core": "workspace:*",
+    "@bearing/db": "workspace:*",
+    "@bearing/registry": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "1.87.0",
+    "motion": "15.0.1",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.19",
+    "@tailwindcss/turbopack": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "playwright-core": "1.65.1",
+    "sharp": "0.35.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "7.0.2",
+    "wrangler": "4.170.0"
+  }
+}

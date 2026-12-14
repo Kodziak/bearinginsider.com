@@ -1,0 +1,2111 @@
+import 'server-only';
+import { CHAINS } from '@bearing/chains';
+import {
+  afterLastRebase,
+  apy as trailingApy,
+  type Apy,
+  aaveSnapshotSchema,
+  dropNavOutliers,
+  navBelowHigh,
+  returnSinceFirst,
+  type BelowHigh,
+  type NavSample,
+  AAVE_MARKETS_SOURCE,
+  atomaSnapshotSchema,
+  atomaVenueLabel,
+  ATOMA_VAULTS_SOURCE,
+  kaminoHistorySnapshotSchema,
+  kaminoSnapshotSchema,
+  kaminoVaultSlug,
+  KAMINO_HISTORY_SOURCE,
+  KAMINO_VAULTS_SOURCE,
+  SOLANA_CHAIN_ID,
+  upshiftSnapshotSchema,
+  nestSnapshotSchema,
+  nestVaultSlug,
+  NEST_VAULTS_SOURCE,
+  nestClosedDays,
+  PLUME_CHAIN_ID,
+  upshiftVaultSlug,
+  UPSHIFT_VAULTS_SOURCE,
+  eulerSnapshotSchema,
+  eulerVaultSlug,
+  EULER_VAULTS_SOURCE,
+  lagoonSnapshotSchema,
+  lagoonVaultSlug,
+  LAGOON_VAULTS_SOURCE,
+  merklKey,
+  merklRewardsSnapshotSchema,
+  MERKL_REWARDS_SOURCE,
+  morphoVaultSlug,
+  morphoVaultsSnapshotSchema,
+  MORPHO_VAULTS_SOURCE,
+  yieldBreakdown,
+  type AaveEarnProduct,
+  type AaveSnapshot,
+  type AtomaSnapshot,
+  type AtomaVault,
+  type EulerSnapshot,
+  type EulerVault,
+  type KaminoHistorySnapshot,
+  type KaminoSnapshot,
+  type KaminoVault,
+  type LagoonSnapshot,
+  type LagoonVault,
+  type MerklPoints,
+  type MerklRewardItem,
+  type MorphoVault,
+  type UpshiftSnapshot,
+  type UpshiftVault,
+  type NestSnapshot,
+  type NestVault,
+  type YieldBreakdown,
+  type YieldIncentive,
+} from '@bearing/core';
+import { pipelineState, sources } from '@bearing/db';
+import {
+  EULER_CATEGORY,
+  KAMINO_CATEGORY,
+  curatorsInName,
+  lagoonCategory,
+  PRODUCT_CATEGORY,
+  PRODUCTS,
+  resolveCurator,
+  upshiftCategory,
+  nestCategory,
+  uniqueCurators,
+  curatorById,
+  type Curator,
+  type Category,
+  type Product,
+  type Provider,
+} from '@bearing/registry';
+import { sql } from 'drizzle-orm';
+import type { z } from 'zod';
+import { connection } from 'next/server';
+import { getDb } from './db';
+import { TVL_FLOOR_USD } from './floor';
+import { isPublicLoan, isPublicProduct } from './public-products';
+import { memoized } from './request-memo';
+
+/** v0 chains. Accountable also lists BSC, Base, Citrea and Robinhood vaults; those are out of scope. */
+export const V0_CHAINS = [1, 42161, 143] as const;
+/** Ink: Tydro reserves and the Avant products come from the aave:markets snapshot, not from V0_CHAINS. */
+export const INK_CHAIN = 57073;
+/** Lagoon vaults are listed on every chain we index (the pipeline drops the others). */
+export const LAGOON_CHAINS = [...V0_CHAINS, INK_CHAIN] as const;
+/** Euler v2 is deployed on three of the chains we index; it has no Ink deployment. */
+export const EULER_CHAINS = V0_CHAINS;
+export { TVL_FLOOR_USD };
+const MIDAS_FEED_DECIMALS = 8;
+const DAY = 86_400_000;
+
+/** OTHER: an asset we have no USD price or benchmark for (for example WMON, WBNB). */
+export type Denomination = 'USD' | 'BTC' | 'ETH' | 'XAU' | 'EUR' | 'OTHER';
+
+export interface Coverage {
+  /** 0..1, the least-synced contract of the product. */
+  progress: number;
+  complete: boolean;
+}
+
+export interface VaultSummary {
+  slug: string;
+  provider: Provider;
+  name: string;
+  /** Curator or manager (Accountable company_name). Midas is its own issuer. */
+  curator: string | null;
+  category: Category;
+  chains: number[];
+  denomination: Denomination;
+  tvlUsd: number | null;
+  /** Net APY as a ratio (0.0642). Midas: annualised 30d NAV change. Accountable: net_apy as reported. */
+  netApy: number | null;
+  apySource: ApySource | null;
+  /**
+   * Trailing APY over 1, 7 and 30 days from the same share price or NAV as netApy, where the
+   * product has them. The headline stays netApy; these show what a shorter window says. Absent for
+   * products whose source gives one rate only (Euler's current rate, Accountable, Upshift).
+   */
+  apyWindows?: ApyWindows;
+  /**
+   * Midas only, when NAV data exists but netApy is null: 'stale-nav' = the newest NAV update is
+   * over 30 days old; 'no-30d-observation' = no NAV update within 3 days of the window start.
+   */
+  apyMissing?: 'stale-nav' | 'no-30d-observation';
+  /** Base yield and incentives behind netApy. Null when there is no APY. */
+  yield: VaultYield | null;
+  capacityUsed: number | null;
+  /**
+   * Why tvlUsd is null: 'backfill' (history still being indexed, it will appear), 'no-nav' (no
+   * NAV feed or no NAV update on record, it will not appear by waiting), 'no-price' (no USD price
+   * for the quote unit). Absent when TVL is known.
+   */
+  tvlGap?: 'backfill' | 'no-nav' | 'no-price';
+  /** Daily NAV or share price, last 30 days, for sparklines. */
+  spark: number[];
+  netFlows30dUsd: number | null;
+  coverage: Coverage;
+  /** Where the headline numbers come from. */
+  dataSource:
+    | 'on-chain'
+    | 'accountable-api'
+    | 'morpho-api'
+    | 'lagoon-api'
+    | 'euler-api'
+    | 'kamino-api'
+    | 'upshift-api'
+    | 'nest-api';
+  accountable?: AccountableFacts;
+  /** Morpho vaults only: the full snapshot entry (allocations, fees, APY windows, history). */
+  morpho?: MorphoVault;
+  /** Avant products on Ink only: tranche, cooldown, share price and the APY cross-check. */
+  earn?: EarnFacts;
+  /** Atoma vaults on Arbitrum only: on-chain reads at one block plus Atoma's API cross-check. */
+  atoma?: AtomaFacts;
+  /** Lagoon vaults only: the snapshot entry from Lagoon's app API. */
+  lagoon?: LagoonFacts;
+  /** Euler v2 lending vaults only: the snapshot entry from Euler's Data API. */
+  euler?: EulerFacts;
+  /** Kamino Earn vaults (Solana) only: the snapshot entry from Kamino's API. */
+  kamino?: KaminoFacts;
+  /** Upshift vaults only: the snapshot entry from Upshift's REST API. */
+  upshift?: UpshiftFacts;
+  /** Nest (Plume) vaults only: the snapshot entry from Nest's Core API. */
+  nest?: NestFacts;
+  /**
+   * USD of tvlUsd that is shares of other products in the universe (nALPHA holds nOPAL): totals
+   * leave it out so the same dollars are not counted twice. Absent when none.
+   */
+  tvlHeldInListedUsd?: number;
+  /**
+   * Why the product is kept out of rankings (top lists, medians, league table) while it still has
+   * its own page: 'no-data' = neither TVL nor APY is known. Absent when the product ranks normally.
+   */
+  excluded?: 'no-data';
+  /** APY outside 0 to 25%, or positive while the return since launch is negative: shown, but flagged for review. */
+  apyOutlier?: boolean;
+  /**
+   * Set when net APY is a trailing NAV or share-price change and the latest value is more than 1%
+   * below its 90-day high (a fact, not a verdict). `pct` is a ratio of the high (0.097 = 9.7%
+   * below). Products with it stay in TVL rankings and medians but are left out of APY rankings
+   * (apyRankable in rankable.ts).
+   */
+  belowHigh?: BelowHigh;
+  /** Every curator credited for the product, normalised via the curator registry. curator is the first. */
+  curators?: string[];
+  /**
+   * Time of the read behind tvlUsd and netApy: the provider snapshot's fetch time, or for
+   * on-chain products the oldest indexer head among its chains. Absent when unknown.
+   */
+  asOf?: string;
+}
+
+export interface ApyWindows {
+  d1: number | null;
+  d7: number | null;
+  d30: number | null;
+  /**
+   * The observations behind d7 and d30 when we computed them from the product's own series (core
+   * apy). The returns card shows these instead of recomputing, so it and the headline are one
+   * number. Absent when the windows come from a provider API.
+   */
+  spans?: { d7?: Apy | null; d30?: Apy | null };
+}
+
+/**
+ * How netApy is measured.
+ * - 'morpho-onchain': realized 30-day share-price APY of a Morpho vault, read on-chain by our indexer.
+ * - 'share-price-30d': realized 30-day change of an on-chain share price, compounded (Atoma).
+ * - 'lagoon-api': Lagoon's 30-day share-price performance rate, compounded by us.
+ * - 'euler-api': the supply rate an Euler vault pays now, from its interest rate model.
+ * - 'upshift-api': Upshift's realised APY over its default window (7 or 30 days), as the API states it.
+ * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us.
+ */
+export type ApySource =
+  | 'nav-30d'
+  | 'accountable-api'
+  | 'morpho-api'
+  | 'morpho-onchain'
+  | 'share-price-7d'
+  | 'share-price-30d'
+  | 'lagoon-api'
+  | 'euler-api'
+  | 'kamino-api'
+  | 'upshift-api'
+  | 'nest-api';
+
+export type AtomaFacts = AtomaVault & {
+  /** Block the on-chain values were read at. */
+  block: number;
+  blockAt: string;
+  fetchedAt: string;
+};
+
+export type LagoonFacts = LagoonVault & { fetchedAt: string };
+
+export type UpshiftFacts = UpshiftVault & { fetchedAt: string };
+
+export type NestFacts = NestVault & { fetchedAt: string };
+
+export type EulerFacts = EulerVault & {
+  fetchedAt: string;
+  /** False when the rewards call failed at this snapshot: no total then. */
+  rewardsOk: boolean;
+};
+
+export type KaminoFacts = KaminoVault & {
+  fetchedAt: string;
+  /** 'share-price': our 30-day tokens-per-share growth; 'api-30d': Kamino's own apy30d less its stated rewards. */
+  apyBasis: 'share-price' | 'api-30d' | null;
+  marketsOk: boolean;
+};
+
+export interface EarnFacts {
+  tranche: 'senior' | 'junior';
+  /** Where the product is listed, for example 'tydro'. */
+  via: string;
+  address: string;
+  symbol: string;
+  assetSymbol: string;
+  assetAddress: string;
+  cooldownSeconds: number | null;
+  sharePrice: number;
+  sharePrice7dAgo: number | null;
+  /** Window the on-chain APY was measured over, whole-day rounded (7). */
+  apyWindowDays: number | null;
+  apyDerivation: string;
+  /** APY the issuer's own API reports, a cross-check, never used as the net APY. */
+  apyReported: number | null;
+  apyReportedSource: string;
+  totalAssets: number;
+  totalSupply: number;
+  /** Block the on-chain values were read at (the market read of the same snapshot run). */
+  block: number | null;
+  /** Time of that block, ISO, when known. */
+  blockAt: string | null;
+  fetchedAt: string;
+}
+
+export type VaultIncentive = YieldIncentive & {
+  /** 'apr' for Merkl rewards (simple, not compounded); absent means an APY-equivalent. */
+  unit?: 'apr';
+  /** Names what the row is where its form (points, token) alone would mislead, for example 'native yield'. */
+  via?: string;
+  /** Where the number comes from, for example the Merkl opportunity page. */
+  url?: string;
+  /** Shown instead of an APY when the reward has none, e.g. "357 a day" for points. */
+  amount?: string;
+  /** Points campaign figures, for the valuation calculator. */
+  points?: { perDay: number; tvlUsd: number | null };
+};
+
+/** The Merkl campaigns behind a product's rewards. */
+export interface MerklRewards {
+  /** Sum of the reward APR over the live campaigns, ratio. */
+  apr: number;
+  /** Latest end of the live campaigns, unix ms. */
+  endsAt: number | null;
+  /** Merkl opportunity page of the largest campaign. */
+  url: string;
+  /**
+   * Merkl's own estimate of the yield of the underlying position (its `nativeApr`), ratio, null
+   * when Merkl reports none. A second source: never added to the total or to `apr`.
+   */
+  nativeApr: number | null;
+  /** Time of the Merkl snapshot. */
+  fetchedAt: string;
+}
+
+export type VaultYield = Omit<YieldBreakdown, 'incentives'> & {
+  incentives: VaultIncentive[];
+  /**
+   * False when no incentive source covers the product (Midas without a Merkl campaign, or Morpho
+   * when the Merkl snapshot is stale): the base is shown without a total.
+   */
+  incentivesTracked: boolean;
+  /** Where the numbers come from. */
+  source: ApySource;
+  /** Set when Merkl rewards are part of this yield (counted or listed). */
+  merkl?: MerklRewards;
+};
+
+export interface AccountableFacts {
+  id: number;
+  implementation: string;
+  assetSymbol: string;
+  assetDecimals: number;
+  apy7d: number | null;
+  apy30d: number | null;
+  performanceFee: number | null;
+  totalReturn: number | null;
+  capacity: number | null;
+  tvlAsset: number | null;
+  permissionLevel: number | null;
+  canDeposit: boolean | null;
+  isPaused: boolean | null;
+  maturesAt: string | null;
+  depositClosesAt: string | null;
+  verificationLevel: string | null;
+  fetchedAt: string;
+}
+
+export interface Universe {
+  vaults: VaultSummary[];
+  /** Midas on-chain TVL by UTC day, full history. */
+  tvlHistory: { day: number; usd: number }[];
+  /** Slugs of products the issuer does not show publicly: never listed, ranked or counted. */
+  hidden: string[];
+  /**
+   * Morpho vaults with a USD price, with their 90-day daily total assets (asset units) from the
+   * hourly snapshot. The Overview chart extends these with the long history.
+   */
+  morphoSeries: {
+    chainId: number;
+    address: string;
+    priceUsd: number;
+    totalAssets: number;
+    daily: [number, number][];
+  }[];
+  /** Time of the Merkl rewards snapshot, null when there is none. */
+  rewardsFetchedAt: string | null;
+  /** True when the Merkl snapshot is fresh enough to count rewards. */
+  rewardsFresh: boolean;
+  prices: Record<string, number>;
+  heads: Record<number, { finalized: number; at: string }>;
+  accountableFetchedAt: string | null;
+  /** Time of the Morpho vaults snapshot, null when there is none. */
+  morphoFetchedAt: string | null;
+  /** Latest aave:markets snapshot (Tydro reserves and Avant products), null when there is none. */
+  aave: { snapshot: AaveSnapshot; fetchedAt: string } | null;
+  /** Latest atoma:vaults snapshot, null when there is none (provider then hidden). */
+  atoma: { snapshot: AtomaSnapshot; fetchedAt: string } | null;
+  /** Latest lagoon:vaults snapshot, null when there is none (provider then hidden). */
+  lagoon: { snapshot: LagoonSnapshot; fetchedAt: string } | null;
+  /** Latest euler:vaults snapshot, null when there is none (provider then hidden). */
+  euler: { snapshot: EulerSnapshot; fetchedAt: string } | null;
+  /** Latest kamino:vaults snapshot, null when there is none (provider then hidden). */
+  kamino: { snapshot: KaminoSnapshot; fetchedAt: string } | null;
+  /** Latest upshift:vaults snapshot, null when there is none (provider then hidden). */
+  upshift: { snapshot: UpshiftSnapshot; fetchedAt: string } | null;
+  /** Latest nest:vaults snapshot, null when there is none (provider then hidden). */
+  nest: { snapshot: NestSnapshot; fetchedAt: string } | null;
+  updatedAt: string;
+  /** Epoch ms the universe was computed at. Render code uses this instead of Date.now(). */
+  now: number;
+}
+
+/** Curated rule: Midas products quote NAV in their underlying. Name is the signal. */
+export function denominationOf(name: string): Denomination {
+  if (/gold/i.test(name)) return 'XAU';
+  if (/euro/i.test(name)) return 'EUR';
+  if (/BTC/.test(name)) return 'BTC';
+  if (/ETH/.test(name)) return 'ETH';
+  return 'USD';
+}
+
+/** Unit an Accountable vault earns its yield in, from the asset it is denominated in. */
+export function denominationOfAsset(symbol: string): Denomination {
+  const s = symbol.trim();
+  if (/^(a?usd|usd[a-z0-9]*)$/i.test(s)) return 'USD';
+  // Dollar stablecoins whose symbol does not start with USD. Yield-bearing or synthetic dollars
+  // (sUSDe, apxUSD…) are left out on purpose: they are a strategy, not the unit.
+  if (/^(pyusd|rlusd|frxusd|dai|gho|crvusd|lusd|eusd|frax)$/i.test(s)) return 'USD';
+  if (/btc$/i.test(s)) return 'BTC';
+  if (/eth$/i.test(s)) return 'ETH';
+  if (/^(tgld|xau[a-z]*|paxg)$/i.test(s)) return 'XAU';
+  if (/^eur/i.test(s)) return 'EUR';
+  return 'OTHER';
+}
+
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+type Row = Record<string, unknown>;
+async function rows<T extends Row>(query: ReturnType<typeof sql>): Promise<T[]> {
+  return (await getDb().execute(query)) as unknown as T[];
+}
+
+function contractsOf(product: Product, role: string) {
+  return product.deployments.flatMap((d) =>
+    d.contracts
+      .filter((c) => c.role === role)
+      .map((c) => ({ chainId: d.chainId as number, address: c.address.toLowerCase() })),
+  );
+}
+
+/**
+ * Latest Morpho vaults snapshot, parsed. Missing or invalid means Morpho contributes nothing;
+ * this never throws.
+ *
+ * DEV ONLY: when NODE_ENV is 'development' and MORPHO_VAULTS_FIXTURE points to a JSON file
+ * (a MorphoVaultsSnapshot), that file is read instead of the database. It is never active in
+ * production builds or on Workers, where NODE_ENV is 'production'.
+ */
+async function loadMorphoSnapshot() {
+  try {
+    let payload: unknown;
+    let fetchedAt: string | null = null;
+    const fixture = process.env.MORPHO_VAULTS_FIXTURE;
+    if (process.env.NODE_ENV === 'development' && fixture) {
+      const { readFile } = await import('node:fs/promises');
+      payload = JSON.parse(await readFile(fixture, 'utf8'));
+    } else {
+      const r = await rows<{ payload: unknown; fetched_at: Date }>(sql`
+        select payload, fetched_at from api_snapshots where source = ${MORPHO_VAULTS_SOURCE}
+        order by fetched_at desc limit 1`);
+      if (!r[0]) return null;
+      payload = r[0].payload;
+      fetchedAt = new Date(r[0].fetched_at).toISOString();
+    }
+    const parsed = morphoVaultsSnapshotSchema.safeParse(payload);
+    if (!parsed.success) return null;
+    return { snapshot: parsed.data, fetchedAt: fetchedAt ?? parsed.data.fetchedAt };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Latest aave:markets snapshot (Tydro on Ink plus the Avant products), parsed. Missing or invalid
+ * is null; this never throws.
+ *
+ * DEV ONLY: like MORPHO_VAULTS_FIXTURE, AAVE_MARKETS_FIXTURE (a JSON AaveSnapshot) is read instead
+ * of the database when NODE_ENV is 'development'. Never active in production or on Workers.
+ */
+async function loadAaveSnapshot() {
+  try {
+    let payload: unknown;
+    let fetchedAt: string | null = null;
+    const fixture = process.env.AAVE_MARKETS_FIXTURE;
+    if (process.env.NODE_ENV === 'development' && fixture) {
+      const { readFile } = await import('node:fs/promises');
+      payload = JSON.parse(await readFile(fixture, 'utf8'));
+    } else {
+      const r = await rows<{ payload: unknown; fetched_at: Date }>(sql`
+        select payload, fetched_at from api_snapshots where source = ${AAVE_MARKETS_SOURCE}
+        order by fetched_at desc limit 1`);
+      if (!r[0]) return null;
+      payload = r[0].payload;
+      fetchedAt = new Date(r[0].fetched_at).toISOString();
+    }
+    const parsed = aaveSnapshotSchema.safeParse(payload);
+    if (!parsed.success) return null;
+    return { snapshot: parsed.data, fetchedAt: fetchedAt ?? parsed.data.fetchedAt };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Latest api_snapshots row of `source`, parsed with `schema`. Missing or invalid is null; this never
+ * throws.
+ *
+ * DEV ONLY: when NODE_ENV is 'development' and the env var `fixtureEnv` points to a JSON file (the
+ * snapshot payload), that file is read instead of the database, like MORPHO_VAULTS_FIXTURE. Never
+ * active in production builds or on Workers.
+ */
+async function loadSnapshot<S extends z.ZodType<{ fetchedAt: string }>>(
+  source: string,
+  schema: S,
+  fixtureEnv: string,
+): Promise<{ snapshot: z.infer<S>; fetchedAt: string } | null> {
+  try {
+    let payload: unknown;
+    let fetchedAt: string | null = null;
+    const fixture = process.env[fixtureEnv];
+    if (process.env.NODE_ENV === 'development' && fixture) {
+      const { readFile } = await import('node:fs/promises');
+      payload = JSON.parse(await readFile(fixture, 'utf8'));
+    } else {
+      const r = await rows<{ payload: unknown; fetched_at: Date }>(sql`
+        select payload, fetched_at from api_snapshots where source = ${source}
+        order by fetched_at desc limit 1`);
+      if (!r[0]) return null;
+      payload = r[0].payload;
+      fetchedAt = new Date(r[0].fetched_at).toISOString();
+    }
+    const parsed = schema.safeParse(payload);
+    if (!parsed.success) return null;
+    return { snapshot: parsed.data, fetchedAt: fetchedAt ?? parsed.data.fetchedAt };
+  } catch {
+    return null;
+  }
+}
+
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Merkl points campaigns as listed incentives. Points have no APR, so never in the total. */
+export function pointsIncentives(points: MerklPoints[], holders: string): VaultIncentive[] {
+  return points.map((pt) => ({
+    name: pt.name,
+    form: 'points' as const,
+    apy: null,
+    inTotal: false,
+    amount: `${Math.round(pt.perDay).toLocaleString('en-US')} a day`,
+    note: `Merkl points campaign, ${Math.round(pt.perDay).toLocaleString('en-US')} ${pt.symbol} a day shared by all ${holders}${pt.endsAt ? `, campaign ends ${isoDay(pt.endsAt)}` : ''}. Points have no market price, so no APR`,
+    url: pt.url,
+    points: { perDay: pt.perDay, tvlUsd: pt.tvlUsd },
+  }));
+}
+
+function avantYield(
+  p: AaveEarnProduct,
+  netApy: number,
+  windowDays: number | null,
+  fetchedAt: string,
+): VaultYield {
+  const base = `Base is the realized ${windowDays ?? 7}d change of the share price, compounded to a year, in ${p.asset.symbol} terms.`;
+  const apr = p.incentivesApr ?? 0;
+  const incentives: VaultIncentive[] = [
+    ...(apr > 0
+      ? [
+          {
+            name: 'Merkl rewards',
+            form: 'token' as const,
+            apy: apr,
+            unit: 'apr' as const,
+            inTotal: true,
+            note: 'Merkl reward APR, simple, not compounded',
+          },
+        ]
+      : []),
+    ...pointsIncentives(p.points, `${p.symbol} holders`),
+  ];
+  if (incentives.length === 0)
+    return {
+      base: netApy,
+      incentives: [],
+      total: null,
+      incentivesTracked: false,
+      basis: `${base} No live Merkl campaign seen, and other rewards are not tracked, so this is not a total.`,
+      source: 'share-price-7d',
+    };
+  const url = p.points[0]?.url ?? `https://app.merkl.xyz/?search=${p.symbol}`;
+  return {
+    base: netApy,
+    incentives,
+    total: netApy + apr,
+    incentivesTracked: true,
+    basis: `${base} Live Merkl campaigns are listed separately. Points have no APR, so they are not added to the total.`,
+    source: 'share-price-7d',
+    merkl: {
+      apr,
+      endsAt: Math.max(0, ...p.points.map((x) => x.endsAt ?? 0)) || null,
+      url,
+      nativeApr: null,
+      fetchedAt,
+    },
+  };
+}
+
+/** Avant product from the snapshot. Net APY is the on-chain share-price APY; null stays null. */
+function avantSummary(p: AaveEarnProduct, snap: AaveSnapshot, fetchedAt: string): VaultSummary {
+  const market = snap.markets.find((m) => m.chainId === p.chainId);
+  const netApy = p.apy !== null && Number.isFinite(p.apy) ? p.apy : null;
+  const windowDays = p.apyWindowDays === null ? null : Math.round(p.apyWindowDays);
+  return {
+    slug: `avant-${p.symbol.toLowerCase()}`,
+    provider: 'avant',
+    name: p.symbol,
+    curator: null,
+    category:
+      PRODUCTS.find((x) => x.slug === `avant-${p.symbol.toLowerCase()}`)?.category ?? 'other',
+    chains: [p.chainId],
+    denomination: denominationOfAsset(p.asset.symbol === 'avkBTC' ? 'BTC' : p.asset.symbol),
+    tvlUsd: Number.isFinite(p.tvlUsd) ? p.tvlUsd : null,
+    netApy,
+    apySource: netApy === null ? null : 'share-price-7d',
+    ...(netApy === null || p.sharePrice7dAgo === null || p.apyWindowDays === null
+      ? {}
+      : {
+          // The card's 7-day figure is the headline's two share-price reads.
+          apyWindows: {
+            d1: null,
+            d7: netApy,
+            d30: null,
+            spans: {
+              d7: {
+                apy: netApy,
+                cumulative: p.sharePrice / p.sharePrice7dAgo - 1,
+                actualDays: p.apyWindowDays,
+                fromT: Date.parse(fetchedAt) - p.apyWindowDays * DAY,
+                toT: Date.parse(fetchedAt),
+              },
+            },
+          },
+        }),
+    yield: netApy === null ? null : avantYield(p, netApy, windowDays, fetchedAt),
+    capacityUsed: null,
+    spark: [],
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'on-chain',
+    earn: {
+      tranche: p.tranche,
+      via: p.via,
+      address: p.address,
+      symbol: p.symbol,
+      assetSymbol: p.asset.symbol,
+      assetAddress: p.asset.address,
+      cooldownSeconds: p.cooldownSeconds,
+      sharePrice: p.sharePrice,
+      sharePrice7dAgo: p.sharePrice7dAgo,
+      apyWindowDays: windowDays,
+      apyDerivation: p.apyDerivation,
+      apyReported: p.apyReported,
+      apyReportedSource: p.apyReportedSource,
+      totalAssets: p.totalAssets,
+      totalSupply: p.totalSupply,
+      block: market?.blockNumber ?? null,
+      blockAt: market ? new Date(market.blockTimestamp * 1000).toISOString() : null,
+      fetchedAt,
+    },
+  };
+}
+
+const ATOMA_BASE =
+  'Base is the realized 30d change of the vault’s on-chain share price (NAV per share posted by Atoma’s operator), compounded to a year, after the performance fee. The 0.5% withdrawal fee is not deducted.';
+
+const finiteOrNull = (x: number | null | undefined) =>
+  x !== null && x !== undefined && Number.isFinite(x) ? x : null;
+
+/** An Atoma window as the returns card shows it: the two block reads behind the headline. */
+function atomaSpan(
+  apy: number | null,
+  now: number,
+  then: number | null,
+  days: number | null,
+  snap: AtomaSnapshot,
+): Apy | null {
+  if (apy === null || !Number.isFinite(apy) || then === null || !(then > 0) || days === null)
+    return null;
+  const toT = snap.blockTimestamp * 1000;
+  return { apy, cumulative: now / then - 1, actualDays: days, fromT: toT - days * DAY, toT };
+}
+
+/** Lagoon's 7-day share-price change compounded to a year, like its 30d headline. */
+function lagoonApy7d(v: LagoonVault): number | null {
+  if (v.return7d === null || v.return7d <= -1) return null;
+  return finiteOrNull((1 + v.return7d) ** (365 / 7) - 1);
+}
+
+/** Atoma vault from the snapshot. Net APY is the on-chain 30-day share-price APY; null stays null. */
+function atomaSummary(
+  v: AtomaVault,
+  snap: AtomaSnapshot,
+  fetchedAt: string,
+  extra: { spark: number[]; flows: number | null },
+): VaultSummary {
+  const netApy = v.apy30d !== null && Number.isFinite(v.apy30d) ? v.apy30d : null;
+  const i = v.issuer;
+  const pointsList = (i?.points ?? [])
+    .filter((p) => p.usdPerPoint !== null)
+    .map((p) => `${atomaVenueLabel(p.venue)} $${p.usdPerPoint}`)
+    .join(', ');
+  const incentives: VaultIncentive[] = !i
+    ? [
+        {
+          name: 'Points APY',
+          form: 'points',
+          via: 'Atoma valuation',
+          apy: null,
+          inTotal: false,
+          note: 'Atoma’s API was unavailable when this snapshot was taken, so its points value is not known. Not added to the total',
+        },
+      ]
+    : i.pointsApr !== null && i.pointsApr > 0
+      ? [
+          {
+            name: 'Points APY',
+            form: 'points',
+            via: 'Atoma valuation',
+            apy: i.pointsApr,
+            inTotal: false,
+            note: `Atoma’s own estimate (points_apr in its API), valuing points at its USD-per-point figures${pointsList ? ` (${pointsList})` : ''}. Points have no market price, so this is not added to the total`,
+            url: i.statsUrl,
+          },
+        ]
+      : [];
+  const product = PRODUCTS.find((p) => p.slug === v.slug);
+  return {
+    slug: v.slug,
+    provider: 'atoma',
+    name: v.name,
+    curator: null,
+    category: product?.category ?? 'basis',
+    chains: [v.chainId],
+    denomination: 'USD',
+    tvlUsd: Number.isFinite(v.totalAssets) ? v.totalAssets : null,
+    netApy,
+    apySource: netApy === null ? null : 'share-price-30d',
+    ...(netApy === null
+      ? {}
+      : {
+          apyWindows: {
+            d1: null,
+            d7: finiteOrNull(v.apy7d),
+            d30: netApy,
+            spans: {
+              d7: atomaSpan(v.apy7d, v.sharePrice, v.sharePrice7dAgo, v.window7dDays, snap),
+              d30: atomaSpan(v.apy30d, v.sharePrice, v.sharePrice30dAgo, v.window30dDays, snap),
+            },
+          },
+        }),
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives,
+            total: netApy,
+            incentivesTracked: true,
+            basis: incentives.length
+              ? `${ATOMA_BASE} Venue points are listed at Atoma’s own valuation and are not added to the total.`
+              : i
+                ? `${ATOMA_BASE} Atoma reports no points value for this vault.`
+                : `${ATOMA_BASE} Atoma’s API was unavailable at the snapshot, so any venue points value is unknown.`,
+            source: 'share-price-30d',
+          },
+    capacityUsed:
+      v.maxTotalAssets && v.maxTotalAssets > 0 ? v.totalAssets / v.maxTotalAssets : null,
+    spark: extra.spark,
+    netFlows30dUsd: extra.flows,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'on-chain',
+    atoma: {
+      ...v,
+      block: snap.blockNumber,
+      blockAt: new Date(snap.blockTimestamp * 1000).toISOString(),
+      fetchedAt,
+    },
+  };
+}
+
+/** Lagoon's asset class to our unit; unknown classes fall back to the symbol rule. */
+function lagoonDenomination(v: LagoonVault): Denomination {
+  const byClass: Record<string, Denomination> = { usd: 'USD', eth: 'ETH', btc: 'BTC', eur: 'EUR' };
+  return byClass[v.asset.category ?? ''] ?? denominationOfAsset(v.asset.symbol);
+}
+
+const LAGOON_BASE =
+  'Base is Lagoon’s 30-day share-price performance rate, compounded to a year over its real window, after the vault’s fees.';
+
+function lagoonYield(v: LagoonVault, base: number): VaultYield {
+  const young = v.window30dDays !== null && v.window30dDays < 29.5;
+  const basis = young
+    ? `${LAGOON_BASE} The vault is younger than 30 days, so the window is the ${Math.round(v.window30dDays!)} days Lagoon measures over.`
+    : LAGOON_BASE;
+  const incentives: VaultIncentive[] = v.extras.map((e) => {
+    // Native yield of the deposit asset (for example rETH staking) is not in the share price but
+    // is earned by holders, and Lagoon counts it in its net APR: added. Airdrops and incentives are
+    // Lagoon's estimates of unpriced rewards: listed, never added.
+    // No `unit: 'apr'`: the yield card labels that unit as a Merkl reward.
+    const native = e.kind === 'native';
+    const priced = e.apr !== null && e.apr > 0;
+    const form: VaultIncentive['form'] = e.type === 'point' ? 'points' : 'token';
+    return {
+      name: e.name,
+      form,
+      via: native
+        ? 'native yield'
+        : `${e.kind === 'airdrop' ? 'airdrop' : form === 'points' ? 'points' : 'incentive'}, Lagoon estimate`,
+      apy: priced ? e.apr : null,
+      inTotal: native && priced,
+      note: native
+        ? 'Yield of the deposit asset itself, as Lagoon states it (APR, simple). Not in the share price, so added'
+        : `${e.kind === 'airdrop' ? 'Airdrop' : 'Incentive'} listed by Lagoon${priced ? ', APR is Lagoon’s estimate' : ', no APR given'}${e.description ? `: ${e.description}` : ''}. Not added to the total`,
+      url: v.appUrl,
+    };
+  });
+  const added = incentives.filter((i) => i.inTotal).reduce((a, i) => a + (i.apy ?? 0), 0);
+  return {
+    base,
+    incentives,
+    total: base + added,
+    incentivesTracked: true,
+    basis: added
+      ? `${basis} Total adds the deposit asset’s native yield as Lagoon states it, a simple sum of an APY and an APR.`
+      : `${basis} Incentives Lagoon lists are shown apart and not added.`,
+    source: 'lagoon-api',
+  };
+}
+
+/** Lagoon vault from the snapshot. Net APY is the compounded 30-day performance rate. */
+function lagoonSummary(v: LagoonVault, fetchedAt: string): VaultSummary {
+  const netApy = v.apy30d !== null && Number.isFinite(v.apy30d) ? v.apy30d : null;
+  const curator = v.curators[0]?.name ?? null;
+  return {
+    slug: lagoonVaultSlug(v.chainId, v.address),
+    provider: 'lagoon',
+    name: v.name,
+    curator,
+    category: lagoonCategory(v.strategyCategory?.key, v.strategyCategory?.label).category,
+    chains: [v.chainId],
+    denomination: lagoonDenomination(v),
+    tvlUsd: v.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'lagoon-api',
+    ...(netApy === null ? {} : { apyWindows: { d1: null, d7: lagoonApy7d(v), d30: netApy } }),
+    yield: netApy === null ? null : lagoonYield(v, netApy),
+    capacityUsed: null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: [],
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'lagoon-api',
+    lagoon: { ...v, fetchedAt },
+  };
+}
+
+/**
+ * Unit of an Upshift vault. Solana, Sui and Stellar vaults state their deposit token; EVM rows
+ * state none, so the vault name decides only where it names the unit (USD, BTC, ETH), and
+ * everything else (XRP, HYPE, RWA…) is OTHER rather than a guess.
+ */
+function upshiftDenomination(v: UpshiftVault): Denomination {
+  if (v.depositSymbol) return denominationOfAsset(v.depositSymbol);
+  if (/usd/i.test(v.name)) return 'USD';
+  if (/btc/i.test(v.name)) return 'BTC';
+  if (/\beth\b/i.test(v.name)) return 'ETH';
+  return 'OTHER';
+}
+
+function upshiftBase(v: UpshiftVault): string {
+  const form = v.netApyBasis === 'compound' ? 'compounded' : 'simple';
+  const stated = v.netApyWindowStated
+    ? ''
+    : ' Upshift states no default window for this vault, so this is its 30-day figure.';
+  return `Base is Upshift’s realised APY over ${v.netApyWindowDays} days (${form}), from the vault’s share price as its API states it. The API does not say whether fees are deducted.${stated}`;
+}
+
+function upshiftYield(v: UpshiftVault, base: number, fetchedAt: string): VaultYield {
+  const now = Date.parse(fetchedAt);
+  const incentives: VaultIncentive[] = [];
+  if (v.campaignTopUpApy !== null)
+    incentives.push({
+      name: 'Campaign APY',
+      form: 'unknown',
+      via: 'top-up to target',
+      apy: v.campaignTopUpApy,
+      inTotal: false,
+      note: 'Upshift flags this vault as topping up to a target APY, and campaign_apy is the gap between that target and the realised APY, not a measured reward. Not added to the total',
+    });
+  for (const r of v.rewards) {
+    const live =
+      (!r.startAt || Date.parse(r.startAt) <= now) && (!r.endAt || Date.parse(r.endAt) > now);
+    if (!live) continue;
+    incentives.push({
+      name: r.name,
+      form: /points|nuts|cores/i.test(r.name) ? 'points' : 'unknown',
+      via: 'listed by Upshift',
+      apy: null,
+      inTotal: false,
+      ...(r.multiplier !== null ? { amount: `${r.multiplier}x multiplier` } : {}),
+      note: 'Reward Upshift lists on the vault. It states no APR, so it is shown and never added',
+    });
+  }
+  return {
+    base,
+    incentives,
+    total: base,
+    incentivesTracked: true,
+    basis: `${upshiftBase(v)} Incentives Upshift lists are shown apart and not added.`,
+    source: 'upshift-api',
+  };
+}
+
+/** Upshift vault from the snapshot. Net APY is its realised APY over the default window. */
+export function upshiftSummary(v: UpshiftVault, fetchedAt: string): VaultSummary {
+  return {
+    slug: upshiftVaultSlug(v.chainId, v.address),
+    provider: 'upshift',
+    name: v.name,
+    curator: v.strategists[0] ?? null,
+    category: upshiftCategory(v.publicType).category,
+    chains: [v.chainId],
+    denomination: upshiftDenomination(v),
+    tvlUsd: v.tvlUsd,
+    netApy: v.netApy,
+    apySource: v.netApy === null ? null : 'upshift-api',
+    yield: v.netApy === null ? null : upshiftYield(v, v.netApy, fetchedAt),
+    capacityUsed: null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: [],
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'upshift-api',
+    upshift: { ...v, fetchedAt },
+  };
+}
+
+const NEST_BASE =
+  'Base is the realised 30-day APY from the daily share price on Plume that Nest’s API reports, compounded by us, after fees taken in the share price. Nest’s app shows its own navApy (sec30d) instead.';
+/** Newest Nest share price older than this: the windows would describe the past, so none. */
+const NEST_STALE_MS = 3 * DAY;
+
+/** Nest vault from the snapshot. Net APY is our 30-day APY from Nest's daily share price. */
+export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>): VaultSummary {
+  const points = v.history.map(([t, nav]) => ({ t, nav }));
+  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
+  const windows = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
+  const netApy = windows.d30;
+  const held = v.heldInNest.filter((h) => listed.has(h.slug)).reduce((s, h) => s + h.usd, 0);
+  return {
+    slug: nestVaultSlug(v.slug),
+    provider: 'nest',
+    name: v.name,
+    curator: null,
+    category: nestCategory(v.slug).category,
+    chains: [PLUME_CHAIN_ID],
+    denomination: 'USD',
+    tvlUsd: v.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'nest-api',
+    apyWindows: windows,
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: NEST_BASE,
+            source: 'nest-api',
+          },
+    capacityUsed: null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    ...(held > 0 ? { tvlHeldInListedUsd: Math.min(held, v.tvlUsd ?? held) } : {}),
+    spark: v.history.slice(-30).map(([, p]) => p),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'nest-api',
+    nest: { ...v, fetchedAt },
+  };
+}
+
+/** TVL a product adds to a total: its own, less what is shares of other listed products. */
+export const countedTvl = (v: Pick<VaultSummary, 'tvlUsd' | 'tvlHeldInListedUsd'>) =>
+  v.tvlUsd === null ? null : v.tvlUsd - (v.tvlHeldInListedUsd ?? 0);
+
+const EULER_BASE =
+  'Base is the supply rate the vault pays now, from its interest rate model at current utilization, after the interest fee. It is a spot rate, not a 30-day average.';
+
+const isoDate = (s: string | null) => (s ? s.slice(0, 10) : null);
+
+function eulerYield(v: EulerVault, base: number, rewardsOk: boolean): VaultYield {
+  const incentives: VaultIncentive[] = v.rewards.map((r) =>
+    r.form === 'points'
+      ? {
+          name: r.token,
+          form: 'points' as const,
+          via: `${r.provider ?? 'campaign'}, points`,
+          apy: null,
+          inTotal: false,
+          note: `Points campaign Euler lists for this vault${r.endsAt ? `, ends ${isoDate(r.endsAt)}` : ''}. Points have no market price, so no APR and not added to the total`,
+          ...(r.url ? { url: r.url } : {}),
+        }
+      : {
+          name: r.token,
+          form: 'token' as const,
+          via: `${r.provider === 'merkl' ? 'Merkl' : (r.provider ?? 'reward')} reward`,
+          apy: r.apr,
+          unit: 'apr' as const,
+          inTotal: true,
+          note: `Lend-side reward APR as Euler’s API states it, simple, not compounded${r.endsAt ? `, campaign ends ${isoDate(r.endsAt)}` : ''}`,
+          ...(r.url ? { url: r.url } : {}),
+        },
+  );
+  if (v.intrinsic)
+    incentives.push({
+      name: v.asset.symbol,
+      form: 'token',
+      via: 'native yield',
+      apy: v.intrinsic.apy,
+      inTotal: true,
+      note: `Yield of the deposit asset itself as Euler’s API states it (${[v.intrinsic.provider, v.intrinsic.description].filter(Boolean).join(', ') || 'source not named'}). Earned by holding the asset, not paid by borrowers, so added`,
+      ...(v.intrinsic.source?.startsWith('http') ? { url: v.intrinsic.source } : {}),
+    });
+  if (!rewardsOk)
+    return {
+      base,
+      incentives: v.intrinsic ? incentives : [],
+      total: null,
+      incentivesTracked: false,
+      basis: `${EULER_BASE} Euler’s rewards data failed at this snapshot, so this is not a total.`,
+      source: 'euler-api',
+    };
+  const added = incentives.filter((i) => i.inTotal).reduce((a, i) => a + (i.apy ?? 0), 0);
+  return {
+    base,
+    incentives,
+    total: base + added,
+    incentivesTracked: true,
+    basis: added
+      ? `${EULER_BASE} Total adds the live reward APR and the deposit asset’s own yield as Euler states them, a simple sum.`
+      : `${EULER_BASE} No live lend-side reward on this vault, so rewards count as 0.`,
+    source: 'euler-api',
+  };
+}
+
+/** Euler lending vault from the snapshot. Net APY is the current supply rate. */
+function eulerSummary(v: EulerVault, snap: EulerSnapshot, fetchedAt: string): VaultSummary {
+  const netApy = v.supplyApy !== null && Number.isFinite(v.supplyApy) ? v.supplyApy : null;
+  return {
+    slug: eulerVaultSlug(v.chainId, v.address),
+    provider: 'euler',
+    name: v.name,
+    curator: v.entity?.name ?? null,
+    category: EULER_CATEGORY.category,
+    chains: [v.chainId],
+    denomination: denominationOfAsset(v.asset.symbol),
+    tvlUsd: v.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'euler-api',
+    yield: netApy === null ? null : eulerYield(v, netApy, snap.rewardsOk),
+    capacityUsed:
+      v.supplyCap !== null && v.supplyCap > 0 && v.totalAssets !== null
+        ? v.totalAssets / v.supplyCap
+        : null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: [],
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'euler-api',
+    euler: { ...v, fetchedAt, rewardsOk: snap.rewardsOk },
+  };
+}
+
+const KAMINO_BASE =
+  'Base is the growth of the tokens one vault share redeems for over about the last 30 days, annualised and compounded; it is after the vault’s fees. It is realised, not a current rate.';
+
+/** Kamino's base APY: realised share growth, else its own 30-day figure less the rewards it states. */
+export function kaminoBase(v: KaminoVault): {
+  base: number | null;
+  basis: KaminoFacts['apyBasis'];
+} {
+  if (v.realised) return { base: v.realised.apy, basis: 'share-price' };
+  const d30 = v.apy.d30 ?? v.apy.now;
+  if (d30 === null) return { base: null, basis: null };
+  return { base: Math.max(0, d30 - v.incentives.farm - v.incentives.incentives), basis: 'api-30d' };
+}
+
+function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBasis']): VaultYield {
+  const incentives: VaultIncentive[] = [];
+  if (v.incentives.farm > 0)
+    incentives.push({
+      name: 'Farm rewards',
+      form: 'token',
+      via: 'Kamino farm',
+      apy: v.incentives.farm,
+      unit: 'apr',
+      inTotal: true,
+      note: 'Reward APY on the vault’s farm as Kamino’s API states it now (apyFarmRewards), not a trailing average',
+    });
+  if (v.incentives.incentives > 0)
+    incentives.push({
+      name: 'Vault incentives',
+      form: 'token',
+      via: 'Kamino incentives',
+      apy: v.incentives.incentives,
+      unit: 'apr',
+      inTotal: true,
+      note: 'Incentive APY on the vault as Kamino’s API states it now (apyIncentives), not a trailing average',
+    });
+  const added = incentives.reduce((a, i) => a + (i.apy ?? 0), 0);
+  const basis =
+    apyBasis === 'api-30d'
+      ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
+      : KAMINO_BASE;
+  return {
+    base,
+    incentives,
+    total: base + added,
+    incentivesTracked: true,
+    basis: added
+      ? `${basis} Total adds the farm and incentive APY Kamino states now, a simple sum.`
+      : `${basis} Kamino states no farm or incentive reward for this vault now, so rewards count as 0.`,
+    source: 'kamino-api',
+  };
+}
+
+/**
+ * 1d and 7d tokens-per-share growth, annualised, from the vault's daily series (spark: the last 30
+ * daily points, oldest first). 30d is the headline base.
+ */
+function kaminoWindows(spark: number[], d30: number): ApyWindows {
+  const back = (days: number) => {
+    const last = spark.at(-1);
+    const first = spark.at(-1 - days);
+    if (last === undefined || first === undefined || !(first > 0)) return null;
+    return finiteOrNull((last / first) ** (365 / days) - 1);
+  };
+  return { d1: back(1), d7: back(7), d30 };
+}
+
+/** Kamino Earn vault from the snapshot. Net APY is the realised 30-day APY, rewards apart. */
+function kaminoSummary(v: KaminoVault, snap: KaminoSnapshot, fetchedAt: string): VaultSummary {
+  const { base, basis } = kaminoBase(v);
+  return {
+    slug: kaminoVaultSlug(v.address),
+    provider: 'kamino',
+    name: v.name,
+    curator: null,
+    category: KAMINO_CATEGORY.category,
+    chains: [SOLANA_CHAIN_ID],
+    denomination: 'USD',
+    tvlUsd: v.tvlUsd,
+    netApy: base,
+    apySource: base === null ? null : 'kamino-api',
+    ...(base === null || basis !== 'share-price'
+      ? {}
+      : { apyWindows: kaminoWindows(v.spark, base) }),
+    yield: base === null ? null : kaminoYield(v, base, basis),
+    capacityUsed: null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: v.spark,
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'kamino-api',
+    kamino: { ...v, fetchedAt, apyBasis: basis, marketsOk: snap.marketsOk },
+  };
+}
+
+/** Latest stored daily history of every listed Kamino vault. Missing or invalid is null. */
+export async function loadKaminoHistory(): Promise<{
+  snapshot: KaminoHistorySnapshot;
+  fetchedAt: string;
+} | null> {
+  return loadSnapshot(KAMINO_HISTORY_SOURCE, kaminoHistorySnapshotSchema, 'KAMINO_HISTORY_FIXTURE');
+}
+
+const REWARDS_FRESH_MS = 3 * 3_600_000;
+
+/** Latest Merkl rewards snapshot, parsed. Missing or invalid is null; this never throws. */
+async function loadMerklSnapshot() {
+  try {
+    const r = await rows<{ payload: unknown; fetched_at: Date }>(sql`
+      select payload, fetched_at from api_snapshots where source = ${MERKL_REWARDS_SOURCE}
+      order by fetched_at desc limit 1`);
+    if (!r[0]) return null;
+    const parsed = merklRewardsSnapshotSchema.safeParse(r[0].payload);
+    if (!parsed.success) return null;
+    return { snapshot: parsed.data, fetchedAt: new Date(r[0].fetched_at).toISOString() };
+  } catch {
+    return null;
+  }
+}
+
+/** Live Merkl campaigns by `${chainId}:${address}`. */
+type RewardsIndex = Map<string, MerklRewardItem[]>;
+
+function indexRewards(items: MerklRewardItem[]): RewardsIndex {
+  const out: RewardsIndex = new Map();
+  for (const i of items) {
+    const k = merklKey(i.chainId, i.address);
+    out.set(k, [...(out.get(k) ?? []), i]);
+  }
+  return out;
+}
+
+interface MerklMatch {
+  rewards: MerklRewards;
+  /** Reward APR per token, largest first, merged over campaigns. */
+  byToken: { symbol: string; apr: number }[];
+}
+
+/** Several opportunities can exist for one address: their APRs add up. */
+function mergeRewards(items: MerklRewardItem[], fetchedAt: string): MerklMatch | null {
+  if (items.length === 0) return null;
+  const top = items.toSorted((a, b) => b.aprTotal - a.aprTotal)[0]!;
+  const tokens = new Map<string, { symbol: string; apr: number }>();
+  for (const i of items)
+    for (const t of i.byToken) {
+      const prev = tokens.get(t.address);
+      tokens.set(t.address, { symbol: t.symbol, apr: (prev?.apr ?? 0) + t.apr });
+    }
+  const ends = items.map((i) => i.endsAt).filter((e): e is number => e !== null);
+  return {
+    rewards: {
+      apr: items.reduce((a, i) => a + i.aprTotal, 0),
+      endsAt: ends.length ? Math.max(...ends) : null,
+      url: top.url,
+      // Native APR belongs to the underlying position, so it is not summed over opportunities.
+      nativeApr: items.find((i) => i.nativeApr !== null)?.nativeApr ?? null,
+      fetchedAt,
+    },
+    byToken: [...tokens.values()].toSorted((a, b) => b.apr - a.apr),
+  };
+}
+
+const endsNote = (endsAt: number | null) =>
+  endsAt ? `, campaign ends ${new Date(endsAt).toISOString().slice(0, 10)}` : '';
+
+function merklIncentives(m: MerklMatch): VaultIncentive[] {
+  const note = `Merkl reward APR, simple, not compounded${endsNote(m.rewards.endsAt)}`;
+  const parts = m.byToken.length
+    ? m.byToken
+    : m.rewards.apr > 0
+      ? [{ symbol: 'Merkl rewards', apr: m.rewards.apr }]
+      : [];
+  return parts
+    .filter((t) => t.apr > 0)
+    .map((t) => ({
+      name: t.symbol,
+      form: 'token' as const,
+      apy: t.apr,
+      unit: 'apr' as const,
+      inTotal: true,
+      note,
+      url: m.rewards.url,
+    }));
+}
+
+/**
+ * The API gives each market's share of the *allocated* assets. A V2 vault can hold most of its
+ * assets unallocated (Sentora x Spark RLUSD: 35M of 500M lent), so shares are restated against
+ * total assets and the remainder is shown as an explicit "In vault, not lent" row.
+ */
+export const UNALLOCATED_ID = 'unallocated';
+function withVaultShares(m: MorphoVault): MorphoVault {
+  if (m.totalAssets <= 0) return m;
+  const lent = m.allocations.reduce((s, a) => s + a.supplyAssets, 0);
+  const allocations = m.allocations.map((a) => ({ ...a, share: a.supplyAssets / m.totalAssets }));
+  const rest = m.totalAssets - lent;
+  if (rest / m.totalAssets > 0.005)
+    allocations.push({
+      marketId: UNALLOCATED_ID,
+      loanSymbol: null,
+      collateralSymbol: null,
+      supplyAssets: rest,
+      share: rest / m.totalAssets,
+      supplyCap: null,
+    });
+  return { ...m, allocations };
+}
+
+const MORPHO_BASE_BASIS = 'Base is the realized 30d APY from share price, after fees.';
+
+/**
+ * Share price series of a Morpho vault: the stored daily history plus the latest on-chain read,
+ * which the history only takes once a day. The vault page's chart and returns card use the same.
+ */
+export function morphoSeries(m: MorphoVault): { t: number; nav: number }[] {
+  const out = m.history.map(([t, nav]) => ({ t, nav }));
+  const at = m.onchainAt ? Date.parse(m.onchainAt) : NaN;
+  if (m.sharePrice !== null && Number.isFinite(at) && at > (out.at(-1)?.t ?? 0))
+    out.push({ t: at, nav: m.sharePrice });
+  return out;
+}
+
+/** APY windows from one series with one rule (core apy), the rule the returns card uses. */
+function seriesWindows(points: { t: number; nav: number }[]): ApyWindows {
+  const win = (days: number, toleranceDays?: number) => {
+    const a = trailingApy(points, days, { toleranceDays });
+    return a && Number.isFinite(a.apy) ? a : null;
+  };
+  const d1 = win(1, 0);
+  const d7 = win(7);
+  const d30 = win(30);
+  return { d1: d1?.apy ?? null, d7: d7?.apy ?? null, d30: d30?.apy ?? null, spans: { d7, d30 } };
+}
+
+/**
+ * A Morpho row read on-chain gets its windows from its share price series, like the returns card.
+ * An API row keeps the API's averages.
+ */
+function morphoWindows(m: MorphoVault): ApyWindows {
+  if (!m.onchainAt) return { d1: m.apy.d1, d7: m.apy.d7, d30: m.apy.d30 };
+  return seriesWindows(morphoSeries(m));
+}
+
+/** d1, d7, d30 (and d90 from the same series) for the vault entry, on-chain rows only. */
+function morphoApyFields(m: MorphoVault, w: ApyWindows): Partial<MorphoVault['apy']> {
+  if (!m.onchainAt) return {};
+  const d90 = trailingApy(morphoSeries(m), 90);
+  return {
+    d1: w.d1,
+    d7: w.d7,
+    d30: w.d30,
+    d90: d90 && Number.isFinite(d90.apy) ? d90.apy : null,
+  };
+}
+
+/** Morpho rows refreshed on-chain carry APY windows we computed; the rest carry the API's averages. */
+const morphoApySource = (m: MorphoVault): ApySource =>
+  m.onchainAt ? 'morpho-onchain' : 'morpho-api';
+
+function morphoYield(
+  netApy: number,
+  merkl: { index: RewardsIndex; fetchedAt: string } | null,
+  m: MorphoVault,
+): VaultYield {
+  // Merkl is where Morpho vault rewards are distributed. A stale or missing snapshot cannot tell
+  // "no campaign" from "not seen", so then the total stays unmeasured.
+  if (!merkl)
+    return {
+      base: netApy,
+      incentives: [],
+      total: null,
+      incentivesTracked: false,
+      basis: `${MORPHO_BASE_BASIS} Merkl reward data is not current, so this is not a total.`,
+      source: morphoApySource(m),
+    };
+  const match = mergeRewards(
+    merkl.index.get(merklKey(m.chainId, m.address)) ?? [],
+    merkl.fetchedAt,
+  );
+  const incentives = match ? merklIncentives(match) : [];
+  const apr = incentives.reduce((a, i) => a + (i.apy ?? 0), 0);
+  return {
+    base: netApy,
+    incentives,
+    total: netApy + apr,
+    incentivesTracked: true,
+    basis: match
+      ? `${MORPHO_BASE_BASIS} Total adds the live Merkl reward APR, a simple sum of an APY and an APR.`
+      : `${MORPHO_BASE_BASIS} No live Merkl campaign on this vault, so rewards count as 0.`,
+    source: morphoApySource(m),
+    ...(match ? { merkl: match.rewards } : {}),
+  };
+}
+
+function morphoSummary(
+  m: MorphoVault,
+  merkl: { index: RewardsIndex; fetchedAt: string } | null,
+): VaultSummary | null {
+  // Without a USD price there is no TVL, so the $100K floor cannot be applied: not listed.
+  if (m.tvlUsd === null) return null;
+  const windows = morphoWindows(m);
+  const netApy = windows.d30 ?? windows.d7;
+  return {
+    slug: morphoVaultSlug(m.chainId, m.address),
+    provider: 'morpho',
+    name: m.name,
+    curator: m.curator.name,
+    // Morpho vaults supply to over-collateralised Morpho markets.
+    category: 'lending',
+    chains: [m.chainId],
+    denomination: denominationOfAsset(m.asset.symbol),
+    tvlUsd: m.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : morphoApySource(m),
+    apyWindows: windows,
+    yield: netApy === null ? null : morphoYield(netApy, merkl, m),
+    capacityUsed: null,
+    spark: m.history.slice(-30).map(([, price]) => price),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    // Amounts read on-chain while the API is unavailable (see morpho-vaults-onchain).
+    dataSource: m.onchainAt ? 'on-chain' : 'morpho-api',
+    // The windows on the entry are the ones the headline uses, so every page reads one set.
+    morpho: { ...withVaultShares(m), apy: { ...m.apy, ...morphoApyFields(m, windows) } },
+  };
+}
+
+/**
+ * Category of an Accountable loan with no registry entry yet, from the loan's own fields:
+ * loan_implementation LOOPING, the loan_label (CREDIT or YIELD) otherwise. Accountable gives no
+ * finer strategy field.
+ */
+function accountableFallbackCategory(l: AccountableLoan): Category {
+  if (l.loan_implementation === 'LOOPING') return 'leveraged-yield';
+  if (l.loan_label === 'YIELD') return 'strategy';
+  return 'private-credit';
+}
+
+/** Curators credited for a vault: provider data first, then the other registry curators its name states. */
+function curatorsOfVault(v: VaultSummary): Curator[] {
+  const list: Curator[] = [];
+  if (v.provider === 'midas') {
+    for (const id of PRODUCT_CATEGORY[v.slug]?.managedBy ?? []) {
+      const c = curatorById(id);
+      if (c) list.push(c);
+    }
+  } else if (v.provider === 'lagoon') {
+    for (const c of v.lagoon?.curators ?? []) list.push(resolveCurator(c.name));
+  } else if (v.provider === 'upshift') {
+    // Only the strategists the API names; a name in the vault title is not read.
+    for (const n of v.upshift?.strategists ?? []) list.push(resolveCurator(n));
+  } else if (v.provider === 'atoma' || v.provider === 'avant') {
+    const c = curatorById(v.provider);
+    if (c) list.push(c);
+  } else if (v.curator) {
+    list.push(resolveCurator(v.curator));
+  }
+  if (v.provider === 'kamino') list.push(...curatorsInName(v.name, { leading: true }));
+  else if (v.provider === 'morpho' || v.provider === 'accountable')
+    list.push(...curatorsInName(v.name));
+  return uniqueCurators(list);
+}
+
+/** Fills curators, excluded and apyOutlier. Rankings skip excluded products; the pages keep them. */
+function annotate(v: VaultSummary, nav?: NavSeries) {
+  const cs = curatorsOfVault(v);
+  v.curators = cs.map((c) => c.name);
+  v.curator = cs[0]?.name ?? null;
+  if (v.tvlUsd === null && v.netApy === null) v.excluded = 'no-data';
+  if (v.netApy !== null && (v.netApy < 0 || v.netApy > 0.25)) v.apyOutlier = true;
+  if (v.netApy === null) return;
+  // Return since launch: the issuer's own figure where it gives one (Lagoon), else the series.
+  const sinceLaunch =
+    v.lagoon?.returnSinceInception ?? (nav?.fromLaunch ? returnSinceFirst(nav.points) : null);
+  if (v.netApy > 0 && sinceLaunch !== null && sinceLaunch < 0) v.apyOutlier = true;
+  if (nav) {
+    const below = navBelowHigh(nav.points);
+    if (below) v.belowHigh = below;
+  }
+}
+
+const isoOrNull = (t: string | null | undefined) => {
+  const ms = t ? Date.parse(t) : Number.NaN;
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+};
+
+/** As-of of a summary's headline figures; see VaultSummary.asOf. */
+function summaryAsOf(
+  v: VaultSummary,
+  heads: Record<number, { at: string }>,
+  morphoFetchedAt: string | null,
+): string | null {
+  const facts =
+    v.nest ?? v.kamino ?? v.lagoon ?? v.euler ?? v.upshift ?? v.accountable ?? v.atoma ?? v.earn;
+  if (facts) return isoOrNull(facts.fetchedAt);
+  if (v.morpho) return isoOrNull(v.morpho.onchainAt ?? morphoFetchedAt);
+  const ts = v.chains
+    .map((c) => heads[c]?.at)
+    .filter((t): t is string => !!t)
+    .toSorted();
+  return isoOrNull(ts[0]);
+}
+
+/** A product's daily NAV or share-price series. `fromLaunch`: its first point is the product's first. */
+interface NavSeries {
+  points: NavSample[];
+  fromLaunch: boolean;
+}
+
+/**
+ * True when a feed's answers jump by a power of ten (1,000x or more) and stay there: at least
+ * `minSide` answers on both sides of the jump. Which side is the real scale cannot be told from
+ * the data (mWIN: 1.0 until 2026-07-16, 1.3e5 from 2026-07-29, and 1.3 would be a 30% rise), so
+ * the feed is not used. A short bad run at either end (mGLOeuro, 2 and 2) is left to dropNavOutliers.
+ */
+export function hasScaleShift(values: number[], minSide = 5): boolean {
+  let run = 1;
+  const runs: number[] = [];
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i]! / values[i - 1]!;
+    if (r >= 1e3 || r <= 1e-3) {
+      runs.push(run);
+      run = 1;
+    } else run++;
+  }
+  runs.push(run);
+  return runs.some((n, i) => i > 0 && n >= minSide && runs[i - 1]! >= minSide);
+}
+
+/**
+ * Daily share price of each Lagoon vault over the last 100 days (vault_tvl_daily.share_price).
+ * One query. A missing column or table gives no series, so no NAV facts, rather than an error.
+ */
+async function loadLagoonSharePrices(lagoon: VaultSummary[]): Promise<Map<string, NavSample[]>> {
+  const out = new Map<string, NavSample[]>();
+  const wanted = new Map(
+    lagoon.flatMap((v) =>
+      v.lagoon ? [[`${v.lagoon.chainId}:${v.lagoon.address.toLowerCase()}`, v.slug] as const] : [],
+    ),
+  );
+  if (wanted.size === 0) return out;
+  try {
+    const found = await rows<{
+      chain_id: number;
+      vault: string;
+      day: string;
+      share_price: string;
+      decimals: number;
+    }>(sql`
+      select chain_id, vault, day::text as day, share_price::text as share_price,
+        asset_decimals as decimals
+      from vault_tvl_daily
+      where share_price is not null and day >= current_date - 100
+        and vault in ${sql.raw(inList([...new Set([...wanted.keys()].map((k) => k.split(':')[1]!))]))}
+      order by day`);
+    for (const r of found) {
+      const slug = wanted.get(`${r.chain_id}:${r.vault.toLowerCase()}`);
+      const v = Number(r.share_price) / 10 ** Number(r.decimals);
+      if (!slug || !Number.isFinite(v) || v <= 0) continue;
+      const list = out.get(slug) ?? [];
+      list.push({ t: Date.parse(`${r.day}T00:00:00Z`), v });
+      out.set(slug, list);
+    }
+  } catch {
+    out.clear();
+  }
+  return out;
+}
+
+const key = (chainId: number, address: string) => `${chainId}:${address}`;
+
+/**
+ * The universe, memoised per isolate (memoized: fresh 60 s, then served stale while one
+ * background load refreshes it).
+ */
+export async function getUniverse(): Promise<Universe> {
+  await connection();
+  // Data changes every few minutes at most (hourly snapshots, indexer heads): fresh for 2 min,
+  // served stale while refreshing for up to 30, shared between isolates.
+  return memoized('getUniverse', loadUniverse, 2 * 60_000, 30 * 60_000, { shared: true });
+}
+
+async function loadUniverse(): Promise<Universe> {
+  const db = getDb();
+  // Only products Midas lists on midas.app: white-label and retired ones are not public (see public-products.ts).
+  const midas = PRODUCTS.filter((p) => p.provider === 'midas' && isPublicProduct(p.slug));
+  const tokens = midas.flatMap((p) => contractsOf(p, 'midas.token'));
+  const feeds = midas.flatMap((p) => contractsOf(p, 'midas.feed'));
+  const tokenAddrs = tokens.map((t) => t.address);
+  const feedAddrs = feeds.map((f) => f.address);
+  const atomaProducts = PRODUCTS.filter((p) => p.provider === 'atoma');
+  const atomaAddrs = atomaProducts
+    .flatMap((p) => contractsOf(p, 'atoma.shares'))
+    .map((c) => c.address);
+
+  const [
+    supplyRows,
+    navDaily,
+    sourceRows,
+    stateRows,
+    snapRows,
+    priceRows,
+    merklSnap,
+    aaveSnap,
+    atomaSnap,
+    lagoonSnap,
+    eulerSnap,
+    kaminoSnap,
+    upshiftSnap,
+    nestSnap,
+    atomaNav,
+    atomaFlows,
+  ] = await Promise.all([
+    // End-of-UTC-day supply written by the indexer: one row per day since the first mint, so a
+    // dense range scan on the primary key instead of summing raw_logs on every request.
+    rows<{
+      chain_id: number;
+      address: string;
+      day: Date;
+      supply: string;
+      minted: string;
+      burned: string;
+    }>(sql`
+        select chain_id, address, day, supply, minted, burned
+        from daily_supply
+        where address in ${sql.raw(inList(tokenAddrs))}
+        order by day`),
+    rows<{ chain_id: number; address: string; day: Date; nav: string }>(sql`
+        select chain_id, address, date_trunc('day', block_time) as day,
+          (array_agg((args->>'data')::numeric order by block_number desc, log_index desc))[1] as nav
+        from raw_logs
+        where event = 'AnswerUpdated' and address in ${sql.raw(inList(feedAddrs))}
+        group by 1, 2, 3 order by 3`),
+    db.select().from(sources),
+    db.select().from(pipelineState),
+    rows<{
+      payload: { items: AccountableLoan[]; private_items?: AccountableLoan[] };
+      fetched_at: Date;
+    }>(sql`
+        select payload, fetched_at from api_snapshots where source = 'accountable'
+        order by fetched_at desc limit 1`),
+    rows<{ payload: Record<string, { usd: number }> }>(sql`
+        select payload from api_snapshots where source = 'chainlink' order by fetched_at desc limit 1`),
+    loadMerklSnapshot(),
+    loadAaveSnapshot(),
+    loadSnapshot(ATOMA_VAULTS_SOURCE, atomaSnapshotSchema, 'ATOMA_VAULTS_FIXTURE'),
+    loadSnapshot(LAGOON_VAULTS_SOURCE, lagoonSnapshotSchema, 'LAGOON_VAULTS_FIXTURE'),
+    loadSnapshot(EULER_VAULTS_SOURCE, eulerSnapshotSchema, 'EULER_VAULTS_FIXTURE'),
+    loadSnapshot(KAMINO_VAULTS_SOURCE, kaminoSnapshotSchema, 'KAMINO_VAULTS_FIXTURE'),
+    loadSnapshot(UPSHIFT_VAULTS_SOURCE, upshiftSnapshotSchema, 'UPSHIFT_VAULTS_FIXTURE'),
+    loadSnapshot(NEST_VAULTS_SOURCE, nestSnapshotSchema, 'NEST_VAULTS_FIXTURE'),
+    // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
+    rows<{ address: string; day: Date; nav: string }>(sql`
+        select address, date_trunc('day', block_time) as day,
+          (array_agg((args->>'navPerShare')::numeric order by block_number desc, log_index desc))[1] as nav
+        from raw_logs
+        where event = 'TotalAssetsUpdated' and address in ${sql.raw(inList(atomaAddrs))}
+        group by 1, 2 order by 2`).catch(() => []),
+    // Atoma net share mints over 30 days (12-decimal shares), from derive's daily supply.
+    rows<{ address: string; net: string }>(sql`
+        select address, sum(minted::numeric - burned::numeric) as net
+        from daily_supply
+        where address in ${sql.raw(inList(atomaAddrs))} and day > now() - interval '30 days'
+        group by 1`).catch(() => []),
+  ]);
+
+  const heads: Universe['heads'] = {};
+  for (const s of stateRows) {
+    const m = s.metadata as { finalized?: number; at?: string };
+    if (s.name.startsWith('chain:') && m.finalized) {
+      heads[Number(s.name.slice(6))] = { finalized: m.finalized, at: m.at ?? '' };
+    }
+  }
+
+  const prices: Record<string, number> = { USD: 1 };
+  for (const [sym, v] of Object.entries(priceRows[0]?.payload ?? {})) prices[sym] = v.usd;
+
+  // Coverage per contract.
+  const progressOf = new Map<string, number>();
+  for (const s of sourceRows) {
+    const head = heads[s.chainId]?.finalized;
+    const p = head ? (s.syncedTo - s.startBlock + 1) / Math.max(1, head - s.startBlock + 1) : 0;
+    progressOf.set(key(s.chainId, s.address), Math.max(0, Math.min(1, p)));
+  }
+  const coverageOf = (product: Product): Coverage => {
+    const ps = product.deployments.flatMap((d) =>
+      d.contracts.map((c) => progressOf.get(key(d.chainId, c.address.toLowerCase())) ?? 0),
+    );
+    const progress = ps.length ? Math.min(...ps) : 0;
+    return { progress, complete: progress >= 0.9999 };
+  };
+
+  // Daily series keyed by contract.
+  const supplyByToken = new Map<string, { day: number; supply: number; net: number }[]>();
+  for (const r of supplyRows) {
+    const k = key(r.chain_id, r.address);
+    const list = supplyByToken.get(k) ?? [];
+    list.push({
+      day: new Date(r.day).getTime(),
+      supply: Number(r.supply) / 1e18,
+      net: (Number(r.minted) - Number(r.burned)) / 1e18,
+    });
+    supplyByToken.set(k, list);
+  }
+  const navByFeed = new Map(
+    [...groupDaily(navDaily, (r) => Number(r.nav) / 10 ** MIDAS_FEED_DECIMALS)].map(
+      ([k, series]) => [
+        k,
+        // A sustained power-of-ten jump has no knowable right scale: no NAV, so no TVL or APY.
+        hasScaleShift(series.map((p) => p.v)) ? [] : dropNavOutliers(series, (p) => p.v).kept,
+      ],
+    ),
+  );
+
+  const now = Date.now();
+  const historyByDay = new Map<number, number>();
+  const vaults: VaultSummary[] = [];
+  const navSeriesOf = new Map<string, NavSeries>();
+
+  for (const p of midas) {
+    const denomination = denominationOf(p.name);
+    const price = prices[denomination] ?? null;
+    let tvl = 0;
+    let flows = 0;
+    let hasData = false;
+    let navSeries: { day: number; v: number }[] = [];
+
+    for (const d of p.deployments) {
+      const token = contractsOf({ ...p, deployments: [d] }, 'midas.token')[0];
+      const feed = contractsOf({ ...p, deployments: [d] }, 'midas.feed')[0];
+      if (!token || !feed) continue;
+      const supply = supplyByToken.get(key(d.chainId, token.address)) ?? [];
+      const nav = navByFeed.get(key(d.chainId, feed.address)) ?? [];
+      if (nav.length === 0) continue;
+      if (navSeries.length === 0 || d.chainId === 1) navSeries = nav;
+      hasData = true;
+
+      // Walk days: end-of-day supply × last known NAV. Days before the first mint hold 0; a day
+      // after the last stored row keeps the last supply.
+      let cum = 0;
+      let ni = 0;
+      let si = 0;
+      let lastNav = nav[0]!.v;
+      const start = Math.min(supply[0]?.day ?? now, nav[0]!.day);
+      for (let day = start; day <= now; day += DAY) {
+        while (ni < nav.length && nav[ni]!.day <= day) lastNav = nav[ni++]!.v;
+        let net = 0;
+        while (si < supply.length && supply[si]!.day <= day) {
+          cum = supply[si]!.supply;
+          if (supply[si]!.day === day) net = supply[si]!.net;
+          si++;
+        }
+        if (price !== null && cum > 0) {
+          historyByDay.set(day, (historyByDay.get(day) ?? 0) + cum * lastNav * price);
+        }
+        if (day > now - 30 * DAY) flows += net * lastNav * (price ?? 0);
+      }
+      tvl += cum * lastNav * (price ?? 0);
+    }
+
+    const coverage = coverageOf(p);
+    if (coverage.complete && navSeries.length > 1)
+      navSeriesOf.set(p.slug, {
+        points: navSeries.map((n) => ({ t: n.day, v: n.v })),
+        fromLaunch: true,
+      });
+    const latest = navSeries.at(-1);
+    // Same windows as the returns card (core apy, 3-day tolerance at the window start), so the
+    // headline and "30-day APY" there are one number. A sparse feed with no NAV update near 30 days
+    // back gets no APY rather than a longer window labelled 30d. A feed whose newest update is
+    // older than 30 days is stale: no APY either.
+    const fresh = latest !== undefined && latest.day > now - 30 * DAY;
+    const midasWindows = fresh
+      ? seriesWindows(afterLastRebase(navSeries.map((n) => ({ t: n.day, nav: n.v }))).series)
+      : null;
+    const netApy = midasWindows?.d30 ?? null;
+
+    vaults.push({
+      slug: p.slug,
+      provider: 'midas',
+      name: p.name,
+      curator: null,
+      category: p.category,
+      chains: p.deployments.map((d) => d.chainId),
+      denomination,
+      tvlUsd: hasData && price !== null && coverage.complete ? tvl : null,
+      netApy: coverage.complete ? netApy : null,
+      apySource: coverage.complete && netApy !== null ? 'nav-30d' : null,
+      ...(coverage.complete && hasData
+        ? midasWindows
+          ? {
+              apyWindows: midasWindows,
+              ...(netApy === null ? { apyMissing: 'no-30d-observation' as const } : {}),
+            }
+          : {
+              // Stale feed: the card shows no window either, so it and the headline agree.
+              apyWindows: { d1: null, d7: null, d30: null, spans: { d7: null, d30: null } },
+              apyMissing: 'stale-nav' as const,
+            }
+        : {}),
+      yield:
+        coverage.complete && netApy !== null
+          ? {
+              base: netApy,
+              incentives: [],
+              total: null,
+              basis:
+                'Base yield is the 30d NAV change. Incentives are not tracked for Midas, so this is not a total.',
+              incentivesTracked: false,
+              source: 'nav-30d',
+            }
+          : null,
+      capacityUsed: null,
+      ...(hasData && price !== null && coverage.complete
+        ? {}
+        : {
+            tvlGap: !coverage.complete
+              ? ('backfill' as const)
+              : !hasData
+                ? ('no-nav' as const)
+                : ('no-price' as const),
+          }),
+      spark: coverage.complete ? lastDays(navSeries, 30) : [],
+      netFlows30dUsd: hasData && coverage.complete ? flows : null,
+      coverage,
+      dataSource: 'on-chain',
+    });
+  }
+
+  const snapshot = snapRows[0];
+  // Only what Accountable's app shows: private_items and rows flagged not visible are dropped.
+  const loans = snapshot ? snapshot.payload.items.filter(isPublicLoan) : [];
+  const hidden = [
+    ...PRODUCTS.filter((p) => !isPublicProduct(p.slug)).map((p) => p.slug),
+    ...[
+      ...(snapshot?.payload.items ?? []).filter((l) => !isPublicLoan(l)),
+      ...(snapshot?.payload.private_items ?? []),
+    ].map((l) => `accountable-${l.id}`),
+  ];
+  for (const l of loans.filter((x) => (V0_CHAINS as readonly number[]).includes(x.chain_id))) {
+    const product = PRODUCTS.find((p) => p.slug === `accountable-${l.id}`);
+    const tvlAsset = l.tvl;
+    vaults.push({
+      slug: `accountable-${l.id}`,
+      provider: 'accountable',
+      name: l.loan_name.trim(),
+      curator: l.company_name,
+      category: product?.category ?? accountableFallbackCategory(l),
+      chains: [l.chain_id],
+      denomination: denominationOfAsset(l.asset_symbol),
+      tvlUsd: num(l.tvl_in_usd),
+      netApy: l.net_apy === null ? null : l.net_apy / 100,
+      apySource: 'accountable-api',
+      yield:
+        l.net_apy === null
+          ? null
+          : { ...yieldBreakdown(l), incentivesTracked: true, source: 'accountable-api' },
+      capacityUsed: l.capacity && tvlAsset !== null ? tvlAsset / l.capacity : null,
+      ...(num(l.tvl_in_usd) === null ? { tvlGap: 'no-price' as const } : {}),
+      spark: [],
+      netFlows30dUsd: null,
+      coverage: product ? coverageOf(product) : { progress: 0, complete: false },
+      dataSource: 'accountable-api',
+      accountable: {
+        id: l.id,
+        implementation: l.loan_implementation,
+        assetSymbol: l.asset_symbol,
+        assetDecimals: l.asset_decimals,
+        apy7d: l.apy_7d === null ? null : l.apy_7d / 100,
+        apy30d: l.apy_30d === null ? null : l.apy_30d / 100,
+        performanceFee: l.performance_fee === null ? null : l.performance_fee / 1_000_000,
+        totalReturn: l.total_return_all === null ? null : l.total_return_all / 100,
+        capacity: l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals,
+        tvlAsset: tvlAsset === null ? null : tvlAsset / 10 ** l.asset_decimals,
+        permissionLevel: l.permissionLevel,
+        canDeposit: l.can_deposit,
+        isPaused: l.is_paused,
+        maturesAt: l.matures_at,
+        depositClosesAt: l.deposit_closes_at,
+        verificationLevel: l.verification_level,
+        fetchedAt: new Date(snapshot!.fetched_at).toISOString(),
+      },
+    });
+  }
+
+  const morphoSnap = await loadMorphoSnapshot();
+  const rewardsFresh =
+    merklSnap !== null && now - new Date(merklSnap.fetchedAt).getTime() < REWARDS_FRESH_MS;
+  const rewards = merklSnap ? indexRewards(merklSnap.snapshot.items) : null;
+  const merkl =
+    merklSnap && rewards && rewardsFresh
+      ? { index: rewards, fetchedAt: merklSnap.fetchedAt }
+      : null;
+  const morphoSeries: Universe['morphoSeries'] = [];
+  for (const m of morphoSnap?.snapshot.vaults ?? []) {
+    if (!(V0_CHAINS as readonly number[]).includes(m.chainId)) continue;
+    const summary = morphoSummary(m, merkl);
+    if (summary) {
+      vaults.push(summary);
+      // The snapshot carries 90 daily points; they start at launch only for a younger vault.
+      if (m.history.length > 1)
+        navSeriesOf.set(summary.slug, {
+          points: m.history.map(([t, v]) => ({ t, v })),
+          fromLaunch: m.createdAt !== null && m.history[0]![0] - m.createdAt <= 2 * DAY,
+        });
+    }
+    if (summary) {
+      if ((m.asset.priceUsd ?? 0) > 0)
+        morphoSeries.push({
+          chainId: m.chainId,
+          address: m.address.toLowerCase(),
+          priceUsd: m.asset.priceUsd!,
+          totalAssets: m.totalAssets,
+          daily: m.tvlHistory,
+        });
+    }
+  }
+  if (merkl) applyMerklToTokens(vaults, merkl);
+  for (const e of aaveSnap?.snapshot.earn ?? []) {
+    if (e.protocol === 'avant')
+      vaults.push(avantSummary(e, aaveSnap!.snapshot, aaveSnap!.fetchedAt));
+  }
+  for (const a of atomaSnap?.snapshot.vaults ?? []) {
+    const addr = a.address.toLowerCase();
+    const product = atomaProducts.find((p) => p.slug === a.slug);
+    // Spark and flows come from the own indexer, and only once its backfill is complete.
+    const indexed = product ? coverageOf(product).complete : false;
+    const net = atomaFlows.find((r) => r.address === addr)?.net;
+    if (indexed)
+      navSeriesOf.set(a.slug, {
+        points: atomaNav
+          .filter((r) => r.address === addr)
+          .map((r) => ({ t: new Date(r.day).getTime(), v: Number(r.nav) / 1e12 })),
+        fromLaunch: true,
+      });
+    vaults.push(
+      atomaSummary(a, atomaSnap!.snapshot, atomaSnap!.fetchedAt, {
+        spark: indexed
+          ? atomaNav
+              .filter((r) => r.address === addr && new Date(r.day).getTime() > now - 31 * DAY)
+              .map((r) => Number(r.nav) / 1e12)
+          : [],
+        flows: indexed && net !== undefined ? (Number(net) / 1e12) * a.sharePrice : null,
+      }),
+    );
+  }
+  for (const l of lagoonSnap?.snapshot.vaults ?? []) {
+    if (!(LAGOON_CHAINS as readonly number[]).includes(l.chainId)) continue;
+    vaults.push(lagoonSummary(l, lagoonSnap!.fetchedAt));
+  }
+  for (const e of eulerSnap?.snapshot.vaults ?? []) {
+    if (!(EULER_CHAINS as readonly number[]).includes(e.chainId)) continue;
+    vaults.push(eulerSummary(e, eulerSnap!.snapshot, eulerSnap!.fetchedAt));
+  }
+
+  for (const k of kaminoSnap?.snapshot.vaults ?? []) {
+    vaults.push(kaminoSummary(k, kaminoSnap!.snapshot, kaminoSnap!.fetchedAt));
+  }
+
+  for (const u of upshiftSnap?.snapshot.vaults ?? []) {
+    vaults.push(upshiftSummary(u, upshiftSnap!.fetchedAt));
+  }
+
+  const nestListed = new Set((nestSnap?.snapshot.vaults ?? []).map((n) => n.slug));
+  for (const raw of nestSnap?.snapshot.vaults ?? []) {
+    const n = { ...raw, history: nestClosedDays(raw.history, nestSnap!.fetchedAt) };
+    const v = nestSummary(n, nestSnap!.fetchedAt, nestListed);
+    vaults.push(v);
+    navSeriesOf.set(v.slug, {
+      points: n.history.map(([t, nav]) => ({ t, v: nav })),
+      fromLaunch: false,
+    });
+  }
+
+  // Lagoon share prices (assets per share, read on-chain daily) for the same NAV facts.
+  const lagoonPrices = await loadLagoonSharePrices(vaults.filter((v) => v.lagoon));
+  for (const [slug, points] of lagoonPrices) navSeriesOf.set(slug, { points, fromLaunch: false });
+
+  for (const v of vaults) {
+    annotate(v, navSeriesOf.get(v.slug));
+    const at = summaryAsOf(v, heads, morphoSnap?.fetchedAt ?? null);
+    if (at) v.asOf = at;
+  }
+
+  const tvlHistory = [...historyByDay.entries()]
+    .map(([day, usd]) => ({ day, usd }))
+    .toSorted((a, b) => a.day - b.day);
+
+  return {
+    // Largest first; products still backfilling (TVL unknown) sort last.
+    vaults: vaults.toSorted((a, b) => (b.tvlUsd ?? -1) - (a.tvlUsd ?? -1)),
+    tvlHistory,
+    hidden,
+    morphoSeries,
+    rewardsFetchedAt: merklSnap?.fetchedAt ?? null,
+    rewardsFresh,
+    prices,
+    heads,
+    accountableFetchedAt: snapshot ? new Date(snapshot.fetched_at).toISOString() : null,
+    morphoFetchedAt: morphoSnap?.fetchedAt ?? null,
+    aave: aaveSnap,
+    atoma: atomaSnap,
+    lagoon: lagoonSnap,
+    euler: eulerSnap,
+    kamino: kaminoSnap,
+    upshift: upshiftSnap,
+    nest: nestSnap,
+    updatedAt: new Date(now).toISOString(),
+    now,
+  };
+}
+
+/**
+ * Merkl rewards on Midas and Accountable tokens.
+ *
+ * Accountable: its API already lists the same Merkl rewards (rewards_apy_boost, source MERKL) and
+ * decides per vault whether net_apy contains them (is_rewards_included, excluded_from_apy). A
+ * Merkl match is therefore not added to the total; only a token Accountable does not list is
+ * added, as a line outside the total.
+ * Midas: no other incentive source, so a match is counted: base plus the Merkl reward APR.
+ */
+function applyMerklToTokens(
+  vaults: VaultSummary[],
+  merkl: { index: RewardsIndex; fetchedAt: string },
+) {
+  for (const v of vaults) {
+    if (v.provider === 'morpho' || !v.yield) continue;
+    const product = PRODUCTS.find((p) => p.slug === v.slug);
+    if (!product) continue;
+    const roles =
+      v.provider === 'midas' ? ['midas.token'] : ['accountable.shares', 'accountable.loan'];
+    const matches = roles
+      .flatMap((r) => contractsOf(product, r))
+      .map((c) => mergeRewards(merkl.index.get(key(c.chainId, c.address)) ?? [], merkl.fetchedAt))
+      .filter((m): m is MerklMatch => m !== null && m.rewards.apr > 0)
+      .toSorted((a, b) => b.rewards.apr - a.rewards.apr);
+    const match = matches[0];
+    if (!match) continue;
+
+    if (v.provider === 'midas') {
+      const incentives = merklIncentives(match);
+      const base = v.yield.base;
+      v.yield = {
+        ...v.yield,
+        incentives,
+        total: base === null ? null : base + match.rewards.apr,
+        incentivesTracked: true,
+        basis:
+          'Base is the 30d NAV change, annualised. Total adds the live Merkl reward APR, a simple sum of an APY and an APR. Midas programmes outside Merkl are not tracked.',
+        merkl: match.rewards,
+      };
+      continue;
+    }
+
+    const listed = new Set(v.yield.incentives.map((i) => i.name.toLowerCase()));
+    const extra: VaultIncentive[] = match.byToken
+      .filter((t) => t.apr > 0 && !listed.has(t.symbol.toLowerCase()))
+      .map((t) => ({
+        name: t.symbol,
+        form: 'token',
+        apy: t.apr,
+        unit: 'apr',
+        inTotal: false,
+        note: 'Merkl reward APR, not in Accountable net APY',
+        url: match.rewards.url,
+      }));
+    v.yield = {
+      ...v.yield,
+      incentives: [...v.yield.incentives, ...extra],
+      basis: `${v.yield.basis} Merkl lists a campaign on this vault; Accountable already reports its rewards, so Merkl is not added a second time.`,
+      merkl: match.rewards,
+    };
+  }
+}
+
+interface AccountableLoan {
+  id: number;
+  loan_name: string;
+  loan_implementation: string;
+  loan_label?: string | null;
+  chain_id: number;
+  company_name: string | null;
+  asset_symbol: string;
+  asset_decimals: number;
+  tvl: number | null;
+  tvl_in_usd: number | null;
+  capacity: number | null;
+  net_apy: number | null;
+  apy_7d: number | null;
+  apy_30d: number | null;
+  performance_fee: number | null;
+  apy?: number | null;
+  is_rewards_included?: boolean | null;
+  all_points_apy_boost?: Parameters<typeof yieldBreakdown>[0]['all_points_apy_boost'];
+  rewards_apy_boost?: Parameters<typeof yieldBreakdown>[0]['rewards_apy_boost'];
+  total_return_all: number | null;
+  permissionLevel: number | null;
+  can_deposit: boolean | null;
+  is_paused: boolean | null;
+  matures_at: string | null;
+  deposit_closes_at: string | null;
+  verification_level: string | null;
+  visible?: boolean | null;
+  opportunities_public?: boolean | null;
+}
+
+function inList(values: string[]): string {
+  if (values.length === 0) return `('')`;
+  return `(${values.map((v) => `'${v.replace(/[^0-9a-fx]/gi, '')}'`).join(',')})`;
+}
+
+function groupDaily<T extends { chain_id: number; address: string; day: Date }>(
+  input: T[],
+  value: (r: T) => number,
+): Map<string, { day: number; v: number }[]> {
+  const out = new Map<string, { day: number; v: number }[]>();
+  for (const r of input) {
+    const k = key(r.chain_id, r.address);
+    const list = out.get(k) ?? [];
+    list.push({ day: new Date(r.day).getTime(), v: value(r) });
+    out.set(k, list);
+  }
+  return out;
+}
+
+function lastDays(series: { day: number; v: number }[], days: number): number[] {
+  const cutoff = Date.now() - days * DAY;
+  return series.filter((s) => s.day >= cutoff).map((s) => s.v);
+}
+
+export function chainName(id: number): string {
+  return (CHAINS as Record<number, { name: string }>)[id]?.name ?? `Chain ${id}`;
+}

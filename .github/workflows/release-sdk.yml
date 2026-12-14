@@ -1,0 +1,56 @@
+name: release-sdk
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/sdk/**'
+      - 'packages/core/openapi.json'
+      - '.changeset/**'
+      - '.github/workflows/release-sdk.yml'
+
+concurrency: release-sdk-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write # npm provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - run: bun install --frozen-lockfile
+
+      - name: Test
+        run: |
+          bun run --cwd packages/sdk typecheck
+          bun run --cwd packages/sdk test
+          bun run --cwd packages/sdk build
+
+      # Opens or updates the "Version packages" PR. When that PR is merged, the same
+      # step runs `publish` and pushes to npm with provenance.
+      - uses: changesets/action@v1
+        with:
+          version: bunx @changesets/cli version
+          publish: bunx @changesets/cli publish
+          title: 'Version packages'
+          commit: 'Version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: 'true'

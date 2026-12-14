@@ -1,0 +1,57 @@
+# VPS overrides. The web app runs on Cloudflare Workers, so the VPS runs only
+# Postgres, migrations, the indexer and cloudflared. Nothing is published on a host port.
+# The Worker reaches Postgres through Hyperdrive → Workers VPC service → this tunnel → db at a fixed IP, over TLS.
+# Usage: docker compose -f docker/compose.yml -f docker/compose.prod.yml up -d --build
+# Every container runs in bearing.slice (/etc/systemd/system/bearing.slice): one CPU and memory
+# budget for the whole project, separate from the other slices on the same VPS.
+services:
+  db:
+    cgroup_parent: bearing.slice
+    ports: !reset []
+    # TLS for the Hyperdrive leg. certs/ is created once on the VPS, never committed.
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/server.key
+      - -c
+      - max_connections=60
+    volumes:
+      - ./certs:/certs:ro
+    networks:
+      default:
+      vpc:
+        ipv4_address: 172.30.70.10
+
+  migrate:
+    cgroup_parent: bearing.slice
+
+  indexer:
+    cgroup_parent: bearing.slice
+
+  web:
+    # Not on the VPS: the app is the Cloudflare Worker `bearing`.
+    profiles: [disabled]
+
+  tunnel:
+    cgroup_parent: bearing.slice
+    image: cloudflare/cloudflared:2026.11.1
+    restart: unless-stopped
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN is required}
+    networks: [vpc]
+    mem_limit: 128m
+    cpus: 0.25
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
+networks:
+  vpc:
+    ipam:
+      config:
+        - subnet: 172.30.70.0/24

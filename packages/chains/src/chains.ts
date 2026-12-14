@@ -1,0 +1,98 @@
+import type { Chain } from 'viem';
+import { arbitrum, ink, mainnet, monad } from 'viem/chains';
+
+/**
+ * One public endpoint and what it can do. Capabilities are measured, not assumed
+ * (docs/INDEXING.md §6), and re-probed at runtime by the indexer's RPC pool.
+ */
+export interface RpcEndpoint {
+  url: string;
+  /** Widest eth_getLogs block range this endpoint accepts. 0 = do not use for logs. */
+  maxLogRange: number;
+  /** Serves eth_call / eth_getCode at old blocks. */
+  archive: boolean;
+}
+
+export interface ChainConfig {
+  id: number;
+  slug: 'ethereum' | 'arbitrum' | 'monad' | 'ink';
+  name: string;
+  viem: Chain;
+  /** Seconds between blocks, used for timestamp → block estimates. */
+  blockTimeSec: number;
+  rpc: RpcEndpoint[];
+}
+
+export const CHAINS = {
+  1: {
+    id: 1,
+    slug: 'ethereum',
+    name: 'Ethereum',
+    viem: mainnet,
+    blockTimeSec: 12,
+    rpc: [
+      { url: 'https://gateway.tenderly.co/public/mainnet', maxLogRange: 100_000, archive: true },
+      { url: 'https://rpc.mevblocker.io', maxLogRange: 10_000, archive: true },
+      { url: 'https://rpc.flashbots.net', maxLogRange: 2_000, archive: false },
+      // Recent blocks only (old logs and state need a token): head/finality checks.
+      { url: 'https://ethereum-rpc.publicnode.com', maxLogRange: 0, archive: false },
+    ],
+  },
+  42161: {
+    id: 42161,
+    slug: 'arbitrum',
+    name: 'Arbitrum',
+    viem: arbitrum,
+    blockTimeSec: 0.25,
+    rpc: [
+      { url: 'https://arb1.arbitrum.io/rpc', maxLogRange: 500_000, archive: false },
+      { url: 'https://arbitrum.gateway.tenderly.co', maxLogRange: 100_000, archive: true },
+    ],
+  },
+  143: {
+    id: 143,
+    slug: 'monad',
+    name: 'Monad',
+    viem: monad,
+    blockTimeSec: 0.4,
+    rpc: [
+      { url: 'https://rpc2.monad.xyz', maxLogRange: 5_000, archive: true },
+      { url: 'https://rpc.monad.xyz', maxLogRange: 100, archive: true },
+      { url: 'https://rpc-mainnet.monadinfra.com', maxLogRange: 100, archive: true },
+    ],
+  },
+  57073: {
+    id: 57073,
+    slug: 'ink',
+    name: 'Ink',
+    viem: ink,
+    blockTimeSec: 1,
+    // Measured 2026-12-04: all four serve archive eth_call / eth_getCode and multicall3.
+    // rpc-qnd is the logs workhorse. Pocket sits behind a balancer whose backends disagree
+    // (limits seen: 500 to 10,000), so only 500 is safe. drpc's free plan caps at 100.
+    rpc: [
+      { url: 'https://rpc-qnd.inkonchain.com', maxLogRange: 10_000, archive: true },
+      { url: 'https://rpc-gel.inkonchain.com', maxLogRange: 1_000, archive: true },
+      { url: 'https://ink.api.pocket.network', maxLogRange: 500, archive: true },
+      { url: 'https://ink.drpc.org', maxLogRange: 100, archive: true },
+    ],
+  },
+} as const satisfies Record<number, ChainConfig>;
+
+export type ChainId = keyof typeof CHAINS;
+export const CHAIN_IDS = Object.keys(CHAINS).map(Number) as ChainId[];
+
+export function chainConfig(id: number): ChainConfig {
+  const config = (CHAINS as Record<number, ChainConfig>)[id];
+  if (!config) throw new Error(`Unsupported chain ${id}`);
+  return config;
+}
+
+/** `RPC_<chainId>=url1,url2` replaces the public pool (e.g. a paid endpoint later). */
+export function rpcEndpoints(id: number, env: Record<string, string | undefined> = process.env) {
+  const override = env[`RPC_${id}`];
+  if (!override) return chainConfig(id).rpc;
+  return override
+    .split(',')
+    .map((url) => ({ url: url.trim(), maxLogRange: 10_000, archive: true }) satisfies RpcEndpoint);
+}

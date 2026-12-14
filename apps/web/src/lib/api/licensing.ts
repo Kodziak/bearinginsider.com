@@ -1,0 +1,229 @@
+import {
+  allPublic,
+  applyLicence,
+  LICENCE,
+  licenceMeta,
+  type FieldRule,
+  type LicencePolicy,
+  type LicenceMeta,
+  type SourceKey,
+  type SourceTag,
+} from '@bearing/core/api';
+import type { Universe, VaultSummary } from '@/lib/data';
+import type { Provider } from '@bearing/registry';
+
+/**
+ * Which source fed which figure, per provider and per row, and the code that withholds figures of
+ * sources that are not public (packages/core/src/api/licence.ts). Everything here is for the
+ * public API and MCP; the website reads the same data ungated.
+ */
+
+export { LICENCE };
+export type { LicencePolicy, SourceKey };
+
+/** The source of a provider's headline figures (TVL, APY, capacity, listing numbers). */
+export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
+  midas: 'on-chain',
+  avant: 'on-chain',
+  atoma: 'on-chain',
+  tydro: 'on-chain',
+  accountable: 'accountable-api',
+  morpho: 'morpho-api',
+  lagoon: 'lagoon-api',
+  euler: 'euler-api',
+  kamino: 'kamino-api',
+  upshift: 'upshift-api',
+  nest: 'nest-api',
+};
+
+/** ApySource values to the licence source they belong to. */
+export function apySourceKey(v: VaultSummary): SourceKey {
+  // A Morpho row refreshed by the on-chain overlay has APY windows computed from share prices
+  // read on-chain (APY_METHOD); every other Morpho row carries the API's averages.
+  if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
+  switch (v.apySource) {
+    case 'nav-30d':
+    case 'morpho-onchain':
+    case 'share-price-7d':
+    case 'share-price-30d':
+      return 'on-chain';
+    case 'accountable-api':
+    case 'morpho-api':
+    case 'lagoon-api':
+    case 'euler-api':
+    case 'kamino-api':
+    case 'upshift-api':
+    case 'nest-api':
+      return v.apySource;
+    default:
+      return PROVIDER_SOURCE[v.provider];
+  }
+}
+
+/** Source of the incentive rows: Merkl for Midas, Avant and Morpho; the issuer's API otherwise. */
+export function incentiveSourceKey(v: VaultSummary): SourceKey {
+  if (v.provider === 'midas' || v.provider === 'avant' || v.provider === 'morpho') return 'merkl';
+  if (v.provider === 'atoma') return 'atoma-api';
+  return PROVIDER_SOURCE[v.provider];
+}
+
+/** TVL in USD is an amount times a USD price. Morpho prices its assets from its API snapshot. */
+function tvlSources(v: VaultSummary): SourceKey[] {
+  if (v.provider === 'morpho')
+    return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
+  return [PROVIDER_SOURCE[v.provider]];
+}
+
+/** Source of the daily price or NAV series behind history, returns and the price block. */
+export function priceSourceKey(v: VaultSummary): SourceKey {
+  // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
+  // Deposit and Withdraw events by our indexer.
+  if (v.provider === 'accountable') return 'on-chain';
+  return PROVIDER_SOURCE[v.provider];
+}
+
+/** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
+const capacitySource = (v: VaultSummary): SourceKey => PROVIDER_SOURCE[v.provider];
+
+/** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
+export function rowRules(v: VaultSummary): FieldRule[] {
+  const apy = [apySourceKey(v)];
+  const inc = incentiveSourceKey(v);
+  return [
+    { path: 'tvlUsd', sources: tvlSources(v) },
+    { path: 'netApy', sources: apy },
+    { path: 'apySource', sources: apy },
+    { path: 'capacityUsed', sources: [capacitySource(v)] },
+    { path: 'netFlows30dUsd', sources: [PROVIDER_SOURCE[v.provider]] },
+    { path: 'baseApy', sources: apy },
+    { path: 'incentivesRate', sources: [inc] },
+    { path: 'totalApy', sources: [...apy, inc] },
+    { path: 'incentives', sources: [inc], blank: [] },
+    { path: 'apyWindows', sources: apy },
+    { path: 'tvlHeldInListedUsd', sources: tvlSources(v) },
+    { path: 'belowHigh', sources: [priceSourceKey(v)] },
+    { path: 'apyOutlier', sources: [...apy, priceSourceKey(v)] },
+  ];
+}
+
+export interface Tags {
+  withheld: string[];
+  sources: SourceTag[];
+  gated: SourceKey[];
+}
+
+/** Sanitised summaries remember what was withheld, so the row builder can report it. */
+const GATED = new WeakMap<VaultSummary, Tags>();
+
+/**
+ * A copy of the summary with every figure of a non-public source removed (null, NaN inside the
+ * yield, empty lists). The website's data is never touched. Idempotent for the same policy.
+ */
+export function gateSummary(v: VaultSummary, policy: LicencePolicy = LICENCE): VaultSummary {
+  const known = GATED.get(v);
+  if (known) return v;
+  const y = v.yield;
+  const counted = y?.incentives.filter((i) => i.inTotal) ?? [];
+  // The fields as the row builder will see them, to be checked against the rules.
+  const probe = {
+    tvlUsd: v.tvlUsd,
+    netApy: v.netApy,
+    apySource: v.apySource,
+    capacityUsed: v.capacityUsed,
+    netFlows30dUsd: v.netFlows30dUsd,
+    baseApy: y?.base ?? null,
+    incentivesRate: y?.incentivesTracked ? counted.reduce((a, i) => a + (i.apy ?? 0), 0) : null,
+    totalApy: y?.incentivesTracked ? y.total : null,
+    incentives: y?.incentives ?? [],
+    apyWindows: v.apyWindows ?? null,
+    tvlHeldInListedUsd: v.tvlHeldInListedUsd ?? null,
+    belowHigh: v.belowHigh ?? null,
+    apyOutlier: v.netApy === null ? null : (v.apyOutlier ?? false),
+  };
+  const r = applyLicence(probe, rowRules(v), policy);
+  const gated = r.withheld;
+  const has = (p: string) => gated.includes(p);
+  const out: VaultSummary = {
+    ...v,
+    tvlUsd: has('tvlUsd') ? null : v.tvlUsd,
+    netApy: has('netApy') ? null : v.netApy,
+    apySource: has('apySource') ? null : v.apySource,
+    capacityUsed: has('capacityUsed') ? null : v.capacityUsed,
+    netFlows30dUsd: has('netFlows30dUsd') ? null : v.netFlows30dUsd,
+    spark: has('netApy') ? [] : v.spark,
+    apyWindows: has('apyWindows') ? undefined : v.apyWindows,
+    tvlHeldInListedUsd: has('tvlHeldInListedUsd') ? undefined : v.tvlHeldInListedUsd,
+    belowHigh: has('belowHigh') ? undefined : v.belowHigh,
+    apyOutlier: has('apyOutlier') ? undefined : v.apyOutlier,
+    yield:
+      y && (has('baseApy') || has('totalApy') || has('incentives'))
+        ? {
+            ...y,
+            base: has('baseApy') ? Number.NaN : y.base,
+            total: has('totalApy') ? Number.NaN : y.total,
+            incentives: has('incentives') ? [] : y.incentives,
+            merkl: has('incentives') ? undefined : y.merkl,
+          }
+        : y,
+  };
+  // The field-level flags are in the withheld list; "excluded" and outlier marks follow the
+  // gated numbers so rankings built on the result stay consistent.
+  if (out.tvlUsd === null && out.netApy === null) out.excluded = 'no-data';
+  GATED.set(out, { withheld: r.withheld, sources: r.sources, gated: r.gated });
+  return out;
+}
+
+/** What was withheld from a gated summary. Empty for one that never went through gateSummary. */
+export const tagsOf = (v: VaultSummary): Tags =>
+  GATED.get(v) ?? { withheld: [], sources: [], gated: [] };
+
+/** The universe with every vault gated. Aggregates, sorts and filters must use this one. */
+export function gateUniverse(u: Universe, policy: LicencePolicy = LICENCE): Universe {
+  // The raw order is by TVL, which would give withheld figures away: sort again on what is shown.
+  const vaults = u.vaults
+    .map((v) => gateSummary(v, policy))
+    .toSorted((a, b) => (b.tvlUsd ?? -1) - (a.tvlUsd ?? -1) || a.slug.localeCompare(b.slug));
+  return { ...u, vaults };
+}
+
+/** Licence part of `meta` for a response built from these tags. */
+export function metaFor(
+  tags: Iterable<{ sources: readonly SourceTag[]; gated: readonly SourceKey[] }>,
+  extra: SourceKey[] = [],
+  policy: LicencePolicy = LICENCE,
+): LicenceMeta {
+  const sources = new Set<SourceKey>(extra);
+  const gated = new Set<SourceKey>();
+  for (const t of tags) {
+    for (const s of t.sources) sources.add(s.source);
+    for (const g of t.gated) gated.add(g);
+  }
+  return licenceMeta(sources, gated, policy);
+}
+
+/** True when a figure of this source may be served. */
+export const servable = (key: SourceKey, policy: LicencePolicy = LICENCE) =>
+  allPublic([key], policy);
+
+/** Source key of a stored event's `source` column. */
+export function eventSourceKey(source: string): SourceKey {
+  switch (source) {
+    case 'accountable-api':
+    case 'morpho-api':
+    case 'lagoon-api':
+    case 'euler-api':
+    case 'kamino-api':
+    case 'upshift-api':
+    case 'nest-api':
+      return source;
+    default:
+      return 'on-chain'; // on-chain, onchain-snapshot, contract-facts, curated
+  }
+}
+
+/** Providers whose figures are left out of the aggregates under this policy. */
+export function gatedProviders(policy: LicencePolicy = LICENCE): Provider[] {
+  return (Object.keys(PROVIDER_SOURCE) as Provider[]).filter(
+    (p) => !allPublic([PROVIDER_SOURCE[p]], policy),
+  );
+}

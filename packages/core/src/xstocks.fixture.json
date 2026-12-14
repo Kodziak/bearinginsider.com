@@ -1,0 +1,1141 @@
+{
+  "assets": {
+    "nodes": [
+      {
+        "id": "a1b05653-8a90-437f-864d-c6f062e5e504",
+        "name": "United Microelectronics xStock",
+        "symbol": "UMCx",
+        "isin": "CH1588667258",
+        "underlyingSymbol": "UMC",
+        "underlyingIsin": "US9108734057",
+        "underlying": {
+          "symbol": "UMC",
+          "isin": "US9108734057",
+          "type": null,
+          "currency": "USD",
+          "exchange": null
+        },
+        "description": "United Microelectronics xStock",
+        "logo": "https://xstocks-metadata.backed.fi/logos/tokens/UMCx.png",
+        "coingeckoId": null,
+        "coinmarketcapSlug": null,
+        "isTradingHalted": false,
+        "allowedOperations": ["Issuance", "Redemption", "Bridge"],
+        "trading": {
+          "currency": "USD",
+          "tradingHoursMode": "TwentyFourFive",
+          "isTradingHalted": false,
+          "currentPeriod": "market",
+          "openNow": true,
+          "nextChangeAt": null,
+          "exchange": null,
+          "limitsPerPeriod": {
+            "market": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 10000000
+            },
+            "extended": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 10000000
+            },
+            "overnight": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 1000000
+            },
+            "closed": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 0
+            }
+          }
+        },
+        "deployments": [
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "Ink",
+            "chainId": 57073,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Ink",
+                "address": "0x2d270e6886d130d724215a266106e6832161eaed",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "XLayer",
+            "chainId": 196,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "XLayer",
+                "address": "0x4ae46a509f6b1d9056937ba4500cb143933d2dc8",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "XLayer",
+                "address": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "Optimism",
+            "chainId": 10,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Optimism",
+                "address": "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "Ethereum",
+            "chainId": 1,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "PYUSD",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0x6c3ea9036406852006290770bedfcaba0e23a0e8",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "EURC",
+                "currency": "EUR",
+                "network": "Ethereum",
+                "address": "0x1abaea1f7c830bd89acc67ec4af516284b1bc33c",
+                "decimals": 6,
+                "issuance": false,
+                "redemption": false,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xe343167631d89b6ffc58b88d6b7fb0228795491d",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDT",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "EQBhium_u58YHYbg5H1VUj8FrWCaeUw2nIvkl6cHl9dRIehd",
+            "network": "Ton",
+            "chainId": null,
+            "supportsAtomicSwaps": false,
+            "stablecoins": [
+              {
+                "symbol": "USDT",
+                "currency": "USD",
+                "network": "Ton",
+                "address": "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": false
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "Arbitrum",
+            "chainId": 42161,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Arbitrum",
+                "address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "BinanceSmartChain",
+            "chainId": 56,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "BinanceSmartChain",
+                "address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+                "decimals": 18,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "Mantle",
+            "chainId": 5000,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Mantle",
+                "address": "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "XsGoX8SRNVheDm4jUCYRxzxQeEtSMsEy9GkCV9uuSEX",
+            "network": "Solana",
+            "chainId": null,
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Solana",
+                "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true,
+                "solanaTokenProgram": "TokenProgram"
+              },
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "Solana",
+                "address": "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "HyperEVM",
+            "chainId": 999,
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "HyperEVM",
+                "address": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x72d35810c94b29d52dd57719f355f89cc4f37dab",
+            "network": "Monad",
+            "chainId": 143,
+            "wrapperAddressV2": "0xed31fd12771ccdf675c11d44aaafce91c51b46e8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Monad",
+                "address": "0x754704bc059f8c67012fed69bc8a327a5aafb603",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "a12a1828-1f4d-416d-9d19-a8f04f2c148a",
+        "name": "State Street Health Care Select Sector SPDR xStock",
+        "symbol": "XLVx",
+        "isin": "CH1588667233",
+        "underlyingSymbol": "XLV",
+        "underlyingIsin": "US81369Y2090",
+        "underlying": {
+          "symbol": "XLV",
+          "isin": "US81369Y2090",
+          "type": null,
+          "currency": "USD",
+          "exchange": null
+        },
+        "description": "State Street Health Care Select Sector SPDR xStock",
+        "logo": "https://xstocks-metadata.backed.fi/logos/tokens/XLVx.png",
+        "coingeckoId": null,
+        "coinmarketcapSlug": null,
+        "isTradingHalted": false,
+        "allowedOperations": ["Issuance", "Redemption", "Bridge"],
+        "trading": {
+          "currency": "USD",
+          "tradingHoursMode": "TwentyFourFive",
+          "isTradingHalted": false,
+          "currentPeriod": "market",
+          "openNow": true,
+          "nextChangeAt": null,
+          "exchange": null,
+          "limitsPerPeriod": {
+            "market": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 10000000
+            },
+            "extended": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 10000000
+            },
+            "overnight": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 1000000
+            },
+            "closed": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 0
+            }
+          }
+        },
+        "deployments": [
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "Ink",
+            "chainId": 57073,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Ink",
+                "address": "0x2d270e6886d130d724215a266106e6832161eaed",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "Optimism",
+            "chainId": 10,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Optimism",
+                "address": "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "XLayer",
+            "chainId": 196,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "XLayer",
+                "address": "0x4ae46a509f6b1d9056937ba4500cb143933d2dc8",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "XLayer",
+                "address": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "Ethereum",
+            "chainId": 1,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "PYUSD",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0x6c3ea9036406852006290770bedfcaba0e23a0e8",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "EURC",
+                "currency": "EUR",
+                "network": "Ethereum",
+                "address": "0x1abaea1f7c830bd89acc67ec4af516284b1bc33c",
+                "decimals": 6,
+                "issuance": false,
+                "redemption": false,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xe343167631d89b6ffc58b88d6b7fb0228795491d",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDT",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "EQD6-wgrvVSyeM1XQCFE-uUHbHQUhraa3zpGmWE9o3N5zhCC",
+            "network": "Ton",
+            "chainId": null,
+            "supportsAtomicSwaps": false,
+            "stablecoins": [
+              {
+                "symbol": "USDT",
+                "currency": "USD",
+                "network": "Ton",
+                "address": "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": false
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "Arbitrum",
+            "chainId": 42161,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Arbitrum",
+                "address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "BinanceSmartChain",
+            "chainId": 56,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "BinanceSmartChain",
+                "address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+                "decimals": 18,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "Mantle",
+            "chainId": 5000,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Mantle",
+                "address": "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "XsoRzfxCbygPoqB1D8pBqo95VpcP9fwMo7cLHkTuHnV",
+            "network": "Solana",
+            "chainId": null,
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Solana",
+                "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true,
+                "solanaTokenProgram": "TokenProgram"
+              },
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "Solana",
+                "address": "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "Monad",
+            "chainId": 143,
+            "wrapperAddressV2": "0x415a3bd455f754186fdf98ce6b8c4b23fd936388",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Monad",
+                "address": "0x754704bc059f8c67012fed69bc8a327a5aafb603",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0xb0656332496a2abb9de2091a1ed5b358bd498068",
+            "network": "HyperEVM",
+            "chainId": 999,
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "HyperEVM",
+                "address": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "96f80d63-42d6-4db7-b62c-f3ecdc8b60e3",
+        "name": "Critical Metals xStock",
+        "symbol": "CRMLx",
+        "isin": "CH1588667266",
+        "underlyingSymbol": "CRML",
+        "underlyingIsin": "VGG2662B1031",
+        "underlying": {
+          "symbol": "CRML",
+          "isin": "VGG2662B1031",
+          "type": null,
+          "currency": "USD",
+          "exchange": null
+        },
+        "description": "Critical Metals xStock",
+        "logo": "https://xstocks-metadata.backed.fi/logos/tokens/CRMLx.png",
+        "coingeckoId": null,
+        "coinmarketcapSlug": null,
+        "isTradingHalted": false,
+        "allowedOperations": ["Issuance", "Redemption", "Bridge"],
+        "trading": {
+          "currency": "USD",
+          "tradingHoursMode": "TwentyFourFive",
+          "isTradingHalted": false,
+          "currentPeriod": "market",
+          "openNow": true,
+          "nextChangeAt": null,
+          "exchange": null,
+          "limitsPerPeriod": {
+            "market": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 10000000
+            },
+            "extended": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 10000000
+            },
+            "overnight": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 1000000
+            },
+            "closed": {
+              "minOrderFiatValue": 1000,
+              "maxOrderFiatValue": 0
+            }
+          }
+        },
+        "deployments": [
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "XLayer",
+            "chainId": 196,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "XLayer",
+                "address": "0x4ae46a509f6b1d9056937ba4500cb143933d2dc8",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "XLayer",
+                "address": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "Mantle",
+            "chainId": 5000,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Mantle",
+                "address": "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "Ethereum",
+            "chainId": 1,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "PYUSD",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0x6c3ea9036406852006290770bedfcaba0e23a0e8",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "EURC",
+                "currency": "EUR",
+                "network": "Ethereum",
+                "address": "0x1abaea1f7c830bd89acc67ec4af516284b1bc33c",
+                "decimals": 6,
+                "issuance": false,
+                "redemption": false,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xe343167631d89b6ffc58b88d6b7fb0228795491d",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              },
+              {
+                "symbol": "USDT",
+                "currency": "USD",
+                "network": "Ethereum",
+                "address": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "XscX2qU1DJKPBpQsQ62tHPzgJ3ktogCnFoW1eXPtyKM",
+            "network": "Solana",
+            "chainId": null,
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Solana",
+                "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true,
+                "solanaTokenProgram": "TokenProgram"
+              },
+              {
+                "symbol": "USDG",
+                "currency": "USD",
+                "network": "Solana",
+                "address": "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "EQCI-u5WnGRf4h2zwhsuyl4TCBsy-2_zKH1U_dxFGv-BbT1F",
+            "network": "Ton",
+            "chainId": null,
+            "supportsAtomicSwaps": false,
+            "stablecoins": [
+              {
+                "symbol": "USDT",
+                "currency": "USD",
+                "network": "Ton",
+                "address": "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": false
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "BinanceSmartChain",
+            "chainId": 56,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "BinanceSmartChain",
+                "address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+                "decimals": 18,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "Monad",
+            "chainId": 143,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Monad",
+                "address": "0x754704bc059f8c67012fed69bc8a327a5aafb603",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "HyperEVM",
+            "chainId": 999,
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "HyperEVM",
+                "address": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "Arbitrum",
+            "chainId": 42161,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Arbitrum",
+                "address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "Ink",
+            "chainId": 57073,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Ink",
+                "address": "0x2d270e6886d130d724215a266106e6832161eaed",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          },
+          {
+            "address": "0x0d855b5095a962aabf99f7b405ec394935aae49f",
+            "network": "Optimism",
+            "chainId": 10,
+            "wrapperAddressV2": "0x3e14cde5f3e5b13ab9b4e3df988a58a00a9394d8",
+            "supportsAtomicSwaps": true,
+            "stablecoins": [
+              {
+                "symbol": "USDC",
+                "currency": "USD",
+                "network": "Optimism",
+                "address": "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+                "decimals": 6,
+                "issuance": true,
+                "redemption": true,
+                "supportsAtomicSwaps": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "page": {
+      "currentPage": 0,
+      "hasNextPage": true
+    }
+  },
+  "por": {
+    "nodes": [
+      {
+        "symbol": "UMCx",
+        "timestamp": "2026-12-08T14:54:09.690Z",
+        "sharesHeld": "10",
+        "circulatingSupply": "4.211733780905269751",
+        "holdings": [
+          {
+            "provider": "Alpaca",
+            "quantity": "10",
+            "symbol": "UMC"
+          }
+        ]
+      },
+      {
+        "symbol": "XLVx",
+        "timestamp": "2026-12-08T14:53:53.632Z",
+        "sharesHeld": "4",
+        "circulatingSupply": "0.005269392740321836",
+        "holdings": [
+          {
+            "provider": "Alpaca",
+            "quantity": "4",
+            "symbol": "XLV"
+          }
+        ]
+      },
+      {
+        "symbol": "CRMLx",
+        "timestamp": "2026-12-08T14:53:35.769Z",
+        "sharesHeld": "0",
+        "circulatingSupply": "0",
+        "holdings": []
+      }
+    ],
+    "page": {
+      "currentPage": 0,
+      "pageSize": 100,
+      "totalPages": 16,
+      "totalNodes": 1520,
+      "hasNextPage": true,
+      "hasPreviousPage": false
+    }
+  },
+  "wallets": {
+    "nodes": [
+      {
+        "address": "0x5f7a4c11bde4f218f0025ef444c369d838ffa2ad",
+        "networkType": "Evm"
+      },
+      {
+        "address": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+        "networkType": "Svm"
+      },
+      {
+        "address": "EQCVLU9-UVFfm9Sct863y50nsF03Jr6uBn1tJm4n9g8QLeQX",
+        "networkType": "Ton"
+      },
+      {
+        "address": "75kTRu9w6sThZsTCU36pmiQLSvm9feSePTeh8179oHmR",
+        "networkType": "Svm"
+      },
+      {
+        "address": "0xdfb7c32e55c43e28e2e1febbfcda1e945f52f3b3",
+        "networkType": "Evm"
+      },
+      {
+        "address": "TCq5ut4WNk9EWya4bAyeoCe7yEd7RRkExc",
+        "networkType": "Tron"
+      },
+      {
+        "address": "0xdaab44b861f2768a57d49d7344eaf2fed0b1317b",
+        "networkType": "Evm"
+      },
+      {
+        "address": "HmMxmEjTbpGqgDsCCmgNfQKCbeH6QcGe1xKn9UXqXFqk",
+        "networkType": "Svm"
+      },
+      {
+        "address": "0xbe0f93a8a46f756d9f16d90342c93b872793f90a",
+        "networkType": "Evm"
+      },
+      {
+        "address": "7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj",
+        "networkType": "Svm"
+      },
+      {
+        "address": "EQBodzEUX6sCX1C-eWoMpTJplth9GD4As7cDKC86vm0_Sb90",
+        "networkType": "Ton"
+      },
+      {
+        "address": "TVVuuKekxnHs7Kaesy75k2AB9qnU5t5Bw5",
+        "networkType": "Tron"
+      },
+      {
+        "address": "0x0a934bc9c64309c9654451f23d8331c2dad34c2a",
+        "networkType": "Evm"
+      },
+      {
+        "address": "EQC4eQIzi_-JPi3ji1T3ecq96mZoLPyIjSm6rZ4Eng8_vRfV",
+        "networkType": "Ton"
+      }
+    ]
+  },
+  "actions": {
+    "page": {
+      "currentPage": 1,
+      "pageSize": 3,
+      "totalPages": 492,
+      "totalNodes": 1476,
+      "hasNextPage": true,
+      "hasPreviousPage": false
+    },
+    "nodes": [
+      {
+        "eventId": "8ea8accf-9596-41dc-ac38-26d5e9dcee28",
+        "version": 2,
+        "xstockSymbol": "AEEx",
+        "spvSymbol": "AEE",
+        "caType": "CashDividend",
+        "effectiveTimeUtc": "2026-12-08T10:00:00.000Z",
+        "multiplierOld": "1.004930966469",
+        "multiplierNew": "1.0095871200067525",
+        "grossCashflowUsd": "0.75",
+        "netCashflowUsd": "0.525",
+        "withholdingTaxRate": "0.3",
+        "fromUnits": null,
+        "toUnits": null,
+        "redemptionPriceUsd": null,
+        "notes": null,
+        "createdTimeUtc": "2026-12-08T09:33:00.351Z",
+        "status": "Initial",
+        "xstockIsin": "CH1580494651",
+        "spvIsin": "US0236081024"
+      },
+      {
+        "eventId": "b7d5027e-49a1-4520-b1e8-e2b5ff8ce38c",
+        "version": 2,
+        "xstockSymbol": "BLKx",
+        "spvSymbol": "BLK",
+        "caType": "CashDividend",
+        "effectiveTimeUtc": "2026-12-08T10:00:00.000Z",
+        "multiplierOld": "1.003573942564",
+        "multiplierNew": "1.0071235268638032",
+        "grossCashflowUsd": "5.73",
+        "netCashflowUsd": "4.011",
+        "withholdingTaxRate": "0.3",
+        "fromUnits": null,
+        "toUnits": null,
+        "redemptionPriceUsd": null,
+        "notes": null,
+        "createdTimeUtc": "2026-12-08T09:32:49.559Z",
+        "status": "Initial",
+        "xstockIsin": "CH1473121106",
+        "spvIsin": "US09290D1019"
+      },
+      {
+        "eventId": "8d912a3e-1e99-474b-a16f-7258c77d1836",
+        "version": 2,
+        "xstockSymbol": "BMNRx",
+        "spvSymbol": "BMNR",
+        "caType": "CashDividend",
+        "effectiveTimeUtc": "2026-12-08T10:00:00.000Z",
+        "multiplierOld": "1",
+        "multiplierNew": "1.000591216216",
+        "grossCashflowUsd": "0.01",
+        "netCashflowUsd": "0.007",
+        "withholdingTaxRate": "0.3",
+        "fromUnits": null,
+        "toUnits": null,
+        "redemptionPriceUsd": null,
+        "notes": null,
+        "createdTimeUtc": "2026-12-08T09:30:50.460Z",
+        "status": "Initial",
+        "xstockIsin": "CH1173294385",
+        "spvIsin": "US09175A2069"
+      }
+    ]
+  }
+}

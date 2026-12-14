@@ -1,0 +1,41 @@
+{
+  "name": "bearing",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ]
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:indexer": "bun run --cwd apps/indexer dev",
+    "dev:web": "bun run --cwd apps/web dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "prettier --write . --log-level warn",
+    "format:check": "prettier --check .",
+    "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test",
+    "db:generate": "bun run --cwd packages/db generate",
+    "db:migrate": "bun run --cwd packages/db migrate",
+    "docker:up": "docker compose --env-file .env -f docker/compose.yml up --build -d",
+    "docker:down": "docker compose --env-file .env -f docker/compose.yml down",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-organize-imports": "^4.3.0",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "turbo": "^2.11.13",
+    "typescript": "^7.0.2"
+  }
+}

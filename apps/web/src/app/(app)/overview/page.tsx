@@ -1,0 +1,172 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import { HighestApy } from '@/components/overview/highest-apy';
+import { Composition } from '@/components/overview/composition';
+import { KpiStrip } from '@/components/overview/kpi-strip';
+import { isDimension, League } from '@/components/overview/league';
+import { YieldLandscape } from '@/components/overview/yield-landscape';
+import { RecentChanges } from '@/components/overview/recent-changes';
+import { PageHeader } from '@/components/page-header';
+import {
+  CategorySkeleton,
+  OverviewBodySkeleton,
+  OverviewSubtitleBone,
+} from '@/components/skeletons/overview';
+import { Card } from '@/components/ui';
+import { CategoryYield } from '@/components/overview/category-yield';
+import { getTbill, type Tbill } from '@/lib/benchmarks';
+import { getChanges } from '@/lib/changes';
+import { date } from '@/lib/format';
+import { getUniverse, type Universe } from '@/lib/data';
+import { categoryHistory, categoryStats, listedOf, trackedTvl } from '@/lib/overview';
+import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
+import { PROVIDER_ORDER } from '@/lib/providers';
+
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = pageMetadata({
+  path: '/overview',
+  title: 'Tokenized yield overview: APY, TVL and sources',
+  description:
+    'The highest net APYs in tokenized yield with what drives each one, APY by category against 3-month T-bills, recent APY moves and flows, and the biggest providers. Every figure has its source and as-of time.',
+});
+
+export default function OverviewPage({ searchParams }: PageProps<'/overview'>) {
+  return (
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
+      <Suspense fallback={<HeaderSkeleton />}>
+        <Header />
+      </Suspense>
+      <Suspense fallback={<OverviewBodySkeleton />}>
+        <Body searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** The title is static; only the subtitle (live counts) is a bone. */
+function HeaderSkeleton() {
+  return <PageHeader title="Overview" exports={false} subtitle={<OverviewSubtitleBone />} />;
+}
+
+async function Header() {
+  const u = await getUniverse();
+  // Tydro has no products of its own but its supply is in the tracked total.
+  const providers = PROVIDER_ORDER.filter(
+    (p) => u.vaults.some((v) => v.provider === p) || (p === 'tydro' && trackedTvl(u).tydro > 0),
+  );
+  const chains = [
+    ...new Set([
+      ...u.vaults.flatMap((v) => v.chains),
+      ...(u.aave?.snapshot.markets.map((m) => m.chainId) ?? []),
+    ]),
+  ].toSorted((a, b) => a - b);
+  return (
+    <PageHeader
+      title="Overview"
+      exports={false}
+      subtitle={`${listedOf(u).length} products from ${providers.length} providers on ${chains.length} chains`}
+    />
+  );
+}
+
+async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['searchParams'] }) {
+  const [u, sp, tbill] = await Promise.all([
+    getUniverse(),
+    searchParams,
+    getTbill().catch(() => null),
+  ]);
+  const raw = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
+  const tab = isDimension(raw) ? raw : 'curators';
+
+  return (
+    <>
+      <Card className="p-4 sm:p-5 lg:p-7">
+        <KpiStrip
+          u={u}
+          tbillApy={tbill?.apy ?? null}
+          tbillDate={tbill ? date(tbill.date, { year: undefined }) : null}
+          animate
+          lean
+        />
+      </Card>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <HighestApy u={u} />
+        <RecentChanges />
+      </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        {tbill ? (
+          <Suspense fallback={<CategorySkeleton />}>
+            <CategoryCard u={u} tbill={tbill} />
+          </Suspense>
+        ) : null}
+        <Composition u={u} />
+      </div>
+      <YieldLandscape u={u} tbill={tbill} />
+      <League u={u} tab={tab} />
+      <nav
+        aria-label="More"
+        className="flex flex-wrap items-center gap-x-5 gap-y-1 px-1 text-[14px] text-muted"
+      >
+        <span>More</span>
+        {(
+          [
+            ['/markets', 'Lending markets'],
+            ['/equities', 'Tokenized equities'],
+            ['/leveraged-yield', 'Leveraged yield'],
+            ['/providers', 'Providers'],
+          ] as const
+        ).map(([href, label]) => (
+          <Link
+            key={href}
+            href={href}
+            className="inline-flex min-h-11 items-center text-ink decoration-s3 underline-offset-2 hover:underline"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+/** Net APY by category: rows today, weekly medians over time. The history is optional. */
+async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
+  const scale = categoryStats(u);
+  if (!scale.stats.length) return null;
+  const c = await getChanges(u).catch(() => null);
+  const color = (k: string) => CATEGORY_COLOR[k] ?? OTHER_COLOR;
+  const sorted = scale.stats.toSorted((a, b) => b.median - a.median);
+  const rows = sorted.map((s) => ({ ...s, color: color(s.key) }));
+  const history = c
+    ? categoryHistory(
+        c.apyWeekly,
+        c.weeks.length,
+        sorted.map((s) => s.key),
+      )
+    : [];
+  const lines = history
+    .filter((h) => h.points.filter((p) => p !== null).length >= 2)
+    .map((h) => ({
+      key: h.key,
+      label: sorted.find((s) => s.key === h.key)!.label,
+      products: h.products,
+      color: color(h.key),
+      points: h.points,
+    }));
+  const asOf = date(u.now, { year: undefined });
+  return (
+    <Card className="flex min-w-0 flex-col p-4 sm:p-5 lg:p-6 xl:col-span-2">
+      <CategoryYield rows={rows} lines={lines} weeks={c?.weeks ?? []} tbill={tbill.apy} />
+      <p className="mt-4 text-[12px] leading-relaxed text-faint">
+        Today: reported net APY of {scale.products} products above $100K, median and range, as of{' '}
+        {asOf}. Over time: weekly median of each product&rsquo;s 30-day share-price or NAV change,
+        annualised. 3M T-bill from the US Treasury, {date(tbill.date, { year: undefined })}.
+        {scale.skipped.length
+          ? ` Not shown: ${scale.skipped.map((s) => `${s.label} (${s.count})`).join(', ')}.`
+          : ''}
+      </p>
+    </Card>
+  );
+}

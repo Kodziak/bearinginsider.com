@@ -1,0 +1,84 @@
+[
+  {
+    "chainId": 1,
+    "type": "ERC20LOGPROCESSOR",
+    "identifier": "0xb576765fB15505433aF24FEe2c0325895C559FB2",
+    "name": "Supply to Paypal USD Main V2 vault on Morpho on Ethereum",
+    "status": "LIVE",
+    "action": "LEND",
+    "tvl": 324517698.705394,
+    "apr": 3.323624580033028,
+    "nativeApr": 1.6056452244292634,
+    "totalApr": 4.929269804462291,
+    "liveCampaigns": 1,
+    "earliestCampaignEnd": "1796929200",
+    "latestCampaignEnd": "1796929200",
+    "id": "18030207387280065324",
+    "depositUrl": "https://app.morpho.org/ethereum/vault/0xb576765fB15505433aF24FEe2c0325895C559FB2",
+    "chain": {
+      "id": 1,
+      "name": "Ethereum"
+    },
+    "rewardsRecord": {
+      "total": 29550.000002,
+      "breakdowns": [
+        {
+          "token": {
+            "address": "0x6c3ea9036406852006290770BEdFcAbA0e23A0e8",
+            "symbol": "PYUSD",
+            "chainId": 1,
+            "decimals": 6
+          },
+          "value": 29550.000002,
+          "timestamp": "1796342400"
+        }
+      ]
+    }
+  },
+  {
+    "chainId": 143,
+    "type": "ERC20LOGPROCESSOR",
+    "identifier": "0x790e4f829fe865d432c4Ea83B8B15F8871415B6c",
+    "name": "Supply to SharpByte AUSD Tori Ecosystem V2 vault on Morpho on Monad",
+    "status": "LIVE",
+    "action": "LEND",
+    "tvl": 5219082.798707505,
+    "apr": 2.724151969534323,
+    "nativeApr": 12.451562732231473,
+    "totalApr": 15.175714701765795,
+    "liveCampaigns": 2,
+    "earliestCampaignEnd": "1796900400",
+    "latestCampaignEnd": "1797253200",
+    "id": "17370689311073812021",
+    "depositUrl": "https://app.morpho.org/monad/vault/0x790e4f829fe865d432c4Ea83B8B15F8871415B6c",
+    "chain": {
+      "id": 143,
+      "name": "Monad"
+    },
+    "rewardsRecord": {
+      "total": 389.52259411676044,
+      "breakdowns": [
+        {
+          "token": {
+            "address": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+            "symbol": "AUSD",
+            "chainId": 143,
+            "decimals": 6
+          },
+          "value": 176.77331430810602,
+          "timestamp": "1796342400"
+        },
+        {
+          "token": {
+            "address": "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A",
+            "symbol": "WMON",
+            "chainId": 143,
+            "decimals": 18
+          },
+          "value": 211.60462622985958,
+          "timestamp": "1796342400"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,179 @@
+import { TVL_FLOOR_USD } from './floor';
+import type { VaultSummary, VaultYield } from './data';
+import { earnsIn } from './yield-sources';
+
+export interface PeerDot {
+  slug: string;
+  name: string;
+  /** Ratio (0.0642). */
+  value: number;
+}
+
+export interface Position {
+  usd: boolean;
+  unit: string;
+  /** 3M T-bill as APY (ratio). Null for non-USD products or when none is stored. */
+  tbill: number | null;
+  peers: PeerDot[];
+  median: number | null;
+  /** Right end of the ruler, percent. */
+  maxPct: number;
+  /** Peers above maxPct, drawn on the right edge. */
+  beyond: number;
+  /** Ruler is drawn when there is a T-bill to compare or at least three peers. */
+  showRuler: boolean;
+  /**
+   * The one APY this page shows: the big number, the pp gap to the T-bill, the sentence, the ruler
+   * dot and the Net APY row. Always the base (net APY without incentives), the value the vault
+   * list, compare, the API and leverage show; incentives are stated apart on the page.
+   */
+  headline: number | null;
+  /** headline minus the T-bill (ratio). Null without a headline or a USD T-bill. */
+  tbillGap: number | null;
+  /** Which window the headline covers, in words. */
+  window: string;
+  /** One sentence after the big number. */
+  sentence: string;
+  /** Why there is no T-bill comparison, when there is none. */
+  reason: string | null;
+}
+
+/**
+ * What a product plots on the ruler: the base, like every list. Incentives are paid in reward
+ * tokens and can stop, so they are never folded into the number products are compared on.
+ */
+export const plotValue = (y: VaultYield): number | null => y.base;
+
+/** The one APY a vault page, its OG card and its meta description state (= the list's net APY). */
+export const headlineApy = (v: VaultSummary): number | null => v.netApy ?? v.yield?.base ?? null;
+
+function median(xs: number[]): number | null {
+  if (xs.length === 0) return null;
+  const s = xs.toSorted((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+/** "2.66 pp above T-bills", "level with T-bills". */
+function gap(diff: number, than: string): string {
+  const v = Math.abs(diff * 100);
+  if (v < 0.005) return `level with ${than}`;
+  return `${v.toFixed(2)} pp ${diff > 0 ? 'above' : 'below'} ${than}`;
+}
+
+/** Why a Midas product with NAV data has no APY, in a few words; null when that does not apply. */
+export function midasNoApy(v: VaultSummary): string | null {
+  if (v.apyMissing === 'stale-nav') return 'Newest NAV update is over 30 days old';
+  if (v.apyMissing === 'no-30d-observation') return 'No NAV update near 30 days back';
+  return null;
+}
+
+/** The window the headline APY covers, in plain words. */
+export function windowOf(v: VaultSummary): string {
+  switch (v.apySource) {
+    case 'nav-30d':
+      return '30d NAV change, annualised';
+    case 'morpho-api':
+    case 'morpho-onchain':
+      return v.apyWindows && v.apyWindows.d30 === null
+        ? 'realized 7d APY, after fees'
+        : 'realized 30d APY, after fees';
+    case 'kamino-api':
+      return v.kamino?.apyBasis === 'api-30d'
+        ? 'Kamino’s own 30d APY less the rewards it states'
+        : 'realized 30d APY, after fees';
+    case 'euler-api':
+      return 'supply rate now';
+    case 'upshift-api':
+      return v.upshift?.netApyWindowDays
+        ? `realised APY over ${v.upshift.netApyWindowDays}d`
+        : 'realised APY over the default window';
+    case 'share-price-7d':
+      return `realized ${v.earn?.apyWindowDays ?? 7}d share-price APY`;
+    case 'share-price-30d':
+    case 'lagoon-api':
+    case 'nest-api':
+      return 'realized 30d share-price APY';
+    case 'accountable-api':
+      return 'net APY as Accountable reports it';
+    default:
+      return 'net APY';
+  }
+}
+
+export function positionOf(
+  v: VaultSummary,
+  all: VaultSummary[],
+  tbillApy: number | null,
+): Position {
+  const usd = v.denomination === 'USD';
+  const unit = v.denomination === 'OTHER' ? earnsIn(v) : v.denomination;
+  const peers: PeerDot[] = all
+    .filter(
+      (p) =>
+        p.slug !== v.slug &&
+        p.denomination === v.denomination &&
+        (p.tvlUsd === null || p.tvlUsd >= TVL_FLOOR_USD) &&
+        p.yield !== null &&
+        Number.isFinite(plotValue(p.yield) ?? NaN),
+    )
+    .map((p) => ({ slug: p.slug, name: p.name, value: plotValue(p.yield!)! }));
+  // A median of one or two products says little, so it is shown from three peers up.
+  const med = peers.length >= 3 ? median(peers.map((p) => p.value)) : null;
+  const tbill = usd ? tbillApy : null;
+
+  // The scale follows the bulk of the peers, so one 33% outlier does not squeeze the rest into the
+  // first fifth. Peers beyond it sit on the right edge (the ruler says how many). This product
+  // and the T-bill always fit.
+  const values = peers.map((p) => p.value).toSorted((a, b) => a - b);
+  const p90 = values.length
+    ? values[Math.min(values.length - 1, Math.floor(values.length * 0.9))]!
+    : 0;
+  const top = Math.max(
+    Math.min(values.at(-1) ?? 0, p90 * 1.25),
+    v.yield ? (plotValue(v.yield) ?? 0) : 0,
+    tbill ?? 0,
+  );
+  const even = Math.ceil((top * 100) / 2) * 2;
+  const maxPct = Math.max(usd ? 12 : 4, even);
+  const beyond = peers.filter((p) => p.value * 100 > maxPct).length;
+
+  // The ruler plots the base for every product, so the gaps use the same figure.
+  const self = headlineApy(v);
+  const parts: string[] = [];
+  if (self !== null) {
+    if (tbill !== null) parts.push(gap(self - tbill, 'T-bills'));
+    if (med !== null) parts.push(gap(self - med, 'the median peer'));
+  }
+  // The headline is the base, so the sentence names only its window; incentives are stated apart.
+  const window = windowOf(v);
+  const lead = window;
+  let sentence = lead;
+  if (self === null)
+    sentence = midasNoApy(v)
+      ? `${midasNoApy(v)}, so there is no 30-day APY to place on the scale.`
+      : 'No APY yet, so there is nothing to place on the scale.';
+  else if (parts.length) sentence = `${lead}, ${parts.join(', ')}`;
+
+  const reason = usd
+    ? tbillApy === null
+      ? 'No T-bill rate is stored yet, so there is no benchmark line.'
+      : null
+    : `Earns in ${earnsIn(v)}, so a USD rate says nothing about it.`;
+
+  return {
+    usd,
+    unit,
+    tbill,
+    peers,
+    median: med,
+    maxPct,
+    beyond,
+    showRuler: tbill !== null || peers.length >= 3,
+    headline: self,
+    tbillGap: self !== null && tbill !== null ? self - tbill : null,
+    window,
+    sentence,
+    reason,
+  };
+}

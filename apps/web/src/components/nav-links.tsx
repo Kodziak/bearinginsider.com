@@ -1,0 +1,103 @@
+'use client';
+
+import {
+  ArrowLeftRight,
+  Bot,
+  Braces,
+  Building2,
+  ChartCandlestick,
+  Columns3,
+  History,
+  House,
+  type LucideIcon,
+  Repeat2,
+  SquareStack,
+  TriangleAlert,
+} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { API_PUBLIC } from '@/lib/site';
+import { MCP_DOCS_ON } from '@/lib/docs-flags';
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+export const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { href: '/overview', label: 'Overview', icon: House },
+      { href: '/vaults', label: 'Vaults', icon: SquareStack },
+      { href: '/markets', label: 'Markets', icon: ArrowLeftRight },
+      { href: '/leveraged-yield', label: 'Leveraged yield', icon: Repeat2 },
+      { href: '/equities', label: 'Equities', icon: ChartCandlestick },
+    ],
+  },
+  {
+    label: 'Track',
+    items: [
+      { href: '/compare', label: 'Compare', icon: Columns3 },
+      { href: '/changes', label: 'Changes', icon: History },
+      { href: '/incidents', label: 'Incidents', icon: TriangleAlert },
+      { href: '/providers', label: 'Providers', icon: Building2 },
+    ],
+  },
+  ...(API_PUBLIC
+    ? [
+        {
+          label: 'Developers',
+          items: [
+            { href: '/docs/api', label: 'API', icon: Braces },
+            ...(MCP_DOCS_ON ? [{ href: '/docs/mcp', label: 'MCP server', icon: Bot }] : []),
+          ],
+        },
+      ]
+    : []),
+];
+
+export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+
+export function useIsActive() {
+  const pathname = usePathname();
+  return (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** The app sidebar's links, on graphite. Active: a lifted row with a pine icon. */
+export function SidebarNav() {
+  const isActive = useIsActive();
+  return (
+    <nav aria-label="Main" className="flex flex-col gap-6">
+      {NAV_GROUPS.map((g) => (
+        <div key={g.label ?? 'main'} className="flex flex-col gap-0.5">
+          {g.label ? (
+            <div className="px-3 pb-1.5 text-[12px] text-chrome-faint">{g.label}</div>
+          ) : null}
+          {g.items.map(({ href, label, icon: Icon }) => {
+            const active = isActive(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? 'page' : undefined}
+                className={`flex h-10 items-center gap-3 rounded-full px-3 text-[14px] transition-colors duration-150 ${
+                  active
+                    ? 'bg-white/[0.08] text-white'
+                    : 'text-chrome-muted hover:bg-white/[0.04] hover:text-white'
+                }`}
+              >
+                <Icon
+                  size={17}
+                  strokeWidth={1.75}
+                  className={active ? 'text-accent-bright' : 'text-chrome-faint'}
+                />
+                {label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}

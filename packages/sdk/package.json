@@ -1,0 +1,66 @@
+{
+  "name": "@bearinginsider/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript client for the BearingInsider API: facts on tokenized yield with source and as-of. Not investment advice.",
+  "keywords": [
+    "bearinginsider",
+    "tokenized yield",
+    "rwa",
+    "defi",
+    "api",
+    "sdk"
+  ],
+  "homepage": "https://bearinginsider.com/docs/api",
+  "license": "MIT",
+  "author": "Syncra Labs sp. z o.o.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kodziak/bearinginsider.com.git",
+    "directory": "packages/sdk"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../core/openapi.json -o src/generated/schema.d.ts",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "bun test test/unit",
+    "test:live": "bun test test/live",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "openapi-typescript": "7.13.0",
+    "tsup": "9.0.0",
+    "typescript": "5.9.3"
+  }
+}

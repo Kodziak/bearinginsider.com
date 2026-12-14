@@ -1,0 +1,9 @@
+bun.lock
+**/.next
+**/drizzle/meta
+**/dist
+**/next-env.d.ts
+**/.open-next
+**/.wrangler
+**/cloudflare-env.d.ts
+**/generated

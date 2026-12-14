@@ -1,0 +1,149 @@
+import { describe, expect, test } from 'bun:test';
+import { withPolicy } from '@bearing/core/api';
+import type { VaultSummary } from '@/lib/data';
+import { apySourceKey, gateSummary, tagsOf } from './licensing';
+import { vaultRow } from './vaults';
+
+const base = {
+  slug: 's',
+  name: 'N',
+  curator: 'C',
+  category: 'lending',
+  chains: [1],
+  denomination: 'USD',
+  tvlUsd: 1_000_000,
+  netApy: 0.05,
+  capacityUsed: 0.4,
+  spark: [1, 2],
+  netFlows30dUsd: null,
+  coverage: { progress: 1, complete: true },
+  yield: {
+    base: 0.05,
+    total: 0.07,
+    incentivesTracked: true,
+    basis: 'b',
+    incentives: [{ name: 'Merkl rewards', form: 'token', apy: 0.02, inTotal: true }],
+  },
+} as unknown as VaultSummary;
+
+const upshift = {
+  ...base,
+  provider: 'upshift',
+  apySource: 'upshift-api',
+  dataSource: 'upshift-api',
+} as VaultSummary;
+const midas = {
+  ...base,
+  provider: 'midas',
+  apySource: 'nav-30d',
+  dataSource: 'on-chain',
+} as VaultSummary;
+const morphoApi = {
+  ...base,
+  provider: 'morpho',
+  apySource: 'morpho-api',
+  dataSource: 'morpho-api',
+  morpho: {},
+} as unknown as VaultSummary;
+const morphoChain = {
+  ...base,
+  provider: 'morpho',
+  apySource: 'morpho-api',
+  dataSource: 'on-chain',
+  morpho: { onchainAt: '2026-12-08T00:00:00Z' },
+} as unknown as VaultSummary;
+
+describe('gateSummary', () => {
+  test('an Upshift row keeps its identity and loses every API figure', () => {
+    const g = gateSummary(upshift);
+    expect(g.name).toBe('N');
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBeNull();
+    expect(g.apySource).toBeNull();
+    expect(g.capacityUsed).toBeNull();
+    expect(g.yield?.incentives).toEqual([]);
+    expect(tagsOf(g).withheld).toEqual(
+      expect.arrayContaining(['tvlUsd', 'netApy', 'baseApy', 'incentives', 'totalApy']),
+    );
+    expect(tagsOf(g).gated).toEqual(['upshift-api']);
+    expect(upshift.tvlUsd).toBe(1_000_000); // the website's data is untouched
+  });
+
+  test('flipping the source restores the figures', () => {
+    const g = gateSummary(upshift, withPolicy({ 'upshift-api': true }));
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    expect(tagsOf(g).withheld).toEqual([]);
+  });
+
+  test('a Midas row is on-chain: nothing is withheld, Merkl incentives are tagged', () => {
+    const g = gateSummary(midas);
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(tagsOf(g).withheld).toEqual([]);
+    expect(tagsOf(g).sources).toContainEqual({ field: 'incentives', source: 'merkl' });
+  });
+
+  test('Morpho: APY is on-chain on an overlay row and an API figure otherwise', () => {
+    expect(apySourceKey(morphoChain)).toBe('on-chain');
+    expect(apySourceKey(morphoApi)).toBe('morpho-api');
+    const a = gateSummary(morphoApi);
+    expect(a.netApy).toBeNull();
+    expect(a.yield?.incentives).toHaveLength(1); // Merkl stays
+    const c = gateSummary(morphoChain);
+    expect(c.netApy).toBe(0.05);
+    expect(c.tvlUsd).toBeNull(); // the USD price is Morpho's
+    expect(tagsOf(c).withheld).toContain('tvlUsd');
+  });
+
+  test('the newer fields follow the same sources: withheld on a gated row, kept on-chain', () => {
+    const extra = {
+      apyWindows: { d1: 0.05, d7: 0.05, d30: 0.05 },
+      tvlHeldInListedUsd: 1000,
+      belowHigh: { pct: 0.02, highAt: '2026-11-01', high: 1, latest: 0.98 },
+      apyOutlier: true,
+    };
+    for (const provider of ['upshift', 'euler', 'lagoon', 'accountable'] as const) {
+      const v = { ...upshift, ...extra, provider, apySource: `${provider}-api` } as VaultSummary;
+      const g = gateSummary(v);
+      const row = vaultRow(g);
+      expect(row.apyWindows).toBeNull();
+      expect(row.tvlHeldInListedUsd).toBeNull();
+      expect(row.apyOutlier).toBeNull();
+      expect(row.withheld).toEqual(
+        expect.arrayContaining(['apyWindows', 'tvlHeldInListedUsd', 'apyOutlier']),
+      );
+      // Accountable's share-price series is rebuilt on-chain by our indexer, so its 90-day high is ours.
+      if (provider === 'accountable') expect(row.belowHigh).not.toBeNull();
+      else expect(row.belowHigh).toBeNull();
+    }
+    const m = vaultRow(gateSummary({ ...midas, ...extra } as VaultSummary));
+    expect(m.apyWindows?.d30).toBe(0.05);
+    expect(m.tvlHeldInListedUsd).toBe(1000);
+    expect(m.belowHigh).toEqual({ pct: 0.02, highAt: '2026-11-01' });
+    expect(m.apyOutlier).toBe(true);
+    expect(m.withheld).toEqual([]);
+  });
+
+  test('gating is idempotent', () => {
+    const g = gateSummary(upshift);
+    expect(gateSummary(g)).toBe(g);
+  });
+});
+
+describe('sample responses', () => {
+  test('no logo, peg or CoinGecko key anywhere in the fixtures', async () => {
+    const { SAMPLES } = await import('./samples');
+    for (const s of Object.values(SAMPLES)) {
+      expect(s.json).not.toMatch(/"[A-Za-z]*(logo|peg|coingecko)[A-Za-z]*":/i);
+    }
+  });
+  test('every fixture row carries withheld and sources', async () => {
+    const { SAMPLES } = await import('./samples');
+    const j = JSON.parse(SAMPLES['/api/v1/vaults']!.json);
+    for (const r of j.data) {
+      expect(Array.isArray(r.withheld)).toBe(true);
+      expect(Array.isArray(r.sources)).toBe(true);
+    }
+    expect(j.meta.attribution[0]).toBe('Data: BearingInsider, https://bearinginsider.com');
+  });
+});

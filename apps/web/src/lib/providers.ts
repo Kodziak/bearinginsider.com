@@ -1,0 +1,238 @@
+import type { Provider } from '@bearing/registry';
+import type { Universe, VaultSummary } from './data';
+import { TVL_FLOOR_USD, countedTvl } from './data';
+
+export const PROVIDERS: Record<
+  Provider,
+  { name: string; role: string; url: string; about: string; dataSources: string[] }
+> = {
+  midas: {
+    name: 'Midas',
+    role: 'Issuer',
+    url: 'https://midas.app',
+    about:
+      'Issues tokenized products (mTokens) backed by off-chain and on-chain strategies. Each product has a NAV feed and on-chain deposit and redemption vaults.',
+    dataSources: [
+      'Contract addresses: midas-apps/contracts, config/constants/addresses.ts',
+      'Supply, holders and flows: token Transfer events (own indexer)',
+      'NAV: AnswerUpdated events on each custom feed (own indexer)',
+    ],
+  },
+  accountable: {
+    name: 'Accountable',
+    role: 'Verifier',
+    url: 'https://yield.accountable.capital',
+    about:
+      'Verification network and marketplace for credit and yield vaults run by third-party curators. Vaults are ERC-4626 / ERC-7540 share tokens.',
+    dataSources: [
+      'Vault list, TVL, APY, capacity: Accountable public API, snapshot every hour',
+      'Deposits, withdrawals and holders: share-token events (own indexer)',
+    ],
+  },
+  morpho: {
+    name: 'Morpho',
+    role: 'Vault infrastructure; vaults run by independent curators',
+    url: 'https://app.morpho.org',
+    about:
+      'Lending protocol with ERC-4626 vaults (MetaMorpho V1 and V2). Each vault is run by a curator who picks the markets it lends into and sets the caps. We list vaults of curators Morpho marks as verified.',
+    dataSources: [
+      'Vaults, TVL, realized APY, allocations, share-price history: Morpho REST Read API (api.morpho.org), snapshot every hour',
+      'Rewards: live campaign APR from the Merkl API (api.merkl.xyz), snapshot every hour, added to the base APY as a total. MORPHO token rewards outside Merkl are not seen',
+    ],
+  },
+  avant: {
+    name: 'Avant',
+    role: 'Issuer',
+    url: 'https://www.avantprotocol.com',
+    about:
+      'Issues avkBTC yield products on Ink: savkBTC, the senior tranche (an ERC-4626 vault over avkBTC with a 24 hour cooldown), and avkBTCx, the junior tranche (also called avkBTC MAX, priced by a price feed). Both are listed in Tydro Earn.',
+    dataSources: [
+      'TVL, share price and the 7-day APY: read on-chain on Ink at one block, hourly',
+      'Reported APY: Avant’s own API (app.avantprotocol.com/api/apy), shown as a cross-check and never used as the net APY',
+      'Holders and flows: share-token Transfer events on Ink (own indexer)',
+      'Incentives: Merkl campaigns on the share token (token APR added to the total, points shown apart)',
+    ],
+  },
+  atoma: {
+    name: 'Atoma',
+    role: 'Issuer',
+    url: 'https://atoma.fi',
+    about:
+      'Runs two USDC vaults on Arbitrum that trade hedged positions on perpetual DEXs: long one contract and short another on the same underlying. Atoma RWA trades stock and commodity perpetuals (cross-venue spread and funding arbitrage); Atoma Index rotates capital across venues to earn their points. Withdrawals settle in 3-day epochs.',
+    dataSources: [
+      'TVL, share price and the 30-day APY: ERC-4626 views of each vault contract (AtomaVault, verified on Sourcify) read on Arbitrum at one block, hourly. The 7- and 30-day-old share prices are read at the block nearest that time on an archive node',
+      'The share price is the NAV per share Atoma’s operator posts on-chain (updateTotalAssets, TotalAssetsUpdated events, hourly per Atoma’s docs). It is the issuer’s figure recorded by the contract, not an independent valuation of the positions on the venues',
+      'Cross-check, venue balances and points: Atoma’s own API (atoma.fi/api/vault/stats and /health, vault_id 1 and 2), hourly. Its APR and points APR are shown as Atoma states them; points are never added to the total',
+      'Holders, deposits and withdrawal requests: share-token events on Arbitrum (own indexer)',
+      'Category and terms (fees, epochs, venues): docs.atoma.fi/vaults',
+    ],
+  },
+  lagoon: {
+    name: 'Lagoon',
+    role: 'Vault infrastructure; vaults run by independent curators',
+    url: 'https://lagoon.finance',
+    about:
+      'Vault platform for ERC-7540 asynchronous vaults. Each vault is run by its own curator, who sets the strategy, fees and valuation; deposits and redemptions settle when the curator posts a new NAV. We list vaults on the chains we index with at least $100K TVL.',
+    dataSources: [
+      'Vault list, TVL, curator and strategy category: Lagoon’s public app API (app.lagoon.finance/api/vaults), snapshot every hour',
+      'Share price, fees and the 7- and 30-day performance: the per-vault endpoint of the same API (app.lagoon.finance/api/vault), one request per listed vault, paced',
+      'APY: Lagoon’s 30-day share-price performance rate, compounded to a year by us. Lagoon’s own linear APR is kept beside it',
+      'Native yield of the deposit asset (for example rETH staking) is added to the total as Lagoon states it; airdrops and points it lists are shown apart, never added',
+      'Category: the strategy category the curator set in Lagoon, mapped to ours (packages/registry/src/categories.ts)',
+      'Vaults on Base, Avalanche, HyperEVM and other chains we do not index are left out',
+    ],
+  },
+  euler: {
+    name: 'Euler',
+    role: 'Lending protocol; vaults configured by independent curators',
+    url: 'https://euler.finance',
+    about:
+      'Modular lending protocol (Euler v2). Each EVK vault lends one asset against the collateral vaults its governor accepts, at a rate set by the vault’s interest rate model; curators group vaults into markets. Deposits can be withdrawn at any time up to the cash the vault holds. We list lending vaults Euler itself lists for lending on Ethereum, Arbitrum and Monad with at least $100K supplied.',
+    dataSources: [
+      'Vault list, TVL, supply and borrow APY, utilization and Euler’s visibility verdict: Euler’s public Data API V3 (v3.euler.finance/v3/evk/vaults), snapshot every hour',
+      'Caps, cash, governor, interest rate model, hooks and accepted collaterals with their LTVs: the batch detail endpoint of the same API (/v3/evk/vaults/batch), one request per chain',
+      'Market and curator names: Euler’s labels (/v3/labels/vaults and /v3/labels/entities, the data of the euler-labels repository)',
+      'APY: the current supply rate, as Euler’s API states it, not a trailing average. Live lend-side reward campaigns (/v3/apys/rewards) and the deposit asset’s own yield (/v3/apys/intrinsic) are added as Euler states them; points are shown apart, never added',
+      'Left out: deprecated vaults, vaults Euler hides or does not list for lending, and collateral-only vaults (no borrowing configured, so no interest). Their counts are on this page',
+      'Vaults on Base, Unichain, Plasma, HyperEVM, BNB Chain and other chains we do not index are left out',
+    ],
+  },
+  kamino: {
+    name: 'Kamino',
+    role: 'Lending protocol with curated Earn vaults on Solana',
+    url: 'https://kamino.com',
+    about:
+      'Lending protocol on Solana (Kamino Lend). Earn vaults take one deposit token and spread it across Kamino Lend reserves under an allocation strategy set by the vault’s admin; depositors hold vault shares whose redemption value grows as the reserves pay interest. We list Earn vaults whose deposit token is a USD stablecoin and that hold at least $100K.',
+    dataSources: [
+      'Vault list, deposit token, fees and admin: Kamino’s public API (api.kamino.finance/kvaults/vaults), snapshot every hour',
+      'TVL, APY windows, holders, reward APYs and tokens per share: /kvaults/{address}/metrics, one request per vault',
+      'Daily share-price and TVL history, and the allocation per reserve: /kvaults/{address}/metrics/history, merged into a stored daily series',
+      'Reserve and market names, supply and borrow APY and utilization: the reserve metrics of each Kamino Lend market (/kamino-market/{market}/reserves/metrics)',
+      'APY: the realised 30-day growth of tokens per share, annualised and compounded, which is after the vault’s fees. Farm and incentive reward APYs are added as Kamino states them now; Kamino’s own APY windows are shown beside it',
+      'Left out: vaults whose deposit token is not an accepted USD stablecoin (USDC, USDT, USDS, PYUSD, USDG, USD1, AUSD, CASH) and vaults under $100K. Their counts are on this page',
+    ],
+  },
+  upshift: {
+    name: 'Upshift',
+    role: 'Vault infrastructure; vaults run by independent strategists',
+    url: 'https://upshift.finance',
+    about:
+      'Vault platform on EVM chains, Solana and Stellar. Each vault is run by a strategist who sets the strategy and posts its value; depositors hold share tokens whose price moves with the vault. We list vaults Upshift shows in its app and marks active, on mainnet chains, with at least $100K TVL.',
+    dataSources: [
+      'Vault list, TVL, strategist, type, access flag, rewards and realised APY: Upshift’s public REST API (api.upshift.finance/v1/tokenized_vaults), one request every hour',
+      'TVL: the figure Upshift reports for the vault (tvl, equal to latest_reported_tvl), in USD, with the time Upshift last recomputed it',
+      'APY: the realised APY Upshift states over its default window, 7 or 30 days (30 days when it states none), compounded where it gives that form. The API does not say whether fees are deducted. The APY entered by the vault’s operator (reported_apy) is a stale cross-check and is not used',
+      'Strategist: only the name the API gives for the vault; vault names are not read for a curator',
+      'Category: Upshift’s own type label (DeFi Yield, Lending), mapped to ours (packages/registry/src/categories.ts)',
+      'Left out: vaults Upshift hides, vaults that are not active, withdrawal-only vaults, wrappers over another vault (counted in the vault they wrap), testnets and chains with no name in our table. Their counts and TVL are on this page',
+    ],
+  },
+  nest: {
+    name: 'Nest (Plume)',
+    role: 'RWA vault protocol on Plume; vaults hold tokenized credit, Treasuries and funds',
+    url: 'https://plume.org',
+    about:
+      'Nest is the vault protocol of Plume, an RWA chain. Depositors put in stablecoins and hold a vault share token whose price moves with the vault’s net asset value, which Nest’s accountant on Plume updates. Shares are also bridged to Ethereum, BNB Chain, Arc, Base, Solana and others. Exits go through instant redemption where liquidity allows, else a queue with a waiting period. We list vaults with at least $100K TVL.',
+    dataSources: [
+      'Vault list, contracts, deposit assets, holders and composition targets: Nest’s public Core API (api.nest.credit/v1/vaults), one run every 6 hours',
+      'TVL: the USD figure Nest’s API states for the vault, one reading per UTC day (/vaults/tvl). Where a vault holds shares of another listed Nest vault (nALPHA holds nOPAL), totals leave those dollars out so they are counted once',
+      'APY: the realised 1, 7 and 30-day change of the daily share price on Plume (/vaults/{slug}/price-history), annualised and compounded by us, after fees taken in the price. Nest’s own navApy and compositionApy are shown beside it; Nest’s app shows navApy sec30d, a month-end window',
+      'Redemption commitments: the dollar amounts Plume commits to fulfil by each date (/vaults/liquidity-schedule)',
+      'Category: the asset class Nest’s docs name for the vault (packages/registry/src/categories.ts); vaults it does not name stay Other',
+      'Left out: vaults under $100K TVL. Their count and TVL are on this page',
+    ],
+  },
+  tydro: {
+    name: 'Tydro',
+    role: 'Lending market (Aave v3 fork)',
+    url: 'https://app.tydro.com',
+    about:
+      'A whitelabel Aave v3 market on Ink. Lenders supply assets and borrowers draw against collateral at variable rates set by each reserve’s rate model. Tydro also lists the Avant Earn products. It has no vaults of its own, so it appears under Lending markets rather than Vaults.',
+    dataSources: [
+      'Reserves, rates, caps, risk parameters and prices: read on-chain on Ink at one block (PoolDataProvider and the Aave oracle), hourly',
+      'Rate model: each reserve’s interest rate strategy contract (optimal utilization, base rate, slopes), read on-chain',
+      'Incentives: live campaign APR per reserve from the Merkl API (api.merkl.xyz), shown beside the APY and never added to it',
+      'Points: Merkl points campaigns (points a day and the TVL Merkl counts as eligible), shown apart; the implied APY appears only for a valuation the reader enters',
+      'Contract addresses (Pool, PoolDataProvider, oracle): Tydro’s Aave v3 deployment on Ink, linked on every reserve page',
+    ],
+  },
+};
+
+/** Same median as the Overview: mean of the two middle values for an even count. */
+function median(sorted: number[]): number | null {
+  if (!sorted.length) return null;
+  const m = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[m]! : (sorted[m - 1]! + sorted[m]!) / 2;
+}
+
+export interface ProviderStats {
+  products: number;
+  listed: number;
+  tvl: number;
+  chains: number[];
+  medianApy: number | null;
+  curators: { name: string; tvl: number; products: number }[];
+  /** Mean backfill progress of on-chain-sourced products; 1 when complete. */
+  backfill: number;
+}
+
+export function providerStats(u: Universe, provider: Provider): ProviderStats {
+  const vs = u.vaults.filter((v) => v.provider === provider);
+  const listed = vs.filter((v) => (v.tvlUsd ?? 0) >= TVL_FLOOR_USD);
+  const apys = listed
+    .map((v) => v.netApy)
+    .filter((a): a is number => a !== null)
+    .toSorted((a, b) => a - b);
+  const byCurator = new Map<string, { tvl: number; products: number }>();
+  for (const v of vs) {
+    if (!v.curator) continue;
+    const c = byCurator.get(v.curator) ?? { tvl: 0, products: 0 };
+    c.tvl += v.tvlUsd ?? 0;
+    c.products += 1;
+    byCurator.set(v.curator, c);
+  }
+  const onchain = vs.filter((v) => v.dataSource === 'on-chain');
+  const backfill = onchain.length
+    ? onchain.reduce((a, v) => a + v.coverage.progress, 0) / onchain.length
+    : 1;
+  return {
+    backfill: onchain.every((v) => v.coverage.complete) ? 1 : backfill,
+    products: vs.length,
+    listed: listed.length,
+    tvl: vs.reduce((a, v) => a + (countedTvl(v) ?? 0), 0),
+    chains: [...new Set(vs.flatMap((v) => v.chains))].toSorted((a, b) => a - b),
+    medianApy: median(apys),
+    curators: [...byCurator.entries()]
+      .map(([name, c]) => ({ name, tvl: c.tvl, products: c.products }))
+      .toSorted((a, b) => b.tvl - a.tvl),
+  };
+}
+
+export const isProvider = (s: string): s is Provider => Object.hasOwn(PROVIDERS, s);
+
+/** Products grouped under a provider's own page; Tydro has reserves, not products. */
+export const PROVIDER_ORDER: Provider[] = [
+  'midas',
+  'accountable',
+  'morpho',
+  'lagoon',
+  'euler',
+  'kamino',
+  'upshift',
+  'nest',
+  'avant',
+  'atoma',
+  'tydro',
+];
+
+/** Providers whose products come from a snapshot that may not exist yet: hidden without products. */
+export const SNAPSHOT_PROVIDERS: Provider[] = [
+  'avant',
+  'atoma',
+  'lagoon',
+  'euler',
+  'kamino',
+  'upshift',
+  'nest',
+];
+export type { VaultSummary };
