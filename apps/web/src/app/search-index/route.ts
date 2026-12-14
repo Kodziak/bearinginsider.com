@@ -1,5 +1,6 @@
 import { getAave } from '@/lib/aave';
 import { getUniverse } from '@/lib/data';
+import { docsTabs } from '@/lib/docs-flags';
 import { getEquityGroups } from '@/lib/equities';
 import { stockHref } from '@/lib/equity-groups';
 import { chainLabel, initials, pct, usd } from '@/lib/format';
@@ -11,6 +12,8 @@ import type { SearchItem } from '@/lib/search';
 const PAGES: [string, string, string][] = [
   ['/overview', 'Overview', 'Tracked TVL, APY against T-bills, TVL over time'],
   ['/vaults', 'Vaults', 'Every tracked product with TVL, APY and curator'],
+  ['/vaults?view=yield', 'Yield breakdown', 'Base APY and incentives by vault'],
+  ['/compare', 'Compare', 'Compare vaults side by side'],
   ['/markets', 'Markets', 'Morpho markets and Tydro reserves'],
   ['/equities', 'Equities', 'Tokenized stocks and funds by issuer'],
   [
@@ -38,6 +41,9 @@ export async function GET() {
   const items: SearchItem[] = [];
 
   for (const [href, label, sub] of PAGES) items.push({ k: 'page', l: label, s: sub, h: href });
+  for (const tab of docsTabs()) {
+    items.push({ k: 'page', l: tab.label, s: 'Developer documentation', h: tab.href });
+  }
 
   for (const p of PROVIDER_ORDER) {
     const n = u.vaults.filter((v) => v.provider === p).length;

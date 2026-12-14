@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { ActionsTable, type ActionToken } from '@/components/equities/actions-table';
 import { FilterMenus } from '@/components/filter-menus';
-import { PageHeader } from '@/components/page-header';
+import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
 import { TableCardSkeleton } from '@/components/skeletons/parts';
 import { Card } from '@/components/ui';
 import { getEquityGroups } from '@/lib/equities';
@@ -54,6 +54,11 @@ export default function ActionsPage({
         title="Corporate actions"
         exports={false}
         subtitle="Dividends, splits and other events on xStocks tokens, from Backed"
+        actions={
+          <Link href="/equities" className={BUTTON_SECONDARY}>
+            All tokenized equities
+          </Link>
+        }
       />
       <Suspense
         fallback={
@@ -136,6 +141,11 @@ async function Body({
         </div>
         {d.rows.length ? (
           <>
+            <p className="border-t border-rule px-4 py-3 text-[13px] text-muted tabular-nums sm:px-5 lg:px-7">
+              {d.total.toLocaleString('en-US')} {d.total === 1 ? 'event' : 'events'}
+              {p.type ? `, ${actionTypeLabel(p.type).toLowerCase()} only` : ''},{' '}
+              {p.view === 'upcoming' ? 'effective after now' : `past ${RECENT_DAYS} days`}
+            </p>
             <ActionsTable rows={d.rows} tokens={tokens} />
             {d.pages > 1 ? (
               <nav
@@ -161,8 +171,8 @@ async function Body({
               {d.fetchedAt === null
                 ? 'The corporate actions have not been indexed yet'
                 : p.view === 'upcoming'
-                  ? 'No upcoming corporate actions'
-                  : `No corporate actions in the past ${RECENT_DAYS} days`}
+                  ? `No upcoming ${p.type ? `${actionTypeLabel(p.type).toLowerCase()} events` : 'corporate actions'}`
+                  : `No ${p.type ? `${actionTypeLabel(p.type).toLowerCase()} events` : 'corporate actions'} in the past ${RECENT_DAYS} days`}
             </p>
             {p.type ? (
               <Link
@@ -180,7 +190,11 @@ async function Body({
         ), corporate actions of every xStocks token. Only xStocks is listed: the feeds we read for
         Robinhood, Coinbase and Ondo carry no corporate actions. Times are UTC. Events Backed
         cancelled carry no date and are left out; a corrected event shows its latest version.
-        Upcoming means effective after now; the past view covers the last {RECENT_DAYS} days.
+        Upcoming means effective after now; the past view covers the last {RECENT_DAYS} days. The
+        multiplier is the number of underlying shares one token stands for: a cash dividend is
+        reinvested net of withholding by raising it, so balances grow with no transfer. A dash means
+        Backed&apos;s feed gives no multiplier for that event yet. Each token&apos;s page has its
+        full history.
         {d.fetchedAt ? ` As of ${date(d.fetchedAt)}, ${d.fetchedAt.slice(11, 16)} UTC.` : ''}
       </p>
     </>

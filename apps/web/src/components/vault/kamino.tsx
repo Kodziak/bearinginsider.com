@@ -1,6 +1,7 @@
 import { RollNumber } from '@/components/roll-number';
 import { ExternalLink } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
+import { loadNysa, NYSA_MARKET, NYSA_PRIME } from '@/lib/nysa';
 import { MetricLabel } from '@/components/metric-label';
 import { Card, CardHeader, ChainMark, Marked, Pill } from '@/components/ui';
 import type { KaminoFacts, VaultSummary } from '@/lib/data';
@@ -176,6 +177,29 @@ const WINDOWS: [keyof KaminoFacts['apy'], string][] = [
   ['d365', '365 days'],
 ];
 
+async function NysaLiquidity() {
+  const snapshot = await loadNysa();
+  return (
+    <section className="mt-6">
+      <h3 className="text-[14px] font-medium">RWA Prime liquidity in USDC</h3>
+      <p className="mt-1 text-[13px] text-muted">
+        {link(NYSA_MARKET, 'Nysa')}{' '}
+        {snapshot
+          ? `as of ${new Date(snapshot.asOf).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+          : 'has no fresh snapshot available.'}
+      </p>
+      {snapshot && (
+        <dl className="grid grid-cols-2">
+          <Fact label="Available" value={num(snapshot.available, 2)} />
+          <Fact label="Buffer target" value={num(snapshot.bufferTarget, 2)} />
+          <Fact label="Invested" value={num(snapshot.invested, 2)} />
+          <Fact label="Borrowed" value={num(snapshot.borrowed, 2)} />
+        </dl>
+      )}
+    </section>
+  );
+}
+
 export function KaminoFactsCard({ v, k }: { v: VaultSummary; k: KaminoFacts }) {
   const base = v.yield?.base ?? v.netApy;
   return (
@@ -221,6 +245,11 @@ export function KaminoFactsCard({ v, k }: { v: VaultSummary; k: KaminoFacts }) {
         <Fact label="Data source" value={link(k.appUrl, 'Vault on Kamino')} />
       </dl>
 
+      {k.address === NYSA_PRIME && (
+        <Suspense fallback={null}>
+          <NysaLiquidity />
+        </Suspense>
+      )}
       <h3 className="mt-6 text-[14px] font-medium">Kamino’s own APY windows</h3>
       <dl className="mt-2 grid grid-cols-2 gap-x-6 sm:grid-cols-4">
         {WINDOWS.map(([key, label]) => (

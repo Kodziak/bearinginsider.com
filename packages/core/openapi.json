@@ -727,7 +727,19 @@
             "description": "Provider.",
             "schema": {
               "type": "string",
-              "enum": ["midas", "accountable", "morpho"]
+              "enum": [
+                "midas",
+                "accountable",
+                "morpho",
+                "avant",
+                "atoma",
+                "lagoon",
+                "euler",
+                "kamino",
+                "upshift",
+                "nest",
+                "tydro"
+              ]
             }
           },
           {
@@ -840,7 +852,19 @@
             "description": "Provider.",
             "schema": {
               "type": "string",
-              "enum": ["midas", "accountable", "morpho"]
+              "enum": [
+                "midas",
+                "accountable",
+                "morpho",
+                "avant",
+                "atoma",
+                "lagoon",
+                "euler",
+                "kamino",
+                "upshift",
+                "nest",
+                "tydro"
+              ]
             }
           },
           {
@@ -5720,7 +5744,19 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": ["midas", "accountable", "morpho"]
+              "enum": [
+                "midas",
+                "accountable",
+                "morpho",
+                "avant",
+                "atoma",
+                "lagoon",
+                "euler",
+                "kamino",
+                "upshift",
+                "nest",
+                "tydro"
+              ]
             },
             "description": "Providers the incident is listed under."
           },

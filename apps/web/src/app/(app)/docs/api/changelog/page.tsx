@@ -33,6 +33,24 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Any provider in the incident and event filters
+            <time dateTime="2026-12-14" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-14')}
+            </time>
+          </h2>
+          <P>
+            <Mono>/api/v1/incidents/curated</Mono>, <Mono>/api/v1/events</Mono> and the MCP tools{' '}
+            <Mono>list_incidents</Mono> and <Mono>list_events</Mono> now take any provider id in{' '}
+            <Mono>provider</Mono>, the same list the vault endpoints use (it was limited to{' '}
+            <Mono>midas</Mono>, <Mono>accountable</Mono> and <Mono>morpho</Mono>). A curated
+            incident&apos;s <Mono>providers</Mono> can name any of them, so clients should accept
+            any provider id there. <Mono>/api/v1/events</Mono> no longer lists a NAV drop recorded
+            in a price feed&apos;s first five rounds, which replaces a set-up value. No field was
+            added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Rate limits
             <time dateTime="2026-12-10" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-10')}

@@ -23,6 +23,8 @@ import { ReserveTable } from '@/components/markets/reserve-table';
 import { clip } from '@/lib/seo';
 import { isProvider, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/lib/providers';
 import { pageMetadata } from '@/lib/seo';
+import { CURATED_INCIDENTS } from '@bearing/core';
+import { providerCoverage } from '@/lib/events';
 
 export async function generateMetadata({
   params,
@@ -66,6 +68,11 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
   // Snapshot-sourced providers have no page until their first snapshot exists.
   if (SNAPSHOT_PROVIDERS.includes(slug) && vaults.length === 0) notFound();
   const listed = vaults.filter((v) => v.tvlUsd === null || v.tvlUsd >= TVL_FLOOR_USD);
+  // Same rule as the Incidents provider filter, so the count matches the list it links to.
+  const incidents = CURATED_INCIDENTS.filter((i) =>
+    (i.providers as readonly string[]).includes(slug),
+  ).length;
+  const coverage = providerCoverage(slug);
 
   return (
     <div className="flex flex-col gap-6">
@@ -189,6 +196,45 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
               <li key={d}>· {d}</li>
             ))}
           </ul>
+          <h3 className="mt-6 text-[15px] font-medium">Changes and incidents</h3>
+          <p className="mt-2 text-[14px] text-muted">
+            {coverage ? (
+              <>
+                Detected automatically: {coverage.tracks.join(', ')}. Listed under{' '}
+                <Link
+                  href="/changes"
+                  className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+                >
+                  Changes
+                </Link>
+                .
+              </>
+            ) : (
+              <>
+                No changes are detected automatically for {p.name}; see{' '}
+                <Link
+                  href="/incidents"
+                  className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+                >
+                  Incidents
+                </Link>{' '}
+                for what each provider is watched for.
+              </>
+            )}
+            {incidents > 0 ? (
+              <>
+                {' '}
+                <Link
+                  href={`/incidents?provider=${slug}`}
+                  className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+                >
+                  {incidents} documented {incidents === 1 ? 'incident names' : 'incidents name'}{' '}
+                  {p.name}
+                </Link>
+                .
+              </>
+            ) : null}
+          </p>
           {slug === 'lagoon' && u.lagoon && u.lagoon.snapshot.otherChains.length > 0 ? (
             <p className="mt-4 text-[14px] text-muted">
               Not listed, chain not indexed:{' '}

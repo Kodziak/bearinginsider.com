@@ -76,7 +76,8 @@ export const DENOM_LABEL: Record<string, string> = {
   OTHER: 'Other',
 };
 export const MIN_APY_PRESETS = [3, 5, 8, 10] as const;
-export const MIN_TVL_PRESETS = [1_000_000, 10_000_000, 100_000_000] as const;
+export const TOP_APY_MIN_TVL = 2_000_000;
+export const MIN_TVL_PRESETS = [1_000_000, TOP_APY_MIN_TVL, 10_000_000, 100_000_000] as const;
 
 /** Derived terms by vault slug (lib/terms.ts), plain data so it can cross to client components. */
 export type TermsBySlug = Record<string, Terms>;

@@ -35,7 +35,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
         {/* On graphite, under the page panel. */}
-        <footer>
+        {/* The compare bar (compare-toggle.tsx) sets --compare-bar while it floats at the bottom. */}
+        <footer className="pb-[var(--compare-bar,0px)]">
           <Suspense
             fallback={
               <div className="h-[877px] min-[1400px]:h-[614px] sm:h-[847px] lg:h-[647px]" />

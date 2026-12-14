@@ -14,9 +14,9 @@ export function Incentives({ r }: { r: Classified }) {
   if (y.incentives.length === 0) return <span className="text-[13px] text-muted">None</span>;
   return (
     <span className="flex flex-wrap gap-1">
-      {y.incentives.map((i) => (
+      {y.incentives.map((i, n) => (
         <span
-          key={`${i.form}-${i.name}`}
+          key={`${i.form}-${i.name}-${n}`}
           title={i.note ?? undefined}
           className={`inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1 rounded-full border px-2.5 py-0.5 text-[12px] wrap-anywhere ${
             i.inTotal
@@ -40,7 +40,12 @@ const tone = (x: number | null) => (x !== null && x > 0 ? 'text-accent' : 'text-
 export function VsTbill({ r, start = false }: { r: Classified; start?: boolean }) {
   if (r.section === 'waiting') return <span className="text-faint">—</span>;
   if (!r.cmp) {
-    return <span className="text-[13px] whitespace-nowrap text-muted">{r.note ?? '—'}</span>;
+    // Folded under the product name it wraps with the name; in its own column it stays on one line.
+    return (
+      <span className={`text-[13px] text-muted ${start ? '' : 'whitespace-nowrap'}`}>
+        {r.note ?? '—'}
+      </span>
+    );
   }
   const { baseSpread, totalSpread, reliesOnPoints } = r.cmp;
   return (

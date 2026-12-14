@@ -269,7 +269,14 @@ async function Body() {
           <p className="px-4 pb-6 text-[14px] text-muted sm:px-5 lg:px-7">
             No configuration change was detected {recorded}. Our history is short: detection only
             sees what changed after we started storing snapshots, and it does not cover every
-            provider. Incidents lists what is and is not watched for each.
+            provider.{' '}
+            <Link
+              href="/incidents"
+              className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+            >
+              Incidents
+            </Link>{' '}
+            lists what is and is not watched for each.
           </p>
         )}
       </Card>

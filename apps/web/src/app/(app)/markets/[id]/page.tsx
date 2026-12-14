@@ -14,6 +14,7 @@ import {
 } from '@/components/markets/format';
 import { MarketStat } from '@/components/markets/market-stat';
 import { morphoMarketUrl, PlatformLabel, PlatformMark } from '@/components/markets/platform';
+import { ListLink } from '@/components/list-return';
 import { BUTTON_SECONDARY } from '@/components/page-header';
 import { UtilizationRing } from '@/components/utilization-ring';
 import { RollNumber } from '@/components/roll-number';
@@ -101,9 +102,9 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
   return (
     <div className="flex flex-col gap-6">
       <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-muted">
-        <Link href="/markets" className="hover:text-ink">
+        <ListLink base="/markets" className="hover:text-ink">
           Markets
-        </Link>
+        </ListLink>
         <ChevronRight size={14} />
         <Link
           href="/markets?venue=morpho"
@@ -216,9 +217,22 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
             {old ? ', not refreshed since' : ''})
           </span>
           .{' '}
-          {data.apiAt
-            ? `Source: Morpho Blue and the rate model contract, read on-chain; USD prices from Morpho market data as of ${utcStamp(data.apiAt)}.`
-            : 'Source: Morpho market data.'}{' '}
+          {data.apiAt ? (
+            <>
+              Source: Morpho Blue and the rate model contract, read on-chain; USD prices from Morpho
+              market data as of {utcStamp(data.apiAt)}
+              {isOld(data.apiAt, now) ? (
+                <span className="text-stale">
+                  {' '}
+                  ({ageText(data.apiAt, now)}, not refreshed since, so USD values miss any price
+                  move after it)
+                </span>
+              ) : null}
+              .
+            </>
+          ) : (
+            'Source: Morpho market data.'
+          )}{' '}
           Rates exclude incentives; Morpho shows any rewards on{' '}
           <a
             href={morphoMarketUrl(m.chainId, m.marketId)}
@@ -667,9 +681,22 @@ function LeveredYield({ m, asOf }: { m: MorphoMarket; asOf: string }) {
       </dl>
       {l.reason ? <p className="mt-3 text-[13px] text-muted">{l.reason}</p> : null}
       <p className="mt-4 text-[12px] leading-relaxed text-faint">
-        Net APY = L × collateral yield − (L − 1) × borrow APY. Collateral yield is our 30-day figure
-        from the product page, not a forecast. Borrow APY is the rate as of {asOf} and moves with
-        utilization. At the LLTV a small price drop liquidates the position.
+        Net APY = L × collateral yield − (L − 1) × borrow APY. Collateral yield is the
+        product&rsquo;s headline net APY, the trailing figure on its product page, not a forecast.
+        Borrow APY is the spot rate as of {asOf} and moves with utilization. At the LLTV a small
+        price drop liquidates the position.
+        {l.netApyAtMax !== null && !m.small ? (
+          <>
+            {' '}
+            <Link
+              href={`/leveraged-yield?q=${encodeURIComponent(m.collateral.symbol)}`}
+              className="text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
+            >
+              Loops on {m.collateral.symbol}
+            </Link>{' '}
+            at a leverage you pick, with the liquidation buffer and a 7-day average borrow rate.
+          </>
+        ) : null}
       </p>
     </Card>
   );

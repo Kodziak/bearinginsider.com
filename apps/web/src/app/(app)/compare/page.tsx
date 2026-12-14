@@ -110,27 +110,51 @@ function asOfOf(v: VaultSummary, u: Universe): string | number {
 async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['searchParams'] }) {
   const sp = await searchParams;
   const raw = Array.isArray(sp.slugs) ? sp.slugs[0] : sp.slugs;
-  const asked = [
+  const named = [
     ...new Set(
       (raw ?? '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
     ),
-  ].slice(0, MAX);
+  ];
+  const asked = named.slice(0, MAX);
+  const dropped = named.length - asked.length;
   const u = await getUniverse();
   const vaults = asked.flatMap((s) => u.vaults.find((v) => v.slug === s) ?? []);
   const unknown = asked.filter((s) => !vaults.some((v) => v.slug === s));
   const picker = (
-    <ComparePicker items={pickItems(u)} selected={vaults.map((v) => v.slug)} max={MAX} />
+    <ComparePicker
+      items={pickItems(u, vaults)}
+      selected={vaults.map((v) => v.slug)}
+      max={MAX}
+      explicit={raw !== undefined}
+    />
+  );
+
+  const notes = (
+    <>
+      {unknown.length ? (
+        <p className="text-[14px] text-muted">
+          Not found: {unknown.join(', ')}.{' '}
+          {vaults.length
+            ? 'They are left out.'
+            : 'The link may be old, or the product is no longer tracked. Pick vaults below.'}
+        </p>
+      ) : null}
+      {dropped > 0 ? (
+        <p className="text-[14px] text-muted">
+          A comparison holds {MAX} vaults; the last {dropped} in the link{' '}
+          {dropped === 1 ? 'is' : 'are'} left out.
+        </p>
+      ) : null}
+    </>
   );
 
   if (vaults.length === 0)
     return (
       <>
-        {unknown.length ? (
-          <p className="text-[14px] text-muted">Not found: {unknown.join(', ')}.</p>
-        ) : null}
+        {notes}
         {picker}
       </>
     );
@@ -177,11 +201,7 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
 
   return (
     <>
-      {unknown.length ? (
-        <p className="text-[14px] text-muted">
-          Not found: {unknown.join(', ')}. They are left out.
-        </p>
-      ) : null}
+      {notes}
       {picker}
       <AsOf source="each vault’s provider API or on-chain reads" at={u.updatedAt} className="px-1">
         The As of row gives each vault’s own read time.
@@ -699,9 +719,13 @@ function Control({ facts }: { facts: ProductFacts | null }) {
   );
 }
 
-/** Every listed vault, largest first, with what the picker shows and searches. */
-function pickItems(u: Universe): PickItem[] {
-  return listedOf(u)
+/**
+ * Every listed vault, largest first, with what the picker shows and searches. Selected vaults
+ * under the TVL floor are added too, so their chips show a name and not a slug.
+ */
+function pickItems(u: Universe, selected: VaultSummary[]): PickItem[] {
+  const listed = listedOf(u);
+  return [...listed, ...selected.filter((v) => !listed.includes(v))]
     .toSorted((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0))
     .map((v) => {
       const provider = PROVIDER_NAME[v.provider] ?? v.provider;

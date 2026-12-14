@@ -2,6 +2,7 @@ import { SegmentedPanels } from '@/components/segmented-panels';
 import { MethodNote } from '@/components/method-note';
 import { ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import {
@@ -121,15 +122,17 @@ const Mono = ({ children }: { children: ReactNode }) => (
 function Section({
   title,
   subtitle,
+  action,
   children,
 }: {
   title: string;
   subtitle?: ReactNode;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
-      <CardHeader title={title} subtitle={subtitle} />
+      <CardHeader title={title} subtitle={subtitle} aside={action} />
       <div className="mt-4">{children}</div>
     </Card>
   );
@@ -442,6 +445,14 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
       <Section
         title="Corporate actions"
         subtitle="Dividends, splits and other events, as Backed lists them"
+        action={
+          <Link
+            href="/equities/actions"
+            className="inline-flex min-h-11 items-center text-right text-[14px] text-muted underline-offset-2 hover:text-ink hover:underline lg:min-h-0"
+          >
+            All corporate actions
+          </Link>
+        }
       >
         <ActionsTable title="Upcoming" rows={actions.upcoming} />
         <div className="mt-6">

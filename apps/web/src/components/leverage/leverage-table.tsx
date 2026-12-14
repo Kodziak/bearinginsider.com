@@ -312,6 +312,7 @@ export function LeverageTable({
                   sort={sort}
                   k="ltv"
                   align="end"
+                  title="The most you can borrow against the collateral. Where liquidation starts at a higher LTV, the second line gives it."
                   className={`hidden @min-[940px]:table-cell ${head} text-right`}
                 >
                   LTV
@@ -353,6 +354,7 @@ export function LeverageTable({
                   sort={sort}
                   k="invest"
                   align="end"
+                  title="The most of your own money this market can take at the leverage shown: available to borrow ÷ (L − 1)."
                   className={`hidden @min-[1420px]:table-cell ${head} pr-3 text-right`}
                 >
                   Max investment
@@ -786,7 +788,7 @@ function Row({
       </td>
       <td
         className={`${num} hidden @min-[1420px]:table-cell`}
-        title="Equity at which the borrow, (L − 1) × equity, equals the available liquidity."
+        title={`The most of your own money this market can take at ${fmtX(f.leverage)}: past it, the borrow, (L − 1) × your money, would exceed what is available to borrow.`}
       >
         {f.maxInvest === null ? dash : usd(f.maxInvest)}
       </td>

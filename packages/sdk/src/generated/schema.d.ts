@@ -1729,7 +1729,7 @@ export interface components {
                 url: string;
             }[];
             /** @description Providers the incident is listed under. */
-            providers: ("midas" | "accountable" | "morpho")[];
+            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "tydro")[];
             /** @description Tracked products the sources name. */
             productSlugs: string[];
             morphoVaults: {
@@ -2365,7 +2365,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "tydro";
                 /** @description Vault slug. */
                 slug?: string;
                 /** @description Category. */
@@ -2408,7 +2408,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "tydro";
                 /** @description Vault slug named by the incident. */
                 slug?: string;
                 /** @description Page size, 1 to 500. Default 50. */

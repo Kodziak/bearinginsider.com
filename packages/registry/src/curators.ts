@@ -17,6 +17,7 @@ export interface Curator {
 }
 
 export const CURATORS: Curator[] = [
+  { id: 'nysa', name: 'Nysa', url: 'https://nysa.finance/' },
   // Morpho /v0/curators (verified curators)
   { id: 'sentora', name: 'Sentora' },
   {

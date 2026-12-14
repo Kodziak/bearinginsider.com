@@ -1,7 +1,8 @@
 import 'server-only';
 import { productEvents } from '@bearing/db';
-import type { EventDto } from '@bearing/core/api';
-import { and, count, desc, eq, gte, like } from 'drizzle-orm';
+import type { EventDto, PROVIDER_IDS } from '@bearing/core/api';
+import { and, count, desc, eq, gte, like, sql } from 'drizzle-orm';
+import { NAV_SETUP_ROUNDS } from '@bearing/core';
 import { getDb } from '@/lib/db';
 import { SITE_URL } from '@/lib/site';
 import { chainLabel } from '@/lib/format';
@@ -9,7 +10,7 @@ import { applyLicence, type SourceKey } from '@bearing/core/api';
 import { eventSourceKey, LICENCE, type LicencePolicy } from './licensing';
 
 export interface EventFilter {
-  provider?: 'midas' | 'accountable' | 'morpho' | undefined;
+  provider?: (typeof PROVIDER_IDS)[number] | undefined;
   slug?: string | undefined;
   category?: 'incident' | 'change' | undefined;
   /** Epoch ms (parsed from the query). */
@@ -28,6 +29,8 @@ export async function queryEvents(
     f.slug ? eq(productEvents.productSlug, f.slug) : undefined,
     f.provider ? like(productEvents.productSlug, `${f.provider}-%`) : undefined,
     f.since !== undefined ? gte(productEvents.at, new Date(f.since)) : undefined,
+    // A NAV drop in a feed's set-up rounds replaces a placeholder value (see isUnreliableStored).
+    sql`not (${productEvents.kind} = 'nav-drop' and coalesce(case when ${productEvents.details}->>'roundId' ~ '^[0-9]+$' then (${productEvents.details}->>'roundId')::numeric between 1 and ${NAV_SETUP_ROUNDS} end, false))`,
   );
   const db = getDb();
   const [rows, totals] = await Promise.all([

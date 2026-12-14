@@ -70,7 +70,6 @@ export const DATA_SOURCES = [
   'upshift-api',
   'nest-api',
 ] as const;
-export const EVENT_PROVIDER_IDS = ['midas', 'accountable', 'morpho'] as const;
 export const EVENT_SOURCE_IDS = [
   'on-chain',
   'accountable-api',

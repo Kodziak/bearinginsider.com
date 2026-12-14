@@ -6,13 +6,12 @@ import type { Universe } from '@/lib/data';
 import { getEvents } from '@/lib/events';
 import { date, pct, usd } from '@/lib/format';
 import { productLogo } from '@/lib/logos';
-import { EXIT_LABEL } from '@/lib/filters';
+import { EXIT_LABEL, TOP_APY_MIN_TVL as MIN_TVL } from '@/lib/filters';
 import { isMeasured, yieldDrivers } from '@/lib/overview';
 import { getTerms } from '@/lib/terms';
 import { apyRankable } from '@/lib/rankable';
 import { PROVIDERS } from '@/lib/providers';
 
-const MIN_TVL = 2_000_000;
 const DAY = 86_400_000;
 const INCIDENT_DAYS = 90;
 
@@ -124,10 +123,10 @@ export async function HighestApy({ u }: { u: Universe }) {
         </ul>
       )}
       <Link
-        href="/vaults?sort=apy&dir=desc"
+        href={`/vaults?minTvl=${MIN_TVL}&sort=apy&dir=desc`}
         className="mt-auto inline-flex min-h-11 items-center self-start pt-2 text-[14px] text-accent hover:underline"
       >
-        See all by APY
+        View vaults with {usd(MIN_TVL)}+ TVL by APY
       </Link>
     </Card>
   );

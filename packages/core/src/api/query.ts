@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   CATEGORY_IDS,
   DENOMINATIONS,
-  EVENT_PROVIDER_IDS,
   HISTORY_MAX_DAYS,
   LIST_LIMIT_DEFAULT,
   LIST_LIMIT_MAX,
@@ -112,7 +111,7 @@ export const rangeQuery = z
   .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, fromBeforeTo);
 
 export const eventsQuery = z.object({
-  provider: z.enum(EVENT_PROVIDER_IDS).optional().meta({ description: 'Provider.' }),
+  provider: z.enum(PROVIDER_IDS).optional().meta({ description: 'Provider.' }),
   slug: z.string().min(1).max(200).optional().meta({ description: 'Vault slug.' }),
   category: z.enum(['incident', 'change']).optional().meta({ description: 'Category.' }),
   since: qTime.optional().meta({
@@ -123,7 +122,7 @@ export const eventsQuery = z.object({
 });
 
 export const curatedQuery = z.object({
-  provider: z.enum(EVENT_PROVIDER_IDS).optional().meta({ description: 'Provider.' }),
+  provider: z.enum(PROVIDER_IDS).optional().meta({ description: 'Provider.' }),
   slug: z
     .string()
     .min(1)

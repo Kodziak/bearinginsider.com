@@ -85,6 +85,7 @@ import type { z } from 'zod';
 import { connection } from 'next/server';
 import { getDb } from './db';
 import { TVL_FLOOR_USD } from './floor';
+import { NYSA_PRIME } from './nysa';
 import { isPublicLoan, isPublicProduct } from './public-products';
 import { memoized } from './request-memo';
 
@@ -1150,7 +1151,7 @@ function kaminoSummary(v: KaminoVault, snap: KaminoSnapshot, fetchedAt: string):
     slug: kaminoVaultSlug(v.address),
     provider: 'kamino',
     name: v.name,
-    curator: null,
+    curator: v.address === NYSA_PRIME ? 'Nysa' : null,
     category: KAMINO_CATEGORY.category,
     chains: [SOLANA_CHAIN_ID],
     denomination: 'USD',

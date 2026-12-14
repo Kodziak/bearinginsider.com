@@ -8,7 +8,6 @@ import {
   CuratedListResponse,
   DENOMINATIONS,
   envelope,
-  EVENT_PROVIDER_IDS,
   EventListResponse,
   HISTORY_MAX_DAYS,
   HISTORY_METRICS,
@@ -343,10 +342,7 @@ export const TOOLS = [
     title: 'List detected incidents and changes',
     description: `Events our detectors recorded on tracked products, newest first: category incident or change, a kind (for example apy-drop or control-change), the vault slug, time, chain, transaction and the evidence. Detected automatically from on-chain data and hourly provider snapshots, so an event is a signal to check, not a verified incident. Filter by provider, vault slug, category or since date. ${FACTS}`,
     inputSchema: {
-      provider: z
-        .enum(EVENT_PROVIDER_IDS)
-        .optional()
-        .describe(`One of ${EVENT_PROVIDER_IDS.join(', ')}.`),
+      provider: z.enum(PROVIDER_IDS).optional().describe(`Provider. ${providerHint}`),
       slug: z.string().min(1).max(200).optional().describe('Vault slug.'),
       category: z.enum(['incident', 'change']).optional().describe('incident or change.'),
       since: day('Only events at or after this ISO date.'),
@@ -362,10 +358,7 @@ export const TOOLS = [
     title: 'List documented incidents',
     description: `Incidents we documented by hand from public sources, newest first: date, title, summary and impact as the sources state them, status when verified, the sources with links, the providers, products and curators named. Each entry was checked on the day in verifiedOn. Filter by provider or vault slug. ${FACTS}`,
     inputSchema: {
-      provider: z
-        .enum(EVENT_PROVIDER_IDS)
-        .optional()
-        .describe(`One of ${EVENT_PROVIDER_IDS.join(', ')}.`),
+      provider: z.enum(PROVIDER_IDS).optional().describe(`Provider. ${providerHint}`),
       slug: z.string().min(1).max(200).optional().describe('Vault slug named by the incident.'),
       limit,
       offset,

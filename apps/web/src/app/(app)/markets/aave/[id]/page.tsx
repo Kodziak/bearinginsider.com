@@ -19,6 +19,7 @@ import {
   utcStamp,
 } from '@/components/markets/format';
 import { PlatformLabel, PlatformMark, tydroAppUrl } from '@/components/markets/platform';
+import { ListLink } from '@/components/list-return';
 import { BUTTON_SECONDARY } from '@/components/page-header';
 import { ReserveHistory } from '@/components/markets/reserve-history';
 import { tydroStatus } from '@/components/markets/unified';
@@ -165,9 +166,9 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="flex flex-col gap-6">
       <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-muted">
-        <Link href="/markets" className="hover:text-ink">
+        <ListLink base="/markets" className="hover:text-ink">
           Markets
-        </Link>
+        </ListLink>
         <ChevronRight size={14} />
         <Link
           href="/markets?venue=tydro"
@@ -251,7 +252,9 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
               'Borrow APY',
               r.small ? '—' : fmtApy(r.borrowApy),
               <>
-                What borrowers pay, variable rate.{' '}
+                {status?.tone === 'off'
+                  ? `${status.label}: what loans already open pay, variable rate. No new borrows at it.`
+                  : 'What borrowers pay, variable rate.'}{' '}
                 {r.incentivesBorrowApr ? (
                   <span title="Live Merkl campaign APR for borrowers">
                     +{fmtApy(r.incentivesBorrowApr)} Merkl APR, not in the APY

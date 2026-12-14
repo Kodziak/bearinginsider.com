@@ -71,6 +71,15 @@ describe('nav-drop', () => {
     expect(events).toHaveLength(1);
     expect(events[0]!.dedupeKey).toBe('nav-drop:1:0xtx2:1');
   });
+
+  test('ignores drops in the set-up rounds of a feed', () => {
+    const setup = { ...nav(100_000_000n, 3), roundId: '3' };
+    const later = { ...nav(99_000_000n, 7), roundId: '7' };
+    expect(
+      detectNavDrops([setup], { ...nav(10_000_000_000_000n, 2), roundId: '2' }, ctx),
+    ).toHaveLength(0);
+    expect(detectNavDrops([later], setup, ctx)).toHaveLength(1);
+  });
 });
 
 describe('config-change', () => {
@@ -453,6 +462,9 @@ describe('hold-back, reclassification, nav collapse', () => {
     expect(isUnreliableStored('control-change', { from: '0xabc' })).toBe(false);
     expect(isUnreliableStored('apy-drop', { from: 10, to: 2 })).toBe(true);
     expect(isUnreliableStored('apy-drop', { confirmedSnapshots: 3 })).toBe(false);
+    expect(isUnreliableStored('nav-drop', { roundId: '3', changePct: -99.999 })).toBe(true);
+    expect(isUnreliableStored('nav-drop', { roundId: '104', changePct: -2.07 })).toBe(false);
+    expect(isUnreliableStored('nav-drop', { changePct: -2.07 })).toBe(false);
   });
 
   test('a run of nav drops of one feed collapses to the largest', () => {

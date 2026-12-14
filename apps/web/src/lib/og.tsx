@@ -1,11 +1,11 @@
 import { ImageResponse } from 'next/og';
 import type { ReactElement } from 'react';
-import { INTER_400, INTER_500, INTER_600, MONO_400, SERIF_ITALIC } from './og-fonts';
+import { INTER_400, INTER_500, INTER_600, MONO_400 } from './og-fonts';
 
 export const OG_SIZE = { width: 1200, height: 630 };
 export const OG_TYPE = 'image/png';
 
-// The landing hero, as a card: graphite chrome, white type, the serif italic accent, pine only for
+// The landing hero, as a card: graphite chrome, white type, pine only for
 // a number above the T-bill, and every number with its source and as-of in mono.
 const CHROME = '#141517';
 const WHITE = '#ffffff';
@@ -19,7 +19,6 @@ const PINE = '#0f6e56';
 const BRIGHT = '#43b993';
 
 const SANS = 'Inter Tight';
-const SERIF = 'Instrument Serif';
 const MONO = 'IBM Plex Mono';
 
 function bytes(b64: string): ArrayBuffer {
@@ -33,7 +32,7 @@ type Font = {
   name: string;
   data: ArrayBuffer;
   weight: 400 | 500 | 600;
-  style: 'normal' | 'italic';
+  style: 'normal';
 };
 let fonts: Font[] | undefined;
 function loadFonts() {
@@ -41,7 +40,6 @@ function loadFonts() {
     { name: SANS, data: bytes(INTER_400), weight: 400, style: 'normal' },
     { name: SANS, data: bytes(INTER_500), weight: 500, style: 'normal' },
     { name: SANS, data: bytes(INTER_600), weight: 600, style: 'normal' },
-    { name: SERIF, data: bytes(SERIF_ITALIC), weight: 400, style: 'italic' },
     { name: MONO, data: bytes(MONO_400), weight: 400, style: 'normal' },
   ];
   return fonts;
@@ -143,7 +141,7 @@ export interface OgStat {
 }
 
 /**
- * Page card: the page's own heading (with its serif accent, as on screen), one line of what it
+ * Page card: the page's own heading, one line of what it
  * holds, up to three live numbers and the source line.
  */
 export function ogCard(opts: {
@@ -186,22 +184,7 @@ export function ogCard(opts: {
             maxWidth: 1000,
           }}
         >
-          <span style={{ marginRight: '0.22em' }}>{title}</span>
-          {accent ? (
-            <span
-              style={{
-                fontFamily: SERIF,
-                fontStyle: 'italic',
-                fontWeight: 400,
-                letterSpacing: '-0.01em',
-                color: C_MUTED,
-                marginRight: tail ? '0.22em' : 0,
-              }}
-            >
-              {accent}
-            </span>
-          ) : null}
-          {tail ? <span>{tail}</span> : null}
+          {[title, accent, tail].filter(Boolean).join(' ')}
         </div>
         {subtitle ? (
           <div

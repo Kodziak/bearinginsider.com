@@ -48,9 +48,7 @@ Never hardcode hex in components. Chart series come from `lib/palette.ts`, a gra
 ## Type
 
 - **UI: Inter Tight (`font-sans`).** Weights 400 and 500, and 600 only for the wordmark. Headings use 500, not bold.
-- **Accent: Instrument Serif italic (`font-serif italic`).**
-  - At most one short phrase per page head, e.g. "Overview _of tokenized yield_", via `PageHeader accent=`.
-  - Muted colour. Never in body text, tables or buttons.
+- **Headings:** Keep the entire phrase in Inter Tight 500, including the footer and social cards.
 - **Numbers: IBM Plex Mono (`font-mono`)** in tables, rows, chips, axis labels and inline facts.
 - **Headline KPIs:** Inter Tight 500 at 28–40px with `tabular-nums`, not mono.
 - **Notes, footnotes, source lines and page subtitles run the full width of their card.** No `max-w-[..ch]` or `max-w-[..px]` on them; only long-form reading pages (legal, docs, methodology) keep a measure. `lib/full-width-notes.test.ts` enforces it.

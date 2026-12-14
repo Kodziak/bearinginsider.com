@@ -58,7 +58,9 @@ export function ApyWindows({
     const only = singleRate(v);
     return only ? (
       <span
-        className={`inline-flex items-center justify-end gap-1 text-[12px] whitespace-nowrap text-muted ${className}`}
+        // Block-level, like the 7d/1d line: an inline label sits beside the figure in a nowrap
+        // cell and doubles the column's minimum width. Wraps only on the narrowest tables.
+        className={`flex items-center justify-end gap-1 text-[12px] whitespace-nowrap text-muted @max-[340px]:whitespace-normal ${className}`}
       >
         {only}
         {info ? <ApyInfo v={v} /> : null}

@@ -11,7 +11,6 @@ import {
   CATEGORY_IDS,
   DATA_SOURCES,
   DENOMINATIONS,
-  EVENT_PROVIDER_IDS,
   EVENT_SOURCE_IDS,
   PROVIDER_IDS,
   ListMeta,
@@ -733,7 +732,7 @@ export const CuratedIncident = z
       z.array(z.object({ label: z.string(), url: z.string() })),
       'Sources, each fetched and checked.',
     ),
-    providers: d(z.array(z.enum(EVENT_PROVIDER_IDS)), 'Providers the incident is listed under.'),
+    providers: d(z.array(z.enum(PROVIDER_IDS)), 'Providers the incident is listed under.'),
     productSlugs: d(z.array(z.string()), 'Tracked products the sources name.'),
     morphoVaults: z.array(z.object({ name: z.string(), chainId, slug: z.string() })),
     curators: z.array(

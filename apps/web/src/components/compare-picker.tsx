@@ -29,11 +29,14 @@ export function ComparePicker({
   items,
   selected,
   max,
+  explicit = false,
 }: {
   items: PickItem[];
   /** Slugs in the URL, in order. */
   selected: string[];
   max: number;
+  /** The URL carries `slugs` (even empty): it is the selection, and the tray follows it. */
+  explicit?: boolean;
 }) {
   const router = useRouter();
   const tray = useCompareSelection();
@@ -47,10 +50,20 @@ export function ComparePicker({
   // An empty URL opens with whatever the tray holds, so "Compare" from anywhere lands here filled.
   const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current || selected.length > 0 || tray.length === 0) return;
+    if (explicit || arrived.current || selected.length > 0 || tray.length === 0) return;
     arrived.current = true;
     router.replace(`/compare?slugs=${tray.map(encodeURIComponent).join(',')}`, { scroll: false });
-  }, [router, selected.length, tray]);
+  }, [router, explicit, selected.length, tray]);
+
+  // Links on the page (Remove from comparison) change only the URL. When the URL names the
+  // selection, the tray follows it, so removing the last vault does not refill it from the tray.
+  const key = selected.join(',');
+  const synced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!explicit || synced.current === key) return;
+    synced.current = key;
+    writeCompare(key ? key.split(',') : []);
+  }, [explicit, key]);
 
   const go = (next: string[]) => {
     writeCompare(next);

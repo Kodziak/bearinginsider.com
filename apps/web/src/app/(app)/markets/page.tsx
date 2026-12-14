@@ -10,6 +10,7 @@ import {
 } from '@/components/markets/market-filters';
 import { fromEuler, fromMorpho, fromTydro, type UnifiedMarket } from '@/components/markets/unified';
 import { UnifiedTable } from '@/components/markets/unified-table';
+import { RememberListQuery } from '@/components/list-return';
 import { PageHeader } from '@/components/page-header';
 import { MorphoMarketsSkeleton } from '@/components/skeletons/markets';
 import { Card } from '@/components/ui';
@@ -119,6 +120,10 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
           note: morpho.apiAt ? 'totals and rates read on-chain' : 'market totals and rates',
         }
       : null,
+    // USD values of Morpho rows (supplied, liquidity) use these prices, read on their own schedule.
+    shown('morpho') && morpho?.apiAt
+      ? { name: 'Morpho USD prices', at: morpho.apiAt, note: 'supplied and liquidity in USD' }
+      : null,
     shown('tydro') && aave && tydroAt
       ? { name: 'Tydro', at: tydroAt, note: 'read on-chain' }
       : null,
@@ -126,6 +131,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
   ].filter((x) => x !== null);
   return (
     <>
+      <RememberListQuery base="/markets" />
       <Card>
         <MarketFilters query={query} rows={facets} assetLogos={assetLogos} />
         <p className="border-t border-rule px-4 py-3 text-[13px] text-muted sm:px-5 lg:px-7">
@@ -203,7 +209,8 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
         <p className="mt-2">
           Rates, utilization and LTV are shown the way each platform states them. The platform
           column says where a market is; &ldquo;–&rdquo; means that platform does not give the
-          figure.
+          figure. A borrow APY marked &ldquo;open loans only&rdquo; is on a reserve closed to new
+          borrows: only loans already open pay it.
         </p>
         <p className="mt-2">
           LTV limit: each platform states one figure. Morpho&rsquo;s LLTV is both the most you can

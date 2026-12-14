@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Instrument_Serif, Inter_Tight } from 'next/font/google';
+import { IBM_Plex_Mono, Inter_Tight } from 'next/font/google';
 import { CookieConsent } from '@/components/analytics/cookie-consent';
 import { GoogleTag } from '@/components/analytics/google-tag';
 import { MotionGate } from '@/components/motion-gate';
@@ -14,12 +14,6 @@ const sans = Inter_Tight({
   // Preloaded via the Link header; on a slow link the metric-matched fallback stays for this page
   // instead of swapping late and reflowing text (layout shift). The next page has it cached.
   display: 'optional',
-});
-const serif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  style: 'italic',
-  variable: '--font-instrument-serif',
 });
 const mono = IBM_Plex_Mono({
   subsets: ['latin'],
@@ -48,11 +42,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html
-      lang="en"
-      data-scroll-behavior="smooth"
-      className={`${sans.variable} ${serif.variable} ${mono.variable}`}
-    >
+    <html lang="en" data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <head>
         <GoogleTag />
       </head>

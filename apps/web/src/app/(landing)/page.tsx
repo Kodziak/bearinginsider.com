@@ -118,13 +118,9 @@ export default function Landing() {
           <LandingNav />
           <div className="grid items-center gap-10 pt-10 pb-12 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-16 lg:pt-20 lg:pb-16">
             <div>
-              <h1 className="text-[48px] leading-[0.98] font-medium tracking-[-0.04em] sm:text-[72px] xl:text-[84px]">
+              <h1 className="hero-title text-[48px] leading-[0.98] font-medium tracking-[-0.04em] sm:text-[72px] xl:text-[84px]">
                 Every yield,
-                <br className="hidden sm:block" />{' '}
-                <span className="hero-sweep font-serif font-normal tracking-[-0.02em] italic">
-                  with its
-                </span>{' '}
-                source.
+                <br className="hidden sm:block" /> with its source.
               </h1>
               <p className="mt-6 max-w-[560px] text-[16px] leading-relaxed text-chrome-muted sm:text-[18px]">
                 Net APY against the 3-month T-bill, TVL, flows, curators, contracts and incidents
@@ -193,10 +189,7 @@ export default function Landing() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="text-[30px] leading-tight font-medium tracking-[-0.03em] sm:text-[36px]">
-                  Where the yield{' '}
-                  <span className="font-serif font-normal tracking-[-0.01em] text-muted italic">
-                    comes from
-                  </span>
+                  Where the yield comes from
                 </h2>
                 <p className="mt-1.5 text-[15px] text-muted">
                   Median net APY of listed products by what pays it, beside the 3M T-bill.

@@ -15,7 +15,6 @@ export function PageHeader({
   actions,
 }: {
   title: ReactNode;
-  /** A short phrase set in the serif italic after the title, e.g. "of tokenized yield". */
   accent?: ReactNode;
   subtitle?: ReactNode;
   /** Show the vault CSV link (only on pages that list vaults). */
@@ -27,14 +26,7 @@ export function PageHeader({
       <div className="min-w-0">
         <h1 className="text-[30px] leading-[1.05] font-medium tracking-[-0.03em] text-ink sm:text-[36px] lg:text-[42px]">
           {title}
-          {accent ? (
-            <>
-              {' '}
-              <span className="font-serif font-normal tracking-[-0.01em] text-muted italic">
-                {accent}
-              </span>
-            </>
-          ) : null}
+          {accent ? <> {accent}</> : null}
         </h1>
         {subtitle ? (
           <p className="mt-2.5 text-[15px] text-muted sm:text-[16px]">{subtitle}</p>

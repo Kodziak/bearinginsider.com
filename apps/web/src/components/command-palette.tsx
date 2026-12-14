@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarDays,
   ChartCandlestick,
+  Columns3,
   Coins,
   Landmark,
   LayoutDashboard,
@@ -31,6 +32,7 @@ import { ADDRESS, KIND_LABEL, search, type SearchItem } from '@/lib/search';
 
 const PAGE_ICON: Record<string, LucideIcon> = {
   '/overview': LayoutDashboard,
+  '/compare': Columns3,
   '/vaults': Layers,
   '/markets': Landmark,
   '/leveraged-yield': Repeat,
@@ -69,6 +71,8 @@ const QUICK: SearchItem[] = [
   { k: 'page', l: 'Vaults', s: 'Every tracked product', h: '/vaults' },
   { k: 'page', l: 'Markets', s: 'Morpho markets and Tydro reserves', h: '/markets' },
   { k: 'page', l: 'Leveraged yield', s: 'Looping a product as collateral', h: '/leveraged-yield' },
+  { k: 'page', l: 'Equities', s: 'Tokenized stocks and funds by issuer', h: '/equities' },
+  { k: 'page', l: 'Compare', s: 'Compare vaults side by side', h: '/compare' },
   { k: 'page', l: 'Changes', s: 'Recently launched products and TVL moves', h: '/changes' },
   { k: 'page', l: 'Incidents', s: 'Detected events and documented incidents', h: '/incidents' },
   { k: 'page', l: 'Providers', s: 'Who issues or runs each product', h: '/providers' },
@@ -83,7 +87,12 @@ const QUICK: SearchItem[] = [
 let indexPromise: Promise<SearchItem[]> | null = null;
 const loadIndex = () =>
   (indexPromise ??= fetch('/search-index')
-    .then((r) => (r.ok ? (r.json() as Promise<SearchItem[]>) : []))
+    .then(async (response) => {
+      if (!response.ok) throw new Error('Search index unavailable');
+      const items: SearchItem[] = await response.json();
+      if (!Array.isArray(items) || !items.length) throw new Error('Empty search index');
+      return items;
+    })
     .catch(() => {
       indexPromise = null;
       return [];
@@ -146,6 +155,7 @@ export function CommandPalette() {
     const show = () => {
       if (dialog.current?.open) return;
       dialog.current?.showModal();
+      setActive(0);
       setOpen(true);
       void loadIndex().then(setItems);
     };
@@ -175,7 +185,7 @@ export function CommandPalette() {
   const address = ADDRESS.test(trimmed) ? trimmed.toLowerCase() : null;
   const results = useMemo<SearchItem[]>(() => {
     if (!trimmed) return QUICK;
-    const found = items ? search(items, trimmed) : [];
+    const found = items ? search(items.length ? items : QUICK, trimmed) : [];
     if (address)
       return [{ k: 'page', l: 'Open address', s: address, h: `/address/${address}` }, ...found];
     const vaults = items?.filter((i) => i.k === 'vault' && search([i], trimmed).length).length ?? 0;
@@ -212,7 +222,7 @@ export function CommandPalette() {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActive((a) => Math.min(results.length - 1, a + 1));
+      if (results.length) setActive((a) => Math.min(results.length - 1, a + 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((a) => Math.max(0, a - 1));
@@ -285,6 +295,23 @@ export function CommandPalette() {
               Esc
             </kbd>
           </div>
+          {items?.length === 0 ? (
+            <div role="status" className="flex items-center gap-3 px-4 text-[14px] text-muted">
+              Only shortcuts are available.
+              <button
+                type="button"
+                className="min-h-11 text-accent hover:underline"
+                onClick={() => {
+                  setItems(null);
+                  setActive(0);
+                  input.current?.focus();
+                  void loadIndex().then(setItems);
+                }}
+              >
+                Retry search
+              </button>
+            </div>
+          ) : null}
           <ul
             ref={list}
             id="search-results"
@@ -324,7 +351,11 @@ export function CommandPalette() {
             ) : null}
             {trimmed && !results.length ? (
               <li className="px-3 py-8 text-center text-[14px] text-muted">
-                {items ? `Nothing matches “${trimmed}”.` : 'Loading the index…'}
+                {items === null
+                  ? 'Loading the index…'
+                  : items.length
+                    ? 'No matches. Try a ticker, curator name or contract address.'
+                    : 'No matching shortcut.'}
               </li>
             ) : null}
           </ul>

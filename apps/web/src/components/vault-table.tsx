@@ -558,6 +558,9 @@ function VaultRow({
   const waiting = cls.section === 'waiting';
   const measured = y?.incentivesTracked ?? false;
   const tint = child ? 'bg-wash/50' : '';
+  // The yield view's number cells never wrap, so on a wide table the name (which may break
+  // anywhere) would take all the squeeze and split mid-word. Give it a floor there.
+  const nameFloor = yieldView ? '@min-[1000px]:min-w-32' : '';
   const incentives = group ? (
     y && y.incentives.length ? (
       <span className="text-[13px] text-muted">Varies by chain</span>
@@ -583,7 +586,7 @@ function VaultRow({
               src={productLogo(v)}
               tone={v.provider === 'midas' ? 'accent' : 'soft'}
             />
-            <span>
+            <span className={nameFloor}>
               <span className="block text-[14px] font-medium wrap-anywhere text-ink sm:text-[15px]">
                 {v.name}
               </span>
@@ -617,7 +620,7 @@ function VaultRow({
               src={productLogo(v)}
               tone={v.provider === 'midas' ? 'accent' : 'soft'}
             />
-            <span className="min-w-0">
+            <span className={`min-w-0 ${nameFloor}`}>
               <span className="block text-[14px] font-medium wrap-anywhere text-ink sm:text-[15px]">
                 {v.name}
               </span>

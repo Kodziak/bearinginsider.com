@@ -10,6 +10,7 @@ import { AreaChart } from '@/components/area-chart';
 import { DivergingBars } from '@/components/charts';
 import { EventsCard, type EventsProvider } from '@/components/events/event-list';
 import { CompareToggle } from '@/components/compare-toggle';
+import { ListLink } from '@/components/list-return';
 import { MetricLabel } from '@/components/metric-label';
 import { MorphoStaleNotice } from '@/components/stale-notice';
 import { AtomaHistory } from '@/components/onchain/atoma-history';
@@ -431,7 +432,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     ? {
         label: 'Curator',
         name: m.curator.name,
-        href: `/vaults?curator=${encodeURIComponent(m.curator.name)}`,
+        href: `/vaults?curator=${encodeURIComponent(m.curator.name)}&all=1`,
         logo: curatorLogo(m.curator.name),
       }
     : v.provider === 'accountable'
@@ -446,7 +447,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
           ? {
               label: 'Curator',
               name: v.curator,
-              href: `/vaults?curator=${encodeURIComponent(v.curator)}`,
+              href: `/vaults?curator=${encodeURIComponent(v.curator)}&all=1`,
               logo: curatorLogo(v.curator),
             }
           : { label: 'Curator', name: 'Not listed' }
@@ -515,9 +516,9 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
       <Card className="overflow-hidden">
         <div className="px-4 pt-5 pb-6 sm:px-6 lg:px-8 lg:pt-7 lg:pb-8">
           <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-            <Link href="/vaults" className="hover:text-ink">
+            <ListLink base="/vaults" className="hover:text-ink">
               Vaults
-            </Link>
+            </ListLink>
             <ChevronRight size={13} />
             <Link
               href={`/providers/${v.provider}`}
@@ -532,7 +533,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <>
                 <ChevronRight size={13} />
                 <Link
-                  href={`/vaults?curator=${encodeURIComponent(v.curator)}`}
+                  href={`/vaults?curator=${encodeURIComponent(v.curator)}&all=1`}
                   className="inline-flex items-center gap-1.5 hover:text-ink"
                 >
                   {curatorLogo(v.curator) ? (
@@ -751,6 +752,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
           <>
             <ReturnsSection result={await getReturns(v.slug, d)} />
             <KaminoAllocationsCard k={v.kamino} />
+            {eventsCard}
           </>
         ) : v.upshift ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

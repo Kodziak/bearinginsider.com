@@ -1,37 +1,44 @@
 'use client';
 
 import Link from 'next/link';
-import { useUrlSort, type SortDir } from './sortable';
+import { useSearchParams } from 'next/navigation';
 
 /**
- * A quick view that is a sort ("Highest net APY"). The sort lives in the address bar and changes
- * without a server render, so this chip reads it on the client to show whether it is on. When on,
- * it links to the same list without the sort.
+ * A quick view: a chip that sets a few query keys on the current list ("Above the T-bill" sets
+ * `tbill=above`, "Highest net APY" sets `sort=apy&dir=desc`). It reads the address bar, so it keeps
+ * whatever else is there (view, search, category, other filters, the table sort) and shows on even
+ * when the sort changed without a server render. When on, it links to the same list without its
+ * keys. The href is rendered on the server too, so it works without JavaScript.
  */
 export function QuickSortChip({
   label,
-  sortKey,
-  dir,
-  href,
-  offHref,
+  base,
+  set,
   className,
   onClass,
   offClass,
 }: {
   label: string;
-  sortKey: string;
-  dir: SortDir;
-  href: string;
-  offHref: string;
+  base: string;
+  /** The query keys this view sets. */
+  set: Record<string, string>;
   className: string;
   onClass: string;
   offClass: string;
 }) {
-  const s = useUrlSort();
-  const on = s.key === sortKey && (s.dir ?? 'desc') === dir;
+  const sp = useSearchParams();
+  // A sort without a direction is descending (useSort), so `dir=desc` counts as set then.
+  const current = (k: string) => sp.get(k) ?? (k === 'dir' && sp.get('sort') ? 'desc' : null);
+  const on = Object.entries(set).every(([k, v]) => current(k) === v);
+  const next = new URLSearchParams(sp.toString());
+  for (const [k, v] of Object.entries(set)) {
+    if (on) next.delete(k);
+    else next.set(k, v);
+  }
+  const qs = next.toString();
   return (
     <Link
-      href={on ? offHref : href}
+      href={qs ? `${base}?${qs}` : base}
       aria-current={on ? 'true' : undefined}
       scroll={false}
       className={`${className} ${on ? onClass : offClass}`}

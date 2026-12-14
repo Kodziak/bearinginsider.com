@@ -138,6 +138,9 @@ export function fromTydro(r: AaveReserveRow, blockAt: string): UnifiedMarket {
     .filter((f) => !f.startsWith('LTV 0%'))
     // The plain sentence in stateNote says it, with the amount still borrowed.
     .filter((f) => f !== 'Borrowing disabled');
+  const status = tydroStatus(r, flags);
+  // Closed to new borrows: the rate is only what loans already open pay, not one anyone can take.
+  const closed = status?.tone === 'off';
   return {
     key: `tydro-${r.id}`,
     platform: 'tydro',
@@ -159,7 +162,10 @@ export function fromTydro(r: AaveReserveRow, blockAt: string): UnifiedMarket {
       ]
         .filter(Boolean)
         .join(', ') || null,
-    borrowNote: r.borrowPoints?.length ? '+ points' : null,
+    borrowNote:
+      [closed ? 'open loans only' : null, r.borrowPoints?.length ? '+ points' : null]
+        .filter(Boolean)
+        .join(', ') || null,
     utilization: r.totalSuppliedUsd > 0 ? r.utilization : null,
     utilizationTick: r.irm?.optimalUsageRatio ?? null,
     liquidityUsd: r.liquidityUsd,
@@ -176,7 +182,7 @@ export function fromTydro(r: AaveReserveRow, blockAt: string): UnifiedMarket {
     oracle: null,
     flags,
     stateNote: notes.newBorrows,
-    status: tydroStatus(r, flags),
+    status,
     small: r.small,
     empty: false,
     symbols: [r.symbol],

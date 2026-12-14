@@ -198,7 +198,8 @@ export function EquityExplorer({
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-rule px-4 py-3 text-[13px] text-muted sm:px-5 lg:px-7">
         <span className="tabular-nums" aria-live="polite">
-          {result.total.toLocaleString('en-US')} of {stocks.length.toLocaleString('en-US')}
+          {result.total.toLocaleString('en-US')} of {stocks.length.toLocaleString('en-US')} stocks
+          and funds
           {deferred.q ? ` matching “${deferred.q}”` : ''}
         </span>
         {p.all ? (
@@ -222,7 +223,9 @@ export function EquityExplorer({
             <p className="mt-1 text-[14px] text-muted">
               {result.hidden && !p.all
                 ? `${result.hidden.toLocaleString('en-US')} more have only tokens with no supply, hidden.`
-                : 'Try a ticker such as TSLA, or an ISIN.'}
+                : deferred.q
+                  ? 'Try a ticker such as TSLA, or an ISIN.'
+                  : 'Remove a filter to widen the list.'}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {result.hidden && !p.all ? (

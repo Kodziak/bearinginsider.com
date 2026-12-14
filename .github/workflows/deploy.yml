@@ -1,0 +1,58 @@
+name: deploy
+
+# Every push to main builds the web app and deploys the Cloudflare Worker (bearinginsider.com).
+# Needs repo secrets CLOUDFLARE_API_TOKEN (Workers Scripts, KV, Hyperdrive: edit) and CLOUDFLARE_ACCOUNT_ID.
+# `next build` never needs DATABASE_URL (see apps/web/src/lib/db.ts), so CI has no database access.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.changeset/**'
+      - 'packages/sdk/**'
+      - 'apps/indexer/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: bun install --frozen-lockfile
+
+      - name: Verify
+        run: bun run verify
+
+      - name: Build
+        run: bun run --cwd apps/web cf:build
+
+      - name: Deploy
+        run: bun run --cwd apps/web cf:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # The pre-deploy audit needs a running app with the database, so CI runs it against production.
+      # On failure: `bunx wrangler rollback` from apps/web.
+      - name: Audit production
+        run: bun run --cwd apps/web audit:site
+        env:
+          BASE: https://bearinginsider.com

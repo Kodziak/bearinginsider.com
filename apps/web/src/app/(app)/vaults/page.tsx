@@ -10,6 +10,7 @@ import { ChevronDown, Search, X } from 'lucide-react';
 import { BenchmarkCard, HowToRead } from '@/components/yield-view-notes';
 import { VaultTable, type RowNotes } from '@/components/vault-table';
 import { QuickSortChip } from '@/components/quick-sort-chip';
+import { RememberListQuery } from '@/components/list-return';
 import { moveNote } from '@/components/overview/recent-changes';
 import { getChanges } from '@/lib/changes';
 import { categoryStats, DRIVER_LABEL, yieldDrivers } from '@/lib/overview';
@@ -123,11 +124,16 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
     : 0;
   const listedAll = applyFilters(u.vaults, {}, terms, tbillApy).length;
   const csvListed = listedAll;
-  const otherFilters = Object.keys(params).some((k) => k !== 'view' && k !== 'q');
-  const activeFilters = Object.keys(params).filter((k) => k !== 'view' && k !== 'q').length;
+  // `all` only lifts the floor: it has its own chip, not a control under More filters.
+  const filterKeys = Object.keys(params).filter((k) => k !== 'view' && k !== 'q' && k !== 'all');
+  const otherFilters = filterKeys.length > 0;
+  const activeFilters = filterKeys.length;
   const clearAll = filtersHref('/vaults', { view: params.view });
+  const keepSearch = filtersHref('/vaults', { view: params.view, q: params.q, all: params.all });
+  const showHidden = filtersHref('/vaults', params, { all: '1' });
   return (
     <>
+      <RememberListQuery base="/vaults" />
       <Card>
         <div className="flex flex-col gap-3 px-4 pt-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:px-7">
           <ViewToggle filters={params} view={view} />
@@ -230,21 +236,37 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
               {params.q ? `No product matches “${params.q}”` : 'No products match these filters'}
             </p>
             <p className="mt-1 text-[14px] text-muted">
-              {params.q
-                ? otherFilters
-                  ? 'Other filters are applied too; they may be hiding it.'
-                  : 'Check the spelling, or search by curator or provider.'
-                : floorOn
-                  ? 'Try fewer filters, or include products under $100K.'
+              {floorOn && hiddenByFloor > 0
+                ? `${hiddenByFloor} ${hiddenByFloor === 1 ? 'product matches' : 'products match'} under ${usd(TVL_FLOOR_USD)} TVL, which the list hides.`
+                : params.q
+                  ? otherFilters
+                    ? 'Other filters are applied too; they may be hiding it.'
+                    : 'Check the spelling, or search by curator or provider.'
                   : 'Try fewer filters.'}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[14px]">
+              {floorOn && hiddenByFloor > 0 ? (
+                <Link
+                  href={showHidden}
+                  className="inline-flex min-h-11 items-center text-accent hover:underline"
+                >
+                  Show products under {usd(TVL_FLOOR_USD)}
+                </Link>
+              ) : null}
               {params.q ? (
                 <Link
                   href={filtersHref('/vaults', params, { q: undefined })}
                   className="inline-flex min-h-11 items-center text-accent hover:underline"
                 >
                   Clear search
+                </Link>
+              ) : null}
+              {params.q && otherFilters ? (
+                <Link
+                  href={keepSearch}
+                  className="inline-flex min-h-11 items-center text-accent hover:underline"
+                >
+                  Keep the search, clear filters
                 </Link>
               ) : null}
               {otherFilters ? (
@@ -295,27 +317,18 @@ function Chip({ href, label, remove }: { href: string; label: string; remove: st
 /** An APY move this large over 7 days gets a pill in the row (ratio points). */
 const ROW_MOVE_MIN = 0.02;
 
-const QUICK: {
-  label: string;
-  href: string;
-  match: (p: VaultFilters) => boolean;
-  /** A quick view that only sorts: its on state is read on the client (QuickSortChip). */
-  sort?: { key: string; dir: 'asc' | 'desc' };
-}[] = [
-  {
-    label: 'Highest net APY',
-    href: '/vaults?sort=apy&dir=desc',
-    match: () => false,
-    sort: { key: 'apy', dir: 'desc' },
-  },
-  { label: 'Above the T-bill', href: '/vaults?tbill=above', match: (p) => p.tbill === 'above' },
-  { label: 'Instant exit', href: '/vaults?exit=instant', match: (p) => p.exit === 'instant' },
-  { label: 'USD products', href: '/vaults?denom=USD', match: (p) => p.denom === 'USD' },
+/** One-click views: the query keys each sets on the current list. */
+const QUICK: { label: string; set: Record<string, string> }[] = [
+  { label: 'Highest net APY', set: { sort: 'apy', dir: 'desc' } },
+  { label: 'Above the T-bill', set: { tbill: 'above' } },
+  { label: 'Instant exit', set: { exit: 'instant' } },
+  { label: 'USD products', set: { denom: 'USD' } },
 ];
 
 /**
- * One-click views, and the categories with their median net APY. Each is a plain link to a
- * filtered list, so it is shareable and works without JavaScript.
+ * One-click views, and the categories with their median net APY. Each is a plain link to the
+ * current list with one filter added, or removed when it is on, so it is shareable and works
+ * without JavaScript.
  */
 function QuickViews({
   params,
@@ -331,33 +344,17 @@ function QuickViews({
   return (
     <div className="flex flex-col gap-3 border-b border-rule px-4 py-4 sm:px-5 lg:px-7">
       <nav aria-label="Quick views" className="flex flex-wrap gap-1.5">
-        {QUICK.filter((q) => q.label !== 'Above the T-bill' || tbillApy !== null).map((q) => {
-          if (q.sort)
-            return (
-              <QuickSortChip
-                key={q.label}
-                label={q.label}
-                sortKey={q.sort.key}
-                dir={q.sort.dir}
-                href={q.href}
-                offHref={filtersHref('/vaults', params)}
-                className={chip}
-                onClass="border-ink bg-ink text-white"
-                offClass="border-rule text-ink hover:border-s3"
-              />
-            );
-          const on = q.match(params);
-          return (
-            <Link
-              key={q.label}
-              href={q.href}
-              aria-current={on ? 'true' : undefined}
-              className={`${chip} ${on ? 'border-ink bg-ink text-white' : 'border-rule text-ink hover:border-s3'}`}
-            >
-              {q.label}
-            </Link>
-          );
-        })}
+        {QUICK.filter((q) => q.label !== 'Above the T-bill' || tbillApy !== null).map((q) => (
+          <QuickSortChip
+            key={q.label}
+            label={q.label}
+            base="/vaults"
+            set={q.set}
+            className={chip}
+            onClass="border-ink bg-ink text-white"
+            offClass="border-rule text-ink hover:border-s3"
+          />
+        ))}
       </nav>
       {cats.length ? (
         <nav aria-label="Categories" className="flex flex-wrap gap-1.5">

@@ -513,6 +513,12 @@ export const NAV_DROP_INCIDENT_PCT = 0.25;
 /** Feed rounds up to this number are treated as set-up, never as an incident. */
 export const NAV_SETUP_ROUNDS = 5;
 
+/** True for a feed round that is still a set-up value (one feed went 100000 -> 1 at round 3). */
+export const isSetupRound = (roundId: unknown): boolean => {
+  const round = Number(roundId);
+  return Number.isInteger(round) && round >= 1 && round <= NAV_SETUP_ROUNDS;
+};
+
 /**
  * Category from the kind, refined by size and source: Midas pauses single functions on-chain as
  * routine operations, so an on-chain pause is a change; a paused Accountable vault is `detected`.
@@ -522,9 +528,7 @@ export const NAV_SETUP_ROUNDS = 5;
 function categoryOf(kind: EventKind, base: DraftBase, details: unknown): EventCategory {
   if (kind === 'paused' && base.source === 'on-chain') return 'change';
   if (kind === 'nav-drop') {
-    // The first rounds of a feed are set-up values (one feed went 100000 -> 1 at round 3).
-    const round = Number((details as { roundId?: unknown }).roundId);
-    if (Number.isFinite(round) && round <= NAV_SETUP_ROUNDS) return 'change';
+    if (isSetupRound((details as { roundId?: unknown }).roundId)) return 'change';
     const pct = Math.abs(Number((details as { changePct?: unknown }).changePct));
     if (Number.isFinite(pct) && pct < NAV_DROP_INCIDENT_PCT) return 'change';
   }
@@ -868,7 +872,8 @@ export function detectNavDrops(
   const out: ProductEventDraft[] = [];
   let last = prev;
   for (const u of updates.toSorted(compareLogs)) {
-    if (last && u.answer < last.answer && last.answer > 0n) {
+    // A drop in a feed's set-up rounds replaces a placeholder value and is not recorded.
+    if (last && u.answer < last.answer && last.answer > 0n && !isSetupRound(u.roundId)) {
       const scale = 10 ** MIDAS_NAV_DECIMALS;
       // Percent from the raw integers, precise to 1e-6 of a percent.
       const changePct = Number(((u.answer - last.answer) * 100_000_000n) / last.answer) / 1_000_000;
@@ -1208,11 +1213,13 @@ export function readCategory(stored: string, source: string): EventCategory {
 /**
  * Stored rows that should not be shown at all: a control-change whose earlier value is null is the
  * first reading of a field the facts check had not recorded before, not a change; an apy-drop
- * written before the confirmation rule has no `confirmedSnapshots` and was judged on one pair.
+ * written before the confirmation rule has no `confirmedSnapshots` and was judged on one pair; a
+ * nav-drop in a feed's first NAV_SETUP_ROUNDS rounds replaces a set-up value, not a NAV.
  */
 export function isUnreliableStored(kind: string, details: Record<string, unknown>): boolean {
   if (kind === 'control-change') return details.from === null || details.from === undefined;
   if (kind === 'apy-drop') return typeof details.confirmedSnapshots !== 'number';
+  if (kind === 'nav-drop') return isSetupRound(details.roundId);
   return false;
 }
 

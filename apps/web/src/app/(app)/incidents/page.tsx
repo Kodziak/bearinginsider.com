@@ -12,6 +12,7 @@ import { getUniverse } from '@/lib/data';
 import { getSnapshotTrackingStart, providerCoverage } from '@/lib/events';
 import { date, PROVIDER_NAME } from '@/lib/format';
 import { productLogo, providerLogo } from '@/lib/logos';
+import { PROVIDER_ORDER } from '@/lib/providers';
 import { pageMetadata } from '@/lib/seo';
 
 const baseMetadata = pageMetadata({
@@ -29,17 +30,11 @@ export const metadata: Metadata = {
   },
 };
 
-/** Every provider we list. Detection per provider comes from core's PROVIDER_EVENT_COVERAGE. */
-const PROVIDERS = [
-  'midas',
-  'accountable',
-  'morpho',
-  'lagoon',
-  'euler',
-  'avant',
-  'atoma',
-  'tydro',
-] as const;
+/** Coverage lists every provider we show; the filter only offers providers an incident names. */
+const COVERED = PROVIDER_ORDER;
+const PROVIDERS = PROVIDER_ORDER.filter((p) =>
+  CURATED_INCIDENTS.some((i) => (i.providers as readonly string[]).includes(p)),
+);
 
 const SINCE = [
   { id: '7d', label: 'Last 7 days', days: 7 },
@@ -92,7 +87,11 @@ async function Incidents({
         (!product ||
           i.productSlugs.includes(product) ||
           i.morphoVaults.some((v) => v.slug === product)) &&
-        (!curator || i.curators.some((c) => c.name === curator)) &&
+        (!curator ||
+          i.curators.some(
+            (c) =>
+              c.name === curator || c.match.some((m) => m.toLowerCase() === curator.toLowerCase()),
+          )) &&
         (!f.sinceDays ||
           Date.parse(`${i.date}T00:00:00Z`) >= universe.now - f.sinceDays * 86_400_000),
     );
@@ -100,14 +99,19 @@ async function Incidents({
     b.date.localeCompare(a.date),
   );
   const filtered = Boolean(provider || product || curator || since.days);
-  const href = (patch: { provider?: string | null; since?: string }) => {
+  const href = (patch: {
+    provider?: string | null;
+    since?: string;
+    product?: null;
+    curator?: null;
+  }) => {
     const p = new URLSearchParams();
     const prov = patch.provider === undefined ? provider : patch.provider;
     const sinceId = patch.since ?? since.id;
     if (prov) p.set('provider', prov);
     if (sinceId !== 'all') p.set('since', sinceId);
-    if (product) p.set('product', product);
-    if (curator) p.set('curator', curator);
+    if (product && patch.product !== null) p.set('product', product);
+    if (curator && patch.curator !== null) p.set('curator', curator);
     const q = p.toString();
     return q ? `/incidents?${q}` : '/incidents';
   };
@@ -178,20 +182,42 @@ async function Incidents({
         </div>
         {product || curator ? (
           <p className="mt-3 text-[13px] text-muted">
-            {product ? `Product: ${nameOf(product)}. ` : ''}
-            {curator ? `Curator: ${curator}. ` : ''}
+            {product ? (
+              <>
+                Product:{' '}
+                <Link
+                  href={`/vaults/${product}`}
+                  className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+                >
+                  {nameOf(product)}
+                </Link>
+                .{' '}
+              </>
+            ) : null}
+            {curator ? (
+              <>
+                Curator:{' '}
+                <Link
+                  href={`/vaults?curator=${encodeURIComponent(curator)}`}
+                  className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+                >
+                  {curator}
+                </Link>
+                .{' '}
+              </>
+            ) : null}
             <Link
-              href="/incidents"
+              href={href({ product: null, curator: null })}
               className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
             >
-              Show all products
+              {product ? 'Show all products' : 'Show all curators'}
             </Link>
           </p>
         ) : null}
         {curated.length === 0 ? (
           <p className="mt-5 text-[14px] text-muted">
-            No documented incidents match these filters. Providers named by no incident are not
-            listed, and an empty list does not mean nothing happened.
+            No documented incidents match these filters. The provider filter offers only providers
+            an incident names, and an empty list does not mean nothing happened.
           </p>
         ) : (
           <ul className="mt-3">
@@ -233,9 +259,9 @@ async function Incidents({
             <dt className="font-medium text-ink">Providers and what we detect</dt>
             <dd className="mt-0.5">
               <ul className="grid gap-1 text-muted">
-                {PROVIDERS.map((p) => (
+                {COVERED.map((p) => (
                   <li key={p}>
-                    <span className="text-ink">{PROVIDER_NAME[p]}:</span>{' '}
+                    <span className="text-ink">{PROVIDER_NAME[p] ?? p}:</span>{' '}
                     {providerCoverage(p) ? (
                       <>
                         {providerCoverage(p)!.how} Watches: {providerCoverage(p)!.tracks.join(', ')}

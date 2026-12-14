@@ -30,7 +30,7 @@ import {
   upshiftRawSchema,
   upshiftVaultSlug,
 } from '@bearing/core';
-import { PRODUCTS } from '@bearing/registry';
+import { PRODUCTS, resolveCurator } from '@bearing/registry';
 import sharp from 'sharp';
 
 const ROOT = new URL('../public/logos/', import.meta.url);
@@ -74,6 +74,24 @@ const CURATOR_OVERRIDES: Record<string, string> = {
   'Neutral Trade': 'https://neutral.trade/apple-icon-180.png',
   'Morini Capital':
     'https://cdn.prod.website-files.com/62189c002a9ba198b63a6a99/6a097f9452ebe3e112891702_Webclip.png',
+  // Curators with no logo in any provider API, or only a wordmark: their own site (checked 2026-12-14).
+  // Valos: valos.io is the url Euler's labels give; this is its apple-touch-icon.
+  Valos:
+    'https://cdn.prod.website-files.com/68a28f075452a7c98c9d0432/68a3ab969310ec9fa6395984_valos-wc2.png',
+  Nysa: 'https://nysa.finance/assets/logo.png',
+  Superstate: 'https://superstate.com/favicon.svg',
+};
+
+/*
+ * Kept on disk as is, never fetched by this script (there is no file to download):
+ * - curators/fasanara.webp: the mark-only SVG inlined in the header of www.fasanara.com
+ *   (`logo_only_metal_svg`); the site declares no icon bigger than a 32px favicon (2026-12-14).
+ */
+
+/** Issuers that run their own products are their own curator: the curator mark is the provider's. */
+const ISSUER_CURATORS: Record<string, keyof typeof PROVIDER_ICONS> = {
+  Atoma: 'atoma',
+  Avant: 'avant',
 };
 
 /** Upshift's own mark: the apple-touch-icon its site declares (checked 2026-12-07). */
@@ -112,7 +130,8 @@ async function save(dir: string, name: string, url: string): Promise<string | nu
   if (!res) return null;
   const input = Buffer.from(await res.arrayBuffer());
   await mkdir(new URL(`${dir}/`, ROOT), { recursive: true });
-  const out = await sharp(input)
+  // density: render SVGs (often a 48px viewBox) sharp before resizing; ignored for raster input.
+  const out = await sharp(input, { density: 300 })
     .resize(96, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .webp({ quality: 88 })
     .toBuffer();
@@ -152,6 +171,10 @@ if (!MAP_ONLY) {
     const path = await save('curators', slugify(name), url).catch(() => null);
     if (!path) console.error(`${name}: override failed, no logo`);
   }
+  for (const [name, p] of Object.entries(ISSUER_CURATORS)) {
+    const path = await save('curators', slugify(name), PROVIDER_ICONS[p]).catch(() => null);
+    if (!path) console.error(`${name}: issuer curator logo failed`);
+  }
 }
 
 // Upshift: the provider mark from its own site, then each listed vault's own logo, saved under the
@@ -164,6 +187,22 @@ if (!MAP_ONLY) {
   else console.error('Upshift provider logo failed');
   const res = await fetchOk(upshiftListUrl);
   const list = res ? ((await res.json()) as unknown[]) : [];
+  // Strategists (curators) of the listed vaults: `strategist_logo`, keyed by registry name. An existing file
+  // wins. Some logos carry a broken "/img/strategist/" prefix before the real URL.
+  const strategists = new Set<string>();
+  for (const r of list as {
+    hardcoded_strategists?: { strategist_name?: string; strategist_logo?: string | null }[];
+  }[]) {
+    for (const s of r.hardcoded_strategists ?? []) {
+      const url = s.strategist_logo?.replace(/^\/img\/strategist\//, '').trim();
+      const name = s.strategist_name && resolveCurator(s.strategist_name).name;
+      if (!name || /test/i.test(name) || !url?.startsWith('https://') || strategists.has(name))
+        continue;
+      strategists.add(name);
+      const saved = await save('curators', slugify(name), url).catch(() => null);
+      if (!saved) console.error(`${s.strategist_name}: Upshift strategist logo failed`);
+    }
+  }
   const seen = new Set<string>();
   for (const r of list) {
     const raw = upshiftRawSchema.safeParse(r);

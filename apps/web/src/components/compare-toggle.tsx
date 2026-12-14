@@ -137,18 +137,40 @@ export function CompareToggle({
   );
 }
 
+/** Height the bar takes at the bottom of the screen; the footer pads by it so nothing hides under it. */
+const BAR_SPACE = '5rem';
+
 function Bar({ selected }: { selected: string[] }) {
   const path = usePathname();
-  if (selected.length < 2 || path.startsWith('/compare')) return null;
+  const shown = selected.length > 0 && !path.startsWith('/compare');
+  useEffect(() => {
+    if (!shown) return;
+    const root = document.documentElement.style;
+    root.setProperty('--compare-bar', BAR_SPACE);
+    return () => {
+      root.removeProperty('--compare-bar');
+    };
+  }, [shown]);
+  if (!shown) return null;
+  const one = selected.length === 1;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-rule bg-surface py-1.5 pr-1.5 pl-5 shadow-[0_8px_24px_rgb(20_21_23/0.16),0_1px_3px_rgb(20_21_23/0.08)] transition-[translate,scale,opacity] duration-[220ms] ease-enter starting:translate-y-3 starting:opacity-0">
-        <span className="text-[14px] text-muted tabular-nums">{selected.length} selected</span>
+        <span role="status" className="text-[14px] text-muted tabular-nums">
+          {one ? (
+            <>
+              <span className="sm:hidden">1 selected</span>
+              <span className="hidden sm:inline">1 vault selected, add one more to compare</span>
+            </>
+          ) : (
+            `${selected.length} selected`
+          )}
+        </span>
         <Link
           href={`/compare?slugs=${selected.map(encodeURIComponent).join(',')}`}
-          className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-white transition-transform duration-150 active:scale-[0.96]"
+          className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-[14px] font-medium whitespace-nowrap text-white transition-transform duration-150 active:scale-[0.96]"
         >
-          Compare {selected.length} vaults →
+          {one ? 'Open compare →' : `Compare ${selected.length} vaults →`}
         </Link>
         <button
           type="button"

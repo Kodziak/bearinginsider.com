@@ -128,10 +128,7 @@ export async function Footer() {
         <p className="text-[48px] leading-none font-medium tracking-[-0.035em] text-white sm:text-[64px] lg:text-[76px]">
           Every yield,
           <br />
-          <span className="font-serif font-normal tracking-[-0.01em] text-chrome-muted italic">
-            with its
-          </span>{' '}
-          source.
+          with its source.
         </p>
         <nav aria-label="Main sections" className="w-full lg:w-[360px]">
           <ul>

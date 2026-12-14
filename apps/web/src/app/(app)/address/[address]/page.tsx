@@ -9,6 +9,38 @@ import { Card, CardHeader } from '@/components/ui';
 import { PositionsTable, TransfersTable } from '@/components/wallet/positions';
 import { chainLabel, date, EXPLORER, shortAddress, usd } from '@/lib/format';
 import { getWallet, isEvmAddress } from '@/lib/wallet';
+import { PRODUCTS } from '@bearing/registry';
+import { getUniverse, type VaultSummary } from '@/lib/data';
+
+/** Tracked products that name this address as one of their contracts, with the contract's role. */
+function contractOf(address: string, vaults: VaultSummary[]) {
+  const a = address.toLowerCase();
+  const listed = new Map(vaults.map((v) => [v.slug, v]));
+  const out = new Map<string, { slug: string; name: string; role: string; chainId: number }>();
+  for (const p of PRODUCTS) {
+    const v = listed.get(p.slug);
+    if (!v) continue;
+    for (const d of p.deployments)
+      for (const c of d.contracts)
+        if (c.address.toLowerCase() === a)
+          out.set(`${p.slug}:${c.role}:${d.chainId}`, {
+            slug: p.slug,
+            name: v.name,
+            role: (c.role.split('.')[1] ?? c.role).replaceAll('_', ' '),
+            chainId: d.chainId,
+          });
+  }
+  for (const v of vaults)
+    for (const x of [v.morpho, v.lagoon, v.euler])
+      if (x && x.address.toLowerCase() === a)
+        out.set(`${v.slug}:vault:${x.chainId}`, {
+          slug: v.slug,
+          name: v.name,
+          role: 'vault',
+          chainId: x.chainId,
+        });
+  return [...out.values()];
+}
 
 export async function generateMetadata({
   params,
@@ -46,9 +78,13 @@ async function Wallet({
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const page = Math.max(1, Math.min(10_000, Math.floor(Number(one(sp.page))) || 1));
-  const wallet = await getWallet(raw, { product: one(sp.product) ?? null, page });
+  const [wallet, universe] = await Promise.all([
+    getWallet(raw, { product: one(sp.product) ?? null, page }),
+    getUniverse(),
+  ]);
   if (!wallet) notFound();
   const { address } = wallet;
+  const contracts = contractOf(address, universe.vaults);
   // Explorers for every chain the address shows up on here, Ethereum when it holds nothing tracked.
   const seen = [
     ...new Set([
@@ -114,6 +150,21 @@ async function Wallet({
             This is a read-only view of public chain data, not advice.
           </p>
         </div>
+        {contracts.length > 0 ? (
+          <p className="border-t border-rule px-4 py-3 text-[13px] text-muted sm:px-5 lg:px-7">
+            This address is a contract of a tracked product:{' '}
+            {contracts.map((c, i) => (
+              <span key={`${c.slug}:${c.role}:${c.chainId}`}>
+                {i > 0 ? '; ' : ''}
+                <Link href={`/vaults/${c.slug}`} className="text-ink hover:underline">
+                  {c.name}
+                </Link>{' '}
+                {c.role} on {chainLabel(c.chainId)}
+              </span>
+            ))}
+            .
+          </p>
+        ) : null}
         {wallet.notChecked.length > 0 ? (
           <p className="border-t border-rule px-4 py-3 text-[13px] text-stale sm:px-5 lg:px-7">
             Not checked:{' '}
@@ -138,7 +189,12 @@ async function Wallet({
           <p className="border-t border-rule px-4 py-8 text-[14px] text-muted sm:px-5 lg:px-7">
             No balance in the products BearingInsider tracks. This page reads any address, wallet or
             contract, and shows holdings only: it does not say what the address is. A token, oracle
-            or factory contract usually holds none of these products.
+            or factory contract usually holds none of these products. The tracked products are
+            listed in{' '}
+            <Link href="/vaults" className="text-ink underline decoration-s3 underline-offset-2">
+              Vaults
+            </Link>
+            .
           </p>
         )}
       </Card>

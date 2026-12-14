@@ -2,7 +2,7 @@ import type { CuratedIncident } from '@bearing/core';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { Avatar, CuratorMark } from '@/components/ui';
-import { date, initials } from '@/lib/format';
+import { chainLabel, date, initials } from '@/lib/format';
 
 const day = (iso: string) => date(`${iso}T00:00:00Z`);
 
@@ -27,7 +27,7 @@ export function CuratedIncidentItem({
 }) {
   const products = [
     ...i.productSlugs.map((s) => ({ slug: s, label: nameOf(s) })),
-    ...i.morphoVaults.map((v) => ({ slug: v.slug, label: `${v.name} (Ethereum)` })),
+    ...i.morphoVaults.map((v) => ({ slug: v.slug, label: `${v.name} (${chainLabel(v.chainId)})` })),
   ];
   const named = [
     products.length ? plural(products.length, 'tracked product') : null,
@@ -199,7 +199,7 @@ export function CuratedForVault({
               >
                 {incident.title}
               </Link>
-              {note ? ` (${note})` : ''}. This vault is not named in that report.
+              {note ? ` (${note})` : ''}. The report does not list this vault as affected.
             </li>
           ))}
         </ul>

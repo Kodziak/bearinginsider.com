@@ -301,6 +301,7 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
     deployed: number;
     chains_read: number;
     outside: number | null;
+    multiplier: number | null;
     networks: string[] | null;
   };
   const [rows, meta] = await Promise.all([
@@ -318,7 +319,7 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
                (a.value->>'quote')::float8 as quote
              from m, jsonb_each(m.payload->'assets') a),
            sa as materialized (
-             select a.key as sym,
+             select a.key as sym, (a.value->>'multiplier')::float8 as multiplier,
                (select count(*) from jsonb_each(a.value->'chains')) as chains_read,
                (select sum(greatest((v.value->>0)::float8 - (v.value->>1)::float8, 0))
                   from jsonb_each(a.value->'chains') v) as outside
@@ -326,7 +327,7 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
       select e - 'evm' - 'other' as a, ma.circulating, ma.quote,
         (select coalesce(sum(jsonb_array_length(x->'networks')), 0) from jsonb_array_elements(e->'evm') x)
           + (select count(*) from jsonb_object_keys(e->'other')) as deployed,
-        coalesce(sa.chains_read, 0) as chains_read, sa.outside,
+        coalesce(sa.chains_read, 0) as chains_read, sa.outside, sa.multiplier,
         (select coalesce(array_agg(distinct n), '{}') from (
           select jsonb_array_elements_text(x->'networks') as n from jsonb_array_elements(e->'evm') x
           union
@@ -385,6 +386,7 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
       chainsDeployed: Number(r.deployed),
       chainsRead,
       outsideTotal: chainsRead ? Number(r.outside ?? 0) : null,
+      multiplier: r.multiplier === null ? null : Number(r.multiplier),
     };
   });
   return {

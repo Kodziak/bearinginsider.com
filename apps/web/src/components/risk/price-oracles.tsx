@@ -1,10 +1,25 @@
 import type { FeedFacts, MorphoOracleFacts } from '@bearing/core';
 import Link from 'next/link';
-import { Card, CardHeader } from '@/components/ui';
+import { Card, CardHeader, Pill } from '@/components/ui';
 import { factKey, marketKey, type FactRow, type MarketOracle } from '@/lib/facts';
 import { date, num, pct } from '@/lib/format';
 import { AddressLink, FactSource, Unreadable } from './fact-source';
 import { isUnknown, ORACLE_LABEL, span } from './format';
+
+/**
+ * Feeds carry no heartbeat on-chain, so lateness is not known. An update more than this long
+ * before our read is marked as old. Chosen from the feed ages read on 2026-12-14: most feeds were
+ * under a day, NAV feeds that update every few days or weeks reached about 21 days, and the next
+ * feed was at 35 days. A month also leaves room for a feed that updates monthly. The mark states
+ * the age only: a constant or adapter feed can report an old time and still be as designed.
+ */
+export const FEED_OLD_DAYS = 30;
+const FEED_OLD_SECONDS = FEED_OLD_DAYS * 86_400;
+
+/** The feed's last update is more than FEED_OLD_DAYS before our read. */
+const feedIsOld = (f: FeedFacts) => f.ageSeconds !== null && f.ageSeconds > FEED_OLD_SECONDS;
+
+const OldPill = () => <Pill tone="stale">Over {FEED_OLD_DAYS} days old</Pill>;
 
 /** The last update of a feed as a fact: the time, and how long before our read it was. */
 function FeedUpdate({ f }: { f: FeedFacts }) {
@@ -13,12 +28,20 @@ function FeedUpdate({ f }: { f: FeedFacts }) {
   // A feed can report a time far outside any real date (a sentinel): Date would throw.
   if (!Number.isFinite(new Date(f.updatedAt * 1000).getTime()))
     return <span className="text-muted">Feed reports an update time that is not a date</span>;
+  const old = feedIsOld(f);
   return (
-    <span title={new Date(f.updatedAt * 1000).toISOString()}>
-      {date(f.updatedAt * 1000)}
-      {f.ageSeconds !== null ? (
-        <span className="text-muted"> · {span(f.ageSeconds)} before the read</span>
-      ) : null}
+    <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <span title={new Date(f.updatedAt * 1000).toISOString()}>
+        {date(f.updatedAt * 1000)}
+        {f.ageSeconds !== null ? (
+          <span className="text-muted">
+            {' · '}
+            <span className={old ? 'text-stale' : undefined}>{span(f.ageSeconds)}</span> before the
+            read
+          </span>
+        ) : null}
+      </span>
+      {old ? <OldPill /> : null}
     </span>
   );
 }
@@ -105,7 +128,8 @@ export function MidasFeedsCard({ feeds }: { feeds: FactRow<FeedFacts>[] }) {
       )}
       <p className="mt-3 text-[12px] text-faint">
         Source: latestRoundData() and description() of the feed contract. The heartbeat is not
-        on-chain, so we do not say whether an update is late.
+        on-chain, so we do not say whether an update is late; an update more than {FEED_OLD_DAYS}{' '}
+        days before the read is marked as old.
       </p>
     </Card>
   );
@@ -118,15 +142,20 @@ function FeedAge({ f }: { f: FeedFacts }) {
   // A feed can report a time far outside any real date (a sentinel): Date would throw.
   if (!Number.isFinite(new Date(f.updatedAt * 1000).getTime()))
     return <span className="text-muted">Feed reports an update time that is not a date</span>;
+  const old = feedIsOld(f);
   return (
-    <span title={new Date(f.updatedAt * 1000).toISOString()} className="tabular-nums">
-      {f.ageSeconds !== null ? (
-        <>
-          {span(f.ageSeconds)} <span className="text-muted">before the read</span>
-        </>
-      ) : (
-        date(f.updatedAt * 1000)
-      )}
+    <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1 @min-[720px]:justify-end">
+      <span title={new Date(f.updatedAt * 1000).toISOString()} className="tabular-nums">
+        {f.ageSeconds !== null ? (
+          <>
+            <span className={old ? 'text-stale' : undefined}>{span(f.ageSeconds)}</span>{' '}
+            <span className="text-muted">before the read</span>
+          </>
+        ) : (
+          date(f.updatedAt * 1000)
+        )}
+      </span>
+      {old ? <OldPill /> : null}
     </span>
   );
 }
@@ -323,8 +352,9 @@ export function MorphoOraclesCard({
           </>
         ) : null}
         Source: the oracle contract&apos;s immutables and its feeds&apos; latestRoundData(). Feed
-        age is measured against the block we read at; heartbeats are not on-chain, so we do not say
-        whether an update is late. Hover an age for the exact update time.
+        age is measured against the block we read at. Heartbeats are not on-chain, so we do not say
+        whether an update is late; an update more than {FEED_OLD_DAYS} days before the read is
+        marked as old. Hover an age for the exact update time.
       </p>
     </Card>
   );
@@ -363,6 +393,13 @@ export function MarketOracleCard({ o }: { o: MarketOracle | undefined }) {
               label={`Feed ${fd.facts.description ?? ''} read on-chain`.replace('  ', ' ')}
             />
           ))}
+          {o.feeds.length > 0 ? (
+            <p className="mt-1 text-[12px] text-faint">
+              Feed age is measured against the block we read at. Heartbeats are not on-chain, so we
+              do not say whether an update is late; an update more than {FEED_OLD_DAYS} days before
+              the read is marked as old.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </Card>
