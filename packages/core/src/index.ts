@@ -22,6 +22,7 @@ export * from './nav-high';
 export * from './euler';
 export * from './snapshot-diff';
 export * from './derived-facts';
+export * from './jupiter-lend';
 export * from './kamino';
 export * from './pegs';
 export * from './morpho-market-params';
