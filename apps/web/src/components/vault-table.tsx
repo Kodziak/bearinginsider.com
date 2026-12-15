@@ -33,6 +33,10 @@ import { MetricLabel } from './metric-label';
 import { YieldBar } from './yield-breakdown';
 import { SortLabel, SortTh, useSort, type SortValue } from './sortable';
 import { CompareToggle } from './compare-toggle';
+import { WatchToggle } from './watch-toggle';
+import { RiskCell, RiskFold, RISK_COLS } from './risk/risk-cells';
+import type { RiskBySlug, RiskFacts, RiskKey } from '@/lib/risk-facts';
+import { unpackRisk, type PackedRisk } from '@/lib/table-rows';
 import { Avatar, ChainTag, Pill, Progress } from './ui';
 import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
 import { Incentives, Plot, SCALE_MAX, VsTbill } from './yield-source-cells';
@@ -53,9 +57,10 @@ type Col =
   | 'incentives'
   | 'total'
   | 'spread'
-  | 'plot';
+  | 'plot'
+  | `risk-${RiskKey}`;
 
-export type VaultView = 'overview' | 'yield';
+export type VaultView = 'overview' | 'yield' | 'risk';
 
 const sparkChange = (v: VaultSummary) => {
   const first = v.spark[0];
@@ -92,7 +97,10 @@ export function VaultTable({
   tbillApy = null,
   pageSize,
   notes,
+  risk: packed,
 }: {
+  /** Risk facts (lib/risk-facts.ts), packed by packRisk. The risk view shows them. */
+  risk?: PackedRisk;
   /** Per product: why-tags (what drives the yield) and a notable APY move, built on the server. */
   notes?: RowNotes;
   vaults: VaultSummary[];
@@ -108,6 +116,8 @@ export function VaultTable({
   pageSize?: number;
 }) {
   const yieldView = view === 'yield';
+  const risk = useMemo(() => (packed ? unpackRisk(packed) : undefined), [packed]);
+  const riskView = view === 'risk' && !!risk;
   const { entries, noData } = useMemo(() => {
     const noData = group ? vaults.filter((v) => v.excluded === 'no-data') : [];
     const rest = group ? vaults.filter((v) => v.excluded !== 'no-data') : vaults;
@@ -147,31 +157,42 @@ export function VaultTable({
           : (e.cls.cmp.totalSpread ?? e.cls.cmp.baseSpread),
       plot: (e) =>
         e.cls.section === 'waiting' ? null : (e.agg.yield?.total ?? e.agg.yield?.base ?? null),
+      'risk-audits': (e) => riskOf(risk, e)?.audits.count ?? null,
+      'risk-control': (e) => riskOf(risk, e)?.control.timelockSeconds ?? null,
+      'risk-price': (e) => riskOf(risk, e)?.price.text ?? null,
+      'risk-holders': (e) => riskOf(risk, e)?.holders.top10Share ?? null,
+      'risk-exit': (e) => {
+        const f = riskOf(risk, e)?.exit;
+        return f?.known ? f.text : null;
+      },
+      'risk-incidents': (e) => riskOf(risk, e)?.incidents.count ?? null,
     }),
-    [terms],
+    [terms, risk],
   );
   // Only the columns on screen are sortable: a stale ?sort= from the other view is ignored.
   const viewAccessors = useMemo(() => {
-    const keys: Col[] = yieldView
-      ? ['product', 'base', 'incentives', 'total', 'spread', 'plot', 'tvl']
-      : [
-          'product',
-          'category',
-          'chain',
-          'apy',
-          'reported',
-          'spark',
-          'tvl',
-          'capacity',
-          'data',
-          'exit',
-          'status',
-        ];
+    const keys: Col[] = riskView
+      ? ['product', 'tvl', ...RISK_COLS.map((c) => `risk-${c.key}` as const)]
+      : yieldView
+        ? ['product', 'base', 'incentives', 'total', 'spread', 'plot', 'tvl']
+        : [
+            'product',
+            'category',
+            'chain',
+            'apy',
+            'reported',
+            'spark',
+            'tvl',
+            'capacity',
+            'data',
+            'exit',
+            'status',
+          ];
     return Object.fromEntries(keys.map((k) => [k, accessors[k]])) as Record<
       Col,
       (e: VaultEntry) => SortValue
     >;
-  }, [accessors, yieldView]);
+  }, [accessors, yieldView, riskView]);
   // Always read (hooks are unconditional); only used when the sort is kept in the URL.
   const search = useSearchParams();
   const sort = useSort(entries, viewAccessors, null, {
@@ -191,7 +212,13 @@ export function VaultTable({
   const shown = sort.rows.slice(0, limit);
   const hidden = sort.rows.length - shown.length;
   const compare = yieldView && tbillApy !== null;
-  const rowProps = { view, terms, tbillApy, notes } as const;
+  const rowProps = {
+    view: riskView ? 'risk' : yieldView ? 'yield' : 'overview',
+    terms,
+    tbillApy,
+    notes,
+    risk,
+  } as const;
 
   return (
     // No sideways scroll: columns drop by the card's own width (container queries) and what they
@@ -204,7 +231,32 @@ export function VaultTable({
             <SortTh sort={sort} k="product" className="py-3 pr-3 pl-4 font-medium sm:pl-5 lg:pl-7">
               Product
             </SortTh>
-            {yieldView ? (
+            {riskView ? (
+              <>
+                <SortTh
+                  sort={sort}
+                  k="tvl"
+                  align="end"
+                  metric
+                  className="hidden px-3 py-3 text-right font-medium @min-[1360px]:table-cell"
+                >
+                  <MetricLabel id="tvl" align="end">
+                    TVL
+                  </MetricLabel>
+                </SortTh>
+                {RISK_COLS.map((c) => (
+                  <SortTh
+                    key={c.key}
+                    sort={sort}
+                    k={`risk-${c.key}`}
+                    align={c.align}
+                    className={`${c.show} px-3 py-3 font-medium whitespace-nowrap ${c.align === 'end' ? 'text-right' : ''}`}
+                  >
+                    {c.label}
+                  </SortTh>
+                ))}
+              </>
+            ) : yieldView ? (
               <>
                 <SortTh
                   sort={sort}
@@ -448,7 +500,37 @@ type RowCtx = {
   terms?: TermsBySlug;
   tbillApy: number | null;
   notes?: RowNotes;
+  risk?: RiskBySlug;
 };
+
+/**
+ * Risk facts of a table entry. A multi-chain row shows a fact once when every deployment has the
+ * same one, else "Varies by chain" (the deployment rows below have each).
+ */
+function riskOf(risk: RiskBySlug | undefined, e: VaultEntry): RiskFacts | null {
+  if (!risk) return null;
+  const list = e.members.flatMap((m) => (risk[m.slug] ? [risk[m.slug]!] : []));
+  if (list.length === 0) return null;
+  if (list.length === 1 || list.length < e.members.length) return list[0]!;
+  return mergeRisk(list);
+}
+
+function mergeRisk(list: RiskFacts[]): RiskFacts {
+  const first = list[0]!;
+  const out = { ...first };
+  for (const k of RISK_COLS.map((c) => c.key)) {
+    if (list.every((r) => r[k].text === first[k].text)) continue;
+    (out as Record<RiskKey, unknown>)[k] = {
+      ...first[k],
+      text: 'Varies by chain',
+      detail: 'Differs between the deployments; each deployment row below has its own.',
+      count: null,
+      top10Share: null,
+      timelockSeconds: null,
+    };
+  }
+  return out;
+}
 
 /** House APY on a fixed 0–16% track (the scale every yield plot uses), with the 3M T-bill as a tick. */
 function ApyTrack({ v, tbillApy }: { v: VaultSummary; tbillApy: number | null }) {
@@ -561,6 +643,7 @@ function VaultRow({
   group,
   child = false,
   notes,
+  risk,
 }: {
   v: VaultSummary;
   cls: Classified;
@@ -570,6 +653,8 @@ function VaultRow({
   const yieldView = view === 'yield';
   const compare = tbillApy !== null;
   const members = group?.members ?? [v];
+  const rf =
+    view === 'risk' && risk ? riskOf(risk, { members, agg: v } as unknown as VaultEntry) : null;
   const termOf = (m: VaultSummary) => terms?.[m.slug];
   const exit = group
     ? uniform(members, (m) => termOf(m)?.exit ?? 'unknown')
@@ -648,7 +733,15 @@ function VaultRow({
                 {v.name}
               </span>
               <span className="block text-[13px] text-muted">{providerLine(v)}</span>
-              {yieldView ? (
+              {view === 'risk' ? (
+                <>
+                  <span className="block text-[13px] text-muted">
+                    {CATEGORY_LABEL[v.category]} ·{' '}
+                    {v.chains.map((c) => CHAIN_SHORT[c] ?? String(c)).join(', ')}
+                    <span className="@min-[1360px]:hidden"> · {usd(v.tvlUsd)} TVL</span>
+                  </span>
+                </>
+              ) : yieldView ? (
                 <>
                   <span className="block text-[13px] text-muted">{CATEGORY_LABEL[v.category]}</span>
                   <span className="mt-1 block @min-[760px]:hidden">
@@ -691,8 +784,27 @@ function VaultRow({
             </span>
           </Link>
         )}
+        {/* Outside the link: the facts open their reasons on tap. */}
+        {rf ? <RiskFold r={rf} /> : null}
       </td>
-      {yieldView ? (
+      {view === 'risk' ? (
+        <>
+          <td
+            data-metric="tvl"
+            className="hidden px-3 text-right font-mono @min-[1360px]:table-cell"
+          >
+            {usd(v.tvlUsd)}
+          </td>
+          {RISK_COLS.map((c) => (
+            <td
+              key={c.key}
+              className={`${c.show} px-3 py-3 align-middle ${c.align === 'end' ? 'text-right' : ''}`}
+            >
+              {rf ? <RiskCell k={c.key} f={rf[c.key]} align={c.align} /> : null}
+            </td>
+          ))}
+        </>
+      ) : yieldView ? (
         <>
           <td className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[520px]:table-cell">
             {waiting ? (
@@ -847,7 +959,13 @@ function VaultRow({
         </>
       )}
       <td className="relative px-1 @min-[640px]:px-2">
-        {group ? null : <CompareToggle slug={v.slug} name={v.name} compact />}
+        {group ? null : (
+          // Stacked, so the two 44px tap areas never overlap and the column stays one icon wide.
+          <span className="flex flex-col items-center gap-4 @min-[1100px]:flex-row">
+            <WatchToggle slug={v.slug} name={v.name} compact />
+            <CompareToggle slug={v.slug} name={v.name} compact />
+          </span>
+        )}
       </td>
       <td className="hidden pr-5 @min-[640px]:table-cell">
         {group ? (

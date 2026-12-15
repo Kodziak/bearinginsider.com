@@ -20,6 +20,19 @@ import {
   type VaultFilters,
 } from '@/lib/filters';
 import { CATEGORY_LABEL, chainLabel } from '@/lib/format';
+import {
+  AUDITS_LABEL,
+  AUDITS_ORDER,
+  CONTROL_LABEL,
+  CONTROL_ORDER,
+  INCIDENTS_LABEL,
+  INCIDENTS_ORDER,
+  PRICE_LABEL,
+  PRICE_ORDER,
+  TOP10_LABEL,
+  TOP10_ORDER,
+  type RiskBySlug,
+} from '@/lib/risk-facts';
 import { chainLogo, curatorLogo, providerLogo } from '@/lib/logos';
 import { FilterMenus, type Menu } from './filter-menus';
 
@@ -40,6 +53,8 @@ export function FilterBar({
   vaults,
   terms,
   tbillApy = null,
+  risk,
+  holders = true,
 }: {
   base: string;
   filters: VaultFilters;
@@ -48,10 +63,14 @@ export function FilterBar({
   terms?: TermsBySlug;
   /** Ratio. Adds the T-bill filter; without it the menu is left out. */
   tbillApy?: number | null;
+  /** Risk facts by slug. Adds the risk fact menus; without them they are left out. */
+  risk?: RiskBySlug;
+  /** Holders were loaded with the risk facts. Without them the top 10 holders menu is left out. */
+  holders?: boolean;
 }) {
   const href = (patch: Partial<VaultFilters>) => filtersHref(base, filters, patch);
   const count = (patch: Partial<VaultFilters>) =>
-    applyFilters(vaults, { ...filters, ...patch }, terms, tbillApy).length;
+    applyFilters(vaults, { ...filters, ...patch }, terms, tbillApy, risk).length;
 
   const curators = [...new Set(vaults.map((v) => v.curator).filter((c): c is string => !!c))]
     .map((name) => ({ name, n: count({ curator: name }) }))
@@ -109,6 +128,39 @@ export function FilterBar({
             },
           ],
         },
+      ]
+    : [];
+
+  type RiskKey = 'audits' | 'admin' | 'price' | 'top10' | 'incidents';
+  const riskMenu = (
+    key: RiskKey,
+    label: string,
+    allLabel: string,
+    values: readonly string[],
+    labels: Record<string, string>,
+  ): Menu => ({
+    key,
+    label,
+    allLabel,
+    clear: href({ [key]: undefined }),
+    options: values
+      .map((value) => ({
+        value,
+        label: labels[value]!,
+        href: href({ [key]: value }),
+        count: count({ [key]: value }),
+      }))
+      .filter((o) => o.count > 0 || filters[key] === o.value),
+  });
+  const riskMenus: Menu[] = risk
+    ? [
+        riskMenu('audits', 'Audits', 'Any audits', AUDITS_ORDER, AUDITS_LABEL),
+        riskMenu('admin', 'Admin', 'Any admin', CONTROL_ORDER, CONTROL_LABEL),
+        riskMenu('price', 'Price source', 'Any price source', PRICE_ORDER, PRICE_LABEL),
+        ...(holders
+          ? [riskMenu('top10', 'Top 10 holders', 'Any holder share', TOP10_ORDER, TOP10_LABEL)]
+          : []),
+        riskMenu('incidents', 'Incidents', 'Any incidents', INCIDENTS_ORDER, INCIDENTS_LABEL),
       ]
     : [];
 
@@ -239,6 +291,7 @@ export function FilterBar({
       })),
     },
     ...termMenus,
+    ...riskMenus,
     ...(tbillApy === null
       ? []
       : [
@@ -297,6 +350,11 @@ export function FilterBar({
     filters.method ||
     filters.minTvl ||
     filters.tbill ||
+    filters.audits ||
+    filters.admin ||
+    filters.price ||
+    filters.top10 ||
+    filters.incidents ||
     filters.all,
   );
   return (
@@ -314,6 +372,11 @@ export function FilterBar({
         minApy: filters.minApy ?? '',
         method: filters.method ?? '',
         tbill: filters.tbill ?? '',
+        audits: filters.audits ?? '',
+        admin: filters.admin ?? '',
+        price: filters.price ?? '',
+        top10: filters.top10 ?? '',
+        incidents: filters.incidents ?? '',
         all: filters.minTvl ? `min${filters.minTvl}` : (filters.all ?? ''),
       }}
       reset={active ? filtersHref(base, { q: filters.q, view: filters.view }) : null}

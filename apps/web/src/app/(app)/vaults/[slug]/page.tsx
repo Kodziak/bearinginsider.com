@@ -14,6 +14,10 @@ import { AreaChart } from '@/components/area-chart';
 import { DivergingBars } from '@/components/charts';
 import { EventsCard, type EventsProvider } from '@/components/events/event-list';
 import { CompareToggle } from '@/components/compare-toggle';
+import { WatchToggle } from '@/components/watch-toggle';
+import { RiskFactsCard } from '@/components/risk/risk-facts-card';
+import { getRiskFactsFor } from '@/lib/risk-facts.server';
+import { getTerms } from '@/lib/terms';
 import { ListLink } from '@/components/list-return';
 import { MetricLabel } from '@/components/metric-label';
 import { MorphoStaleNotice } from '@/components/stale-notice';
@@ -276,6 +280,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     atomaHistory,
     accountableLoan,
     peg,
+    risk,
   ] = await Promise.all([
     getVaultTvl(d, universe),
     getFlowsYear(d),
@@ -287,6 +292,12 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     v.atoma ? getAtomaHistory(v.slug) : Promise.resolve(null),
     v.accountable ? getAccountableLoan(v.slug) : Promise.resolve(null),
     pegId ? getPeg(pegId).catch(() => null) : Promise.resolve(null),
+    getRiskFactsFor(
+      v,
+      universe,
+      getTerms(universe).catch(() => null),
+      d.holders ? { count: d.holders.count, top10Share: d.holders.top10Share } : null,
+    ).catch(() => null),
   ]);
   const provider = PROVIDER_URL[v.provider];
   const eventsCard = (
@@ -507,6 +518,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
           { id: 'exposure', label: 'Exposure' },
           { id: 'exit', label: 'Exit' },
           { id: 'returns', label: 'Returns' },
+          ...(risk ? [{ id: 'risk-facts', label: 'Risk facts' }] : []),
           { id: 'breakdown', label: 'Yield breakdown' },
           { id: 'activity', label: 'Activity' },
           ...(hasUsage ? [{ id: 'where-used', label: 'Where used' }] : []),
@@ -581,6 +593,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               ) : null}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <WatchToggle slug={v.slug} name={v.name} />
               <CompareToggle slug={v.slug} name={v.name} />
               <a
                 href={`/vaults/${v.slug}/feed.xml`}
@@ -703,6 +716,26 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
         </div>
       </Card>
 
+      {risk ? (
+        <div id="risk-facts" className="scroll-mt-32 max-sm:scroll-mt-20">
+          <RiskFactsCard
+            facts={risk}
+            anchors={{
+              audits: 'audits',
+              control: 'control',
+              price:
+                risk.price.kind === 'nav-feed'
+                  ? 'price-source'
+                  : risk.price.kind === 'erc4626'
+                    ? 'control'
+                    : 'returns',
+              holders: 'exposure',
+              exit: 'exit',
+              incidents: 'activity',
+            }}
+          />
+        </div>
+      ) : null}
       <div
         id="breakdown"
         className="grid scroll-mt-32 grid-cols-1 gap-6 max-sm:scroll-mt-20 lg:grid-cols-2"
@@ -840,18 +873,22 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
         <VaultTvlCard result={tvl} now={d.now} tvlUsd={v.tvlUsd} />
         {v.atoma ? <VenueExposureCard a={v.atoma} /> : null}
         {peg ? <PegCard series={peg} /> : null}
-        <ContractsControlCard
-          facts={facts}
-          lookup={{ index: productIndex(universe.vaults), self: v.slug }}
-        />
-        <AuditsCard provider={v.provider} name={provider.name} />
+        <div id="control" className="scroll-mt-32 max-sm:scroll-mt-20">
+          <ContractsControlCard
+            facts={facts}
+            lookup={{ index: productIndex(universe.vaults), self: v.slug }}
+          />
+        </div>
+        <div id="audits" className="scroll-mt-32 max-sm:scroll-mt-20">
+          <AuditsCard provider={v.provider} name={provider.name} />
+        </div>
         {m && oracles ? (
           <MorphoOraclesCard rows={oracleRows} oracles={oracles} />
         ) : v.provider === 'midas' ? (
-          <>
+          <div id="price-source" className="flex scroll-mt-32 flex-col gap-6 max-sm:scroll-mt-20">
             <MidasFeedsCard feeds={facts.contracts.filter(isFeedRow)} updates={d.feedUpdates} />
             <NavCadence data={cadence} />
-          </>
+          </div>
         ) : null}
         {d.contracts.length ? <ContractsCard d={d} /> : null}
       </div>

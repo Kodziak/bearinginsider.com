@@ -141,6 +141,12 @@ export function VaultSkeleton() {
           </Sized>
         </Sized>
       </SizedCard>
+      <PanelBone
+        label="Loading the risk facts"
+        title="Risk facts"
+        h={[980, 640, 430, 410]}
+        rows={6}
+      />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <PanelBone
           label="Loading the yield breakdown"

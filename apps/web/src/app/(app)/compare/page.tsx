@@ -22,7 +22,7 @@ import {
 import { getUniverse, type ApySource, type Universe, type VaultSummary } from '@/lib/data';
 import { getProductEvents, providerCoverage } from '@/lib/events';
 import { getProductFacts, type ProductFacts } from '@/lib/facts';
-import { EXIT_LABEL, STATUS_LABEL, accessLabel } from '@/lib/filters';
+import { STATUS_LABEL, accessLabel } from '@/lib/filters';
 import {
   CATEGORY_LABEL,
   chainLabel,
@@ -34,6 +34,9 @@ import {
   usd,
 } from '@/lib/format';
 import { getTerms } from '@/lib/terms';
+import { getRiskFactsFor } from '@/lib/risk-facts.server';
+import type { RiskFact } from '@/lib/risk-facts';
+import { asOfLabel } from '@/lib/as-of';
 import { statedApy } from '@/lib/house-apy';
 import { productLogo } from '@/lib/logos';
 import { listedOf } from '@/lib/overview';
@@ -92,6 +95,8 @@ interface Col {
   terms: Awaited<ReturnType<typeof getTerms>>[string] | undefined;
   /** Our own windows from the price series, as on the vault page. Null when not ready. */
   returns: ReturnsReady | null;
+  /** Risk facts (lib/risk-facts.ts), the same as the vault page and the Vaults table. */
+  risk: Awaited<ReturnType<typeof getRiskFactsFor>> | null;
 }
 
 function asOfOf(v: VaultSummary, u: Universe): string | number {
@@ -170,8 +175,22 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
         getProductFacts(v.slug).catch(() => null),
         getProductEvents(v.slug, 300).catch(() => null),
       ]);
-      const r = detail ? await getReturns(v.slug, detail).catch(() => null) : null;
+      const [r, risk] = await Promise.all([
+        detail ? getReturns(v.slug, detail).catch(() => null) : null,
+        getRiskFactsFor(
+          v,
+          u,
+          terms,
+          // The page's own holders when the detail loaded, else the batched read.
+          detail
+            ? detail.holders
+              ? { count: detail.holders.count, top10Share: detail.holders.top10Share }
+              : null
+            : undefined,
+        ).catch(() => null),
+      ]);
       return {
+        risk,
         v,
         detail,
         returns: r?.status === 'ready' ? r : null,
@@ -509,26 +528,8 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
         </>
       ),
     ),
-    row('Top 10 holders’ share', (c) =>
-      c.detail?.holders ? (
-        <>
-          <Val>{pct(c.detail.holders.top10Share, 1)}</Val>
-          <Sub>Of supply, from Transfer events</Sub>
-        </>
-      ) : (
-        <Dash />
-      ),
-    ),
-    row('Exit', (c) =>
-      c.terms ? (
-        <>
-          {EXIT_LABEL[c.terms.exit]}
-          {c.terms.exitBasis ? <Sub>{c.terms.exitBasis}</Sub> : null}
-        </>
-      ) : (
-        <Dash />
-      ),
-    ),
+    row('Top 10 holders’ share', (c) => <Risk f={c.risk?.holders} />),
+    row('Exit', (c) => <Risk f={c.risk?.exit} />),
     row('Access', (c) =>
       c.terms ? (
         <>
@@ -560,29 +561,21 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
         </>
       ),
     ),
-    row('Price or NAV source', (c) =>
-      c.detail ? (
-        <>
-          {c.detail.priceLabel}
-          <Sub>{c.detail.priceSource}</Sub>
-        </>
-      ) : (
-        <Dash />
-      ),
-    ),
+    row('Price or NAV source', (c) => <Risk f={c.risk?.price} />),
+    row('Admin and timelock', (c) => <Risk f={c.risk?.control} />),
     row('Contract control', (c) => <Control facts={c.facts} />),
-    row('Incidents, last 90 days', (c) => (
+    row('Audits', (c) => <Risk f={c.risk?.audits} />),
+    row('Incidents', (c) => (
       <>
-        <Val>{c.incidents90d}</Val> documented
-        <Sub>Curated notes that name this product and are dated in the period.</Sub>
-        {c.curated > 0 ? (
-          <Sub>
+        <Risk f={c.risk?.incidents} />
+        <Sub>
+          {c.incidents90d} dated in the last 90 days.{' '}
+          {c.curated > 0 ? (
             <Link href="/incidents" className="text-accent hover:underline">
-              {c.curated} documented {c.curated === 1 ? 'incident' : 'incidents'} name this product
-              in all
+              See the incidents
             </Link>
-          </Sub>
-        ) : null}
+          ) : null}
+        </Sub>
       </>
     )),
     row('Detected, unverified, last 90 days', (c) => {
@@ -605,6 +598,21 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
       </>
     )),
   ];
+}
+
+/** A risk fact: its text, the detail, and its source and as-of. "Not recorded" says why. */
+function Risk({ f }: { f: RiskFact | undefined }) {
+  if (!f) return <Dash />;
+  return (
+    <>
+      <span className={f.known ? 'text-ink' : 'text-faint'}>{f.text}</span>
+      <Sub>{f.detail}</Sub>
+      <Sub>
+        {f.source}
+        {f.asOf ? `, as of ${asOfLabel(f.asOf)}` : ''}
+      </Sub>
+    </>
+  );
 }
 
 function asOfNote(v: VaultSummary, u: Universe): string {

@@ -56,7 +56,10 @@ function Column({
   rows: Row[];
 }) {
   return (
-    <section className="border-t border-rule px-4 py-5 first:border-t-0 sm:px-6 lg:border-t-0 lg:border-l lg:px-8 lg:py-7 lg:first:border-l-0">
+    <section
+      id={['earn', 'exposure', 'exit'][n - 1]}
+      className="scroll-mt-32 border-t border-rule px-4 py-5 first:border-t-0 max-sm:scroll-mt-20 sm:px-6 lg:border-t-0 lg:border-l lg:px-8 lg:py-7 lg:first:border-l-0"
+    >
       <h2 className="flex items-center gap-3 text-[14px] font-normal text-muted">
         <span className="inline-flex size-6 items-center justify-center rounded-full bg-ink font-mono text-[12px] text-white">
           {n}

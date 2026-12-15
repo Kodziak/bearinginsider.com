@@ -20,10 +20,13 @@ import { getTbill } from '@/lib/benchmarks';
 import { applyFilters, filtersHref, pickFilters, type VaultFilters } from '@/lib/filters';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 import { getTerms } from '@/lib/terms';
+import { getRiskFacts } from '@/lib/risk-facts.server';
+import { RISK_KEYS, riskCoverage, type RiskBySlug, type RiskKey } from '@/lib/risk-facts';
+import { AUDITS_CHECKED_AT } from '@bearing/registry';
 import { asOfLabel, isStale, oldest } from '@/lib/as-of';
 import { CATEGORY_LABEL, pct, PROVIDER_NAME, signed, usd } from '@/lib/format';
 import { TVL_FLOOR_USD } from '@/lib/floor';
-import { tableRow } from '@/lib/table-rows';
+import { packRisk, tableRow } from '@/lib/table-rows';
 
 const DESCRIPTION =
   'Every tracked tokenized yield product with APY, base yield and incentives against the 3-month T-bill, TVL, chain and curator. Multi-chain products share a row. Filter, sort and export as CSV.';
@@ -59,10 +62,13 @@ export default function VaultsPage({ searchParams }: PageProps<'/vaults'>) {
 const VIEWS = [
   ['overview', 'Overview'],
   ['yield', 'Yield breakdown'],
+  ['risk', 'Risk facts'],
 ] as const;
 
+type View = (typeof VIEWS)[number][0];
+
 /** Two links, so the view is in the URL and the server renders it. Filters carry over. */
-function ViewToggle({ filters, view }: { filters: VaultFilters; view: 'overview' | 'yield' }) {
+function ViewToggle({ filters, view }: { filters: VaultFilters; view: View }) {
   return (
     <nav
       aria-label="View"
@@ -71,7 +77,7 @@ function ViewToggle({ filters, view }: { filters: VaultFilters; view: 'overview'
       {VIEWS.map(([id, label]) => (
         <Link
           key={id}
-          href={filtersHref('/vaults', filters, { view: id === 'yield' ? 'yield' : undefined })}
+          href={filtersHref('/vaults', filters, { view: id === 'overview' ? undefined : id })}
           aria-current={view === id ? 'page' : undefined}
           scroll={false}
           className={`inline-flex h-10 items-center rounded-full px-3.5 whitespace-nowrap transition-[color,background-color] duration-150 lg:h-8 ${
@@ -88,17 +94,32 @@ function ViewToggle({ filters, view }: { filters: VaultFilters; view: 'overview'
 async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['searchParams'] }) {
   const params = pickFilters(await searchParams);
   const [u, tbill] = await Promise.all([getUniverse(), getTbill().catch(() => null)]);
-  const [terms, changes] = await Promise.all([getTerms(u), getChanges(u).catch(() => null)]);
+  const termsLoad = getTerms(u);
+  // Holders are the slow read: only where they are shown or filtered on.
+  const withHolders = params.view === 'risk' || !!params.top10;
+  const [terms, changes, risk] = await Promise.all([
+    termsLoad,
+    getChanges(u).catch(() => null),
+    getRiskFacts(u, termsLoad, { holders: withHolders }).catch(() => undefined),
+  ]);
   const tbillApy = tbill?.apy ?? null;
   // Why-tags and notable APY moves per product. The category word is left out: the row shows it.
   const moves = new Map((changes?.apy ?? []).map((m) => [m.slug, m]));
-  const view = params.view === 'yield' ? 'yield' : 'overview';
-  const vaults = applyFilters(u.vaults, params, terms, tbillApy);
+  const view: View = params.view === 'yield' || params.view === 'risk' ? params.view : 'overview';
+  const vaults = applyFilters(u.vaults, params, terms, tbillApy, risk);
   // Only what the client table reads, for the rows it gets: see tableRow.
   const rows = vaults.map(tableRow);
   const rowTerms = terms
     ? Object.fromEntries(vaults.flatMap((v) => (terms[v.slug] ? [[v.slug, terms[v.slug]!]] : [])))
     : terms;
+  const rowRisk =
+    risk && view === 'risk'
+      ? packRisk(
+          Object.fromEntries(
+            vaults.flatMap((v) => (risk[v.slug] ? [[v.slug, risk[v.slug]!]] : [])),
+          ),
+        )
+      : undefined;
   const notes: RowNotes = Object.fromEntries(
     vaults.map((v) => {
       const mv = moves.get(v.slug);
@@ -137,7 +158,7 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
   const floorOn = !params.all && !params.minTvl;
   // Products the floor hides, given the other active filters.
   const hiddenByFloor = floorOn
-    ? applyFilters(u.vaults, { ...params, all: '1' }, terms, tbillApy).length - vaults.length
+    ? applyFilters(u.vaults, { ...params, all: '1' }, terms, tbillApy, risk).length - vaults.length
     : 0;
   const listedAll = applyFilters(u.vaults, {}, terms, tbillApy).length;
   const csvListed = listedAll;
@@ -206,6 +227,8 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
               vaults={u.vaults}
               terms={terms}
               tbillApy={tbillApy}
+              risk={risk}
+              holders={withHolders}
             />
           </div>
         </details>
@@ -240,6 +263,7 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
             key={`${view}|${JSON.stringify(params)}`}
             vaults={rows}
             terms={rowTerms}
+            risk={rowRisk}
             urlSync
             group
             view={view}
@@ -315,10 +339,53 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
         export has all {u.vaults.length} products, {csvListed} of them with listed=true (the default
         list here), so the CSV has {u.vaults.length - csvListed} more rows than the default list.
       </AsOf>
+      {view === 'risk' && risk ? <RiskNote risk={risk} total={u.vaults.length} /> : null}
       {view === 'yield' ? (
         <HowToRead rewardsAsOf={u.rewardsFetchedAt} fresh={u.rewardsFresh} />
       ) : null}
     </>
+  );
+}
+
+/**
+ * How the risk facts read, and how many of all tracked products each is recorded for. Facts only:
+ * no score, and "Not recorded" is never read as none.
+ */
+const RISK_SHORT: Record<RiskKey, string> = {
+  audits: 'audits',
+  control: 'admin and timelock',
+  price: 'price or NAV source',
+  holders: 'top 10 holders',
+  exit: 'exit',
+  incidents: 'incidents',
+};
+
+function RiskNote({ risk, total }: { risk: RiskBySlug; total: number }) {
+  const cov = riskCoverage(Object.values(risk));
+  return (
+    <div className="flex flex-col gap-2 px-1 text-[13px] leading-relaxed text-muted">
+      <p>
+        Risk facts are facts with their source and as-of, not a score or a rating. Hover or tap a
+        fact for its detail; each product page has them with links to the section behind each.
+        Recorded for:{' '}
+        {RISK_KEYS.map((k, i) => (
+          <span key={k}>
+            {i > 0 ? '; ' : ''}
+            {RISK_SHORT[k]} {cov[k]} of {total}
+          </span>
+        ))}{' '}
+        tracked products.
+      </p>
+      <p>
+        “Not recorded” means we do not hold the fact, never that it is absent. Audits are the
+        reports each provider lists for its contracts (checked {asOfLabel(AUDITS_CHECKED_AT)}), so
+        they are per provider, not per product. Admin and timelock come from our contract reads,
+        which cover Morpho, Midas, Accountable, Avant and Atoma; for the others the price source is
+        the provider’s API and the contract is not read. Top 10 holders needs an indexed share token
+        (Midas, Accountable, Avant, Atoma). Incidents count the entries of our curated incident
+        record that name the product.
+      </p>
+    </div>
   );
 }
 

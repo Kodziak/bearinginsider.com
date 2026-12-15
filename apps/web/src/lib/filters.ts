@@ -3,6 +3,13 @@ import type { VaultSummary } from './data';
 import { TVL_FLOOR_USD } from './floor';
 import { houseApyOf, NET_APY_METHOD_ORDER, type NetApyMethod } from './house-apy';
 import { classify } from './yield-sources';
+import {
+  auditsBucket,
+  controlMatches,
+  incidentsBucket,
+  top10Bucket,
+  type RiskBySlug,
+} from './risk-facts';
 
 export interface VaultFilters {
   category?: string;
@@ -29,7 +36,17 @@ export interface VaultFilters {
   minTvl?: string;
   /** Against the 3-month T-bill: `above`, `below` or `na` (not comparable). Needs the T-bill APY. */
   tbill?: string;
-  /** `yield` shows the yield breakdown columns. Not a filter: it never narrows the list. */
+  /**
+   * Risk facts (lib/risk-facts.ts). Only applied when the caller passes them. `audits`: listed or
+   * none; `admin`: a ControlKind any owner or upgrade admin resolves to, or none; `price`: a
+   * PriceKind; `top10`: a TOP10_ORDER bucket; `incidents`: some or none.
+   */
+  audits?: string;
+  admin?: string;
+  price?: string;
+  top10?: string;
+  incidents?: string;
+  /** `yield` or `risk` swaps the table's columns. Not a filter: it never narrows the list. */
   view?: string;
 }
 
@@ -71,6 +88,11 @@ export const FILTER_KEYS = [
   'method',
   'minTvl',
   'tbill',
+  'audits',
+  'admin',
+  'price',
+  'top10',
+  'incidents',
   'all',
 ] as const;
 
@@ -153,7 +175,10 @@ export function applyFilters(
   terms?: TermsBySlug,
   /** Ratio. Needed for the `tbill` filter; without it that filter is ignored. */
   tbillApy: number | null = null,
+  /** Risk facts by slug. Needed for the risk filters; without them those filters are ignored. */
+  risk?: RiskBySlug,
 ): VaultSummary[] {
+  const rf = (v: VaultSummary) => risk?.[v.slug];
   const q = f.q?.trim().toLowerCase();
   const minApy = f.minApy ? Number(f.minApy) / 100 : null;
   const minTvl = f.minTvl ? Number(f.minTvl) : null;
@@ -179,6 +204,11 @@ export function applyFilters(
             terms?.[v.slug]?.status === 'capped'
           : !terms || terms[v.slug]?.status === f.status)) &&
       (!f.tbill || tbillApy === null || tbillBucket(v, tbillApy) === f.tbill) &&
+      (!risk || !f.audits || (!!rf(v) && auditsBucket(rf(v)!) === f.audits)) &&
+      (!risk || !f.admin || (!!rf(v) && controlMatches(rf(v)!, f.admin))) &&
+      (!risk || !f.price || rf(v)?.price.kind === f.price) &&
+      (!risk || !f.top10 || (!!rf(v) && top10Bucket(rf(v)!) === f.top10)) &&
+      (!risk || !f.incidents || (!!rf(v) && incidentsBucket(rf(v)!) === f.incidents)) &&
       (!q || `${v.name} ${v.curator ?? ''} ${v.provider}`.toLowerCase().includes(q)),
   );
 }
