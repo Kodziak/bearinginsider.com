@@ -756,7 +756,7 @@ function Row({
         ) : null}
       </td>
       <td className="hidden px-3 py-3.5 align-top @min-[1020px]:table-cell">
-        <span className="flex items-center gap-1.5 text-ink">
+        <span className="flex items-center gap-1.5 whitespace-nowrap text-ink">
           <PlatformMark platform={r.protocol} />
           {r.protocolLabel}
         </span>
@@ -832,7 +832,7 @@ function Row({
       >
         {pct(r.maxLtv, 1)}
         {r.liquidationLtv !== r.maxLtv ? (
-          <span className={cellSub}>liq. {pct(r.liquidationLtv, 1)}</span>
+          <span className={`${cellSub} whitespace-nowrap`}>liq. {pct(r.liquidationLtv, 1)}</span>
         ) : null}
       </td>
       <td

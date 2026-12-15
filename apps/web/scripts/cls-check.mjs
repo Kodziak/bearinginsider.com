@@ -111,10 +111,27 @@ async function run(browser, path, w, net) {
     await ctx.close();
     return { path, w, net, error: String(e).slice(0, 120) };
   }
-  const r = await p.evaluate(() => ({ shifts: window.__shifts, lcp: window.__lcp }));
+  const r = await p.evaluate(() => {
+    const res = performance.getEntriesByType('resource');
+    const nav = performance.getEntriesByType('navigation')[0];
+    const kb = (list) => Math.round(list.reduce((n, e) => n + e.transferSize, 0) / 1024);
+    return {
+      shifts: window.__shifts,
+      lcp: window.__lcp,
+      bytes: {
+        html: kb([nav]),
+        js: kb(res.filter((e) => /\.js(\?|$)/.test(e.name))),
+        css: kb(res.filter((e) => /\.css(\?|$)/.test(e.name))),
+        font: kb(res.filter((e) => /\.woff2/.test(e.name))),
+        all: kb([nav, ...res]),
+      },
+      requests: res.length,
+      htmlEnd: Math.round(nav.responseEnd),
+    };
+  });
   await ctx.close();
   const cls = +r.shifts.reduce((a, s) => a + s.v, 0).toFixed(4);
-  return { path, w, net, cls, lcp: r.lcp, data, shifts: r.shifts };
+  return { path, w, net, cls, data, ...r };
 }
 
 const jobs = [];
@@ -130,7 +147,7 @@ await Promise.all(
       results.push(r);
       const flag = r.error ? 'ERR ' : r.cls > 0.1 ? 'BAD ' : r.cls > 0.02 ? 'warn' : 'ok  ';
       console.log(
-        `${flag} ${String(r.cls ?? '-').padEnd(7)} lcp ${String(r.lcp ?? '-').padStart(6)}ms data ${String(r.data ?? '-').padStart(6)}ms  ${r.net.padEnd(6)} ${String(r.w).padEnd(4)} ${r.path}${r.error ? ' ' + r.error : ''}`,
+        `${flag} ${String(r.cls ?? '-').padEnd(7)} lcp ${String(r.lcp ?? '-').padStart(6)}ms data ${String(r.data ?? '-').padStart(6)}ms html ${String(r.htmlEnd ?? '-').padStart(6)}ms js ${r.bytes?.js ?? '-'}K all ${r.bytes?.all ?? '-'}K  ${r.net.padEnd(6)} ${String(r.w).padEnd(4)} ${r.path}${r.error ? ' ' + r.error : ''}`,
       );
     }
   }),

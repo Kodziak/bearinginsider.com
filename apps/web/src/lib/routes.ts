@@ -1,15 +1,17 @@
 import 'server-only';
 import { getAave } from './aave';
 import { oldest } from './as-of';
-import type { Family, Route } from './asset-routes';
+import { LOOP_LEVERAGE, type Family, type Route } from './asset-routes';
+import { figures, fmtX, NO_LIQUIDITY_USD } from '@/components/leverage/figures';
 import { denominationOfAsset, getUniverse, type VaultSummary } from './data';
 import { apyMethodOf, EXIT_LABEL } from './filters';
 import { TVL_FLOOR_USD } from './floor';
-import { PROVIDER_NAME } from './format';
+import { PROVIDER_NAME, usd } from './format';
 import { NET_APY_METHOD_LABEL, NET_APY_METHOD_NOTE, statedApy } from './house-apy';
 import { getLeverageData } from './leverage';
 import { chainLogo, productLogo, tokenLogo } from './logos';
 import { getMorpho } from './morpho';
+import { apyRankable } from './rankable';
 import { memoized } from './request-memo';
 import { getTerms } from './terms';
 
@@ -105,6 +107,13 @@ function apyOf(v: VaultSummary) {
   };
 }
 
+const unrankedOf = (v: VaultSummary): string | null =>
+  apyRankable(v)
+    ? null
+    : v.belowHigh
+      ? 'share price below its 90-day high'
+      : 'left out of rankings, see the product page';
+
 async function load(): Promise<RoutesData> {
   const [u, morpho, aave, lev] = await Promise.all([
     getUniverse(),
@@ -155,6 +164,7 @@ async function load(): Promise<RoutesData> {
       href: `/vaults/${v.slug}`,
       logo: productLogo(v),
       ...apyOf(v),
+      unranked: unrankedOf(v),
       exit: exitOf(v.slug),
       tvlUsd: v.tvlUsd,
       source: SOURCE[v.dataSource],
@@ -225,6 +235,7 @@ async function load(): Promise<RoutesData> {
       chainId: m.chainId,
       apy: m.supplyApy,
       apyLabel: NET_APY_METHOD_LABEL.spot,
+      unranked: null,
       apyNote: 'Supply rate now, from the market’s interest rate model. Not a trailing average.',
       exit: {
         label: 'Up to market liquidity',
@@ -266,6 +277,7 @@ async function load(): Promise<RoutesData> {
       chainId: r.chainId,
       apy: r.supplyApy,
       apyLabel: NET_APY_METHOD_LABEL.spot,
+      unranked: null,
       apyNote: 'Variable supply rate now, without incentives. Not a trailing average.',
       exit: {
         label: 'Up to pool liquidity',
@@ -284,6 +296,7 @@ async function load(): Promise<RoutesData> {
     if (!product) continue;
     // A loop starts from the loan token only where the collateral product takes that token.
     if (!depositAssetsOf(product).some((d) => d.symbol === l.loan.symbol)) continue;
+    const f = figures(l, LOOP_LEVERAGE, 'headline', 'worst');
     routes.push({
       kind: 'loop',
       id: `loop:${l.id}`,
@@ -293,8 +306,15 @@ async function load(): Promise<RoutesData> {
       href: l.href,
       logo: l.collateral.logo,
       chainId: l.chainId,
-      ...apyOf(product),
-      borrowApy: l.borrowApy,
+      apy: f.net,
+      apyLabel: f.net === null ? null : `Net at ${fmtX(f.leverage)}`,
+      apyNote: `On your own money at ${fmtX(f.leverage)} leverage, the leveraged-yield page’s default: leverage × collateral APY − (leverage − 1) × borrow APY. The borrow APY is the higher of the rate now and its stored average. Swap costs and rate changes are ignored.`,
+      unranked:
+        l.availableUsd < NO_LIQUIDITY_USD
+          ? `under ${usd(NO_LIQUIDITY_USD)} left to borrow`
+          : unrankedOf(product),
+      collateralApy: f.collateralApyUsed,
+      borrowApy: f.borrowUsed,
       maxLtv: l.maxLtv,
       exit: l.exit
         ? { label: l.exit, basis: 'Exit of the collateral product' }

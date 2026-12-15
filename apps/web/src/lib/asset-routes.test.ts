@@ -27,6 +27,7 @@ const route = (o: Partial<Route> & { id: string }): Route => ({
   roomLabel: null,
   source: 'test',
   asOf: null,
+  unranked: null,
   ...o,
 });
 
@@ -43,18 +44,37 @@ describe('routes by asset', () => {
     route({ id: 'u', asset: 'USDT', tvlUsd: 1e6 }),
   ];
 
-  test('groups by kind in a fixed order, largest size first, no size last', () => {
-    const g = routesFor(routes, { asset: 'USDC', chain: null, amount: null });
-    expect(g.map((x) => x.kind)).toEqual(['vault', 'supply', 'loop']);
-    expect(g[0]!.routes.map((r) => r.id)).toEqual(['b', 'a', 'c']);
-    expect(g[1]!.routes.map((r) => r.id)).toEqual(['m']);
-    expect(g[2]!.routes).toEqual([]);
+  const q = { asset: 'USDC', chain: null, kind: null, sort: 'size' } as const;
+
+  test('one list with the count of each kind, largest size first, no size last', () => {
+    const l = routesFor(routes, q);
+    expect(l.counts).toEqual({ vault: 3, supply: 1, loop: 0 });
+    expect(l.routes.map((r) => r.id)).toEqual(['b', 'a', 'm', 'c']);
+  });
+
+  test('the kind switch narrows the list and leaves the counts alone', () => {
+    const l = routesFor(routes, { ...q, kind: 'supply' });
+    expect(l.counts.vault).toBe(3);
+    expect(l.routes.map((r) => r.id)).toEqual(['m']);
+  });
+
+  test('by APY: highest first, then unranked rows, then rows with no figure', () => {
+    const l = routesFor(
+      [
+        route({ id: 'none', tvlUsd: 9e9 }),
+        route({ id: 'low', apy: 0.02 }),
+        route({ id: 'dry', kind: 'loop', apy: 0.9, unranked: 'under $1,000 left to borrow' }),
+        route({ id: 'high', kind: 'supply', apy: 0.08 }),
+        route({ id: 'negative', apy: -0.01 }),
+      ],
+      { ...q, sort: 'apy' },
+    );
+    expect(l.routes.map((r) => r.id)).toEqual(['high', 'low', 'negative', 'dry', 'none']);
   });
 
   test('the chain filter keeps one chain; no asset gives nothing', () => {
-    const g = routesFor(routes, { asset: 'USDC', chain: 42161, amount: null });
-    expect(g[0]!.routes.map((r) => r.id)).toEqual(['b']);
-    expect(routesFor(routes, { asset: null, chain: null, amount: null })).toEqual([]);
+    expect(routesFor(routes, { ...q, chain: 42161 }).routes.map((r) => r.id)).toEqual(['b']);
+    expect(routesFor(routes, { ...q, asset: null }).routes).toEqual([]);
   });
 
   test('assets are grouped by family, each family biggest first', () => {
@@ -79,11 +99,15 @@ describe('routes by asset', () => {
       asset: 'USDC',
       amount: 10000,
       chain: 1,
+      kind: null,
+      sort: 'apy',
     });
     expect(parseRouteQuery({ asset: 'DOGE', amount: '-5', chain: 'eth' }, known)).toEqual({
       asset: null,
       amount: null,
       chain: null,
+      kind: null,
+      sort: 'apy',
     });
     expect(parseRouteQuery({ asset: ['WETH', 'USDC'], amount: '1e9' }, known).amount).toBeNull();
   });

@@ -2,12 +2,14 @@ import Link from 'next/link';
 import { HoverTip } from '@/components/hover-tip';
 import { Avatar, ChainTag, Pill } from '@/components/ui';
 import { asOfLabel, isStale } from '@/lib/as-of';
-import { fitOf, type Route } from '@/lib/asset-routes';
+import { fitOf, type Route, type RouteKind } from '@/lib/asset-routes';
 import { CHAIN_SHORT, initials, pct, usd } from '@/lib/format';
 
 const th = 'whitespace-nowrap px-3 py-3 font-medium';
 /** A row's inputs older than this show their date in the stale tone. */
 const STALE_MS = 2 * 86_400_000;
+
+const KIND_NAME: Record<RouteKind, string> = { vault: 'Vault', supply: 'Lending', loop: 'Loop' };
 
 function Apy({ r }: { r: Route }) {
   if (r.apy === null) return <span className="text-faint">—</span>;
@@ -22,6 +24,14 @@ function Apy({ r }: { r: Route }) {
             trigger={<Pill tone="muted">{r.apyLabel}</Pill>}
             content={r.apyNote}
           />
+        </span>
+      ) : null}
+      {r.kind === 'loop' ? (
+        <span className="mt-1 block font-sans text-[12px] text-muted">
+          <span className="block">
+            Collateral {r.collateralApy == null ? '—' : pct(r.collateralApy)}
+          </span>
+          <span className="block">Borrow {r.borrowApy == null ? '—' : pct(r.borrowApy)}</span>
         </span>
       ) : null}
     </>
@@ -49,7 +59,6 @@ export function RouteTable({
   amountUsd: number | null;
   now: number;
 }) {
-  const loops = routes.some((r) => r.kind === 'loop');
   return (
     // No sideways scroll: columns drop by the card's width and fold into the route cell.
     <table className="w-full text-[14px]">
@@ -57,13 +66,12 @@ export function RouteTable({
         <tr className="border-y border-rule bg-wash text-left text-[13px] text-muted">
           <th className="py-3 pr-3 pl-4 font-medium whitespace-nowrap sm:pl-5 lg:pl-7">Route</th>
           <th className={`${th} hidden @min-[1000px]:table-cell`}>Chain</th>
-          <th className={`${th} text-right`}>{loops ? 'Collateral APY' : 'APY'}</th>
-          {loops ? (
-            <th className={`${th} hidden text-right @min-[640px]:table-cell`}>Borrow APY</th>
-          ) : null}
+          <th className={`${th} text-right`}>APY</th>
           <th className={`${th} hidden @min-[820px]:table-cell`}>Exit</th>
           <th className={`${th} hidden text-right @min-[560px]:table-cell`}>Size</th>
-          <th className={`${th} hidden text-right @min-[1100px]:table-cell`}>Room</th>
+          <th className={`${th} hidden text-right @max-[1240px]:lg:pr-7 @min-[1100px]:table-cell`}>
+            Room
+          </th>
           <th className={`${th} hidden pr-4 lg:pr-7 @min-[1240px]:table-cell`}>Source</th>
         </tr>
       </thead>
@@ -86,7 +94,14 @@ export function RouteTable({
                   <Avatar text={initials(r.name)} src={r.logo} tone="soft" size={20} />
                   {r.name}
                 </Link>
-                <span className="block text-[13px] text-muted">{r.detail}</span>
+                <span className="block text-[13px] text-muted">
+                  <span className="text-ink">{KIND_NAME[r.kind]}</span> · {r.detail}
+                </span>
+                {r.unranked ? (
+                  <span className="block text-[13px] text-stale">
+                    Not ranked by APY: {r.unranked}
+                  </span>
+                ) : null}
                 <span className="block text-[13px] text-muted tabular-nums @min-[1240px]:hidden">
                   <span className="@min-[1000px]:hidden">
                     {CHAIN_SHORT[r.chainId] ?? `Chain ${r.chainId}`}
@@ -119,20 +134,7 @@ export function RouteTable({
               </td>
               <td className="px-3 py-3.5 text-right font-mono whitespace-nowrap tabular-nums">
                 <Apy r={r} />
-                {loops ? (
-                  <span className="block font-sans text-[12px] text-muted @min-[640px]:hidden">
-                    Borrow {r.borrowApy == null ? '—' : pct(r.borrowApy)} spot
-                  </span>
-                ) : null}
               </td>
-              {loops ? (
-                <td className="hidden px-3 py-3.5 text-right font-mono whitespace-nowrap tabular-nums @min-[640px]:table-cell">
-                  {r.borrowApy == null ? '—' : pct(r.borrowApy)}
-                  <span className="mt-1 flex justify-end font-sans">
-                    <Pill tone="muted">Spot</Pill>
-                  </span>
-                </td>
-              ) : null}
               <td className="hidden px-3 py-3.5 text-ink @min-[820px]:table-cell">
                 {r.exit ? r.exit.label : <span className="text-faint">Not on record</span>}
                 {r.exit?.basis ? (
@@ -142,7 +144,7 @@ export function RouteTable({
               <td className="hidden px-3 py-3.5 text-right font-mono whitespace-nowrap tabular-nums @min-[560px]:table-cell">
                 {usd(r.tvlUsd)}
               </td>
-              <td className="hidden px-3 py-3.5 text-right font-mono tabular-nums @min-[1100px]:table-cell">
+              <td className="hidden px-3 py-3.5 text-right font-mono tabular-nums @max-[1240px]:lg:pr-7 @min-[1100px]:table-cell">
                 {r.roomUsd === null ? (
                   <span className="font-sans text-[13px] text-faint">No cap stated</span>
                 ) : (
