@@ -641,12 +641,23 @@ export function midasListing(slug: string): { listed: boolean; checkedAt: string
 /**
  * Nest (Plume) vaults. Nest's API carries no strategy label, so the category comes from the asset
  * class Nest's docs name for the vault (docs.nest.credit/about/asset-classes, checked 2026-12-11), or
- * from the vault's own name where it names the asset (CLO). nALPHA and nOPAL are a "Diversified RWA
- * Index" mixing credit, structured products and funds: no single category, so 'other' with that
- * wording. Vaults the docs do not name stay 'other'.
+ * from the vault's own name where it names the asset (CLO), or from the description Nest's API gives
+ * the asset a vault targets (`targetComposition[].description` in NEST_API_SOURCE, checked
+ * 2026-12-15) where that names one kind of yield. nALPHA is a "Diversified RWA Index" holding other
+ * Nest vaults: no single category, so 'other' with that wording. Vaults no source names stay 'other'.
+ *
+ * nOPAL: the docs group it with nALPHA as a "Diversified RWA Index", but its API entry targets one
+ * asset, LiquidStone by BlackOpal ("Credit Card Receivables Financing"), with the Nest Treasury and
+ * Basis vaults beside it, so it is private credit with the API's wording.
  */
 export const NEST_CATEGORY_SOURCE = 'https://docs.nest.credit/about/asset-classes';
 const NEST_DOCS = 'Nest docs, asset classes';
+export const NEST_API_CATEGORY_SOURCE = {
+  url: 'https://api.nest.credit/v1/vaults',
+  checkedAt: '2026-12-15',
+};
+const nestApi = (asset: string) =>
+  `Nest API, target asset of the vault (${asset}), checked ${NEST_API_CATEGORY_SOURCE.checkedAt}`;
 export const NEST_VAULT_CATEGORY: Record<string, ProductCategory> = {
   'nest-treasury-vault': { category: 'tbill', stated: 'U.S. Treasuries', note: NEST_DOCS },
   'nest-basis-vault': { category: 'basis', stated: 'Crypto Basis', note: NEST_DOCS },
@@ -656,7 +667,31 @@ export const NEST_VAULT_CATEGORY: Record<string, ProductCategory> = {
     note: NEST_DOCS,
   },
   'nest-alpha-vault': { category: 'other', stated: 'Diversified RWA Index', note: NEST_DOCS },
-  'nest-opal-vault': { category: 'other', stated: 'Diversified RWA Index', note: NEST_DOCS },
+  'nest-opal-vault': {
+    category: 'private-credit',
+    stated: 'Credit Card Receivables Financing',
+    note: `${nestApi('LiquidStone by BlackOpal, beside the Nest Treasury and Basis vaults')}. Nest docs call it a Diversified RWA Index`,
+  },
+  'nest-axi-vault': {
+    category: 'private-credit',
+    stated: 'Payment Settlement Financing',
+    note: nestApi('Axiym AXI'),
+  },
+  nprime: {
+    category: 'private-credit',
+    stated: 'Figure HELOC-backed private credit',
+    note: nestApi('Hastra PRIME'),
+  },
+  'plume-factor-vault': {
+    category: 'private-credit',
+    stated: 'Tradable private credit direct deal',
+    note: nestApi('Tradable private credit deals and Hastra PRIME, beside the Nest Treasury vault'),
+  },
+  'nest-acrdx-vault': {
+    category: 'private-credit',
+    stated: 'Tokenized Credit Fund',
+    note: nestApi('Apollo ACRDX, beside the Nest Treasury vault'),
+  },
   'nest-wisdom-vault': { category: 'other', stated: 'Diversified RWA Index', note: NEST_DOCS },
   'nest-cloa-vault': {
     category: 'fixed-income',
