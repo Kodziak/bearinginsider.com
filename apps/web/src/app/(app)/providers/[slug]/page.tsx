@@ -131,7 +131,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                   'Median 30-day APY',
                   pct(s.houseMedianApy),
                   s.houseApyCount > 0
-                    ? `Realised, after fees, no rewards. ${s.houseApyCount} of ${s.listed} products have one`
+                    ? `Realised, after fees, ${slug === 'fluid' ? 'any Fluid rewards included' : 'no rewards'}. ${s.houseApyCount} of ${s.listed} products have one`
                     : 'No product has a comparable 30-day figure; each row shows what its source reports',
                 ],
                 slug === 'midas' ||

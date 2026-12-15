@@ -79,8 +79,15 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
 function tvlSources(v: VaultSummary): SourceKey[] {
   if (v.provider === 'morpho')
     return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
+  // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
+  // passed on.
+  if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
   return [PROVIDER_SOURCE[v.provider]];
 }
+
+/** True when the USD price of an on-chain savings token's deposit asset comes from CoinGecko. */
+export const coingeckoPriced = (r: { assetUsd: { source: string } | null }) =>
+  /coingecko/i.test(r.assetUsd?.source ?? '');
 
 /** Source of the daily price or NAV series behind history, returns and the price block. */
 export function priceSourceKey(v: VaultSummary): SourceKey {

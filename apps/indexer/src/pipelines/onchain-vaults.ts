@@ -49,7 +49,8 @@ const HOUR = 3_600_000;
 const MIN_AGE_MS = HOUR - 5 * 60_000;
 /** Days of daily history kept and backfilled: 30-day window plus slack. */
 export const HISTORY_DAYS = 36;
-const KEEP_DAYS = 45;
+/** Long enough for the 3-month return; the backfill only goes HISTORY_DAYS back. */
+const KEEP_DAYS = 120;
 const BACKFILL_DAYS_PER_RUN = 12;
 
 const shareAbi = parseAbi([

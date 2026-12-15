@@ -415,7 +415,8 @@ export function onchainDaily(u: Pick<Universe, 'onchain'>): Record<string, DayPo
   const byProvider = new Map<string, DayPoint[][]>();
   for (const r of readings) {
     const p = onchainProduct(r.key);
-    const price = r.assetUsd?.price;
+    // A product whose price is already in USD (USYC) has no separate asset price.
+    const price = r.assetUsd?.price ?? (p?.asset.usd.kind === 'usd' ? 1 : undefined);
     if (!p || price === undefined || p.holds?.length) continue;
     const heldUsd = new Map<number, number>();
     for (const o of readings) {

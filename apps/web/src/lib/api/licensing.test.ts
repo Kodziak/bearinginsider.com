@@ -38,6 +38,19 @@ const midas = {
   apySource: 'nav-30d',
   dataSource: 'on-chain',
 } as VaultSummary;
+test('a savings token priced by CoinGecko has its USD TVL withheld, one priced by Chainlink does not', () => {
+  const token = (source: string) =>
+    ({
+      ...base,
+      provider: 'maple',
+      apySource: 'share-price-30d',
+      onchain: { assetUsd: { price: 1, at: '2026-12-15T00:00:00Z', source } },
+    }) as unknown as VaultSummary;
+  const g = gateSummary(token('CoinGecko USDG/USD'));
+  expect(g.tvlUsd).toBeNull();
+  expect(g.netApy).toBe(0.05);
+  expect(gateSummary(token('Chainlink USDC / USD (Ethereum)')).tvlUsd).toBe(1_000_000);
+});
 const morphoApi = {
   ...base,
   provider: 'morpho',

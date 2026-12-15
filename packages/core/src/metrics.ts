@@ -29,7 +29,7 @@ export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
     version: '1.8.0',
     date: '2026-12-15',
     changes: [
-      'Added savings tokens read on-chain: Sky sUSDS, Ethena sUSDe, Spark Savings, Maple syrup pools, Fluid fTokens (Ethereum and Arbitrum), Circle USYC and the Centrifuge funds JTRSY and JAAA (Ethereum supply). TVL is supply × share price × the deposit asset’s USD price; a product whose deposit asset has no USD price has no TVL in USD and stays out of totals. Net APY is the realised 30-day change of the share price. Our daily readings start on 8 November 2026, so totals step up there.',
+      'Added savings tokens read on-chain: Sky sUSDS, Ethena sUSDe, Spark Savings, Maple syrup pools, Fluid fTokens (Ethereum and Arbitrum), Circle USYC and the Centrifuge funds JTRSY and JAAA (Ethereum supply). TVL is supply × share price × the deposit asset’s USD price; a product whose deposit asset has no USD price has no TVL in USD and stays out of totals. Net APY is the realised 30-day change of the share price. Our daily readings start about five weeks before this date, so TVL history steps up there.',
       'Shares of one of these tokens held by another listed one (sUSDS in Spark’s vaults) are counted once, in the token that issued them.',
     ],
   },

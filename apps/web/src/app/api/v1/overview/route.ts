@@ -1,11 +1,20 @@
 import type { OverviewDto } from '@bearing/core/api';
 import { getUniverse } from '@/lib/data';
-import { groupsBy, totals, trackedTvl, tvlChange30d, tvlStack, type Group } from '@/lib/overview';
-import { getTvlHistory } from '@/lib/tvl-history';
+import {
+  anchorLive,
+  groupsBy,
+  liveByProvider,
+  totals,
+  trackedTvl,
+  tvlChange30d,
+  tvlStack,
+  type Group,
+} from '@/lib/overview';
+import { getTvlHistory, onchainDaily } from '@/lib/tvl-history';
 import { guardQuery } from '@/lib/api/guards';
 import { handle, isoDay, ok, options, parseQuery, round } from '@/lib/api/http';
 import { overviewQuery } from '@/lib/api/schemas';
-import { gateUniverse, PROVIDER_SOURCE, tagsOf } from '@/lib/api/licensing';
+import { coingeckoPriced, gateUniverse, PROVIDER_SOURCE, tagsOf } from '@/lib/api/licensing';
 import { allPublic, licenceMeta, type SourceKey } from '@bearing/core/api';
 import type { TvlHistory } from '@/lib/tvl-history';
 
@@ -39,6 +48,8 @@ function licensedHistory(h: TvlHistory, keys: (keyof TvlHistory)[]): TvlHistory 
   return out as unknown as TvlHistory;
 }
 
+const ONCHAIN_KEYS = ['sky', 'ethena', 'spark', 'maple', 'fluid', 'circle', 'centrifuge'] as const;
+
 const RANGE = { '90d': '90D', '1y': '1Y', all: 'All' } as const;
 
 export function GET(req: Request) {
@@ -52,6 +63,17 @@ export function GET(req: Request) {
     const t = totals(u);
     const tracked = trackedTvl(u);
     const hist = q.history === 'none' ? null : licensedHistory(await getTvlHistory(raw), gatedKeys);
+    if (hist && raw.onchain) {
+      // The stored series include tokens priced by CoinGecko: rebuild these from the servable ones.
+      const { snapshot } = raw.onchain;
+      const products = snapshot.products.filter((p) => !coingeckoPriced(p));
+      const daily = onchainDaily({
+        onchain: { ...raw.onchain, snapshot: { ...snapshot, products } },
+      });
+      const live = liveByProvider(u);
+      const today = Math.floor(u.now / 86_400_000) * 86_400_000;
+      for (const k of ONCHAIN_KEYS) hist[k] = anchorLive(daily[k] ?? [], today, live[k]);
+    }
     const stack = hist && q.history !== 'none' ? tvlStack(hist, RANGE[q.history], u.now) : null;
     const change = hist ? tvlChange30d(hist, u.now) : null;
     const data: OverviewDto = {
