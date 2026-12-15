@@ -9,8 +9,8 @@ const ANALYTICS = Boolean(GA_ID);
 export const metadata: Metadata = pageMetadata({
   title: 'Privacy policy',
   description: ANALYTICS
-    ? 'What personal data BearingInsider processes: no accounts, no ads. Google Analytics visit statistics only with your consent, request logs at our host, two settings kept in your browser, and email if you write to us.'
-    : 'What personal data BearingInsider processes: no accounts, no cookies, no analytics. Request logs at our host, two settings kept in your browser, and email if you write to us.',
+    ? 'What personal data BearingInsider processes: no accounts, no ads. Google Analytics visit statistics only with your consent, request logs at our host, a few settings kept in your browser, and email if you write to us.'
+    : 'What personal data BearingInsider processes: no accounts, no cookies, no analytics. Request logs at our host, a few settings kept in your browser, and email if you write to us.',
   path: '/privacy',
 });
 
@@ -30,7 +30,7 @@ export default function PrivacyPage() {
           )}
           <li>Our host sees your IP address to serve each page.</li>
           <li>A sample of request logs is kept for up to 7 days.</li>
-          <li>Two settings you choose stay in your browser.</li>
+          <li>Settings and lists you choose are stored in your browser.</li>
           <li>If you email us, we have your email.</li>
         </ul>
       }
@@ -114,14 +114,14 @@ export default function PrivacyPage() {
                     <span className="font-mono text-[14px] text-ink">{CONSENT_STORAGE_KEY}</span>.
                   </p>
                   <p>
-                    Besides the cookies, BearingInsider keeps two settings in your browser&rsquo;s
-                    local storage. They are not sent to us and stay until you clear them:
+                    Besides the cookies, BearingInsider keeps these items in your browser&rsquo;s
+                    local storage until you clear them:
                   </p>
                 </>
               ) : (
                 <p>
-                  BearingInsider sets no cookies. It keeps two settings in your browser&rsquo;s
-                  local storage. They are not sent to us and stay until you clear them:
+                  BearingInsider sets no cookies. It keeps these items in your browser&rsquo;s local
+                  storage until you clear them:
                 </p>
               )}
               <ul>
@@ -130,10 +130,20 @@ export default function PrivacyPage() {
                   vaults you add to a comparison, at most four;
                 </li>
                 <li>
+                  <span className="font-mono text-[14px] text-ink">bearing:watchlist</span>: the
+                  products you add to your watchlist, at most 30;
+                </li>
+                <li>
                   <span className="font-mono text-[14px] text-ink">bearing_ink_fdv</span>: a value
                   you type into the points calculator.
                 </li>
               </ul>
+              <p>
+                The points value never leaves your browser. The comparison and the watchlist are
+                sent only when you open their pages or the watchlist&rsquo;s RSS feed: the products
+                are then part of the page address, so they can appear in the sampled request logs.
+                We do not store the list or link it to you.
+              </p>
               {ANALYTICS ? null : (
                 <p>
                   If we ever add cookies or tools that need your consent, we will ask for it first

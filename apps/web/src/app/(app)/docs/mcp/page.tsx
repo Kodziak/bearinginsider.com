@@ -4,9 +4,10 @@ import { notFound } from 'next/navigation';
 import { DocsBody, Code, LINK, List, Mono, P, Section, Table } from '@/components/docs/parts';
 import { MCP_PROMPTS, MCP_TOOLS } from '@/components/docs/mcp-tools';
 import { PageHeader } from '@/components/page-header';
+import { LIMITS, PREMIUM_USD_MONTH } from '@/lib/api/limits';
 import { MCP_DOCS_ON, MCP_PACKAGE, MCP_STDIO_PUBLISHED, MCP_URL } from '@/lib/docs-flags';
 import { pageMetadata } from '@/lib/seo';
-import { SITE_URL } from '@/lib/site';
+import { COMPANY, SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = pageMetadata({
   title: 'MCP server: tokenized yield data for AI agents',
@@ -172,11 +173,12 @@ export default function McpDocsPage() {
 
         <Section id="limits" title="Limits">
           <P>
-            20 requests a minute per IP, the same as the API. Higher limits come with a premium plan
-            and its key. Hosted clients such as Claude.ai and ChatGPT call from shared addresses, so
-            many users can look like one IP. If you see <Mono>429</Mono> or a rate-limit message,
-            add a premium key to the URL. Write to us for one. POST bodies are capped at 64 KB.
-            Abusive traffic may be throttled or blocked.
+            20 requests a minute per IP, the same as the API. A premium key, ${PREMIUM_USD_MONTH} a
+            month, raises that to {LIMITS.mcp.keyed}. Hosted clients such as Claude.ai and ChatGPT
+            call from shared addresses, so many users can look like one IP. If you see{' '}
+            <Mono>429</Mono> or a rate-limit message, add a premium key to the URL. Write to{' '}
+            {COMPANY.email} for one. POST bodies are capped at 64 KB. Abusive traffic may be
+            throttled or blocked.
           </P>
         </Section>
 

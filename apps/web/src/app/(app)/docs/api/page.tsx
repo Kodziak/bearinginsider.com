@@ -18,6 +18,7 @@ import { ResponseFields } from '@/components/docs/schema-fields';
 import { sdkSnippet } from '@/components/docs/sdk-snippets';
 import { TryIt } from '@/components/docs/try-it';
 import { PageHeader } from '@/components/page-header';
+import { LIMITS, PREMIUM_USD_MONTH } from '@/lib/api/limits';
 import { OPENAPI } from '@/lib/api/openapi';
 import { SAMPLES } from '@/lib/api/samples';
 import { MCP_DOCS_ON, MCP_URL, SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
@@ -207,7 +208,7 @@ export default function ApiDocsPage() {
               {SITE_URL}/api/v1
             </code>,
           ],
-          ['Auth', 'None needed. Premium keys for higher limits'],
+          ['Auth', `None needed. Premium key: $${PREMIUM_USD_MONTH} a month`],
           ['Rate limit', '20 requests a minute per IP'],
           [
             'Spec',
@@ -253,10 +254,10 @@ export default function ApiDocsPage() {
 
         <Section id="authentication" title="Authentication">
           <P>
-            No key is needed. Without one, the per-IP limit below applies. Higher limits come with a
-            premium plan, which gives you a key. Send it in the <Mono>x-api-key</Mono> header, or as{' '}
-            <Mono>?key=</Mono> when a client cannot set headers. Prefer the header: a key in a URL
-            ends up in logs.
+            No key is needed. Without one, the per-IP limit below applies. The premium plan, $
+            {PREMIUM_USD_MONTH} a month, gives you a key with higher limits. Send it in the{' '}
+            <Mono>x-api-key</Mono> header, or as <Mono>?key=</Mono> when a client cannot set
+            headers. Prefer the header: a key in a URL ends up in logs.
           </P>
           <Code label="Request with a key">{`curl -H "x-api-key: YOUR_KEY" "${SITE_URL}/api/v1/vaults?limit=10"`}</Code>
           <P>
@@ -287,11 +288,14 @@ export default function ApiDocsPage() {
               },
               {
                 key: 'premium',
-                name: 'premium',
-                type: 'Higher, per key',
+                name: `premium, $${PREMIUM_USD_MONTH} a month`,
+                type: `${LIMITS.standard.keyed} per key`,
                 text: (
                   <>
-                    Set with you for your use. Contact us at{' '}
+                    ${PREMIUM_USD_MONTH} a month. {LIMITS.standard.keyed} requests a minute on
+                    standard endpoints and on the MCP server, {LIMITS.heavy.keyed} on heavy ones
+                    (vault detail, history, returns and Aave history). Keys are issued by hand:
+                    write to{' '}
                     <a href={`mailto:${COMPANY.email}`} className={LINK}>
                       {COMPANY.email}
                     </a>
