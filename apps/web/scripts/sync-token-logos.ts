@@ -1,6 +1,6 @@
 /**
  * Downloads a logo for every token the platform shows (vault assets, lending reserves, Morpho
- * market tokens), resizes it to 96×96 WebP and writes public/logos/tokens/<key>.webp, where key is
+ * market tokens, tokens behind Pendle principal tokens), resizes it to 96×96 WebP and writes public/logos/tokens/<key>.webp, where key is
  * `${chainId}-${lowercase address}` (or `solana-${mint}`). Regenerates src/lib/token-logos.generated.ts.
  *
  *   bun run --cwd apps/web sync:token-logos      (needs DATABASE_URL and COINGECKO_API_KEY)
@@ -45,7 +45,15 @@ interface AssetRef {
 /** The parts of each snapshot payload this script reads. */
 interface Payload {
   chainId?: number;
-  markets?: { chainId: number; reserves?: { asset: string; symbol: string }[] }[];
+  markets?: {
+    chainId: number;
+    reserves?: { asset: string; symbol: string }[];
+    /** pendle:markets: the token behind a principal token. */
+    yieldToken?: string | null;
+    yieldTokenSymbol?: string | null;
+    asset?: { address: string; symbol: string | null };
+    liquidityUsd?: number | null;
+  }[];
   tokens?: Record<
     string,
     { meta?: { chain_id: number; address: string; symbol: string; logo_uri?: string | null } }
@@ -63,7 +71,7 @@ const sql = new SQL(process.env.DATABASE_URL, { max: 1 });
 const snaps: { source: string; payload: Payload }[] = await sql`
   select distinct on (source) source, payload from api_snapshots
   where source in ('aave:markets', 'morpho', 'morpho:vaults', 'lagoon:vaults', 'euler:vaults',
-                   'atoma:vaults', 'kamino:vaults', 'morpho:market-params')
+                   'atoma:vaults', 'kamino:vaults', 'morpho:market-params', 'pendle:markets')
   order by source, fetched_at desc`;
 await sql.close();
 
@@ -97,6 +105,13 @@ for (const { source, payload: p } of snaps) {
       for (const address of [t.loan, t.collateral])
         if (address && !tokens.has(keyOf({ chain, address }))) add({ chain, address, symbol: '' });
     }
+  } else if (source === 'pendle:markets') {
+    // Only markets near or above the listing floor; the rest is mostly test tokens.
+    for (const m of p.markets ?? [])
+      if (m.yieldToken && m.asset && (m.liquidityUsd ?? 0) >= 50_000) {
+        add({ chain: m.chainId, address: m.yieldToken, symbol: m.yieldTokenSymbol ?? '' });
+        add({ chain: m.chainId, address: m.asset.address, symbol: m.asset.symbol ?? '' });
+      }
   } else if (source === 'kamino:vaults') {
     for (const v of p.vaults ?? [])
       if (v.asset?.mint) add({ chain: 'solana', address: v.asset.mint, symbol: v.asset.symbol });

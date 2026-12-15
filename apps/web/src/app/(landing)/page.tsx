@@ -265,7 +265,6 @@ const list = (xs: string[]) =>
  * 15 Dec 2026. Drop a name when its provider lands in the registry.
  */
 const NOT_COVERED = [
-  'Pendle',
   'Jupiter Lend',
   'Clearpool',
   'Wildcat',
@@ -284,7 +283,8 @@ function Coverage() {
   return (
     <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-chrome-faint">
       Covers products from {list(products)}, and the Aave v3 (Ethereum), SparkLend, Compound v3 and{' '}
-      {PROVIDERS.tydro.name} lending markets. Not covered: {list(NOT_COVERED)}.{' '}
+      {PROVIDERS.tydro.name} lending markets, and the fixed rates of Pendle principal tokens. Not
+      covered: {list(NOT_COVERED)}.{' '}
       <Link href="/providers" className="text-chrome-muted underline-offset-2 hover:underline">
         Providers
       </Link>

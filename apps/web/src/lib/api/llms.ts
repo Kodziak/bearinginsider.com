@@ -77,6 +77,7 @@ ${API_PUBLIC ? `- [Lending markets as JSON](${u('/api/v1/markets')}): Morpho mar
 - [Vaults](${u('/vaults')}): every product with TVL, 30-day APY, the provider-reported figure with its method, curator and category; multi-chain deployments of one product are grouped; each vault page has yield split, access pathway, contracts and incidents
 - [Vaults, yield breakdown](${u('/vaults?view=yield')}): the same products with base yield, incentives, total and the spread to the 3-month T-bill
 - [Lending markets](${u('/markets')}): Morpho and Tydro rates, utilization, oracles
+- [Fixed rates](${u('/fixed-rates')}): Pendle principal tokens on Ethereum, Arbitrum and Monad, fixed rate to expiry at the last trade, expiry and pool liquidity, read on-chain
 - [Providers](${u('/providers')}): who issues or runs each product and where its data comes from
 - [Changes](${u('/changes')}): products launched in the last 30 days, net flows, largest TVL and APY moves, configuration changes and drops found by automatic rules (unverified). History of detected changes starts when snapshots began (Dec 5, 2026)
 - [Incidents](${u('/incidents')}): documented incidents only, curated by hand from public sources, each with sources and a verification date

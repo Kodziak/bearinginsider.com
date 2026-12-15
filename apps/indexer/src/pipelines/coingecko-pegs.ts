@@ -17,7 +17,7 @@ const REFRESH_MS = 12 * 3_600_000;
  * Keyless calls share CoinGecko's public limit with everyone on the IP, so they go slowly. A key
  * (COINGECKO_API_KEY, plan in COINGECKO_API_PLAN: demo | pro) moves to the keyed endpoint.
  */
-function endpoint(): { base: string; headers: Record<string, string>; gapMs: number } {
+export function endpoint(): { base: string; headers: Record<string, string>; gapMs: number } {
   const key = process.env.COINGECKO_API_KEY?.trim();
   const plan = process.env.COINGECKO_API_PLAN?.trim() === 'pro' ? 'pro' : 'demo';
   const headers: Record<string, string> = {

@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.8.0';
+export const METHODOLOGY_VERSION = '1.9.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.9.0',
+    date: '2026-12-15',
+    changes: [
+      'Added fixed rates: Pendle principal tokens on Ethereum, Arbitrum and Monad, read on-chain. The rate is the one implied by a market’s last trade and holds only to expiry. It is a quote, so it is kept out of rankings, medians, totals and the API.',
+    ],
+  },
   {
     version: '1.8.0',
     date: '2026-12-15',

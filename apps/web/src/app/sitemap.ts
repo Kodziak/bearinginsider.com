@@ -4,6 +4,8 @@ import { getCompound } from '@/lib/compound';
 import { stockHref } from '@/lib/equity-groups';
 import { getEquities, getEquityGroups } from '@/lib/equities';
 import { getUniverse } from '@/lib/data';
+import { fixedRateRows } from '@/lib/fixed-rates';
+import { getPendleSnapshot } from '@/lib/fixed-rates.server';
 import { getMorpho } from '@/lib/morpho';
 import { PROVIDERS, SNAPSHOT_PROVIDERS } from '@/lib/providers';
 import { docsTabs, TERMS_API_UPDATED } from '@/lib/docs-flags';
@@ -16,15 +18,18 @@ const PROVIDER_SLUGS = Object.keys(PROVIDERS) as (keyof typeof PROVIDERS)[];
 const EQUITY_SITEMAP_FLOOR_USD = 100_000;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [universe, morpho, pools, compound, equities, stocks] = await Promise.all([
+  const [universe, morpho, pools, compound, equities, stocks, pendle] = await Promise.all([
     getUniverse().catch(() => null),
     getMorpho().catch(() => null),
     getAaveMarkets().catch(() => []),
     getCompound().catch(() => null),
     getEquities().catch(() => null),
     getEquityGroups().catch(() => null),
+    getPendleSnapshot().catch(() => null),
   ]);
+  const fixedRates = pendle ? fixedRateRows(pendle.snapshot, null, new Map()) : [];
   const updated = universe ? new Date(universe.updatedAt) : undefined;
+  const pendleAt = pendle ? new Date(pendle.fetchedAt) : updated;
   const marketsAt = morpho ? new Date(morpho.snapshotAt) : updated;
   const equitiesAt = equities?.fetchedAt.market ? new Date(equities.fetchedAt.market) : updated;
 
@@ -48,6 +53,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'hourly',
       priority: 0.7,
     },
+    ...(fixedRates.length
+      ? [
+          {
+            url: url('/fixed-rates'),
+            lastModified: pendleAt,
+            changeFrequency: 'hourly' as const,
+            priority: 0.7,
+          },
+        ]
+      : []),
     { url: url('/routes'), lastModified: updated, changeFrequency: 'hourly', priority: 0.7 },
     { url: url('/changes'), lastModified: updated, changeFrequency: 'daily', priority: 0.6 },
     ...(METHODOLOGY_PUBLIC
@@ -155,5 +170,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'daily',
       priority: 0.5,
     }));
-  return [...pages, ...docs, ...vaults, ...markets, ...reserves, ...equityPages, ...stockPages];
+  const ptPages: MetadataRoute.Sitemap = fixedRates.map((r) => ({
+    url: url(`/fixed-rates/${r.id}`),
+    lastModified: pendleAt,
+    changeFrequency: 'hourly',
+    priority: 0.4,
+  }));
+  return [
+    ...pages,
+    ...docs,
+    ...vaults,
+    ...markets,
+    ...reserves,
+    ...ptPages,
+    ...equityPages,
+    ...stockPages,
+  ];
 }

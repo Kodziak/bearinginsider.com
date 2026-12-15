@@ -28,6 +28,7 @@ import { KaminoVaultsPipeline } from './kamino-vaults';
 import { LagoonVaultsPipeline } from './lagoon-vaults';
 import { MerklPipeline } from './merkl';
 import { NestVaultsPipeline } from './nest-vaults';
+import { PendleMarketsPipeline } from './pendle-markets';
 import { MorphoMarketParamsPipeline } from './morpho-market-params';
 import { MorphoMarketsPipeline } from './morpho-markets';
 import { MorphoVaultHistoryPipeline, MorphoVaultsPipeline } from './morpho-vaults';
@@ -98,6 +99,10 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new OnchainVaultsPipeline(
       deps,
       new Map([1, 42161].map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new PendleMarketsPipeline(
+      deps,
+      new Map([1, 42161, 143].map((id) => [id, rpcPool(id, deps.logger)])),
     ),
     new XstocksCatalogPipeline(deps),
     new XstocksMarketPipeline(deps),

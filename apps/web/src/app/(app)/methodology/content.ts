@@ -447,6 +447,11 @@ const SHARED_SOURCES: Entry[] = [
     body: 'Live reward campaigns on vaults and tokens, read every hour. Rewards are shown apart from the base yield and added only to the total.',
   },
   {
+    title: 'Pendle contracts',
+    body: 'Fixed rates of principal tokens (PT) on Ethereum, Arbitrum and Monad, read on-chain at one block per chain: the rate implied by each market’s last trade, e^ln − 1 over a 365-day year, earned only by holding the PT to expiry. It is a quote, not a realised return, so it enters no ranking, median or total. Active markets with $100K or more of pool liquidity are listed.',
+    links: [{ href: '/fixed-rates', label: 'Fixed rates' }],
+  },
+  {
     title: 'U.S. Treasury',
     body: 'The daily 13-week T-bill rate, the benchmark every USD yield is compared with.',
   },

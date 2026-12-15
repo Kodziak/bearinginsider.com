@@ -17,6 +17,7 @@ const GROUPS = [
       ['/vaults', 'Vaults'],
       ['/markets', 'Markets'],
       ['/leveraged-yield', 'Leveraged yield'],
+      ['/fixed-rates', 'Fixed rates'],
       ['/equities', 'Equities'],
     ],
   },

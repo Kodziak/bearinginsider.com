@@ -32,6 +32,7 @@ const CONFIG = {
     '/vaults',
     '/markets',
     '/leveraged-yield',
+    '/fixed-rates',
     '/equities',
     '/equities/actions',
     '/compare',
@@ -50,6 +51,7 @@ const CONFIG = {
     { name: 'provider', rx: /^\/providers\/[^/]+$/ },
     { name: 'stock', rx: /^\/equities\/stock\/[^/]+$/ },
     { name: 'equity', rx: /^\/equities\/[^/]+$/ },
+    { name: 'fixed-rate', rx: /^\/fixed-rates\/[^/]+$/ },
     { name: 'address', rx: /^\/address\/[^/]+$/ },
   ],
 
@@ -61,6 +63,7 @@ const CONFIG = {
     '/markets/aave/does-not-exist',
     '/providers/does-not-exist',
     '/equities/does-not-exist',
+    '/fixed-rates/does-not-exist',
   ],
 
   // Text checks run on the page's own content (main + streamed segments), not the sidebar, topbar or footer.
@@ -85,6 +88,7 @@ const CONFIG = {
     equity: ['stock', 'address'],
     stock: ['equity'],
     provider: ['vault'],
+    'fixed-rate': ['address'],
   },
   // Every pattern/route here needs an inbound link from another crawled page. scope: content = main only.
   orphans: [
@@ -94,6 +98,7 @@ const CONFIG = {
     { target: 'provider', scope: 'content' },
     { target: 'equity', scope: 'content' },
     { target: 'stock', scope: 'content' },
+    { target: 'fixed-rate', scope: 'content' },
     { target: 'address', scope: 'content' },
     { target: '/equities/actions', scope: 'content' },
     { target: '/compare', scope: 'content' },

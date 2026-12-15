@@ -118,6 +118,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['se
             ['/markets', 'Lending markets'],
             ['/equities', 'Tokenized equities'],
             ['/leveraged-yield', 'Leveraged yield'],
+            ['/fixed-rates', 'Fixed rates'],
             ['/providers', 'Providers'],
           ] as const
         ).map(([href, label]) => (

@@ -21,6 +21,11 @@ export const PAGE_HEADS = {
     title: 'Leveraged yield',
     subtitle: 'Markets where a tracked product is collateral, and what a loop returns',
   },
+  fixedRates: {
+    title: 'Fixed rates',
+    subtitle:
+      'Pendle principal tokens (PT): what a PT bought at the last trade price earns a year if held to expiry',
+  },
   equities: {
     title: 'Tokenized equities',
     subtitle: 'Tokenized stocks and funds from xStocks, Robinhood, Coinbase and Ondo',

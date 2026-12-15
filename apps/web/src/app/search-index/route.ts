@@ -9,6 +9,8 @@ import { getEquityGroups } from '@/lib/equities';
 import { stockHref } from '@/lib/equity-groups';
 import { chainLabel, initials, pct, usd } from '@/lib/format';
 import { curatorLogo, equityLogo, productLogo, providerLogo, tokenLogo } from '@/lib/logos';
+import { filterFixedRates, fixedRateRows } from '@/lib/fixed-rates';
+import { getPendleSnapshot } from '@/lib/fixed-rates.server';
 import { getMorpho } from '@/lib/morpho';
 import { PROVIDER_ORDER, PROVIDERS } from '@/lib/providers';
 import type { SearchItem } from '@/lib/search';
@@ -27,6 +29,7 @@ const PAGES: [string, string, string][] = [
     'Dividends, splits and other events on xStocks tokens',
   ],
   ['/leveraged-yield', 'Leveraged yield', 'Looping a product as collateral'],
+  ['/fixed-rates', 'Fixed rates', 'Pendle principal tokens: fixed rate to expiry'],
   ['/routes', 'Routes by asset', 'Where USDC, ETH or BTC can go: vaults, markets and loops'],
   ['/changes', 'Changes', 'Recently launched products and TVL moves'],
   ['/incidents', 'Incidents', 'Detected events and documented incidents'],
@@ -46,13 +49,14 @@ const PAGES: [string, string, string][] = [
  * opens. Ordered by weight (TVL) inside each kind so ties in the match score keep the big ones first.
  */
 export async function GET() {
-  const [u, morpho, pools, compound, eq, routes] = await Promise.all([
+  const [u, morpho, pools, compound, eq, routes, pendle] = await Promise.all([
     getUniverse(),
     getMorpho(),
     getAaveMarkets().catch(() => []),
     getCompound().catch(() => null),
     getEquityGroups().catch(() => null),
     getRoutes().catch(() => null),
+    getPendleSnapshot().catch(() => null),
   ]);
   const items: SearchItem[] = [];
 
@@ -142,6 +146,19 @@ export async function GET() {
       h: `/vaults?curator=${encodeURIComponent(name)}&all=1`,
       i: curatorLogo(name),
       a: initials(name),
+    });
+  }
+
+  const pts = pendle ? fixedRateRows(pendle.snapshot, null, new Map()) : [];
+  for (const r of filterFixedRates(pts, { chain: null, asset: null, sort: 'liquidity' })) {
+    items.push({
+      k: 'market',
+      l: r.market.ptSymbol ?? `PT ${r.underlying}`,
+      s: `Pendle principal token · ${chainLabel(r.chainId)} · ${pct(r.fixedRate)} fixed to expiry`,
+      h: `/fixed-rates/${r.id}`,
+      i: tokenLogo(r.chainId, r.market.yieldToken),
+      a: initials(r.underlying),
+      x: `pendle pt fixed ${r.underlying} ${r.market.market} ${r.market.pt}`.toLowerCase(),
     });
   }
 
