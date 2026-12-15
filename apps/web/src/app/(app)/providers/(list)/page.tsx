@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 import { AsOf } from '@/components/as-of';
 import { MetricLabel } from '@/components/metric-label';
 import { PageHeader } from '@/components/page-header';
+import { PAGE_HEADS } from '@/lib/page-heads';
 import { ProvidersSkeleton } from '@/components/skeletons/providers';
 import { Avatar, Card, ChainTag } from '@/components/ui';
 import type { MetricId } from '@bearing/core';
@@ -36,11 +37,7 @@ export default function ProvidersPage() {
           about: 'Issuers, vault platforms and lending markets for tokenized yield',
         })}
       />
-      <PageHeader
-        title="Providers"
-        exports={false}
-        subtitle="Who issues, curates or verifies the products we track"
-      />
+      <PageHeader {...PAGE_HEADS.providers} exports={false} />
       <Suspense fallback={<ProvidersSkeleton />}>
         <List />
       </Suspense>

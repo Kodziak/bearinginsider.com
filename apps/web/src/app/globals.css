@@ -355,6 +355,18 @@ dialog.motion-pop:not([open]) {
   }
 }
 
+/* The bar of a pending navigation (components/shell/nav-progress.tsx): quick at first, then slower
+   and slower, never full. Reduced motion shows it at a fixed width (the global rule above). */
+.nav-progress {
+  transform: scaleX(0.9);
+  animation: nav-progress 10s cubic-bezier(0.1, 0.7, 0.2, 1);
+}
+@keyframes nav-progress {
+  from {
+    transform: scaleX(0.08);
+  }
+}
+
 /* Documented incidents fold into <details>. A link to /incidents#id paints its item open before
    hydration (no shift); the client then sets [open] and [data-opened], and the attribute rules. */
 @custom-variant incident-open (:where(.incident:is([open], :target:not([data-opened]))) &);

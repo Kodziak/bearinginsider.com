@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/page-header';
 import Link from 'next/link';
 import { Bone, TextBone } from '../skeleton';
 import { PAD, PanelBone, RowBones, Sized, SizedCard } from './parts';
@@ -102,4 +103,8 @@ export function OverviewBodySkeleton() {
       </SizedCard>
     </>
   );
+}
+
+export function HeaderSkeleton() {
+  return <PageHeader title="Overview" exports={false} subtitle={<OverviewSubtitleBone />} />;
 }

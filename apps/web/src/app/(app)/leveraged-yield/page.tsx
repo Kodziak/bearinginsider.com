@@ -7,6 +7,7 @@ import { Card } from '@/components/ui';
 import { ageText, isOld, utcStamp } from '@/components/markets/format';
 import { usd } from '@/lib/format';
 import { getLeverageData, MARKET_FLOOR_USD, type LeverageProtocol } from '@/lib/leverage';
+import { PAGE_HEADS } from '@/lib/page-heads';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = pageMetadata({
@@ -19,11 +20,7 @@ export const metadata: Metadata = pageMetadata({
 export default function LeveragedYieldPage() {
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
-      <PageHeader
-        title="Leveraged yield"
-        exports={false}
-        subtitle="Markets where a tracked product is collateral, and what a loop returns"
-      />
+      <PageHeader {...PAGE_HEADS.leveragedYield} exports={false} />
       <Suspense fallback={<LeveragedSkeleton />}>
         <Content />
       </Suspense>

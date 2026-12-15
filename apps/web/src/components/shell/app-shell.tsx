@@ -4,6 +4,7 @@ import { SidebarNav } from '../nav-links';
 import { Topbar } from '../topbar';
 import { DataStatus, DataStatusFallback } from './data-status';
 import { Logo } from './logo';
+import { NavProgress } from './nav-progress';
 
 /**
  * Graphite chrome around a light canvas: a sidebar from 1280px, a top bar, and the page on a
@@ -12,6 +13,9 @@ import { Logo } from './logo';
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-chrome xl:grid xl:grid-cols-[240px_minmax(0,1fr)]">
+      <Suspense fallback={null}>
+        <NavProgress />
+      </Suspense>
       <aside className="sticky top-0 hidden h-dvh flex-col gap-8 overflow-y-auto px-4 pb-6 xl:flex">
         <div className="flex h-16 shrink-0 items-center px-3">
           <Logo />

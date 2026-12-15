@@ -2,10 +2,10 @@
 
 import { Menu, X } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Logo } from './shell/logo';
-import { NAV_GROUPS, useIsActive } from './nav-links';
+import { NAV_GROUPS, NAV_ITEMS, useIsActive } from './nav-links';
 
 /** Below 1280px: the sidebar's links in a graphite sheet, closed on every navigation. */
 export function MobileMenu({ status }: { status?: ReactNode }) {
@@ -15,6 +15,16 @@ export function MobileMenu({ status }: { status?: ReactNode }) {
   useEffect(() => {
     ref.current?.close();
   }, [pathname]);
+  // The sheet's links are hidden until it opens, so Next has nothing to prefetch: on a slow phone a
+  // tap then waits on the old page. Fetch the pages' loading states once this one has settled.
+  const router = useRouter();
+  useEffect(() => {
+    if (!matchMedia('(max-width: 1279px)').matches) return;
+    const t = setTimeout(() => {
+      for (const { href } of NAV_ITEMS) router.prefetch(href);
+    }, 2_000);
+    return () => clearTimeout(t);
+  }, [router]);
   return (
     <div className="flex items-center xl:hidden">
       <button

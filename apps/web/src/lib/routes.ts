@@ -8,13 +8,17 @@ import { TVL_FLOOR_USD } from './floor';
 import { PROVIDER_NAME } from './format';
 import { NET_APY_METHOD_LABEL, NET_APY_METHOD_NOTE, statedApy } from './house-apy';
 import { getLeverageData } from './leverage';
-import { productLogo, tokenLogo } from './logos';
+import { chainLogo, productLogo, tokenLogo } from './logos';
 import { getMorpho } from './morpho';
 import { memoized } from './request-memo';
 import { getTerms } from './terms';
 
 /** Picker family of a symbol: the unit rule the vault list uses for deposit assets. */
-export const familyOf = (symbol: string): Family => denominationOfAsset(symbol);
+export const familyOf = (symbol: string): Family =>
+  DOLLAR_TOKENS.has(symbol) ? 'USD' : denominationOfAsset(symbol);
+
+/** Dollar stablecoins whose symbol the unit rule does not read as one: USDT0, Plume's, Phantom's. */
+const DOLLAR_TOKENS = new Set(['USD₮0', 'pUSD', 'CASH']);
 
 /**
  * Where an asset can go, from data we already hold: no request of its own beyond what the vault,
@@ -31,6 +35,8 @@ export const familyOf = (symbol: string): Family => denominationOfAsset(symbol);
 
 export interface RoutesData {
   routes: Route[];
+  /** Token mark per symbol, from the contract address of the largest route that has one. */
+  assetLogos: Record<string, string>;
   /** USD price per symbol with its date and source, for setting an amount against sizes. */
   prices: Record<string, { usd: number; at: string | null; source: string }>;
   /** Products left out of the vault routes because our data states no deposit asset. */
@@ -39,6 +45,21 @@ export interface RoutesData {
   hidden: { closed: number; floor: number; smallMarkets: number };
   now: number;
 }
+
+/** Solana's id in our chain list; its token marks are keyed by mint. */
+const SOLANA = 501;
+
+/**
+ * Marks for tokens our sources name by symbol only, or on a chain without a listed contract: the
+ * issuer's token as CoinGecko lists it (contracts checked 2026-12-15). XLM is Stellar's own coin.
+ */
+const NAMED_MARKS: Record<string, string | null> = {
+  pUSD: tokenLogo(98866, '0xdddd73f5df1f0dc31373357beac77545dc5a6f3f'),
+  FXRP: tokenLogo(14, '0xad552a648c74d49e10027ab8a618a3ad4901c5be'),
+  // Nest's API names the holding: Hastra PRIME.
+  PRIME: tokenLogo(1, '0x19ebb35279a16207ec4ba82799cc64715065f7f6'),
+  XLM: chainLogo(148),
+};
 
 const SOURCE: Record<VaultSummary['dataSource'], string> = {
   'on-chain': 'On-chain reads (BearingInsider indexer)',
@@ -52,20 +73,25 @@ const SOURCE: Record<VaultSummary['dataSource'], string> = {
 };
 
 /** Deposit assets our data states for a product, with the chain each is deposited on. */
-export function depositAssetsOf(v: VaultSummary): { symbol: string; chainId: number }[] {
-  const at = (symbol: string | null | undefined, chainId: number | undefined) =>
-    symbol && chainId !== undefined ? [{ symbol, chainId }] : [];
-  if (v.morpho) return at(v.morpho.asset.symbol, v.morpho.chainId);
-  if (v.lagoon) return at(v.lagoon.asset.symbol, v.lagoon.chainId);
-  if (v.atoma) return at(v.atoma.asset.symbol, v.atoma.chainId);
-  if (v.kamino) return at(v.kamino.asset.symbol, v.chains[0]);
+export function depositAssetsOf(
+  v: VaultSummary,
+): { symbol: string; chainId: number; address?: string | null }[] {
+  const at = (
+    symbol: string | null | undefined,
+    chainId: number | undefined,
+    address?: string | null,
+  ) => (symbol && chainId !== undefined ? [{ symbol, chainId, address }] : []);
+  if (v.morpho) return at(v.morpho.asset.symbol, v.morpho.chainId, v.morpho.asset.address);
+  if (v.lagoon) return at(v.lagoon.asset.symbol, v.lagoon.chainId, v.lagoon.asset.address);
+  if (v.atoma) return at(v.atoma.asset.symbol, v.atoma.chainId, v.atoma.asset.address);
+  if (v.kamino) return at(v.kamino.asset.symbol, v.chains[0], v.kamino.asset.mint);
   if (v.accountable) return at(v.accountable.assetSymbol, v.chains[0]);
-  if (v.earn) return at(v.earn.assetSymbol, v.chains[0]);
+  if (v.earn) return at(v.earn.assetSymbol, v.chains[0], v.earn.assetAddress);
   if (v.nest) return v.nest.depositAssets.flatMap((s) => at(s, v.chains[0]));
   if (v.upshift) return at(v.upshift.depositSymbol, v.upshift.chainId);
   // Only tokens with a deposit asset: USYC is priced by an oracle in USD.
   if (v.onchain?.product.asset.address)
-    return at(v.onchain.product.asset.symbol, v.onchain.chainId);
+    return at(v.onchain.product.asset.symbol, v.onchain.chainId, v.onchain.product.asset.address);
   return [];
 }
 
@@ -90,6 +116,18 @@ async function load(): Promise<RoutesData> {
   const routes: Route[] = [];
   const hidden = { closed: 0, floor: 0, smallMarkets: 0 };
   const noDeposit = new Map<string, number>();
+  // Marks are looked up by contract address (symbols collide); the largest route's token wins.
+  const marks = new Map<string, { src: string; size: number }>();
+  const mark = (
+    symbol: string,
+    chainId: number,
+    address: string | null | undefined,
+    size: number | null,
+  ) => {
+    const src = tokenLogo(chainId === SOLANA ? 'solana' : chainId, address);
+    if (src && (size ?? 0) >= (marks.get(symbol)?.size ?? -1))
+      marks.set(symbol, { src, size: size ?? 0 });
+  };
   const bySlug = new Map(u.vaults.map((v) => [v.slug, v]));
   const exitOf = (slug: string): Route['exit'] => {
     const t = terms[slug];
@@ -125,6 +163,7 @@ async function load(): Promise<RoutesData> {
     if (v.euler) {
       // An Euler lending vault is a market to supply to: listed there only.
       const e = v.euler;
+      mark(e.asset.symbol, e.chainId, e.asset.address, v.tvlUsd);
       const price = e.tvlUsd && e.totalAssets ? e.tvlUsd / e.totalAssets : null;
       const room =
         e.supplyCap !== null && e.totalAssets !== null && price !== null
@@ -143,7 +182,8 @@ async function load(): Promise<RoutesData> {
       });
       continue;
     }
-    for (const d of deposits)
+    for (const d of deposits) {
+      mark(d.symbol, d.chainId, d.address, v.tvlUsd);
       routes.push({
         ...base,
         kind: 'vault',
@@ -164,6 +204,7 @@ async function load(): Promise<RoutesData> {
             ? 'Room under the deposit cap'
             : null,
       });
+    }
   }
 
   for (const m of morpho?.markets ?? []) {
@@ -172,6 +213,7 @@ async function load(): Promise<RoutesData> {
       continue;
     }
     if (!m.collateral.symbol || m.supplyApy === null) continue;
+    mark(m.loan.symbol, m.chainId, m.loan.address, m.supplyUsd);
     routes.push({
       kind: 'supply',
       id: `morpho:${m.id}`,
@@ -208,6 +250,7 @@ async function load(): Promise<RoutesData> {
       hidden.closed += 1;
       continue;
     }
+    mark(r.symbol, r.chainId, r.asset, r.totalSuppliedUsd);
     const room =
       r.supplyCap !== null && r.priceUsd !== null
         ? Math.max(0, (r.supplyCap - r.totalSupplied) * r.priceUsd)
@@ -290,6 +333,12 @@ async function load(): Promise<RoutesData> {
 
   return {
     routes,
+    assetLogos: {
+      ...Object.fromEntries(
+        Object.entries(NAMED_MARKS).flatMap(([s, src]) => (src ? [[s, src]] : [])),
+      ),
+      ...Object.fromEntries([...marks].map(([symbol, m]) => [symbol, m.src])),
+    },
     prices,
     noDepositAsset: {
       count: [...noDeposit.values()].reduce((s, n) => s + n, 0),
@@ -301,5 +350,6 @@ async function load(): Promise<RoutesData> {
 }
 
 export function getRoutes(): Promise<RoutesData> {
-  return memoized('asset-routes', load);
+  // Shared between isolates like the universe: rebuilt from four loaders, a cold isolate took 4 to 6 s.
+  return memoized('asset-routes', load, 2 * 60_000, 30 * 60_000, { shared: true });
 }

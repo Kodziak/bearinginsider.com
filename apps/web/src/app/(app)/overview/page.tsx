@@ -8,21 +8,21 @@ import { isDimension, League } from '@/components/overview/league';
 import { YieldLandscape } from '@/components/overview/yield-landscape';
 import { RecentChanges } from '@/components/overview/recent-changes';
 import { Bone, LoadingCard } from '@/components/skeleton';
-import { assetOptions, routeHref } from '@/lib/asset-routes';
+import { assetOptions, quickAssets, routeHref } from '@/lib/asset-routes';
 import { familyOf, getRoutes } from '@/lib/routes';
 import { PageHeader } from '@/components/page-header';
 import {
   CategorySkeleton,
+  HeaderSkeleton,
   OverviewBodySkeleton,
-  OverviewSubtitleBone,
 } from '@/components/skeletons/overview';
-import { Card } from '@/components/ui';
+import { Avatar, Card } from '@/components/ui';
 import { CategoryYield } from '@/components/overview/category-yield';
 import { getTbill, type Tbill } from '@/lib/benchmarks';
 import { getChanges } from '@/lib/changes';
 import { getCompound } from '@/lib/compound';
 import { asOfLabel, oldest } from '@/lib/as-of';
-import { CATEGORY_LABEL, usd } from '@/lib/format';
+import { CATEGORY_LABEL, initials, usd } from '@/lib/format';
 import { getUniverse, type Universe } from '@/lib/data';
 import { TVL_FLOOR_USD } from '@/lib/floor';
 import { categoryHistory, categoryStats, listedOf, MIN_CATEGORY_PRODUCTS } from '@/lib/overview';
@@ -52,10 +52,6 @@ export default function OverviewPage({ searchParams }: PageProps<'/overview'>) {
 }
 
 /** The title is static; only the subtitle (live counts) is a bone. */
-function HeaderSkeleton() {
-  return <PageHeader title="Overview" exports={false} subtitle={<OverviewSubtitleBone />} />;
-}
-
 async function Header() {
   const u = await getUniverse();
   // One population for the header and the breakdowns: listed products. A provider is one with a
@@ -199,15 +195,10 @@ const START_ROW =
 /** Entry by what the reader holds: the tokens with the most routes, each opening its own list. */
 async function StartFromAsset() {
   const data = await getRoutes().catch(() => null);
-  const assets = data
-    ? assetOptions(data.routes, familyOf)
-        .flatMap((g) => g.assets)
-        .toSorted((a, b) => b.routes - a.routes || b.tvlUsd - a.tvlUsd)
-        .slice(0, START_ASSETS)
-    : [];
+  const assets = data ? quickAssets(assetOptions(data.routes, familyOf), START_ASSETS) : [];
   if (assets.length === 0) return null;
   const link =
-    'inline-flex min-h-11 items-center gap-1.5 rounded-full border border-rule px-4 text-[14px] text-ink hover:border-s3';
+    'inline-flex min-h-11 items-center gap-2 rounded-full border border-rule text-[14px] text-ink transition-[border-color,scale] duration-150 hover:border-s3 active:scale-[0.96]';
   return (
     <Card className={START_ROW}>
       <div className="shrink-0">
@@ -217,14 +208,20 @@ async function StartFromAsset() {
       <ul className="flex flex-wrap gap-2">
         {assets.map((a) => (
           <li key={a.symbol}>
-            <Link href={routeHref({ asset: a.symbol })} className={link}>
+            <Link href={routeHref({ asset: a.symbol })} className={`${link} py-1 pr-4 pl-2`}>
+              <Avatar
+                text={initials(a.symbol)}
+                src={data?.assetLogos[a.symbol]}
+                tone="soft"
+                size={28}
+              />
               {a.symbol}
               <span className="text-muted tabular-nums">{a.routes}</span>
             </Link>
           </li>
         ))}
         <li>
-          <Link href="/routes" className={link}>
+          <Link href="/routes" className={`${link} px-4`}>
             All tokens
           </Link>
         </li>

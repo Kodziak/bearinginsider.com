@@ -18,6 +18,7 @@ import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
 import { getUniverse } from '@/lib/data';
 import { getTbill } from '@/lib/benchmarks';
 import { applyFilters, filtersHref, pickFilters, type VaultFilters } from '@/lib/filters';
+import { PAGE_HEADS } from '@/lib/page-heads';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 import { getTerms } from '@/lib/terms';
 import { getRiskFacts } from '@/lib/risk-facts.server';
@@ -48,10 +49,7 @@ export default function VaultsPage({ searchParams }: PageProps<'/vaults'>) {
           about: 'Tokenized yield vaults',
         })}
       />
-      <PageHeader
-        title="Vaults"
-        subtitle="Tracked tokenized yield products, sorted by TVL. Products under $100K are hidden unless you lift the floor."
-      />
+      <PageHeader {...PAGE_HEADS.vaults} />
       <Suspense fallback={<VaultsSkeleton />}>
         <Table searchParams={searchParams} />
       </Suspense>

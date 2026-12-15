@@ -1,4 +1,3 @@
-import { Rss } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -15,8 +14,7 @@ import { NewProducts } from '@/components/changes/new-products';
 import { NetFlows } from '@/components/changes/net-flows';
 import { netFlowRows, netFlowsSubtitle } from '@/lib/changes-flows';
 import { LargeTransfers, LargeTransfersSkeleton } from '@/components/changes/large-transfers';
-import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
-import { ChangesSkeleton } from '@/components/skeletons/changes';
+import { ChangesHeader, ChangesSkeleton } from '@/components/skeletons/changes';
 import { Card, CardHeader } from '@/components/ui';
 import {
   APY_MOVE_MIN_TVL_USD,
@@ -52,21 +50,7 @@ export const metadata: Metadata = {
 export default function ChangesPage() {
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
-      <PageHeader
-        exports={false}
-        title="Changes"
-        subtitle="New products and the largest TVL and APY moves"
-        actions={
-          <Link
-            href="/changes/feed.xml"
-            className={BUTTON_SECONDARY}
-            title="Launches, configuration changes and drops found by automatic rules"
-          >
-            <Rss size={15} aria-hidden />
-            RSS feed
-          </Link>
-        }
-      />
+      <ChangesHeader />
       <Suspense fallback={<ChangesSkeleton />}>
         <Body />
       </Suspense>

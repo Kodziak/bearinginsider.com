@@ -152,6 +152,21 @@ export function routesFor(routes: Route[], q: RouteQuery): { kind: RouteKind; ro
   }));
 }
 
+/** The assets a compact picker offers: most routes first, then size. `selected` is always among them. */
+export function quickAssets(
+  groups: { assets: AssetOption[] }[],
+  count: number,
+  selected?: string | null,
+): AssetOption[] {
+  const all = groups
+    .flatMap((g) => g.assets)
+    .toSorted((a, b) => b.routes - a.routes || b.tvlUsd - a.tvlUsd);
+  const top = all.slice(0, count);
+  const picked = selected ? all.find((a) => a.symbol === selected) : undefined;
+  // It takes the last place, so the number of chips (and the height of the picker) stays the same.
+  return picked && !top.includes(picked) ? [...top.slice(0, -1), picked] : top;
+}
+
 /** Link to the page with the query, empty values left out. */
 export function routeHref(q: Partial<RouteQuery>): string {
   const p = new URLSearchParams();

@@ -3,6 +3,7 @@ import {
   assetOptions,
   fitOf,
   parseRouteQuery,
+  quickAssets,
   routeHref,
   routesFor,
   type Family,
@@ -85,6 +86,21 @@ describe('routes by asset', () => {
       chain: null,
     });
     expect(parseRouteQuery({ asset: ['WETH', 'USDC'], amount: '1e9' }, known).amount).toBeNull();
+  });
+
+  test('the quick picks are the tokens with most routes, the chosen one always among them', () => {
+    const many = [
+      route({ id: 'a', asset: 'USDC' }),
+      route({ id: 'b', asset: 'USDC' }),
+      route({ id: 'c', asset: 'USDT', tvlUsd: 9 }),
+      route({ id: 'd', asset: 'WETH', tvlUsd: 5 }),
+    ];
+    const picks = (selected?: string) =>
+      quickAssets(assetOptions(many, family), 2, selected).map((a) => a.symbol);
+    expect(picks()).toEqual(['USDC', 'USDT']);
+    expect(picks('USDT')).toEqual(['USDC', 'USDT']);
+    // Same number of chips, so the picker keeps its height.
+    expect(picks('WETH')).toEqual(['USDC', 'WETH']);
   });
 
   test('links carry only the set values', () => {

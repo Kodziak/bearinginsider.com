@@ -9,6 +9,7 @@ import { readAlign, readRange } from '@/components/compare/history-range';
 import { RemoveLink } from '@/components/compare/remove-link';
 import { SERIES_COLORS } from '@/lib/palette';
 import { PageHeader } from '@/components/page-header';
+import { COMPARE_MAX, PAGE_HEADS } from '@/lib/page-heads';
 import { CompareSkeleton } from '@/components/skeletons/compare';
 import {
   Avatar,
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-const MAX = 4;
+const MAX = COMPARE_MAX;
 const DAY = 86_400_000;
 const stamp = (v: string | number) =>
   `${new Date(v).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
@@ -70,11 +71,7 @@ const APY_SOURCE: Record<ApySource, string> = {
 export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
-      <PageHeader
-        title="Compare vaults"
-        exports={false}
-        subtitle="Facts side by side, each with its source and as-of time"
-      />
+      <PageHeader {...PAGE_HEADS.compare} exports={false} />
       <Suspense fallback={<CompareSkeleton max={MAX} />}>
         <Compare searchParams={searchParams} />
       </Suspense>

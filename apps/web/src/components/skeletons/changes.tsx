@@ -1,7 +1,11 @@
+import { Rss } from 'lucide-react';
+import Link from 'next/link';
+import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
 import { CardHeader } from '@/components/ui';
 import { TVL_FLOOR_USD } from '@/lib/data';
 import { APY_MOVE_MIN_TVL_USD } from '@/lib/changes-constants';
 import { usd } from '@/lib/format';
+import { PAGE_HEADS } from '@/lib/page-heads';
 import { TextBone } from '../skeleton';
 import { RowBones, SizedCard, TextBlock, type H4 } from './parts';
 
@@ -98,5 +102,24 @@ export function ChangesSkeleton() {
         rowH={[175, 82, 64, 64]}
       />
     </>
+  );
+}
+
+export function ChangesHeader() {
+  return (
+    <PageHeader
+      {...PAGE_HEADS.changes}
+      exports={false}
+      actions={
+        <Link
+          href="/changes/feed.xml"
+          className={BUTTON_SECONDARY}
+          title="Launches, configuration changes and drops found by automatic rules"
+        >
+          <Rss size={15} aria-hidden />
+          RSS feed
+        </Link>
+      }
+    />
   );
 }

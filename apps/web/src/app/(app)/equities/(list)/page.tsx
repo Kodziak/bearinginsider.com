@@ -1,10 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Suspense } from 'react';
 import { EquityExplorer } from '@/components/equities/equity-explorer';
 import type { Facet } from '@/components/equities/equity-filters';
-import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
-import { TableCardSkeleton } from '@/components/skeletons/parts';
+import { EquitiesHeader, EquitiesSkeleton } from '@/components/skeletons/equities';
 import { Card } from '@/components/ui';
 import { getEquities, getEquityGroups } from '@/lib/equities';
 import { getPriceIndex } from '@/lib/equity-prices';
@@ -55,26 +53,8 @@ export default function EquitiesPage() {
           about: 'Tokenized stocks and ETFs',
         })}
       />
-      <PageHeader
-        title="Tokenized equities"
-        exports={false}
-        subtitle="Tokenized stocks and funds from xStocks, Robinhood, Coinbase and Ondo"
-        actions={
-          <Link href="/equities/actions" className={BUTTON_SECONDARY}>
-            Corporate actions
-          </Link>
-        }
-      />
-      <Suspense
-        fallback={
-          <TableCardSkeleton
-            label="Loading tokenized equities"
-            h={[1800, 1500, 1400, 1300]}
-            filter={[200, 120, 96, 96]}
-            rowH={[104, 80, 72, 72]}
-          />
-        }
-      >
+      <EquitiesHeader />
+      <Suspense fallback={<EquitiesSkeleton />}>
         <Body />
       </Suspense>
     </div>

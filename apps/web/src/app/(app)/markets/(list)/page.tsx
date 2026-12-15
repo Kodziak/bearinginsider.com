@@ -34,6 +34,7 @@ import { getEulerMarkets } from '@/lib/markets';
 import { chainLabel, usd } from '@/lib/format';
 import { tokenLogo } from '@/lib/logos';
 import { MARKET_FLOOR_USD, getMorpho } from '@/lib/morpho';
+import { PAGE_HEADS } from '@/lib/page-heads';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
@@ -56,11 +57,7 @@ export default function MarketsPage({ searchParams }: PageProps<'/markets'>) {
           about: 'Lending markets that take tokenized yield products as collateral',
         })}
       />
-      <PageHeader
-        title="Lending markets"
-        exports={false}
-        subtitle="Aave v3, SparkLend, Tydro and Euler reserves, Compound v3 markets, and Morpho markets that use a tracked product"
-      />
+      <PageHeader {...PAGE_HEADS.markets} exports={false} />
       <Suspense fallback={<MorphoMarketsSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>

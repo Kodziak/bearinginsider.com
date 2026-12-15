@@ -1,5 +1,6 @@
 'use client';
 
+import { COMPARE_MAX } from '@/lib/page-heads';
 import { Check, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -7,7 +8,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 
 const KEY = 'bearing:compare';
 const EVENT = 'bearing:compare-change';
-const MAX = 4;
+const MAX = COMPARE_MAX;
 const EMPTY: string[] = [];
 
 let cache: { raw: string | null; list: string[] } = { raw: null, list: EMPTY };

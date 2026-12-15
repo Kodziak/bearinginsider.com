@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { EventFeed } from '@/components/changes/event-feed';
 import { BUTTON_PRIMARY, PageHeader } from '@/components/page-header';
+import { PAGE_HEADS } from '@/lib/page-heads';
 import { LoadingCard, TableBone } from '@/components/skeleton';
 import { Avatar, Card, CardHeader } from '@/components/ui';
 import { WatchToggle } from '@/components/watch-toggle';
@@ -31,11 +32,7 @@ export const metadata: Metadata = {
 export default function WatchlistPage({ searchParams }: PageProps<'/watchlist'>) {
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
-      <PageHeader
-        title="Watchlist"
-        exports={false}
-        subtitle="Products you saved and what changed on them. Kept in this browser, no account"
-      />
+      <PageHeader {...PAGE_HEADS.watchlist} exports={false} />
       <Suspense
         fallback={
           <LoadingCard label="Loading your watchlist">
