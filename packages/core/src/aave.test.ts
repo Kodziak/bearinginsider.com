@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  AAVE_MARKETS,
   aaveEModeSchema,
+  debtCeilingToUsd,
   aaveSnapshotSchema,
   bonusToRatio,
   bpsToRatio,
@@ -142,5 +144,49 @@ describe('e-mode', () => {
         borrowable: false,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('more than Tydro', () => {
+  test('a Tydro-only snapshot stored before market keys still parses', () => {
+    // Shape of an aave:markets row from before AAVE_MARKETS: no key, name, failed or debt ceiling.
+    const old = {
+      fetchedAt: '2026-12-14T10:40:00.000Z',
+      markets: [
+        {
+          protocol: 'tydro',
+          chainId: 57073,
+          pool: '0x2816cf15F6d2A220E789aA011D5EE4eB6c47FEbA',
+          addressesProvider: '0x4172E6aAEC070ACB31aaCE343A58c93E4C70f44D',
+          dataProvider: '0x1',
+          oracle: '0x2',
+          blockNumber: 1,
+          blockTimestamp: 1,
+          totalSuppliedUsd: 1,
+          totalBorrowedUsd: 0,
+          reserves: [],
+        },
+      ],
+      earn: [],
+    };
+    const parsed = aaveSnapshotSchema.safeParse(old);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.markets[0]?.key).toBeUndefined();
+    expect(parsed.data?.failed).toBeUndefined();
+  });
+
+  test('the reviewed pool list: unique keys, Tydro first, sourced addresses', () => {
+    const keys = AAVE_MARKETS.map((m) => m.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(AAVE_MARKETS[0]?.protocol).toBe('tydro');
+    for (const m of AAVE_MARKETS.filter((x) => x.protocol !== 'tydro')) {
+      expect(m.sourceUrl).toMatch(/^https:\/\/github\.com\//);
+      expect(m.pool).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    }
+  });
+
+  test('isolation-mode debt ceiling is stored in cents; 0 is not isolated', () => {
+    expect(debtCeilingToUsd(0n)).toBeNull();
+    expect(debtCeilingToUsd(500_000_000n)).toBe(5_000_000);
   });
 });

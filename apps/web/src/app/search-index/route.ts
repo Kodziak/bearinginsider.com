@@ -1,4 +1,5 @@
-import { getAave } from '@/lib/aave';
+import { getAaveMarkets } from '@/lib/aave';
+import { getCompound } from '@/lib/compound';
 import { assetOptions, routeHref } from '@/lib/asset-routes';
 import { familyOf, getRoutes } from '@/lib/routes';
 import { statedApy } from '@/lib/house-apy';
@@ -18,7 +19,7 @@ const PAGES: [string, string, string][] = [
   ['/vaults', 'Vaults', 'Every tracked product with TVL, APY and curator'],
   ['/vaults?view=yield', 'Yield breakdown', 'Base APY and incentives by vault'],
   ['/compare', 'Compare', 'Compare vaults side by side'],
-  ['/markets', 'Markets', 'Morpho markets and Tydro reserves'],
+  ['/markets', 'Markets', 'Morpho, Euler, Aave, SparkLend, Compound and Tydro lending markets'],
   ['/equities', 'Equities', 'Tokenized stocks and funds by issuer'],
   [
     '/equities/actions',
@@ -45,10 +46,11 @@ const PAGES: [string, string, string][] = [
  * opens. Ordered by weight (TVL) inside each kind so ties in the match score keep the big ones first.
  */
 export async function GET() {
-  const [u, morpho, aave, eq, routes] = await Promise.all([
+  const [u, morpho, pools, compound, eq, routes] = await Promise.all([
     getUniverse(),
     getMorpho(),
-    getAave(),
+    getAaveMarkets().catch(() => []),
+    getCompound().catch(() => null),
     getEquityGroups().catch(() => null),
     getRoutes().catch(() => null),
   ]);
@@ -96,7 +98,7 @@ export async function GET() {
   const vaults = u.vaults.toSorted((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
   const curators = new Map<string, { n: number; tvl: number }>();
   for (const v of vaults) {
-    const addrs = [v.morpho, v.lagoon, v.euler, v.atoma, v.earn, v.upshift, v.nest]
+    const addrs = [v.morpho, v.lagoon, v.euler, v.atoma, v.earn, v.upshift, v.nest, v.onchain]
       .map((x) => (x as { address?: unknown } | undefined)?.address)
       .filter((a): a is string => typeof a === 'string');
     items.push({
@@ -166,15 +168,28 @@ export async function GET() {
     });
   }
 
-  for (const r of aave?.reserves ?? []) {
+  for (const p of pools)
+    for (const r of p.reserves) {
+      items.push({
+        k: 'market',
+        l: r.symbol,
+        s: `${p.platform === 'tydro' ? 'Tydro' : p.name} reserve · ${chainLabel(r.chainId)}`,
+        h: `/markets/aave/${r.id}`,
+        i: tokenLogo(r.chainId, r.asset),
+        a: initials(r.symbol),
+        x: [r.id, r.asset].join(' ').toLowerCase(),
+      });
+    }
+
+  for (const m of compound?.markets ?? []) {
     items.push({
       k: 'market',
-      l: r.symbol,
-      s: `Tydro reserve · ${chainLabel(r.chainId)}`,
-      h: `/markets/aave/${r.id}`,
-      i: tokenLogo(r.chainId, r.asset),
-      a: initials(r.symbol),
-      x: r.id.toLowerCase(),
+      l: m.label,
+      s: `Compound v3 market · ${chainLabel(m.chainId)}`,
+      h: `/markets/compound/${m.id}`,
+      i: tokenLogo(m.chainId, m.base.address),
+      a: initials(m.base.symbol),
+      x: [m.id, m.symbol, m.base.address].join(' ').toLowerCase(),
     });
   }
 

@@ -143,6 +143,99 @@ export const PROVIDERS: Record<
       'Left out: vaults under $100K TVL. Their count and TVL are on this page',
     ],
   },
+  sky: {
+    name: 'Sky',
+    role: 'Savings rate on USDS, set by Sky governance',
+    url: 'https://sky.money',
+    about:
+      'Sky issues the USDS stablecoin. sUSDS is an ERC-4626 vault on Ethereum: deposit USDS, hold sUSDS, whose value grows at the Sky Savings Rate (ssr) that Sky governance sets. Sky’s docs state no fees on this route. sUSDS on other chains is bridged from Ethereum and is not counted again.',
+    dataSources: [
+      'Share price, supply and TVL: sUSDS contract on Ethereum (convertToAssets, totalSupply), read at one finalized block, hourly',
+      'Current rate: ssr() on the sUSDS contract, a per-second rate compounded to a year, shown apart from the 30-day APY',
+      'APY: realised 30-day change of the share price, from daily archive reads (last block before 00:00 UTC)',
+      'USD price of USDS: Chainlink USDS/USD on Ethereum',
+      'Address: Sky chainlog (chainlog.sky.money), confirmed on-chain',
+    ],
+  },
+  ethena: {
+    name: 'Ethena',
+    role: 'Synthetic dollar; sUSDe is staked USDe',
+    url: 'https://ethena.fi',
+    about:
+      'Staking Ethena’s USDe gives sUSDe, an ERC-4626 token on Ethereum whose value rises as protocol revenue (staked ETH income and the funding and basis spread) is paid in every 8 hours and vests over 8 hours. Unstaking has a cooldown that Ethena’s docs put at 1 to 7 days, set by governance.',
+    dataSources: [
+      'Share price, supply and TVL: sUSDe staking contract on Ethereum, hourly at one finalized block',
+      'Cooldown: cooldownDuration() on the staking contract (read 0 seconds on 2026-12-15, while Ethena’s docs say 1 to 7 days; both are shown)',
+      'APY: realised 30-day change of the share price from daily archive reads',
+      'USD price of USDe: Chainlink USDe/USD on Ethereum',
+      'Address: Ethena docs, key addresses',
+    ],
+  },
+  spark: {
+    name: 'Spark',
+    role: 'Savings vaults (and SparkLend) funded by the Spark Liquidity Layer',
+    url: 'https://spark.fi',
+    about:
+      'Spark Savings Vaults V2 (spUSDC, spUSDT, spETH, spPYUSD) are ERC-4626 vaults whose shares grow at a vault savings rate (vsr) Spark governance sets within admin bounds. The yield is earned outside the vault: the Spark Liquidity Layer takes idle deposits into strategies and pays the rate. Withdrawals are instant up to the idle balance in the vault. sUSDC is the older V1 vault, a USDC entry to sUSDS.',
+    dataSources: [
+      'Share price, supply, idle balance: the vault contracts on Ethereum and Arbitrum, hourly',
+      'Current rate: vsr() per vault, compounded to a year',
+      'APY: realised 30-day change of the share price from daily archive reads',
+      'Addresses: Spark address registry on GitHub (commit 494f592)',
+    ],
+  },
+  maple: {
+    name: 'Maple',
+    role: 'Institutional lending pools (syrupUSDC, syrupUSDT, syrupUSDG)',
+    url: 'https://maple.finance',
+    about:
+      'Maple’s FAQ says syrup yield comes from fixed-rate, overcollateralized loans to institutional borrowers. syrup tokens are ERC-4626 pool shares on Ethereum, bridged to other chains with Chainlink CCIP. Deposits go through Maple’s router with permission checks. Withdrawals join a first-in, first-out queue that Maple says is typically processed in under 2 days and can take up to 30.',
+    dataSources: [
+      'Share price, supply and TVL: the Maple pool contracts on Ethereum, hourly',
+      'Withdrawal queue: totalShares() on each pool’s WithdrawalManagerQueue; idle cash in the pool contract (Maple also pays from strategies and repayments, not read)',
+      'APY: realised 30-day change of the share price from daily archive reads; Maple’s own boosted APY is not used',
+      'Addresses: Maple docs, smart contract integration (Ethereum mainnet)',
+    ],
+  },
+  fluid: {
+    name: 'Fluid',
+    role: 'Lending protocol; fTokens supply to Fluid Liquidity',
+    url: 'https://docs.fluid.instadapp.io',
+    about:
+      'Fluid fTokens (fUSDC, fUSDT, fGHO and others) are ERC-4626 tokens that supply to Fluid’s shared liquidity layer and earn its supply rate. Withdrawals are instant up to a withdrawal limit that expands over time, so a large exit can have to wait. We list fTokens on Ethereum and Arbitrum above $1M.',
+    dataSources: [
+      'Share price, supply and TVL: fToken contracts, hourly',
+      'Supply rate (APR), rewards rate (shown apart) and amount withdrawable now: Fluid’s LendingResolver getFTokenDetails, as deployed (verified source on Sourcify)',
+      'APY: realised 30-day change of the share price from daily archive reads',
+      'Addresses: Fluid deployments list on GitHub (fluid-contracts-public, commit 404d73f)',
+    ],
+  },
+  circle: {
+    name: 'Circle',
+    role: 'Tokenized money market fund',
+    url: 'https://www.circle.com/usyc',
+    about:
+      'USYC is the on-chain form of a Cayman fund that mainly invests in reverse repo agreements backed by U.S. government securities. It is available only to eligible non-U.S. entities after onboarding; subscriptions and redemptions settle in real time through Circle’s Teller. The price is published on-chain by an oracle. We read Ethereum only, so the TVL here is the Ethereum supply, not the fund size.',
+    dataSources: [
+      'Price: Circle’s USYC oracle on Ethereum (latestRoundData), dated by its own update time',
+      'Supply: USYC token on Ethereum; BNB Chain, Arc and Solana are not read',
+      'APY: realised 30-day change of the oracle price, read daily from archive blocks',
+      'Addresses: Circle developer docs, USYC smart contracts',
+    ],
+  },
+  centrifuge: {
+    name: 'Centrifuge',
+    role: 'Tokenized fund infrastructure (V3)',
+    url: 'https://centrifuge.io',
+    about:
+      'Centrifuge issues tokenized fund share classes, such as Janus Henderson’s Treasury fund (JTRSY) and AAA CLO fund (JAAA), on several chains. Deposits and redemptions are requests settled by the pool manager (ERC-7540). The share price is posted on-chain after each valuation. We read the Ethereum share token only, so TVL is the Ethereum part of each fund.',
+    dataSources: [
+      'Share price: the USDC vault of each share class on Ethereum (convertToAssets); the hub’s pricePoolPerShare gives the valuation time',
+      'Supply: the share token on Ethereum; other chains are not read',
+      'APY: realised 30-day change of the share price from daily archive reads',
+      'Addresses: Centrifuge public API (tokenInstances, vaults) and centrifuge/protocol env/mainnet, confirmed on-chain',
+    ],
+  },
   tydro: {
     name: 'Tydro',
     role: 'Lending market (Aave v3 fork)',
@@ -231,6 +324,13 @@ export const PROVIDER_ORDER: Provider[] = [
   'kamino',
   'upshift',
   'nest',
+  'sky',
+  'ethena',
+  'spark',
+  'maple',
+  'fluid',
+  'circle',
+  'centrifuge',
   'avant',
   'atoma',
   'tydro',
@@ -245,5 +345,12 @@ export const SNAPSHOT_PROVIDERS: Provider[] = [
   'kamino',
   'upshift',
   'nest',
+  'sky',
+  'ethena',
+  'spark',
+  'maple',
+  'fluid',
+  'circle',
+  'centrifuge',
 ];
 export type { VaultSummary };

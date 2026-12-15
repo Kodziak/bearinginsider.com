@@ -46,6 +46,8 @@ function contractOf(address: string, vaults: VaultSummary[]) {
     const own = [v.morpho, v.lagoon, v.euler, v.atoma, v.upshift].flatMap((x) =>
       x ? [{ address: x.address, chainId: x.chainId, role: 'vault' }] : [],
     );
+    if (v.onchain)
+      own.push({ address: v.onchain.address, chainId: v.onchain.chainId, role: 'share token' });
     if (v.nest)
       own.push(
         ...v.nest.chains.map((chainId) => ({

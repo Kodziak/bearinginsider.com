@@ -18,7 +18,12 @@ import {
   reserveNotes,
   utcStamp,
 } from '@/components/markets/format';
-import { PlatformLabel, PlatformMark, tydroAppUrl } from '@/components/markets/platform';
+import {
+  PLATFORM_SHORT,
+  PlatformLabel,
+  PlatformMark,
+  tydroAppUrl,
+} from '@/components/markets/platform';
 import { ListLink } from '@/components/list-return';
 import { BUTTON_SECONDARY } from '@/components/page-header';
 import { ReserveHistory } from '@/components/markets/reserve-history';
@@ -29,7 +34,14 @@ import { RateCurve } from '@/components/rate-curve';
 import { AaveReserveSkeleton } from '@/components/skeletons/aave-reserve';
 import { TokenMark } from '@/components/token-mark';
 import { Card, CardHeader, ChainTag, Pill } from '@/components/ui';
-import { aaveCurve, getReserve, getReserveHistory, type AaveReserveRow } from '@/lib/aave';
+import {
+  aaveCurve,
+  getAaveMarkets,
+  getReserve,
+  getReserveHistory,
+  type AaveReserveRow,
+} from '@/lib/aave';
+import { getCompound } from '@/lib/compound';
 import { getUniverse } from '@/lib/data';
 import { CHAIN_SHORT, chainLabel, EXPLORER, num, pct, shortAddress, usd } from '@/lib/format';
 import { pageMetadata } from '@/lib/seo';
@@ -115,9 +127,11 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
   const [hit, u] = await Promise.all([getReserve(id), getUniverse()]);
   if (!hit) notFound();
   const { data, reserve: r } = hit;
-  const [history, tbill] = await Promise.all([
-    getReserveHistory(r.chainId, r.asset),
+  const [history, tbill, pools, compound] = await Promise.all([
+    getReserveHistory(r.chainId, r.asset, r.marketKey),
     getTbill().catch(() => null),
+    getAaveMarkets(),
+    getCompound(),
   ]);
   // The T-bill is a USD benchmark: drawn only on a dollar stablecoin reserve.
   const usdReserve = /USD|DAI|GHO/i.test(r.symbol);
@@ -130,6 +144,13 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
   const status = tydroStatus(r, flags);
   const blockAt = new Date(m.blockTimestamp * 1000).toISOString();
   const old = isOld(blockAt, u.now);
+  const tydro = r.platform === 'tydro';
+  // "Tydro", "Aave v3 Core", "SparkLend": the pool this reserve sits in, in running text.
+  const venue = tydro ? 'Tydro' : data.name;
+  const venueHref = `/markets?venue=${r.platform}`;
+  const appUrl = tydro ? tydroAppUrl() : data.appUrl;
+  // We store reserve history for Tydro only (aave_reserve_samples has no market column yet).
+  const hasHistory = tydro || history.length > 0;
   const same = (a: string) => a.toLowerCase() === r.asset.toLowerCase();
   // What the data shows about this asset elsewhere on the site, each labelled by the relationship.
   const used: { key: string; href: string; name: string; relation: string }[] = [
@@ -144,7 +165,13 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
         ]
       : []),
     ...u.vaults
-      .filter((v) => v.earn && v.slug !== product?.slug && same(v.earn.assetAddress))
+      .filter(
+        (v) =>
+          v.earn &&
+          v.slug !== product?.slug &&
+          v.chains[0] === r.chainId &&
+          same(v.earn.assetAddress),
+      )
       .map((v) => ({
         key: `e-${v.slug}`,
         href: `/vaults/${v.slug}`,
@@ -161,6 +188,24 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
         name: v.name,
         relation: `Euler lending vault for ${r.symbol}, a separate market for the same asset`,
       })),
+    // The same asset in the other pools on this chain, and the Compound market lending it.
+    ...pools
+      .filter((p) => p.key !== data.key && p.market.chainId === r.chainId)
+      .flatMap((p) => p.reserves.filter((x) => same(x.asset)).map((x) => ({ p, x })))
+      .map(({ p, x }) => ({
+        key: `a-${x.id}`,
+        href: `/markets/aave/${x.id}`,
+        name: `${x.symbol} on ${p.name}`,
+        relation: `The same asset in another pool: ${usd(x.totalSuppliedUsd)} supplied`,
+      })),
+    ...(compound?.markets ?? [])
+      .filter((c) => c.chainId === r.chainId && same(c.base.address))
+      .map((c) => ({
+        key: `c-${c.id}`,
+        href: `/markets/compound/${c.id}`,
+        name: `${c.base.symbol} on Compound v3`,
+        relation: `Compound market lending the same asset`,
+      })),
   ];
 
   return (
@@ -170,12 +215,9 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
           Markets
         </ListLink>
         <ChevronRight size={14} />
-        <Link
-          href="/markets?venue=tydro"
-          className="inline-flex items-center gap-1.5 hover:text-ink"
-        >
-          <PlatformMark platform="tydro" />
-          Tydro
+        <Link href={venueHref} className="inline-flex items-center gap-1.5 hover:text-ink">
+          <PlatformMark platform={r.platform} />
+          {tydro ? 'Tydro' : PLATFORM_SHORT[r.platform]}
         </Link>
         <ChevronRight size={14} />
         <span className="inline-flex items-center gap-1.5 text-ink">
@@ -198,7 +240,8 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
               <ChainTag label={CHAIN_SHORT[r.chainId] ?? String(r.chainId)} chainId={r.chainId} />
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-muted sm:text-[16px]">
-              <PlatformLabel platform="tydro" className="text-ink" />
+              <PlatformLabel platform={r.platform} className="text-ink" />
+              {r.platform === 'aave' ? <span className="text-ink">{data.name}</span> : null}
               <span>{chainLabel(r.chainId)}</span>
               {product ? (
                 <Link
@@ -220,12 +263,12 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
         <a
-          href={tydroAppUrl()}
+          href={appUrl}
           target="_blank"
           rel="noopener noreferrer"
           className={`${BUTTON_SECONDARY} sm:ml-auto`}
         >
-          Open on Tydro <ArrowUpRight size={15} />
+          Open on {tydro ? 'Tydro' : PLATFORM_SHORT[r.platform]} <ArrowUpRight size={15} />
         </a>
       </header>
 
@@ -243,8 +286,10 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
                   </span>
                 ) : r.supplyPoints.length ? (
                   <span title={POINTS_NOTE}>+ Merkl points, not in the APY</span>
-                ) : (
+                ) : data.incentivesRead ? (
                   'No live Merkl campaign'
+                ) : (
+                  'Incentives not read for this pool'
                 )}
               </>,
             ],
@@ -297,7 +342,14 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             ({ageText(blockAt, u.now)}
             {old ? ', not refreshed since' : ''})
           </span>
-          . Source: read on-chain from Tydro&apos;s pool. Rates exclude incentives.
+          . Source: read on-chain from {tydro ? 'Tydro' : data.name}&apos;s pool. Rates exclude
+          incentives.
+          {data.carried ? (
+            <span className="text-stale">
+              {' '}
+              The latest read of this pool failed, so these figures are from this earlier block.
+            </span>
+          ) : null}
         </p>
       </div>
       {r.small ? (
@@ -370,7 +422,11 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
         <Card className="p-4 sm:p-5 lg:p-7">
           <CardHeader
             title="E-mode categories"
-            subtitle="Tydro sets the base LTV to 0 and enables collateral and borrowing per category, read on-chain from the Tydro pool"
+            subtitle={
+              tydro
+                ? 'Tydro sets the base LTV to 0 and enables collateral and borrowing per category, read on-chain from the Tydro pool'
+                : `Categories that raise the LTV for correlated assets, read on-chain from the ${data.name} pool`
+            }
           />
           <Rows
             rows={r.eModes.map((e) => [
@@ -466,82 +522,96 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
           <p className="mt-3 text-[13px] text-muted">
             More on the venue:{' '}
             <Link
-              href="/providers/tydro"
+              href={tydro ? '/providers/tydro' : venueHref}
               className="text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
             >
-              Tydro
+              {tydro ? 'Tydro' : `${PLATFORM_SHORT[r.platform]} markets`}
             </Link>
-            . Vaults that lend into Tydro on their own are not listed unless they appear here.
+            . Vaults that lend into {venue} on their own are not listed unless they appear here.
           </p>
         </Card>
       ) : (
         <p className="px-1 text-[13px] text-muted">
-          None of the products we track is this token, deposits it through Tydro, or is a lending
+          None of the products we track is this token, deposits it through {venue}, or is a lending
           vault for it on {chainLabel(r.chainId)}. More on the venue:{' '}
           <Link
-            href="/providers/tydro"
+            href={tydro ? '/providers/tydro' : venueHref}
             className="text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
           >
-            Tydro
+            {tydro ? 'Tydro' : `${PLATFORM_SHORT[r.platform]} markets`}
           </Link>
           .
         </p>
       )}
 
-      <Card className="p-4 sm:p-5 lg:p-7">
-        <CardHeader
-          title="History"
-          subtitle="Samples of this reserve on-chain: daily early on, hourly since"
-        />
-        <div className="mt-5">
-          <ReserveHistory
-            points={history}
-            optimal={r.irm?.optimalUsageRatio ?? null}
-            hideApy={r.small}
-            tbill={usdReserve && tbill ? tbill.apy : null}
-            now={history.at(-1)?.t ?? u.now}
+      {hasHistory ? (
+        <Card className="p-4 sm:p-5 lg:p-7">
+          <CardHeader
+            title="History"
+            subtitle="Samples of this reserve on-chain: daily early on, hourly since"
           />
-        </div>
-        <p className="mt-4 text-[13px] text-muted">
-          Source: read on-chain from Tydro&apos;s pool at each sample. USD uses the pool&apos;s own
-          oracle price at that time.
-          {history.length ? ` Last sample ${utcStamp(history.at(-1)!.t)}.` : ''}
+          <div className="mt-5">
+            <ReserveHistory
+              points={history}
+              optimal={r.irm?.optimalUsageRatio ?? null}
+              hideApy={r.small}
+              tbill={usdReserve && tbill ? tbill.apy : null}
+              now={history.at(-1)?.t ?? u.now}
+            />
+          </div>
+          <p className="mt-4 text-[13px] text-muted">
+            Source: read on-chain from {venue}&apos;s pool at each sample. USD uses the pool&apos;s
+            own oracle price at that time.
+            {history.length ? ` Last sample ${utcStamp(history.at(-1)!.t)}.` : ''}
+          </p>
+        </Card>
+      ) : (
+        <p className="px-1 text-[13px] text-muted">
+          History: we store samples of Tydro reserves only so far, so this page has the rates at the
+          block above and no series.
         </p>
-      </Card>
+      )}
 
-      <Card className="p-4 sm:p-5 lg:p-7">
-        <CardHeader
-          title="Incentives"
-          subtitle="Reward campaigns on Merkl, not included in the APY"
-        />
-        <Rows
-          rows={[
-            ['Supplier APR', r.incentivesApr ? pct(r.incentivesApr, 2) : 'No live campaign'],
-            [
-              'Borrower APR',
-              r.incentivesBorrowApr ? pct(r.incentivesBorrowApr, 2) : 'No live campaign',
-            ],
-            ['Supplier points', pointsLabel(r.supplyPoints) || 'No live campaign'],
-            ['Borrower points', pointsLabel(r.borrowPoints) || 'No live campaign'],
-          ]}
-        />
-        <p className="mt-3 text-[13px] text-muted">{POINTS_NOTE}</p>
-        {r.supplyPoints.length || r.borrowPoints.length ? (
-          <PointsCalculator
+      {data.incentivesRead ? (
+        <Card className="p-4 sm:p-5 lg:p-7">
+          <CardHeader
+            title="Incentives"
+            subtitle="Reward campaigns on Merkl, not included in the APY"
+          />
+          <Rows
             rows={[
-              ...r.supplyPoints.map((p) => ({ label: `Supplier ${p.name}, implied APY`, ...p })),
-              ...r.borrowPoints.map((p) => ({
-                label: `Borrower ${p.name}, implied APR offset`,
-                ...p,
-              })),
+              ['Supplier APR', r.incentivesApr ? pct(r.incentivesApr, 2) : 'No live campaign'],
+              [
+                'Borrower APR',
+                r.incentivesBorrowApr ? pct(r.incentivesBorrowApr, 2) : 'No live campaign',
+              ],
+              ['Supplier points', pointsLabel(r.supplyPoints) || 'No live campaign'],
+              ['Borrower points', pointsLabel(r.borrowPoints) || 'No live campaign'],
             ]}
           />
-        ) : null}
-        <p className="mt-3 text-[13px] text-muted">
-          Source: Merkl API (api.merkl.xyz), live campaigns on {chainLabel(r.chainId)}. A reserve
-          with no row there has none we can see; rewards outside Merkl are not tracked.
+          <p className="mt-3 text-[13px] text-muted">{POINTS_NOTE}</p>
+          {r.supplyPoints.length || r.borrowPoints.length ? (
+            <PointsCalculator
+              rows={[
+                ...r.supplyPoints.map((p) => ({ label: `Supplier ${p.name}, implied APY`, ...p })),
+                ...r.borrowPoints.map((p) => ({
+                  label: `Borrower ${p.name}, implied APR offset`,
+                  ...p,
+                })),
+              ]}
+            />
+          ) : null}
+          <p className="mt-3 text-[13px] text-muted">
+            Source: Merkl API (api.merkl.xyz), live campaigns on {chainLabel(r.chainId)}. A reserve
+            with no row there has none we can see; rewards outside Merkl are not tracked.
+          </p>
+        </Card>
+      ) : (
+        <p className="px-1 text-[13px] text-muted">
+          Incentives: reward campaigns are not read for {data.name}, so any reward this reserve pays
+          is not shown here and not in the APY.
         </p>
-      </Card>
+      )}
 
       <div className="px-1 pt-4">
         <h2 className="text-[20px] font-medium tracking-[-0.02em] text-ink">Verify the data</h2>
@@ -565,8 +635,30 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             ],
             ['Aave oracle', <Addr key="5" chainId={r.chainId} address={m.oracle} />],
             ['Pool', <Addr key="6" chainId={r.chainId} address={m.pool} />],
+            ...(tydro
+              ? []
+              : ([
+                  [
+                    'Pool addresses provider',
+                    <Addr key="7" chainId={r.chainId} address={m.addressesProvider} />,
+                  ],
+                ] satisfies [string, ReactNode][])),
           ]}
         />
+        {data.sourceUrl ? (
+          <p className="mt-3 text-[13px] text-muted">
+            Pool addresses from the{' '}
+            <a
+              href={data.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
+            >
+              {r.platform === 'spark' ? 'Spark address registry' : 'Aave address book'}
+            </a>
+            , checked on-chain on {data.checkedAt}: the addresses provider returns this pool.
+          </p>
+        ) : null}
       </Card>
 
       <section className="text-[13px] leading-relaxed text-muted">
@@ -574,8 +666,8 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
             Everything above except incentives is read on-chain at block{' '}
-            {m.blockNumber.toLocaleString('en-US')} ({utcStamp(blockAt)}) from Tydro&apos;s pool and
-            its price oracle.
+            {m.blockNumber.toLocaleString('en-US')} ({utcStamp(blockAt)}) from {venue}&apos;s pool
+            and its price oracle.
           </li>
           <li>
             APY is the pool’s annual rate compounded per second. It is the rate at the block, not an

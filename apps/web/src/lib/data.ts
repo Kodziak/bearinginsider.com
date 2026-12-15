@@ -22,6 +22,12 @@ import {
   SOLANA_CHAIN_ID,
   upshiftSnapshotSchema,
   nestSnapshotSchema,
+  ONCHAIN_VAULTS_SOURCE,
+  onchainProduct,
+  onchainSnapshotSchema,
+  type OnchainProduct,
+  type OnchainReading,
+  type OnchainSnapshot,
   nestVaultSlug,
   NEST_VAULTS_SOURCE,
   nestClosedDays,
@@ -193,6 +199,8 @@ export interface VaultSummary {
   upshift?: UpshiftFacts;
   /** Nest (Plume) vaults only: the snapshot entry from Nest's Core API. */
   nest?: NestFacts;
+  /** Savings tokens read on-chain by the onchain-vaults pipeline only. */
+  onchain?: OnchainFacts;
   /**
    * USD of tvlUsd that is shares of other products in the universe (nALPHA holds nOPAL): totals
    * leave it out so the same dollars are not counted twice. Absent when none.
@@ -268,6 +276,17 @@ export type LagoonFacts = LagoonVault & { fetchedAt: string };
 export type UpshiftFacts = UpshiftVault & { fetchedAt: string };
 
 export type NestFacts = NestVault & { fetchedAt: string };
+
+/** A savings token read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge). */
+export type OnchainFacts = OnchainReading & {
+  /** The reviewed config entry: sources, supply rule, category basis. */
+  product: OnchainProduct;
+  /** Deposit asset withdrawable now where a view gives it, the number lib terms read. */
+  liquidityAssets: number | null;
+  /** Products whose shares this one holds, with their USD, both listed here. */
+  holdsListed: { slug: string; name: string; usd: number }[];
+  fetchedAt: string;
+};
 
 export type EulerFacts = EulerVault & {
   fetchedAt: string;
@@ -411,6 +430,8 @@ export interface Universe {
   upshift: { snapshot: UpshiftSnapshot; fetchedAt: string } | null;
   /** Latest nest:vaults snapshot, null when there is none (provider then hidden). */
   nest: { snapshot: NestSnapshot; fetchedAt: string } | null;
+  /** Latest onchain:vaults snapshot, null when there is none (its providers are then hidden). */
+  onchain: { snapshot: OnchainSnapshot; fetchedAt: string } | null;
   updatedAt: string;
   /** Epoch ms the universe was computed at. Render code uses this instead of Date.now(). */
   now: number;
@@ -1005,6 +1026,79 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
   };
 }
 
+const ONCHAIN_BASE =
+  'Base is the realised 30-day change of the share price, read on-chain once a day, annualised and compounded by us. Fees taken in the price are already deducted.';
+
+/** One savings token of the onchain:vaults snapshot. `all`: every reading of the same run. */
+export function onchainSummary(
+  r: OnchainReading,
+  p: OnchainProduct,
+  all: OnchainReading[],
+  fetchedAt: string,
+): VaultSummary {
+  const points = r.history.map((h) => ({ t: h.t, nav: h.nav }));
+  const windows = seriesWindows(points);
+  const netApy = windows.d30;
+  // Shares of other products read here that sit inside this one's TVL: a wrapper holds nothing
+  // else (config `holds`), the others are balances read on-chain (`heldBy` of the held token).
+  const holdsListed = all.flatMap((o) => {
+    const q = onchainProduct(o.key);
+    if (!q || o.key === r.key) return [];
+    if (p.holds?.includes(o.key))
+      return r.tvlUsd === null ? [] : [{ slug: q.key, name: q.name, usd: r.tvlUsd }];
+    const h = o.heldBy?.find((x) => x.key === r.key);
+    return h?.usd ? [{ slug: q.key, name: q.name, usd: h.usd }] : [];
+  });
+  const held = holdsListed.reduce((s, h) => s + h.usd, 0);
+  return {
+    slug: p.key,
+    provider: p.provider,
+    name: p.name,
+    curator: null,
+    category: p.category.value,
+    chains: [p.chainId],
+    denomination: denominationOfAsset(p.asset.symbol),
+    tvlUsd: r.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'share-price-30d',
+    apyWindows: windows,
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: p.rewardsInPrice
+              ? `${ONCHAIN_BASE} The share price also carries any reward programme the protocol pays into it.`
+              : ONCHAIN_BASE,
+            source: 'share-price-30d',
+          },
+    capacityUsed: null,
+    ...(r.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    ...(held > 0 && r.tvlUsd !== null ? { tvlHeldInListedUsd: Math.min(held, r.tvlUsd) } : {}),
+    spark: points.slice(-30).map((x) => x.nav),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'on-chain',
+    onchain: {
+      ...r,
+      product: p,
+      liquidityAssets: r.liquidity?.assets ?? null,
+      holdsListed,
+      fetchedAt,
+    },
+  };
+}
+
+/**
+ * True when a product's price series starts at our first reading (or the provider's oldest one),
+ * not at the product's launch: its longest return is "since first reading", never "since launch".
+ */
+export const recordOnly = (v: VaultSummary) =>
+  Boolean(v.onchain || v.nest || v.euler || v.lagoon || v.upshift || v.kamino);
+
 /** TVL a product adds to a total: its own, less what is shares of other listed products. */
 export const countedTvl = (v: Pick<VaultSummary, 'tvlUsd' | 'tvlHeldInListedUsd'>) =>
   v.tvlUsd === null ? null : v.tvlUsd - (v.tvlHeldInListedUsd ?? 0);
@@ -1496,6 +1590,10 @@ function summaryAsOf(
   const facts =
     v.nest ?? v.kamino ?? v.lagoon ?? v.euler ?? v.upshift ?? v.accountable ?? v.atoma ?? v.earn;
   if (facts) return isoOrNull(facts.fetchedAt);
+  // As old as the price itself (a fund's valuation can be days older than the block) or the USD
+  // price of the deposit asset, whichever is older.
+  if (v.onchain)
+    return oldest(v.onchain.priceAt ?? v.onchain.blockTime, v.onchain.assetUsd?.at) ?? null;
   // TVL is on-chain amounts times the API's USD price: as old as the older of the two.
   if (v.morpho) return oldest(v.morpho.onchainAt ?? morphoFetchedAt, morphoPriceAsOf);
   const ts = v.chains
@@ -1724,6 +1822,7 @@ async function loadUniverse(): Promise<Universe> {
     kaminoSnap,
     upshiftSnap,
     nestSnap,
+    onchainSnap,
     atomaNav,
     atomaFlows,
   ] = await Promise.all([
@@ -1765,6 +1864,7 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(KAMINO_VAULTS_SOURCE, kaminoSnapshotSchema, 'KAMINO_VAULTS_FIXTURE'),
     loadSnapshot(UPSHIFT_VAULTS_SOURCE, upshiftSnapshotSchema, 'UPSHIFT_VAULTS_FIXTURE'),
     loadSnapshot(NEST_VAULTS_SOURCE, nestSnapshotSchema, 'NEST_VAULTS_FIXTURE'),
+    loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
         select address, date_trunc('day', block_time) as day,
@@ -2088,6 +2188,17 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
+  for (const r of onchainSnap?.snapshot.products ?? []) {
+    const p = onchainProduct(r.key);
+    // A failed read leaves no supply or price: nothing to show.
+    if (!p || r.tvlAsset === null) continue;
+    vaults.push(onchainSummary(r, p, onchainSnap!.snapshot.products, onchainSnap!.fetchedAt));
+    navSeriesOf.set(p.key, {
+      points: r.history.map((h) => ({ t: h.t, v: h.nav })),
+      fromLaunch: false,
+    });
+  }
+
   // Daily share prices read on-chain (Lagoon, Euler and any provider the indexer adds to
   // vault_tvl_daily; Accountable from state_samples): NAV facts, the 30d sparkline where the
   // provider gives none, and the house APY where netApy is not a realised window.
@@ -2142,6 +2253,7 @@ async function loadUniverse(): Promise<Universe> {
     kamino: kaminoSnap,
     upshift: upshiftSnap,
     nest: nestSnap,
+    onchain: onchainSnap,
     updatedAt: new Date(now).toISOString(),
     now,
   };

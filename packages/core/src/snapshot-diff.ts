@@ -437,10 +437,15 @@ export function diffSnapshots(
     const a = aaveSnapshotSchema.safeParse(prev.payload);
     const b = aaveSnapshotSchema.safeParse(cur.payload);
     if (!a.success || !b.success) return null;
-    const marketKey = (m: AaveMarket) => `${m.protocol}:${m.chainId}`;
+    // Several pools share a chain (Aave Core, Prime, EtherFi and Horizon on Ethereum): the
+    // snapshot's market key tells them apart; rows from before it existed are Tydro only.
+    const marketKey = (m: AaveMarket) => m.key ?? `${m.protocol}:${m.chainId}`;
     const before = byKey(a.data.markets, marketKey);
     for (const m of b.data.markets) {
-      const was = before.get(marketKey(m));
+      // Events are watched for Tydro only for now: the other pools have no product page to
+      // attach them to, and their slug would not tell the pools apart.
+      if (m.protocol !== 'tydro') continue;
+      const was = before.get(marketKey(m)) ?? before.get(`${m.protocol}:${m.chainId}`);
       // An empty reserve list is a failed read, not a market with nothing in it.
       if (!was || m.reserves.length === 0 || was.reserves.length === 0) continue;
       const reserves = byKey(was.reserves, (r) => r.asset.toLowerCase());

@@ -17,7 +17,7 @@ import { PROVIDER_ORDER, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'The issuers and platforms behind the tracked products: Midas, Accountable, Morpho, Lagoon, Euler, Kamino, Upshift, Nest, Avant, Atoma and Tydro, with TVL, median APY and data sources.';
+  'The issuers and platforms behind the tracked products: Midas, Accountable, Morpho, Lagoon, Euler, Kamino, Upshift, Nest, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Avant, Atoma and Tydro, with TVL, median APY and data sources.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/providers',

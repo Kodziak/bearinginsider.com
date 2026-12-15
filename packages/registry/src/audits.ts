@@ -674,4 +674,357 @@ export const PROVIDER_AUDITS: Partial<Record<Provider, ProviderAudits>> = {
       },
     ],
   },
+  // On-chain savings tokens: scope and auditor come from the report file names, all the listing gives.
+  sky: {
+    note: 'sUSDS (Savings USDS) only, from the audit folder of the susds branch of sky-ecosystem/sdai. Dates are those in the file names.',
+    checkedAt: '2026-12-15',
+    reports: [
+      {
+        scope: 'sUSDS (Savings USDS)',
+        auditor: 'ChainSecurity',
+        date: '2024-09-30',
+        reportUrl:
+          'https://github.com/sky-ecosystem/sdai/blob/susds/audit/20240930-ChainSecurity_MakerDAO_Savings_USDS_audit.pdf',
+        listedAt: 'https://github.com/sky-ecosystem/sdai/tree/susds/audit',
+      },
+      {
+        scope: 'sUSDS (Savings USDS)',
+        auditor: 'Cantina',
+        date: '2024-09-26',
+        reportUrl:
+          'https://github.com/sky-ecosystem/sdai/blob/susds/audit/20240926-cantina-report-maker-susds.pdf',
+        listedAt: 'https://github.com/sky-ecosystem/sdai/tree/susds/audit',
+      },
+    ],
+  },
+  centrifuge: {
+    note: 'Centrifuge protocol, from the docs/audits folder of centrifuge/protocol (pinned commit), which covers 2023 to 2026. Dates are the year and month in the file names; undated files and the out-of-scope folder are left out.',
+    checkedAt: '2026-12-15',
+    reports: [
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Sherlock',
+        date: '2026-11',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-11-Sherlock.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Not named (file name: FV)',
+        date: '2026-09',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-09-FV.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Sherlock',
+        date: '2026-09',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-09-Sherlock.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2026-09',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-09-burraSec.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Not named (file name: FV)',
+        date: '2026-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-08-FV.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Sherlock',
+        date: '2026-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-08-Sherlock.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (ShareManager)',
+        auditor: 'burraSec',
+        date: '2026-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-08-burraSec-ShareManager.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (v3.3)',
+        auditor: 'burraSec',
+        date: '2026-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-08-burraSec-v3.3.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (bridge)',
+        auditor: 'burraSec',
+        date: '2026-07',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-07-burraSec-bridge.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (v3.3)',
+        auditor: 'burraSec',
+        date: '2026-07',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-07-burraSec-v3.3.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (v3.3)',
+        auditor: 'yAudit',
+        date: '2026-06',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-06-yAudit-v3.3.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (onchain-pm)',
+        auditor: 'Sherlock',
+        date: '2026-04',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-04-Sherlock-onchain-pm.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (onchain-pm)',
+        auditor: 'burraSec',
+        date: '2026-04',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-04-burraSec-onchain-pm.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (onchain-pm)',
+        auditor: 'xmxanuel',
+        date: '2026-03',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-03-xmxanuel-onchain-pm.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol (deployment)',
+        auditor: 'Sherlock',
+        date: '2026-02',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-02-Sherlock-deployment.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'yAudit',
+        date: '2026-01',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2026-01-yAudit.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Sherlock (Blackthorn)',
+        date: '2025-12',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-12-Sherlock-Blackthorn.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'xmxanuel',
+        date: '2025-12',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-12-xmxanuel.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2025-10',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-10-burraSec.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'yAudit',
+        date: '2025-10',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-10-yAudit.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2025-09',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-09-burraSec.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Cantina',
+        date: '2025-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-08-Cantina.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2025-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-08-burraSec.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'xmxanuel',
+        date: '2025-07',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-07-xmxanuel.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'yAudit',
+        date: '2025-07',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-07-yAudit.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Cantina',
+        date: '2025-05',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-05-Cantina.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2025-05',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-05-burraSec.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Recon',
+        date: '2025-04',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-04-Recon.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2025-04',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-04-burraSec-1.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'burraSec',
+        date: '2025-04',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-04-burraSec-2.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'xmxanuel',
+        date: '2025-03',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-03-xmxanuel.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Cantina',
+        date: '2025-02',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2025-02-Cantina.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Spearbit',
+        date: '2024-08',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2024-08-Spearbit.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Cantina',
+        date: '2023-10',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2023-10-Cantina.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'Code4rena',
+        date: '2023-09',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2023-09-Code4rena.md',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+      {
+        scope: 'Centrifuge protocol',
+        auditor: 'SRLabs',
+        date: '2023-09',
+        reportUrl:
+          'https://github.com/centrifuge/protocol/blob/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits/2023-09-SRLabs.pdf',
+        listedAt:
+          'https://github.com/centrifuge/protocol/tree/98c2e4b5e07d8e24340f6cf58f88fbfdcb8097c6/docs/audits',
+      },
+    ],
+  },
 };

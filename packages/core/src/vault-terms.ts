@@ -97,6 +97,78 @@ export const UPSHIFT_REVIEWED_LAG: Record<string, ReviewedExit> = {
   },
 };
 
+/**
+ * On-chain savings tokens: exit facts by provider (or product key, which wins), each read from the
+ * source named. 'liquidity' terms apply only while the product's liquidity view is above zero.
+ */
+export const ONCHAIN_REVIEWED_EXIT: Record<
+  string,
+  ReviewedExit & { access?: AccessTerm; accessBasis?: string; whileLiquid?: boolean }
+> = {
+  sky: {
+    exit: 'instant',
+    basis:
+      'sUSDS contract (SUsds.sol): maxWithdraw is the holder’s whole balance, no queue or cooldown; Sky docs: no fees on this route',
+    source: 'https://github.com/sky-ecosystem/sdai/blob/susds/src/SUsds.sol',
+    checkedAt: '2026-12-15',
+    access: 'permissionless',
+    accessBasis: 'sUSDS contract: deposit and mint have no allowlist',
+  },
+  ethena: {
+    // Contract and docs disagree, so the longer of the two is the term (as for Upshift Stellar).
+    days: 7,
+    basis:
+      'Ethena docs: the unstaking cooldown is dynamic, currently 1 to 7 days, set by governance; the staking contract’s cooldownDuration() read 0 on 2026-12-15',
+    source: 'https://docs.ethena.fi/video-guides/how-to-stake-usde',
+    checkedAt: '2026-12-15',
+  },
+  spark: {
+    exit: 'instant',
+    whileLiquid: true,
+    basis:
+      'Spark docs: withdrawals are instant up to the idle balance in the vault; larger ones go through the Savings Vault Intents flow',
+    source: 'https://docs.spark.finance/dev/savings/spark-vaults-v2',
+    checkedAt: '2026-12-15',
+    access: 'permissionless',
+    accessBasis: 'Spark Vault V2 contract: maxDeposit is unlimited and deposit has no role check',
+  },
+  maple: {
+    days: 30,
+    basis:
+      'Maple docs: withdrawal requests join a first-in, first-out queue, typically processed in under 2 days, up to 30 days depending on liquidity',
+    source: 'https://docs.maple.finance/integrate/ethereum-mainnet/smart-contract-integration',
+    checkedAt: '2026-12-15',
+    access: 'gated',
+    accessBasis:
+      'Maple docs: deposits go through SyrupRouter with authorization by PoolPermissionManager',
+  },
+  fluid: {
+    exit: 'instant',
+    whileLiquid: true,
+    basis:
+      'Fluid: withdrawals are instant up to the amount withdrawable under Fluid Liquidity’s withdrawal limit, which expands over time',
+    source: 'https://docs.fluid.instadapp.io/fluid-integration/lending/read/lending-tokens.html',
+    checkedAt: '2026-12-15',
+  },
+  circle: {
+    exit: 'instant',
+    basis:
+      'Circle: subscriptions and redemptions settle atomically in real time (T+0) through the Teller, for eligible onboarded holders',
+    source: 'https://developers.circle.com/tokenized/usyc/overview',
+    checkedAt: '2026-12-15',
+    access: 'kyc',
+    accessBasis:
+      'Circle: USYC is available only to entities that are not U.S. Persons (Regulation S), and eligibility restrictions apply',
+  },
+};
+
+/** Products whose provider entry above does not apply: sUSDC is Spark Vault V1, not V2. */
+const ONCHAIN_NOT_REVIEWED = new Set(['spark-susdc']);
+const onchainReviewed = (v: TermsInput) =>
+  v.onchain && !ONCHAIN_NOT_REVIEWED.has(v.onchain.key)
+    ? (ONCHAIN_REVIEWED_EXIT[v.onchain.key] ?? ONCHAIN_REVIEWED_EXIT[v.provider])
+    : undefined;
+
 /** Days to the exit bucket they fit in (same buckets as a cooldown). */
 const daysTerm = (days: number) => cooldownTerm(Math.round(days * DAY_S));
 
@@ -161,6 +233,12 @@ export interface TermsInput {
     cash: number | null;
     supplyCap: number | null;
   };
+  /**
+   * On-chain savings tokens (onchain-vaults: Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge):
+   * the product key, the liquidity a view gives for exit (null: none read) and a cooldown read
+   * from the contract (Ethena).
+   */
+  onchain?: { key: string; liquidityAssets: number | null; cooldownSeconds: number | null };
 }
 
 export interface TermsContext {
@@ -281,6 +359,15 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
         }
       : unknown;
   }
+  if (v.onchain) {
+    const r = onchainReviewed(v);
+    if (!r) return unknown;
+    if (r.whileLiquid && !((v.onchain.liquidityAssets ?? 0) > 0)) return unknown;
+    const exit = r.exit ?? (r.days !== undefined ? daysTerm(r.days) : 'unknown');
+    return exit === 'unknown'
+      ? unknown
+      : { exit, exitBasis: `${r.basis} (checked ${r.checkedAt})` };
+  }
   if (v.morpho) {
     const w = v.morpho.withdrawableAssets;
     return w !== null && w > 0
@@ -335,6 +422,10 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
       access: 'kyc',
       accessBasis: 'Midas primary minting and redemption need Midas onboarding (KYC)',
     };
+  if (v.onchain) {
+    const r = onchainReviewed(v);
+    if (r?.access) return { access: r.access, accessBasis: r.accessBasis ?? null };
+  }
   return { access: 'unknown', accessBasis: null };
 }
 
@@ -375,6 +466,12 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
       statusBasis: 'Euler API: below the supply cap (pause state is not read)',
     };
   if (v.atoma) return { status: 'open', statusBasis: 'Vault contract: not paused, below its cap' };
+  if (v.onchain && v.provider === 'spark' && onchainReviewed(v))
+    return {
+      status: 'open',
+      statusBasis:
+        'Spark docs: the Vault V2 contract has no pause; its maxDeposit is unlimited (contract)',
+    };
   if (v.upshift)
     return {
       status: 'open',

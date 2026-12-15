@@ -4,7 +4,7 @@
     "title": "BearingInsider API",
     "version": "1.0.0",
     "summary": "Read-only facts about tokenized yield products and lending markets.",
-    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.7.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
+    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.8.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
     "license": {
       "name": "Free to use with attribution",
       "url": "https://bearinginsider.com/docs/api#attribution"
@@ -73,6 +73,13 @@
                 "kamino",
                 "upshift",
                 "nest",
+                "sky",
+                "ethena",
+                "spark",
+                "maple",
+                "fluid",
+                "circle",
+                "centrifuge",
                 "tydro"
               ]
             }
@@ -738,6 +745,13 @@
                 "kamino",
                 "upshift",
                 "nest",
+                "sky",
+                "ethena",
+                "spark",
+                "maple",
+                "fluid",
+                "circle",
+                "centrifuge",
                 "tydro"
               ]
             }
@@ -863,6 +877,13 @@
                 "kamino",
                 "upshift",
                 "nest",
+                "sky",
+                "ethena",
+                "spark",
+                "maple",
+                "fluid",
+                "circle",
+                "centrifuge",
                 "tydro"
               ]
             }
@@ -1464,6 +1485,13 @@
               "kamino",
               "upshift",
               "nest",
+              "sky",
+              "ethena",
+              "spark",
+              "maple",
+              "fluid",
+              "circle",
+              "centrifuge",
               "tydro"
             ],
             "description": "Provider that issues or runs the product."
@@ -3302,6 +3330,13 @@
               "kamino",
               "upshift",
               "nest",
+              "sky",
+              "ethena",
+              "spark",
+              "maple",
+              "fluid",
+              "circle",
+              "centrifuge",
               "tydro"
             ],
             "description": "Provider that issues or runs the product."
@@ -5755,6 +5790,13 @@
                 "kamino",
                 "upshift",
                 "nest",
+                "sky",
+                "ethena",
+                "spark",
+                "maple",
+                "fluid",
+                "circle",
+                "centrifuge",
                 "tydro"
               ]
             },
@@ -5854,6 +5896,13 @@
               "kamino",
               "upshift",
               "nest",
+              "sky",
+              "ethena",
+              "spark",
+              "maple",
+              "fluid",
+              "circle",
+              "centrifuge",
               "tydro"
             ],
             "description": "Provider id."

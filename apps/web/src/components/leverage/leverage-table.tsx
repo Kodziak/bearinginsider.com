@@ -9,7 +9,7 @@ import type { LeverageRow } from '@/lib/leverage';
 import { MetricLabel } from '../metric-label';
 import { fmtApy } from '../markets/format';
 import { SortTh, useSort, type SortValue } from '../sortable';
-import { PlatformMark } from '../markets/platform';
+import { PLATFORM_SHORT, PlatformMark } from '../markets/platform';
 import { ChainTag } from '../ui';
 import { Controls, DEFAULT_PARAMS, LEVERAGE_VALUES, type LeverageParams } from './controls';
 import {
@@ -182,7 +182,8 @@ export function LeverageTable({
   const protocols = useMemo(
     () => [
       ...new Map(
-        rows.map((r) => [r.protocol, { id: r.protocol, label: r.protocolLabel }]),
+        // One menu entry per platform: Aave rows carry their pool's name ("Aave v3 Core").
+        rows.map((r) => [r.protocol, { id: r.protocol, label: PLATFORM_SHORT[r.protocol] }]),
       ).values(),
     ],
     [rows],
@@ -471,7 +472,11 @@ export function LeverageTable({
       {/* How the net APY on screen was worked out, under the numbers. */}
       <p className="border-t border-rule px-4 py-3.5 text-[13px] leading-relaxed text-muted sm:px-5 lg:px-7">
         {mode === 'worst'
-          ? 'Net APY uses the higher of the borrow APY at each market’s snapshot and its stored average (7 days on Morpho, 30 days on Tydro), so a rate that has just dropped does not flatter the result. Euler has no stored history, so those rows use the snapshot rate.'
+          ? `Net APY uses the higher of the borrow APY at each market’s snapshot and its stored average (7 days on Morpho, 30 days on Tydro), so a rate that has just dropped does not flatter the result. ${
+              rows.some((r) => ['aave', 'spark', 'compound'].includes(r.protocol))
+                ? 'Euler, the Aave v3 pools on Ethereum, SparkLend and Compound have no stored history, so those rows use the snapshot rate.'
+                : 'Euler has no stored history, so those rows use the snapshot rate.'
+            }`
           : 'Net APY uses the borrow APY at each market’s snapshot only.'}{' '}
         Collateral APY is a trailing figure; borrow APY on a market near full utilization can move
         within hours.
@@ -818,9 +823,11 @@ function Row({
             ? 'Morpho has one limit: the LLTV. It is both the most you can borrow and the level at which liquidation starts.'
             : r.protocol === 'euler'
               ? 'Borrow LTV is the most you can borrow; the liquidation LTV is where liquidation starts. As the Euler vault’s governor set them for this collateral.'
-              : r.eMode
-                ? `Tydro e-mode category “${r.eMode}”: its LTV is the most you can borrow, its liquidation threshold is where liquidation starts. Only collateral and debt the category lists qualify.`
-                : 'Max LTV is the most you can borrow; the liquidation threshold is where liquidation starts. Tydro reserve parameters.'
+              : r.protocol === 'compound'
+                ? 'Borrow collateral factor is the most you can borrow; past the liquidation collateral factor the position can be absorbed. As the Comet stores them for this collateral.'
+                : r.eMode
+                  ? `${r.protocolLabel} e-mode category “${r.eMode}”: its LTV is the most you can borrow, its liquidation threshold is where liquidation starts. Only collateral and debt the category lists qualify.`
+                  : `Max LTV is the most you can borrow; the liquidation threshold is where liquidation starts. ${r.protocolLabel} reserve parameters.`
         }
       >
         {pct(r.maxLtv, 1)}

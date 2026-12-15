@@ -15,6 +15,7 @@ export function tableRow(v: VaultSummary): VaultSummary {
     kamino: _kamino,
     upshift,
     nest: _nest,
+    onchain: _onchain,
     accountable,
     atoma: _atoma,
     earn,

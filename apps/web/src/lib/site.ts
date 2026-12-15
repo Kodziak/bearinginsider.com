@@ -19,7 +19,7 @@ export const METHODOLOGY_PUBLIC = true;
 export const SITE_NAME = 'BearingInsider';
 export const SITE_TAGLINE = 'Tokenized yield, with the facts beside the number';
 export const SITE_DESCRIPTION =
-  'Free, read-only dashboard for tokenized yield: APY against 3-month T-bills, TVL, incentives, curators, lending markets, contracts, oracles and incidents for Midas, Accountable, Morpho, Avant, Atoma, Lagoon, Euler, Kamino, Upshift and Nest (Plume) products and Tydro markets on Ethereum, Arbitrum, Monad and Ink.';
+  'Free, read-only dashboard for tokenized yield: APY against 3-month T-bills, TVL, incentives, curators, lending markets, contracts, oracles and incidents for Morpho, Midas, Accountable, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Upshift, Nest (Plume), Euler, Lagoon, Kamino, Avant and Atoma products, and Aave, SparkLend, Compound and Tydro markets.';
 
 /** The operator named in the footer, the terms and the privacy policy. */
 export const COMPANY = {

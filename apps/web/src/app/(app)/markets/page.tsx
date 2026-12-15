@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import {
   MarketFilters,
+  type Venue,
   matchesAsset,
   matchesQuery,
   parseMarketQuery,
@@ -9,6 +10,8 @@ import {
   type FacetRow,
 } from '@/components/markets/market-filters';
 import {
+  fromAaveReserve,
+  fromComet,
   fromEuler,
   fromMorpho,
   fromTydro,
@@ -21,7 +24,8 @@ import { PageHeader } from '@/components/page-header';
 import { MorphoMarketsSkeleton } from '@/components/skeletons/markets';
 import { Card } from '@/components/ui';
 import { ageText, isOld, utcStamp } from '@/components/markets/format';
-import { getAave } from '@/lib/aave';
+import { getAave, getAaveMarkets, type AaveData } from '@/lib/aave';
+import { getCompound } from '@/lib/compound';
 import { getTbill } from '@/lib/benchmarks';
 import { MarketOverview } from '@/components/markets/market-overview';
 import { asOfLabel, oldest } from '@/lib/as-of';
@@ -33,11 +37,11 @@ import { MARKET_FLOOR_USD, getMorpho } from '@/lib/morpho';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'One list of lending markets on Morpho, Tydro (Aave v3 on Ink) and Euler v2, with the platform and chain of each, by supply APY, borrow APY, utilization and liquidity, with collateral and oracle facts.';
+  'One list of lending markets on Morpho, Euler v2, Aave v3 (Ethereum pools and Tydro on Ink), SparkLend and Compound v3, with the platform and chain of each, by supply APY, borrow APY, utilization and liquidity, with collateral and oracle facts.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/markets',
-  title: 'Lending markets: Morpho, Tydro and Euler rates in one list',
+  title: 'Lending rates: Morpho, Euler, Aave, Spark and Compound',
   description: DESCRIPTION,
 });
 
@@ -55,7 +59,7 @@ export default function MarketsPage({ searchParams }: PageProps<'/markets'>) {
       <PageHeader
         title="Lending markets"
         exports={false}
-        subtitle="Tydro and Euler reserves, and Morpho markets that use a tracked product"
+        subtitle="Aave v3, SparkLend, Tydro and Euler reserves, Compound v3 markets, and Morpho markets that use a tracked product"
       />
       <Suspense fallback={<MorphoMarketsSkeleton />}>
         <Body searchParams={searchParams} />
@@ -64,22 +68,38 @@ export default function MarketsPage({ searchParams }: PageProps<'/markets'>) {
   );
 }
 
+/** A non-Tydro pool is dated by the block it was read at. */
+const blockAt = (p: AaveData) => new Date(p.market.blockTimestamp * 1000).toISOString();
+
 async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['searchParams'] }) {
   const query = parseMarketQuery(await searchParams);
-  const [morpho, aave, euler, universe, tbill] = await Promise.all([
+  const [morpho, aave, euler, universe, tbill, pools, compound] = await Promise.all([
     getMorpho(),
     getAave(),
     getEulerMarkets(),
     getUniverse(),
     getTbill().catch(() => null),
+    getAaveMarkets(),
+    getCompound(),
   ]);
   const now = universe.now;
   // Tydro's figures are as of the block they were read at, which can be older than the fetch.
   const tydroAt = aave ? new Date(aave.market.blockTimestamp * 1000).toISOString() : null;
+  // The other Aave v3 style pools (Aave on Ethereum, SparkLend), each as of its own block.
+  const others = pools.filter((p) => p.platform !== 'tydro');
+  // Compound: one as-of per chain, the oldest block read there.
+  const cometAt = new Map<number, string>();
+  for (const m of compound?.markets ?? []) {
+    const at = new Date(m.blockTimestamp * 1000).toISOString();
+    const prev = cometAt.get(m.chainId);
+    if (!prev || at < prev) cometAt.set(m.chainId, at);
+  }
   const all: UnifiedMarket[] = [
     ...(morpho?.markets ?? []).map((m) => fromMorpho(m, morpho!.snapshotAt, morpho!.apiAt)),
     ...(aave?.reserves ?? []).map((r) => fromTydro(r, tydroAt!)),
     ...(euler?.rows ?? []).map((r) => fromEuler(r, euler!.snapshotAt)),
+    ...others.flatMap((p) => p.reserves.map((r) => fromAaveReserve(r, blockAt(p)))),
+    ...(compound?.markets ?? []).map(fromComet),
   ];
   // Menus count listed markets only: above the floor and with supply.
   const facets: FacetRow[] = all
@@ -118,7 +138,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     !aave && (query.venue === null || query.venue === 'tydro') ? 'Tydro' : null,
     !euler && (query.venue === null || query.venue === 'euler') ? 'Euler' : null,
   ].filter(Boolean);
-  const shown = (v: 'morpho' | 'tydro' | 'euler') => query.venue === null || query.venue === v;
+  const shown = (v: Venue) => query.venue === null || query.venue === v;
   const summary = 'border-t border-rule';
   const asOf = [
     shown('morpho') && morpho
@@ -136,15 +156,31 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
       ? { name: 'Tydro', at: tydroAt, note: 'read on-chain' }
       : null,
     shown('euler') && euler ? { name: 'Euler', at: euler.snapshotAt, note: 'vault data' } : null,
+    ...others
+      .filter((p) => shown(p.platform))
+      .map((p) => ({ name: p.name, at: blockAt(p), note: 'read on-chain' })),
+    ...(shown('compound')
+      ? [...cometAt].map(([chainId, at]) => ({
+          name: `Compound v3 on ${chainLabel(chainId)}`,
+          at,
+          note: 'read on-chain',
+        }))
+      : []),
   ].filter((x) => x !== null);
   // The totals add rows from every platform listed, so they are as old as the oldest input behind
   // them: on Morpho rows the USD prices, which are read on their own, slower schedule.
-  const has = (v: 'morpho' | 'tydro' | 'euler') => live.some((m) => m.platform === v);
+  const has = (v: Venue) => live.some((m) => m.platform === v);
   const totalsInputs = [
     has('morpho') && morpho ? { name: 'Morpho market totals', at: morpho.snapshotAt } : null,
     has('morpho') && morpho?.apiAt ? { name: 'Morpho USD prices', at: morpho.apiAt } : null,
     has('tydro') && tydroAt ? { name: 'Tydro', at: tydroAt } : null,
     has('euler') && euler ? { name: 'Euler', at: euler.snapshotAt } : null,
+    ...others
+      .filter((p) => live.some((m) => m.href.startsWith(`/markets/aave/${p.key}-`)))
+      .map((p) => ({ name: p.name, at: blockAt(p) })),
+    ...[...cometAt]
+      .filter(([chainId]) => live.some((m) => m.platform === 'compound' && m.chainId === chainId))
+      .map(([chainId, at]) => ({ name: `Compound v3 on ${chainLabel(chainId)}`, at })),
   ].filter((x) => x !== null);
   const totalsAt = oldest(...totalsInputs.map((x) => x.at));
   const totalsFrom =
@@ -255,7 +291,14 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
           borrow and the level where liquidation starts, and is fixed when the market is created.
           Tydro&rsquo;s max LTV is the most you can borrow against the asset; its liquidation
           threshold is higher. Euler&rsquo;s max borrow LTV is the highest the vault&rsquo;s
-          governor set for any accepted collateral. The label under each figure says which it is.
+          governor set for any accepted collateral.
+          {others.length
+            ? ' The Aave v3 pools and SparkLend state max LTV the way Tydro does.'
+            : ''}
+          {compound
+            ? ' On Compound v3 the figure is the highest borrow collateral factor of the collateral the market accepts; its liquidation factor is higher.'
+            : ''}{' '}
+          The label under each figure says which it is.
         </p>
         {shown('morpho') && morpho ? (
           <div className="mt-4">
@@ -338,6 +381,71 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
                 Supply and borrow APY are the current rates from each vault&rsquo;s interest rate
                 model, without rewards. Max borrow LTV is the highest borrow LTV the vault&rsquo;s
                 governor set for an accepted collateral.
+              </li>
+            </ul>
+          </div>
+        ) : null}
+        {others.some((p) => shown(p.platform)) ? (
+          <div className="mt-4">
+            <h3 className="text-[13px] font-medium text-ink">Aave v3 on Ethereum and SparkLend</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>
+                {listJoin(others.filter((p) => shown(p.platform)).map((p) => p.name))}: reserves,
+                supply, debt, rates, caps, e-mode categories and risk parameters read on-chain from
+                each pool, every pool at one block of its own (the as-of line above). Pool addresses
+                come from Aave&rsquo;s and Spark&rsquo;s address books and were checked on-chain
+                against the pool&rsquo;s addresses provider. USD values use each pool&rsquo;s own
+                oracle price.
+              </li>
+              <li>
+                Supply and borrow APY are the variable rates, compounded per second, without
+                incentives. Incentive campaigns are not read for these pools, so a reward a pool
+                pays is not shown anywhere here.
+              </li>
+              <li>
+                Listing: an inactive reserve, or a frozen or paused one with under{' '}
+                {usd(MARKET_FLOOR_USD)} supplied (a wind-down, such as an expired Pendle PT), is
+                left out; every other reserve is listed, frozen ones with their state.
+                {(() => {
+                  const out = others
+                    .filter((p) => shown(p.platform) && p.leftOut.count > 0)
+                    .map((p) => `${p.leftOut.count} in ${p.name}`);
+                  return out.length ? ` Left out now: ${listJoin(out)}.` : ' None is left out now.';
+                })()}
+              </li>
+              {others.some((p) => p.carried && shown(p.platform)) ? (
+                <li className="text-stale">
+                  Not refreshed in the latest read:{' '}
+                  {listJoin(others.filter((p) => p.carried).map((p) => p.name))}. Their rows are
+                  from the earlier block in the as-of line.
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        ) : null}
+        {shown('compound') && compound ? (
+          <div className="mt-4">
+            <h3 className="text-[13px] font-medium text-ink">Compound v3</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>
+                One row per Comet market on Ethereum and Arbitrum: the base asset is what lenders
+                supply and borrowers take. Collateral earns nothing and is not lent, so it is not in
+                supplied. Read on-chain from each Comet contract, one block per chain; addresses
+                from Compound&rsquo;s deployment files, checked on-chain.
+              </li>
+              <li>
+                Compound&rsquo;s app shows APR. Here the same per-second rates are compounded to an
+                APY so they compare with the other platforms; each market page shows both. COMP
+                rewards are not read and not included.
+              </li>
+              <li>
+                USD values use the Comet&rsquo;s own price feeds. The WETH, wstETH and WBTC markets
+                price in their base asset, so their USD figures use the price the USDC Comet on the
+                same chain uses for that token, at the same block. A collateral with a supply cap of
+                0 takes no new supply and is not counted as open.
+                {compound.leftOut
+                  ? ` ${compound.leftOut} ${compound.leftOut === 1 ? 'market' : 'markets'} with supply paused and under ${usd(MARKET_FLOOR_USD)} supplied left out.`
+                  : ''}
               </li>
             </ul>
           </div>

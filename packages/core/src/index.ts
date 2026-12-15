@@ -30,3 +30,5 @@ export * from './nest';
 export * from './equity-issuers';
 export * from './upshift-history';
 export * from './xstocks';
+export * from './compound';
+export * from './onchain-vaults';

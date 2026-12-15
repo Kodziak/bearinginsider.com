@@ -2,7 +2,7 @@ import { headlineApy } from './vault-position';
 import { getTbill } from './benchmarks';
 import { getUniverse, type VaultSummary } from './data';
 import { signed, CATEGORY_LABEL, chainLabel, pct, usd } from './format';
-import { getReserve } from './aave';
+import { getReserve, poolReserveSeo } from './aave';
 import { getMarket, type MorphoMarket } from './morpho';
 import { PROVIDERS } from './providers';
 import { clip } from './seo';
@@ -121,6 +121,17 @@ export async function getReserveSeo(id: string): Promise<ReserveSeo | null> {
   const hit = await getReserve(id);
   if (!hit) return null;
   const r = hit.reserve;
+  if (r.platform !== 'tydro') {
+    // Aave v3 on Ethereum and SparkLend: the pool's own name, dated by the block it was read at.
+    const s = poolReserveSeo(hit.data, r, chainLabel(r.chainId), { pct, usd });
+    return {
+      symbol: r.symbol,
+      title:
+        s.title.length <= TITLE_MAX ? s.title : clip(`${r.symbol} on ${hit.data.name}`, TITLE_MAX),
+      description: clip(s.description, DESC_MAX),
+      snapshotAt: new Date(hit.data.market.blockTimestamp * 1000).toISOString(),
+    };
+  }
   const title =
     [
       `${r.symbol} on Tydro (Ink): supply and borrow rates`,

@@ -182,18 +182,22 @@ export function FilterBar({
           ['upshift', 'Upshift'],
           ['nest', 'Nest (Plume)'],
           ['kamino', 'Kamino'],
+          ['sky', 'Sky'],
+          ['ethena', 'Ethena'],
+          ['spark', 'Spark'],
+          ['maple', 'Maple'],
+          ['fluid', 'Fluid'],
+          ['circle', 'Circle'],
+          ['centrifuge', 'Centrifuge'],
           ['tydro', 'Tydro'],
         ] as const
       )
         .filter(
           ([id]) =>
-            (id !== 'atoma' &&
-              id !== 'lagoon' &&
-              id !== 'euler' &&
-              id !== 'upshift' &&
-              id !== 'nest' &&
-              id !== 'kamino' &&
-              id !== 'tydro') ||
+            id === 'midas' ||
+            id === 'accountable' ||
+            id === 'morpho' ||
+            id === 'avant' ||
             vaults.some((v) => v.provider === id),
         )
         .map(([id, name]) => ({

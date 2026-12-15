@@ -152,7 +152,15 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
               sort={sort}
               k="risk"
               align="end"
-              title="The loan-to-value limit each platform states: LLTV on Morpho, max LTV on Tydro, max borrow LTV on Euler. The label under each figure says which."
+              title={`The loan-to-value limit each platform states: LLTV on Morpho, max LTV on Tydro${
+                rows.some((m) => m.platform === 'aave' || m.platform === 'spark')
+                  ? ', Aave and SparkLend'
+                  : ''
+              }, max borrow LTV on Euler${
+                rows.some((m) => m.platform === 'compound')
+                  ? ', borrow collateral factor on Compound'
+                  : ''
+              }. The label under each figure says which.`}
               className={`hidden ${TH} ${SHOW.risk}`}
             >
               LTV limit

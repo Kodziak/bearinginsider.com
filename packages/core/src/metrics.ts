@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.7.0';
+export const METHODOLOGY_VERSION = '1.8.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.8.0',
+    date: '2026-12-15',
+    changes: [
+      'Added savings tokens read on-chain: Sky sUSDS, Ethena sUSDe, Spark Savings, Maple syrup pools, Fluid fTokens (Ethereum and Arbitrum), Circle USYC and the Centrifuge funds JTRSY and JAAA (Ethereum supply). TVL is supply × share price × the deposit asset’s USD price; a product whose deposit asset has no USD price has no TVL in USD and stays out of totals. Net APY is the realised 30-day change of the share price. Our daily readings start on 8 November 2026, so totals step up there.',
+      'Shares of one of these tokens held by another listed one (sUSDS in Spark’s vaults) are counted once, in the token that issued them.',
+    ],
+  },
   {
     version: '1.7.0',
     date: '2026-12-15',
@@ -184,7 +192,7 @@ const defs = {
     label: 'TVL',
     definition: 'The USD value of the tokens held by depositors in one product.',
     formula:
-      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
     unit: 'USD',
     sources: [
       {
@@ -261,6 +269,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail:
           'tvl per vault from api.nest.credit/v1/vaults/tvl (USD, one reading per UTC day), every 6 hours. Where a vault holds shares of another listed Nest vault (positions endpoint), totals leave those dollars out so they are counted once.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
+        detail:
+          'totalSupply and convertToAssets of one share, read on-chain at one block every hour (USYC: its price oracle; Centrifuge funds: the fund’s vault contract), × the deposit asset’s USD price (Chainlink, else our stored fallback price).',
       },
     ],
     caveats: [
@@ -353,7 +367,7 @@ const defs = {
     label: 'Share price / NAV',
     definition: 'The value of one token or share, in the unit the product is quoted in.',
     formula:
-      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift and Nest: the share price each source gives (see Sources), one point per UTC day.',
+      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
     unit: 'quote unit per token',
     window: 'One point per UTC day',
     sources: [
@@ -406,6 +420,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail: 'Daily share price on Plume (USD per share).',
       },
+      {
+        kind: 'on-chain',
+        scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
+        detail:
+          'Share price from the contract at the last block before 00:00 UTC each day, in the deposit asset.',
+      },
     ],
     caveats: [
       'Midas NAV is the price the issuer’s feed publishes. We do not verify it against the underlying assets.',
@@ -443,6 +463,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail: 'Daily share price on Plume, compounded by us.',
       },
+      {
+        kind: 'on-chain',
+        scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
+        detail:
+          'Share price from the contract at the last block before 00:00 UTC each day, compounded by us.',
+      },
     ],
     caveats: [
       'A product without a share price or NAV series we can measure has no 30-day APY. Its provider’s figure is shown apart, labelled with how it is measured, and it is left out of rankings and medians.',
@@ -457,10 +483,10 @@ const defs = {
     definition:
       'The annualised yield after fees as each source defines it, without rewards except where the source counts them itself (Accountable). Shown as the provider’s figure; rankings use the 30-day APY instead.',
     formula:
-      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
+      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
     unit: 'percent per year',
     window:
-      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest: 30 days.',
+      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest: 30 days. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
     sources: [
       {
         kind: 'derived',
@@ -523,6 +549,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail:
           'Daily share price on Plume from api.nest.credit/v1/vaults/{slug}/price-history (our own 30-day growth, compounded). Nest’s navApy and compositionApy are kept as a cross-check.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
+        detail:
+          'Share price from the contract at the last block before 00:00 UTC each day (our own 30-day growth, compounded).',
       },
     ],
     caveats: [

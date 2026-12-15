@@ -28,6 +28,7 @@ import {
 } from '@/lib/overview';
 import { PROVIDERS } from '@/lib/providers';
 import { rankable } from '@/lib/rankable';
+import { getCompound } from '@/lib/compound';
 import { pageMetadata } from '@/lib/seo';
 import { getTerms } from '@/lib/terms';
 import { getVaultDetail } from '@/lib/vault';
@@ -261,19 +262,18 @@ const list = (xs: string[]) =>
 
 /**
  * Sources not read today that a reader is likely to look for. Checked against the product list on
- * 15 Dec 2026: Morpho vaults curated by Spark and Sky are listed, and some products hold sUSDe,
- * USDS or syrupUSD, but none of these is read at its own source. Drop a name when its provider
- * lands in the registry.
+ * 15 Dec 2026. Drop a name when its provider lands in the registry.
  */
 const NOT_COVERED = [
-  'Aave v3 on Ethereum',
-  'SparkLend',
-  'Sky sUSDS',
-  'Ethena sUSDe',
-  'Circle USYC',
   'Pendle',
-  'Maple',
-  'Centrifuge',
+  'Jupiter Lend',
+  'Clearpool',
+  'Wildcat',
+  'Pareto',
+  'Rysk',
+  'Concrete',
+  'Curvance',
+  'Boros',
 ];
 
 /** What "every yield" covers today: providers from the registry, and what is not read. */
@@ -283,8 +283,8 @@ function Coverage() {
     .map(([, p]) => p.name);
   return (
     <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-chrome-faint">
-      Covers products from {list(products)}, and the {PROVIDERS.tydro.name} lending market on Ink.
-      Not covered: {list(NOT_COVERED)}.{' '}
+      Covers products from {list(products)}, and the Aave v3 (Ethereum), SparkLend, Compound v3 and{' '}
+      {PROVIDERS.tydro.name} lending markets. Not covered: {list(NOT_COVERED)}.{' '}
       <Link href="/providers" className="text-chrome-muted underline-offset-2 hover:underline">
         Providers
       </Link>
@@ -386,10 +386,16 @@ async function ScaleBody() {
 }
 
 async function Kpis() {
-  const { u, tb, tbill } = await load();
+  const [{ u, tb, tbill }, compound] = await Promise.all([load(), getCompound().catch(() => null)]);
   return (
     <PlayInView>
-      <KpiStrip u={u} tbillApy={tb} tbillDate={tbill ? asOfLabel(tbill.date) : null} animate />
+      <KpiStrip
+        u={u}
+        tbillApy={tb}
+        tbillDate={tbill ? asOfLabel(tbill.date) : null}
+        compound={compound}
+        animate
+      />
     </PlayInView>
   );
 }

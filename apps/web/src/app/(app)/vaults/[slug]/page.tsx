@@ -60,7 +60,7 @@ import { curatorLogo, productLogo, providerLogo } from '@/lib/logos';
 import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
 import { getTbill, getTbillIndex, type Tbill, type TbillIndex } from '@/lib/benchmarks';
 import type { VaultSummary } from '@/lib/data';
-import { getUniverse, UNALLOCATED_ID } from '@/lib/data';
+import { getUniverse, recordOnly, UNALLOCATED_ID } from '@/lib/data';
 import { getProductEvents, getSnapshotTrackingStart, type ProductEvent } from '@/lib/events';
 import {
   getMarketOracles,
@@ -105,6 +105,12 @@ import {
   NestExposureColumn,
   NestFactsCard,
 } from '@/components/vault/nest';
+import {
+  OnchainAboutCard,
+  OnchainExitColumn,
+  OnchainExposureColumn,
+  OnchainFactsCard,
+} from '@/components/vault/onchain';
 import { FlowsYearCard } from '@/components/vault/flows-year-card';
 import { SegmentedPanels } from '@/components/segmented-panels';
 import type { FlowsYear } from '@/lib/vault';
@@ -192,6 +198,7 @@ function openUrl(v: VaultSummary): string {
   if (v.euler) return v.euler.appUrl;
   if (v.kamino) return v.kamino.appUrl;
   if (v.nest) return nestAppUrl(v.nest.slug);
+  if (v.onchain) return v.onchain.product.docsUrl;
   if (v.atoma) return ATOMA_VAULTS.find((x) => x.slug === v.slug)?.app ?? PROVIDER_URL.atoma.url;
   return PROVIDER_URL[v.provider].url;
 }
@@ -425,8 +432,14 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                   ? `Upshift vault${v.upshift.publicType ? ` (${v.upshift.publicType})` : ''}`
                   : v.nest
                     ? 'Nest vault on Plume (share token bridged to other chains)'
-                    : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
-                      v.accountable?.implementation);
+                    : v.onchain
+                      ? v.onchain.product.price.kind === 'oracle'
+                        ? 'Fund token priced by an on-chain oracle'
+                        : v.onchain.product.price.kind === 'centrifuge-vault'
+                          ? 'Fund share token (ERC-7540 vaults)'
+                          : 'Savings token (ERC-4626)'
+                      : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
+                        v.accountable?.implementation);
   const asset =
     m?.asset.symbol ??
     v.accountable?.assetSymbol ??
@@ -435,6 +448,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     v.euler?.asset.symbol ??
     v.kamino?.asset.symbol ??
     v.upshift?.depositSymbol ??
+    v.onchain?.product.asset.symbol ??
     v.denomination;
   const assetRef = assetRefOf(v);
   const chainsText = v.chains.map(chainLabel).join(', ');
@@ -462,7 +476,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               logo: curatorLogo(v.curator),
             }
           : { label: 'Curator', name: 'Not listed' }
-        : v.kamino || v.nest
+        : v.kamino || v.nest || v.onchain
           ? {
               label: 'Protocol',
               name: PROVIDERS[v.provider].name,
@@ -680,6 +694,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                 v={v}
                 listed={new Set(universe.vaults.flatMap((x) => (x.nest ? [x.nest.slug] : [])))}
               />
+            ) : v.onchain ? (
+              <OnchainExposureColumn o={v.onchain} />
             ) : (
               <ExposureColumn d={d} />
             )}
@@ -701,6 +717,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <UpshiftExitColumn u={v.upshift} />
             ) : v.nest ? (
               <NestExitColumn n={v.nest} />
+            ) : v.onchain ? (
+              <OnchainExitColumn v={v} o={v.onchain} now={d.now} />
             ) : (
               <ExitColumn d={d} />
             )}
@@ -804,6 +822,14 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
             <ReturnsSection result={await getReturns(v.slug, d)} />
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <NestAboutCard n={v.nest} />
+              {eventsCard}
+            </div>
+          </>
+        ) : v.onchain ? (
+          <>
+            <ReturnsSection result={await getReturns(v.slug, d)} />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <OnchainAboutCard o={v.onchain} />
               {eventsCard}
             </div>
           </>
@@ -1284,7 +1310,9 @@ function PerformanceChart({
   const v = d.summary;
   const series = d.priceSeries;
   const compare = isUsd && tbillIndex !== null;
-  const title = compare ? 'Return since launch vs rolling 3M T-bills' : d.priceLabel;
+  const title = compare
+    ? `Return since ${recordOnly(v) ? 'first reading' : 'launch'} vs rolling 3M T-bills`
+    : d.priceLabel;
   return (
     <div className="min-w-0">
       <h2 className="text-[17px] font-medium tracking-tight">{title}</h2>
@@ -1333,8 +1361,8 @@ function PerformanceChart({
             ? `${v.provider === 'midas' ? 'NAV' : 'Share price'} change over the selected range, from ${plain(d.priceSource)}. T-bills: the 13-week rate rolled and compounded daily, U.S. Treasury quotes ${date(`${tbillIndex!.from}T00:00:00Z`)} to ${date(`${tbillIndex!.to}T00:00:00Z`)}. `
             : isUsd
               ? 'No T-bill history is stored yet, so there is no comparison line. '
-              : `Earns in ${v.accountable?.assetSymbol ?? v.morpho?.asset.symbol ?? v.earn?.assetSymbol ?? v.lagoon?.asset.symbol ?? v.euler?.asset.symbol ?? v.kamino?.asset.symbol ?? v.upshift?.depositSymbol ?? v.denomination}, so a USD benchmark is not drawn. `}
-          {v.atoma || v.lagoon || v.euler || v.kamino || v.upshift || v.morpho
+              : `Earns in ${v.accountable?.assetSymbol ?? v.morpho?.asset.symbol ?? v.earn?.assetSymbol ?? v.lagoon?.asset.symbol ?? v.euler?.asset.symbol ?? v.kamino?.asset.symbol ?? v.upshift?.depositSymbol ?? v.onchain?.product.asset.symbol ?? v.denomination}, so a USD benchmark is not drawn. `}
+          {v.atoma || v.lagoon || v.euler || v.kamino || v.upshift || v.morpho || v.onchain
             ? `Source: ${plain(d.priceSource)}. `
             : null}
           {d.priceSampling.length
@@ -1687,6 +1715,14 @@ function ProviderFactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExt
       return v.upshift ? <UpshiftFactsCard v={v} u={v.upshift} /> : null;
     case 'nest':
       return v.nest ? <NestFactsCard v={v} n={v.nest} /> : null;
+    case 'sky':
+    case 'ethena':
+    case 'spark':
+    case 'maple':
+    case 'fluid':
+    case 'circle':
+    case 'centrifuge':
+      return v.onchain ? <OnchainFactsCard v={v} o={v.onchain} /> : null;
     case 'midas':
     case 'accountable':
       return <FactsCard d={d} extra={extra} />;

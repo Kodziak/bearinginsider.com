@@ -1,20 +1,33 @@
 import { providerLogo } from '@/lib/logos';
 import { Avatar } from '../ui';
 
-export type Platform = 'morpho' | 'tydro' | 'euler';
+export type Platform = 'morpho' | 'tydro' | 'euler' | 'aave' | 'spark' | 'compound';
 
 /** Label shown for the platform a market is on, and the short name used in link text. */
 export const PLATFORM_LABEL: Record<Platform, string> = {
   morpho: 'Morpho',
   tydro: 'Tydro (Aave v3)',
   euler: 'Euler v2',
+  aave: 'Aave v3',
+  spark: 'SparkLend',
+  compound: 'Compound v3',
 };
 export const PLATFORM_SHORT: Record<Platform, string> = {
   morpho: 'Morpho',
   tydro: 'Tydro',
   euler: 'Euler',
+  aave: 'Aave',
+  spark: 'SparkLend',
+  compound: 'Compound',
 };
-const INITIALS: Record<Platform, string> = { morpho: 'Mo', tydro: 'Ty', euler: 'Eu' };
+const INITIALS: Record<Platform, string> = {
+  morpho: 'Mo',
+  tydro: 'Ty',
+  euler: 'Eu',
+  aave: 'Aa',
+  spark: 'Sp',
+  compound: 'Co',
+};
 
 const MORPHO_APP = 'https://app.morpho.org';
 

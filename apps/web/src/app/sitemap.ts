@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { getAave } from '@/lib/aave';
+import { getAaveMarkets } from '@/lib/aave';
+import { getCompound } from '@/lib/compound';
 import { stockHref } from '@/lib/equity-groups';
 import { getEquities, getEquityGroups } from '@/lib/equities';
 import { getUniverse } from '@/lib/data';
@@ -15,10 +16,11 @@ const PROVIDER_SLUGS = Object.keys(PROVIDERS);
 const EQUITY_SITEMAP_FLOOR_USD = 100_000;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [universe, morpho, aave, equities, stocks] = await Promise.all([
+  const [universe, morpho, pools, compound, equities, stocks] = await Promise.all([
     getUniverse().catch(() => null),
     getMorpho().catch(() => null),
-    getAave().catch(() => null),
+    getAaveMarkets().catch(() => []),
+    getCompound().catch(() => null),
     getEquities().catch(() => null),
     getEquityGroups().catch(() => null),
   ]);
@@ -102,14 +104,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'hourly',
       priority: 0.4,
     }));
-  const reserves: MetadataRoute.Sitemap = (aave?.reserves ?? [])
-    .filter((r) => !r.small)
-    .map((r) => ({
-      url: url(`/markets/aave/${r.id}`),
-      lastModified: new Date(aave!.snapshotAt),
-      changeFrequency: 'hourly',
-      priority: 0.4,
-    }));
+  // Every Aave-style pool we read (Tydro, Aave v3 on Ethereum, SparkLend) and the Compound v3
+  // markets, under the same size floor.
+  const reserves: MetadataRoute.Sitemap = [
+    ...pools.flatMap((p) =>
+      p.reserves
+        .filter((r) => !r.small)
+        .map((r) => ({
+          url: url(`/markets/aave/${r.id}`),
+          lastModified: new Date(p.snapshotAt),
+          changeFrequency: 'hourly' as const,
+          priority: 0.4,
+        })),
+    ),
+    ...(compound?.markets ?? [])
+      .filter((m) => !m.small)
+      .map((m) => ({
+        url: url(`/markets/compound/${m.id}`),
+        lastModified: new Date(compound!.snapshotAt),
+        changeFrequency: 'hourly' as const,
+        priority: 0.4,
+      })),
+  ];
   // Tokenized equities above the same floor as vaults: tiny ones are not worth a search result.
   const equityPages: MetadataRoute.Sitemap = (equities?.equities ?? [])
     .filter((e) => (e.tvl ?? 0) >= EQUITY_SITEMAP_FLOOR_USD)

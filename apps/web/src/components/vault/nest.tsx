@@ -29,7 +29,7 @@ const link = (href: string, text: ReactNode) => (
 const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const plume = (address: string) => <AddressRef chainId={PLUME_CHAIN_ID} address={address} />;
 
-function Fact({ label, value }: { label: ReactNode; value: ReactNode }) {
+export function Fact({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="min-w-0 border-b border-rule py-4 pr-3 sm:pr-4 [&:nth-child(even)]:border-l [&:nth-child(even)]:pl-3 sm:[&:nth-child(even)]:pl-5">
       <dt className="text-[13px] text-muted">{label}</dt>
@@ -40,7 +40,7 @@ function Fact({ label, value }: { label: ReactNode; value: ReactNode }) {
 
 type Row = { label: string; value: ReactNode; tone?: 'faint' };
 
-function Column({
+export function Column({
   n,
   question,
   answer,

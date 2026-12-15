@@ -6,12 +6,12 @@ import { LeveragedSkeleton, LeverageTableSkeleton } from '@/components/skeletons
 import { Card } from '@/components/ui';
 import { ageText, isOld, utcStamp } from '@/components/markets/format';
 import { usd } from '@/lib/format';
-import { getLeverageData, MARKET_FLOOR_USD } from '@/lib/leverage';
+import { getLeverageData, MARKET_FLOOR_USD, type LeverageProtocol } from '@/lib/leverage';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = pageMetadata({
   path: '/leveraged-yield',
-  title: 'Leveraged yield loops on Morpho, Tydro and Euler',
+  title: 'Leveraged yield loops on Morpho, Euler, Aave, Spark and Compound',
   description:
     'Net APY of borrowing a stablecoin against a tracked yield token and re-depositing, at the leverage you pick, up to the maximum each market allows, with break-even borrow rate, liquidation buffer, NAV-based worst drawdown and liquidity.',
 });
@@ -44,16 +44,21 @@ async function Content() {
       : null,
     h.loanTracked ? `${h.loanTracked} borrowing another product we track` : null,
     h.disabled
-      ? `${h.disabled} Tydro pairs with a frozen, paused or inactive reserve, or Euler collaterals that cannot be borrowed against or whose LTV is ramping down`
+      ? d.onchainSources.length
+        ? `${h.disabled} pairs with a frozen, paused or inactive reserve or isolated collateral on the Aave style pools, Euler collaterals that cannot be borrowed against or whose LTV is ramping down, or Compound collateral closed to new supply`
+        : `${h.disabled} Tydro pairs with a frozen, paused or inactive reserve, or Euler collaterals that cannot be borrowed against or whose LTV is ramping down`
       : null,
   ].filter(Boolean);
-  const count = (p: 'morpho' | 'tydro' | 'euler') => d.rows.filter((r) => r.protocol === p).length;
+  const count = (p: LeverageProtocol) => d.rows.filter((r) => r.protocol === p).length;
   // A venue with no listed market is not offered as a count or a filter; the note below says why.
   const venues = (
     [
       ['Morpho', 'morpho'],
       ['Tydro', 'tydro'],
       ['Euler', 'euler'],
+      ['Aave', 'aave'],
+      ['SparkLend', 'spark'],
+      ['Compound', 'compound'],
     ] as const
   )
     .map(([label, id]) => ({ label, id, count: count(id) }))
@@ -62,6 +67,10 @@ async function Content() {
     d.morphoAsOf ? { name: 'Morpho markets', at: d.morphoAsOf } : null,
     d.tydroAsOf && count('tydro') > 0 ? { name: 'Tydro', at: d.tydroAsOf } : null,
     d.eulerAsOf ? { name: 'Euler', at: d.eulerAsOf } : null,
+    // Ethereum pools and Compound chains, each as of its own block, where a row is listed.
+    ...d.onchainSources
+      .filter((x) => d.rows.some((r) => r.asOf === x.asOf))
+      .map((x) => ({ name: x.name, at: x.asOf })),
   ].filter((x) => x !== null);
   const stale = sources.filter((x) => isOld(x.at, d.now));
   // Only the "7-day average" borrow basis uses it, so it gets its own line, not the net APY warning.
@@ -156,6 +165,9 @@ async function Content() {
             used for collateral whose own LTV is 0, at the category LTV, and the row names the
             category. Euler does the same per collateral: the borrow LTV and the higher liquidation
             LTV the lending vault&apos;s governor set.
+            {d.onchainSources.length
+              ? ' The Aave v3 pools on Ethereum and SparkLend work like Tydro; their e-mode categories are also used where the category LTV is above the collateral’s own: one row per collateral and loan pair, at the highest LTV a category allows, and the row names the category. Isolated collateral is only paired with a loan the pool lets you borrow in isolation. On Compound v3 the borrow collateral factor is the limit and the liquidation collateral factor is higher. A loop is always inside one pool or Comet.'
+              : ''}
           </li>
           <li>
             Liquidation buffer = 1 − LTV used ÷ liquidation LTV, with LTV used = (L − 1) ÷ L: how
@@ -174,11 +186,15 @@ async function Content() {
             the rate moves fast. Where we store history we show the average beside spot (Morpho: 7
             days of hourly samples; Tydro: up to 30 days of on-chain reserve samples, time-weighted)
             and net APY uses the higher of the two; switch to spot only in the Borrow rate menu.
-            Euler and any market without samples show spot only. Rates exclude incentives. Morpho
-            rates are computed from the verified adaptive curve, so a market on another rate model
-            is not listed. Tydro rates are the pool&apos;s variable rate, read on-chain. Euler rates
-            are the lending vault&apos;s current borrow APY from Euler&apos;s Data API, and
-            available liquidity is the cash the vault holds, limited by its borrow cap.
+            Euler and any market without samples show spot only
+            {d.onchainSources.length
+              ? ', as do the Aave v3 pools on Ethereum, SparkLend and Compound, whose history we do not store yet. Their rates are read on-chain like Tydro’s; Compound’s per-second rate is compounded to an APY (Compound’s app shows APR)'
+              : ''}
+            . Rates exclude incentives. Morpho rates are computed from the verified adaptive curve,
+            so a market on another rate model is not listed. Tydro rates are the pool&apos;s
+            variable rate, read on-chain. Euler rates are the lending vault&apos;s current borrow
+            APY from Euler&apos;s Data API, and available liquidity is the cash the vault holds,
+            limited by its borrow cap.
           </li>
           <li>
             Worst drawdown is NAV-based: the largest peak-to-trough fall in the product&apos;s NAV

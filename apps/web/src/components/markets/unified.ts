@@ -1,12 +1,14 @@
 import type { AaveReserveRow } from '@/lib/aave';
-import { pct, usd } from '@/lib/format';
+import type { CometRow } from '@/lib/compound';
+import { chainLabel, pct, usd } from '@/lib/format';
 import type { EulerMarketRow } from '@/lib/markets';
 import type { MorphoMarket, MorphoToken } from '@/lib/morpho';
 import { bestEModeLtv, eModeLtvText, flagsOf, fmtMoney, reserveNotes } from './format';
 import type { Platform } from './platform';
 
 /**
- * One lending market from any of the three sources, on common facts. Every rate, utilization and
+ * One lending market from any source (Morpho, the Aave v3 style pools, Euler, Compound v3), on
+ * common facts. Every rate, utilization and
  * LTV here is a fraction (0.05 = 5%), the unit all three sources already use. Money is USD.
  * A fact a source does not have is null and shows as a dash, never 0.
  */
@@ -14,7 +16,7 @@ export interface UnifiedMarket {
   /** Unique across platforms. */
   key: string;
   platform: Platform;
-  /** Our page for it: /markets/[id], /markets/aave/[id] or the Euler vault page. */
+  /** Our page for it: /markets/[id], /markets/aave/[id], /markets/compound/[id] or the Euler vault page. */
   href: string;
   chainId: number;
   /** Market name: "mM1-USD / USDC", "USDC", "Euler Prime USDC". */
@@ -147,14 +149,22 @@ export function tydroStatus(r: AaveReserveRow, flags: string[]): UnifiedMarket['
     : { tone: 'off', label: 'Borrowing off' };
 }
 
-/** Second line of a Tydro row: the borrowing state, or what is borrowed when borrowing is open. */
-function tydroSub(r: AaveReserveRow, flags: string[]): string {
+/**
+ * Second line of a reserve row: the borrowing state, or what is borrowed when borrowing is open.
+ * On the Aave pools it starts with the pool's name, since one asset sits in several of them.
+ */
+function reserveSub(r: AaveReserveRow, flags: string[]): string {
   const st = tydroStatus(r, flags);
-  if (!st) return `${usd(r.totalBorrowedUsd)} borrowed`;
-  return st.label;
+  const state = st ? st.label : `${usd(r.totalBorrowedUsd)} borrowed`;
+  return r.platform === 'aave' ? `${r.marketName.replace(/^Aave (v3 )?/, '')} · ${state}` : state;
 }
 
-export function fromTydro(r: AaveReserveRow, blockAt: string): UnifiedMarket {
+/** Where an Aave style reserve was read, for the source line. */
+const reserveVenue = (r: AaveReserveRow) =>
+  r.platform === 'tydro' ? 'Tydro' : `the ${r.marketName} pool on ${chainLabel(r.chainId)}`;
+
+/** A reserve of any Aave v3 style pool: Tydro, the Aave v3 pools, SparkLend. */
+export function fromAaveReserve(r: AaveReserveRow, blockAt: string): UnifiedMarket {
   const em = bestEModeLtv(r);
   const notes = reserveNotes(r);
   const flags = flagsOf(r)
@@ -165,12 +175,12 @@ export function fromTydro(r: AaveReserveRow, blockAt: string): UnifiedMarket {
   // Closed to new borrows: the rate is only what loans already open pay, not one anyone can take.
   const closed = status?.tone === 'off';
   return {
-    key: `tydro-${r.id}`,
-    platform: 'tydro',
+    key: r.platform === 'tydro' ? `tydro-${r.id}` : `${r.platform}-${r.id}`,
+    platform: r.platform,
     href: `/markets/aave/${r.id}`,
     chainId: r.chainId,
     label: r.symbol,
-    sub: tydroSub(r, flags),
+    sub: reserveSub(r, flags),
     mark: { kind: 'token', chainId: r.chainId, address: r.asset, symbol: r.symbol },
     suppliedUsd: r.totalSuppliedUsd,
     suppliedText: usd(r.totalSuppliedUsd),
@@ -210,7 +220,68 @@ export function fromTydro(r: AaveReserveRow, blockAt: string): UnifiedMarket {
     empty: false,
     symbols: [r.symbol],
     loanSymbol: r.symbol,
-    source: `Source: read on-chain from Tydro. As of ${stamp(blockAt)}.`,
+    source: `Source: read on-chain from ${reserveVenue(r)}. As of ${stamp(blockAt)}.`,
+  };
+}
+
+/** The Tydro row, as before the other pools were read. */
+export const fromTydro = fromAaveReserve;
+
+/** Comet state in two or three words: supply paused, or no collateral open to new borrows. */
+export function cometStatus(m: CometRow): UnifiedMarket['status'] {
+  if (m.paused?.supply) return { tone: 'off', label: 'Supply paused' };
+  if (m.paused?.withdraw) return { tone: 'off', label: 'Withdrawals paused' };
+  if (m.openCollateral.length === 0) return { tone: 'off', label: 'No open collateral' };
+  return null;
+}
+
+/**
+ * A Compound v3 market: the base asset is what is supplied and borrowed. Collateral is listed on
+ * the second line; it earns nothing and is not counted in supplied.
+ */
+export function fromComet(m: CometRow): UnifiedMarket {
+  const blockAt = new Date(m.blockTimestamp * 1000).toISOString();
+  const cols = m.openCollateral.map((c) => c.symbol);
+  const best = m.openCollateral.reduce(
+    (a, c) => (c.borrowCollateralFactor > a ? c.borrowCollateralFactor : a),
+    0,
+  );
+  const status = cometStatus(m);
+  const sym = m.base.symbol;
+  return {
+    key: `compound-${m.id}`,
+    platform: 'compound',
+    href: `/markets/compound/${m.id}`,
+    chainId: m.chainId,
+    label: m.label,
+    sub: cols.length
+      ? `Collateral: ${cols.slice(0, 3).join(', ')}${cols.length > 3 ? ` +${cols.length - 3}` : ''}`
+      : (status?.label ?? null),
+    mark: { kind: 'token', chainId: m.chainId, address: m.base.address, symbol: sym },
+    suppliedUsd: m.totalSuppliedUsd,
+    suppliedText: fmtMoney(m.totalSuppliedUsd, m.totalSupplied, sym),
+    suppliedTitle: `${m.totalSupplied.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${sym} lent. Collateral posted is not counted: it is not lent.`,
+    borrowedUsd: m.totalBorrowedUsd,
+    supplyApy: m.small ? null : m.supplyApy,
+    borrowApy: m.small ? null : m.borrowApy,
+    supplyNote: null,
+    borrowNote: null,
+    utilization: m.totalSupplied > 0 ? m.utilization : null,
+    utilizationTick: m.irm?.borrowKink ?? null,
+    liquidityUsd: m.liquidityUsd,
+    liquidityText: fmtMoney(m.liquidityUsd, m.availableLiquidity, sym),
+    limit: { label: 'Borrow factor', value: best > 0 ? pct(best, 0) : '—', note: null },
+    limitTitle: `Highest borrow collateral factor among the ${cols.length} collateral assets open to new borrows (${cols.join(', ') || 'none'}): the most a borrower can borrow against it. Each collateral has its own, and a higher liquidation factor.`,
+    riskValue: best || null,
+    oracle: null,
+    flags: [],
+    stateNote: null,
+    status,
+    small: m.small,
+    empty: m.totalSupplied === 0,
+    symbols: [sym, ...cols],
+    loanSymbol: sym,
+    source: `Source: read on-chain from the Comet contract. As of ${stamp(blockAt)}.`,
   };
 }
 

@@ -11,7 +11,14 @@ export type Provider =
   | 'euler'
   | 'kamino'
   | 'upshift'
-  | 'nest';
+  | 'nest'
+  | 'sky'
+  | 'ethena'
+  | 'spark'
+  | 'maple'
+  | 'fluid'
+  | 'circle'
+  | 'centrifuge';
 
 /**
  * What the product's yield comes from, as its issuer or curator describes it. Labels, not ratings.

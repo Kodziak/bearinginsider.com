@@ -366,7 +366,7 @@ function productFacts(
 
 /* ---- on-chain reads -------------------------------------------------------------------- */
 
-type Kind = 'morpho' | 'tydro' | 'lagoon' | 'euler' | 'upshift' | 'nest';
+type Kind = 'morpho' | 'tydro' | 'lagoon' | 'euler' | 'upshift' | 'nest' | 'onchain';
 type Read = 'balanceOf' | 'totalSupply' | 'decimals';
 
 interface Target {
@@ -384,6 +384,7 @@ const KIND_NAME: Record<Kind, string> = {
   euler: 'Euler vaults',
   upshift: 'Upshift vaults',
   nest: 'Nest vault shares',
+  onchain: 'Savings tokens',
 };
 
 /** "Morpho vaults (3), Tydro supply (12)": what a list of targets covers. */
@@ -454,6 +455,13 @@ function onChainTargets(
             reads: ['balanceOf', 'decimals'],
           });
       }
+    if (v.onchain)
+      add(v.onchain.chainId, {
+        kind: 'onchain',
+        address: v.onchain.address.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf'],
+      });
     if (v.kamino) skip(SOLANA, 'Kamino vaults');
   }
   for (const r of reserves)
@@ -783,6 +791,20 @@ export async function getWallet(
           valueBasis: 'Shares ÷ token supply, both read now, × the TVL Upshift’s API states',
           valueAsOf: usd === null ? null : oldest(at, u.asOf ?? u.fetchedAt),
           supplyShare: share,
+        });
+      } else if (t.kind === 'onchain') {
+        const o = v.onchain!;
+        const shares = Number(raw) / 10 ** o.product.shareDecimals;
+        if (!(shares > 1e-9)) return;
+        const usd = o.tvlUsd !== null && o.totalSupply ? (shares / o.totalSupply) * o.tvlUsd : null;
+        positions.push({
+          ...common,
+          balance: shares,
+          usd,
+          usdNote: usd === null ? `No USD price for ${o.product.asset.symbol}` : null,
+          valueBasis: 'Shares read now × the on-chain share price × the deposit asset’s USD price',
+          valueAsOf: usd === null ? null : oldest(at, v.asOf),
+          supplyShare: o.totalSupply ? shares / o.totalSupply : null,
         });
       } else {
         // Nest: the same token on several chains and TVL across all of them, so value = shares ×

@@ -1,10 +1,12 @@
 import { chainConfig } from '@bearing/chains';
 import { apiSnapshots } from '@bearing/db';
 import {
+  AAVE_MARKETS,
   AAVE_MARKETS_SOURCE,
   AVANT_INK,
   INK_CHAIN_ID,
-  TYDRO_INK,
+  aaveMarketSchema,
+  aaveRayToNumber,
   aaveSnapshotSchema,
   buildAaveReserve,
   avantPercentToRatio,
@@ -14,6 +16,7 @@ import {
   sumUsd,
   unitsToNumber,
   type AaveEMode,
+  type AaveMarketDef,
   type AaveEarnProduct,
   type AaveMarket,
   type AaveSnapshot,
@@ -29,15 +32,21 @@ import {
   type PublicClient,
 } from 'viem';
 import { ink } from 'viem/chains';
+import { desc, eq } from 'drizzle-orm';
+import pino from 'pino';
+import { logger as defaultLogger, type Logger } from '../logger';
+import { rpcPool } from '../rpc/pool';
 import { Pipeline } from './base';
 
 /**
- * Tydro (Aave v3 on Ink) lending reserves plus the Avant Earn products Tydro lists, read on-chain
- * at a single block through multicall. Hourly. Merkl (campaign APR) and Avant's APY endpoint are
- * best-effort extras: a failure there leaves null, a failure on-chain throws.
+ * Aave v3 style lending pools (AAVE_MARKETS: Tydro on Ink, the Aave v3 pools on Ethereum,
+ * SparkLend) plus the Avant Earn products Tydro lists, read on-chain through multicall. Each pool
+ * is read at one block of its own. Hourly. Merkl (campaign APR, Tydro only) and Avant's APY
+ * endpoint are best-effort extras: a failure there leaves null. Tydro failing on-chain throws; any
+ * other pool failing is carried forward from the previous snapshot and listed in `failed`.
  *
- * Ink RPCs come from packages/chains (all archive and multicall3-capable). State reads need no
- * log range.
+ * Ink RPCs come from packages/chains (all archive and multicall3-capable); other chains go through
+ * the shared RPC pool (rpc/pool.ts), paced, in chunks of CHUNK calls. State reads need no log range.
  */
 export const INK_RPC = chainConfig(INK_CHAIN_ID).rpc.map((e) => e.url);
 const HOUR = 3_600_000;
@@ -48,6 +57,8 @@ const MERKL = `https://api.merkl.xyz/v4/opportunities?chainId=${INK_CHAIN_ID}&it
 export const providerAbi = parseAbi([
   'function getPoolDataProvider() view returns (address)',
   'function getPriceOracle() view returns (address)',
+  'function getPool() view returns (address)',
+  'function getMarketId() view returns (string)',
 ]);
 export const dataProviderAbi = parseAbi([
   'function getAllReservesTokens() view returns ((string symbol,address tokenAddress)[])',
@@ -57,6 +68,8 @@ export const dataProviderAbi = parseAbi([
   'function getPaused(address) view returns (bool)',
   'function getReserveTokensAddresses(address) view returns (address aToken,address stableDebt,address variableDebt)',
   'function getInterestRateStrategyAddress(address) view returns (address)',
+  'function getDebtCeiling(address) view returns (uint256)',
+  'function getReserveEModeCategory(address) view returns (uint256)',
 ]);
 export const poolAbi = parseAbi([
   'function getReservesList() view returns (address[])',
@@ -64,38 +77,49 @@ export const poolAbi = parseAbi([
   'function getEModeCategoryLabel(uint8) view returns (string)',
   'function getEModeCategoryCollateralBitmap(uint8) view returns (uint128)',
   'function getEModeCategoryBorrowableBitmap(uint8) view returns (uint128)',
+  'function getConfiguration(address) view returns ((uint256 data))',
+  'function getEModeCategoryData(uint8) view returns ((uint16 ltv,uint16 liquidationThreshold,uint16 liquidationBonus,address priceSource,string label))',
 ]);
-/** Category ids probed (Aave allows 255; Tydro uses a handful). An empty category ends nothing: ids may be sparse. */
-const EMODE_MAX_ID = 32;
+/** Rate strategy views of pools before v3.2 (one strategy per reserve, values in ray). */
+const legacyIrmAbi = parseAbi([
+  'function OPTIMAL_USAGE_RATIO() view returns (uint256)',
+  'function getBaseVariableBorrowRate() view returns (uint256)',
+  'function getVariableRateSlope1() view returns (uint256)',
+  'function getVariableRateSlope2() view returns (uint256)',
+]);
+/**
+ * Category ids probed (Aave allows 255; Tydro uses a handful, Aave Core a few dozen). An empty
+ * category ends nothing: ids may be sparse. On 2026-12-15 Aave Core's highest was 48; a run warns
+ * when the top id probed is in use.
+ */
+const EMODE_MAX_ID = 64;
 
 /**
  * E-mode categories per reserve id (position in pool.getReservesList), read on the v3.2+ pool.
  * A category exists when its collateral bitmap is non-zero. Pools without these views give {}.
  */
 async function readEModes(
-  client: PublicClient,
+  read: Reader,
+  pool: Address,
   blockNumber: bigint,
   assets: string[],
 ): Promise<Map<string, AaveEMode[]>> {
   const out = new Map<string, AaveEMode[]>();
-  const pool = TYDRO_INK.pool as Address;
-  const list = (await client.readContract({
-    address: pool,
-    abi: poolAbi,
-    functionName: 'getReservesList',
-    blockNumber,
-  })) as Address[];
+  const list = (await read((c) =>
+    c.readContract({ address: pool, abi: poolAbi, functionName: 'getReservesList', blockNumber }),
+  )) as Address[];
   const ids = Array.from({ length: EMODE_MAX_ID }, (_, i) => i + 1);
-  const res = (await client.multicall({
-    contracts: ids.flatMap((id) => [
+  const res = (await multicallChunked(
+    read,
+    ids.flatMap((id) => [
       { address: pool, abi: poolAbi, functionName: 'getEModeCategoryCollateralConfig', args: [id] },
       { address: pool, abi: poolAbi, functionName: 'getEModeCategoryLabel', args: [id] },
       { address: pool, abi: poolAbi, functionName: 'getEModeCategoryCollateralBitmap', args: [id] },
       { address: pool, abi: poolAbi, functionName: 'getEModeCategoryBorrowableBitmap', args: [id] },
-    ]) as never,
-    allowFailure: true,
+    ]),
     blockNumber,
-  })) as Array<{ status: string; result?: unknown }>;
+    true,
+  )) as Array<{ status: string; result?: unknown }>;
   const known = new Set(assets.map((a) => a.toLowerCase()));
   ids.forEach((id, k) => {
     const [cfgR, labelR, collR, borrR] = res.slice(k * 4, k * 4 + 4);
@@ -126,6 +150,60 @@ async function readEModes(
         },
       ]);
     });
+  });
+  return out;
+}
+
+/**
+ * E-mode before v3.2 (SparkLend): each reserve sits in at most one category. Counted as collateral
+ * in it only when the reserve is collateral on its own too (enabled, base LTV above 0): we do not
+ * assume the category LTV revives an asset whose base LTV was set to 0. Borrowable in it when its
+ * own borrowing is on.
+ */
+async function readLegacyEModes(
+  read: Reader,
+  pool: Address,
+  blockNumber: bigint,
+  categoryOf: Map<string, number>,
+  tokens: readonly { tokenAddress: Address }[],
+  baseOf: (i: number) => { ltv: bigint; collateral: boolean; borrowing: boolean },
+): Promise<Map<string, AaveEMode[]>> {
+  const ids = [...new Set(categoryOf.values())];
+  const res = (await multicallChunked(
+    read,
+    ids.map((id) => ({
+      address: pool,
+      abi: poolAbi,
+      functionName: 'getEModeCategoryData',
+      args: [id],
+    })),
+    blockNumber,
+    true,
+  )) as Array<{ status: string; result?: unknown }>;
+  const cats = new Map<
+    number,
+    { ltv: number; liquidationThreshold: number; liquidationBonus: number; label: string }
+  >();
+  ids.forEach((id, k) => {
+    if (res[k]?.status === 'success') cats.set(id, res[k]!.result as never);
+  });
+  const out = new Map<string, AaveEMode[]>();
+  tokens.forEach((t, i) => {
+    const key = t.tokenAddress.toLowerCase();
+    const id = categoryOf.get(key);
+    const cat = id === undefined ? undefined : cats.get(id);
+    if (id === undefined || !cat) return;
+    out.set(key, [
+      {
+        id,
+        label: cat.label || `Category ${id}`,
+        ltv: bpsToRatio(cat.ltv),
+        liquidationThreshold: bpsToRatio(cat.liquidationThreshold),
+        liquidationBonus: bonusToRatio(cat.liquidationBonus),
+        collateral: cat.ltv > 0 && baseOf(i).collateral && baseOf(i).ltv > 0n,
+        borrowable: baseOf(i).borrowing,
+      },
+    ]);
   });
   return out;
 }
@@ -164,8 +242,11 @@ export class AaveMarketsPipeline extends Pipeline {
   async poll(): Promise<void> {
     if ((await this.snapshotAgeMs(AAVE_MARKETS_SOURCE)) < HOUR - 5 * 60_000) return;
     const counter: Counter = { rpc: 0, http: 0 };
-    const snapshot = await collectAaveSnapshot(counter, (msg) =>
-      this.logger.warn({ pipeline: this.name }, msg),
+    const snapshot = await collectAaveSnapshot(
+      counter,
+      (msg) => this.logger.warn({ pipeline: this.name }, msg),
+      this.logger,
+      await this.previousSnapshot(),
     );
     await this.db
       .insert(apiSnapshots)
@@ -173,6 +254,8 @@ export class AaveMarketsPipeline extends Pipeline {
     this.logger.info(
       {
         pipeline: this.name,
+        markets: snapshot.markets.length,
+        failed: snapshot.failed?.map((f) => f.key) ?? [],
         reserves: snapshot.markets.reduce((n, m) => n + m.reserves.length, 0),
         earn: snapshot.earn.length,
         rpcRequests: counter.rpc,
@@ -180,6 +263,18 @@ export class AaveMarketsPipeline extends Pipeline {
       },
       'snapshot stored',
     );
+  }
+
+  /** The latest stored snapshot, parsed; null when there is none or it does not parse. */
+  private async previousSnapshot(): Promise<AaveSnapshot | null> {
+    const [row] = await this.db
+      .select({ payload: apiSnapshots.payload })
+      .from(apiSnapshots)
+      .where(eq(apiSnapshots.source, AAVE_MARKETS_SOURCE))
+      .orderBy(desc(apiSnapshots.fetchedAt))
+      .limit(1);
+    const parsed = aaveSnapshotSchema.safeParse(row?.payload);
+    return parsed.success ? parsed.data : null;
   }
 }
 
@@ -325,38 +420,138 @@ async function reportedApy(url: string, counter: Counter): Promise<number | null
   }
 }
 
-export async function collectAaveSnapshot(
-  counter: Counter = { rpc: 0, http: 0 },
-  warn: (msg: string) => void = () => {},
-): Promise<AaveSnapshot> {
-  const client = inkClient(counter);
-  const block = await client.getBlock();
-  const blockNumber = block.number;
-  const oldBlock = blockNumber - BigInt((WINDOW_DAYS * 86_400) / INK_BLOCK_SEC);
-  const provider = TYDRO_INK.addressesProvider as Address;
+/** Runs one read against a chain: Ink on its own fallback client, other chains through the RPC pool. */
+export type Reader = <T>(fn: (client: PublicClient) => Promise<T>) => Promise<T>;
 
-  const [dataProvider, oracle] = (await Promise.all([
-    client.readContract({
-      address: provider,
-      abi: providerAbi,
-      functionName: 'getPoolDataProvider',
-      blockNumber,
-    }),
-    client.readContract({
-      address: provider,
-      abi: providerAbi,
-      functionName: 'getPriceOracle',
-      blockNumber,
-    }),
-  ])) as [Address, Address];
+/** Calls per multicall request on pooled chains: Aave Core is ~60 reserves x 8 calls. */
+const CHUNK = 120;
+/** Blocks behind head to pin on pooled chains, so a lagging pool member still has the block. */
+const PIN_LAG = 3n;
 
-  const tokens = await client.readContract({
-    address: dataProvider,
-    abi: dataProviderAbi,
-    functionName: 'getAllReservesTokens',
+function readerFor(chainId: number, counter: Counter, log: Logger): Reader {
+  if (chainId === INK_CHAIN_ID) {
+    const client = inkClient(counter);
+    return (fn) => fn(client);
+  }
+  const pool = rpcPool(chainId, log);
+  return (fn) =>
+    pool.call('archive', async (client) => {
+      counter.rpc += 1;
+      try {
+        return await fn(client);
+      } catch (err) {
+        throw asEndpointError(err);
+      }
+    });
+}
+
+/**
+ * Tenderly answers a rate limit with "Request exceeds defined limit" (HTTP 429), which the pool's
+ * range-error test (rpc/errors.ts) takes for "shrink the range" and rethrows without trying another
+ * endpoint. State reads have no range, so restate it as a plain 429: the pool cools the endpoint
+ * down and moves on.
+ */
+export function asEndpointError(err: unknown): unknown {
+  const text = err instanceof Error ? err.message : String(err);
+  return /\b429\b|rate limit|exceeds defined limit/i.test(text)
+    ? new Error('HTTP 429 from endpoint') // no cause: the range test reads it too
+    : err;
+}
+
+type CallResult = { status: string; result?: unknown };
+
+const multicall3Abi = parseAbi(['function getBlockNumber() view returns (uint256)']);
+export const sentinel = (c: PublicClient) => ({
+  address: (c.chain?.contracts?.multicall3?.address ??
+    '0xcA11bde05977b3631167028862bE2a173976CA11') as Address,
+  abi: multicall3Abi,
+  functionName: 'getBlockNumber',
+});
+
+/** Multicall in sequential chunks through `read`, results in call order. */
+async function multicallChunked(
+  read: Reader,
+  contracts: readonly unknown[],
+  blockNumber: bigint,
+  allowFailure: boolean,
+  size = CHUNK,
+): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (let i = 0; i < contracts.length; i += size) {
+    const chunk = contracts.slice(i, i + size);
+    const res = await read(async (c) => {
+      if (!allowFailure) {
+        return (await c.multicall({
+          contracts: chunk as never,
+          allowFailure: false,
+          blockNumber,
+          batchSize: 0,
+        })) as unknown[];
+      }
+      // A sentinel call that cannot fail: an endpoint without eth_call fails every call instead of
+      // throwing, and the sentinel failing tells that apart from calls that revert on this pool.
+      const r = (await c.multicall({
+        contracts: [sentinel(c), ...chunk] as never,
+        allowFailure: true,
+        blockNumber,
+        batchSize: 0,
+      })) as CallResult[];
+      if (r[0]?.status !== 'success') throw new Error('multicall sentinel failed');
+      return r.slice(1);
+    });
+    out.push(...res);
+  }
+  return out;
+}
+
+/** Reserve configuration bitmap (ReserveConfiguration.sol): bit 61 = borrowable in isolation. */
+function isolationFlag(config: bigint, ltvBps: bigint, active: boolean): boolean | undefined {
+  // Cross-check the layout on two fields the data provider also returns; on a mismatch say nothing.
+  if ((config & 0xffffn) !== ltvBps || (((config >> 56n) & 1n) === 1n) !== active) return undefined;
+  return ((config >> 61n) & 1n) === 1n;
+}
+
+/**
+ * Every reserve of one Aave v3 style pool at one block. Merkl incentives only where `incentives`
+ * is given (Tydro); elsewhere the rates exclude any and the market says so (incentivesRead false).
+ */
+async function readMarket(
+  def: AaveMarketDef,
+  read: Reader,
+  blockNumber: bigint,
+  blockTimestamp: bigint,
+  incentives: Incentives | null,
+  warn: (msg: string) => void,
+): Promise<AaveMarket> {
+  const provider = def.addressesProvider as Address;
+  const pool = def.pool as Address;
+  const [dataProvider, oracle, poolNow, marketId] = (await multicallChunked(
+    read,
+    [
+      { address: provider, abi: providerAbi, functionName: 'getPoolDataProvider' },
+      { address: provider, abi: providerAbi, functionName: 'getPriceOracle' },
+      { address: provider, abi: providerAbi, functionName: 'getPool' },
+      { address: provider, abi: providerAbi, functionName: 'getMarketId' },
+    ],
     blockNumber,
-  });
-  if (tokens.length === 0) throw new Error('aave: data provider returned no reserves');
+    false,
+  )) as [Address, Address, Address, string];
+  if (poolNow.toLowerCase() !== def.pool.toLowerCase()) {
+    throw new Error(`${def.key}: provider now points to pool ${poolNow}, not ${def.pool}`);
+  }
+  if (marketId !== def.marketId) {
+    warn(`${def.key}: market id is now "${marketId}", reviewed as "${def.marketId}"`);
+  }
+
+  const tokens = (await read((c) =>
+    c.readContract({
+      address: dataProvider,
+      abi: dataProviderAbi,
+      functionName: 'getAllReservesTokens',
+      blockNumber,
+    }),
+  )) as readonly { symbol: string; tokenAddress: Address }[];
+  if (tokens.length === 0) throw new Error(`${def.key}: data provider returned no reserves`);
 
   // Round 1: per-asset reads that do not depend on each other.
   const perAsset = tokens.flatMap((t) => {
@@ -374,47 +569,119 @@ export async function collectAaveSnapshot(
     ] as const;
   });
   const STRIDE = 8;
-  const round1 = await client.multicall({
-    contracts: perAsset as never,
-    allowFailure: false,
-    blockNumber,
-  });
-  const baseUnit = await client.readContract({
-    address: oracle,
-    abi: oracleAbi,
-    functionName: 'BASE_CURRENCY_UNIT',
-    blockNumber,
-  });
+  const round1 = await multicallChunked(read, perAsset, blockNumber, false);
+  const baseUnit = (await read((c) =>
+    c.readContract({
+      address: oracle,
+      abi: oracleAbi,
+      functionName: 'BASE_CURRENCY_UNIT',
+      blockNumber,
+    }),
+  )) as bigint;
 
-  // Round 2: depends on aToken / strategy addresses.
+  // Round 2: depends on aToken / strategy addresses. Optional facts, so failures are allowed.
   const r1 = (i: number, k: number) => round1[i * STRIDE + k] as never as unknown as never;
-  const round2: Array<{ status: string; result?: unknown }> = (await client.multicall({
-    contracts: tokens.flatMap((t, i) => {
+  const R2 = 5;
+  const round2 = (await multicallChunked(
+    read,
+    tokens.flatMap((t, i) => {
       const aToken = r1(i, 4)[0] as Address;
+      const strategy = r1(i, 5) as Address;
       return [
         { address: t.tokenAddress, abi: erc20Abi, functionName: 'balanceOf', args: [aToken] },
         {
-          address: r1(i, 5) as Address,
+          address: strategy,
           abi: irmAbi,
           functionName: 'getInterestRateDataBps',
           args: [t.tokenAddress],
         },
+        {
+          address: dataProvider,
+          abi: dataProviderAbi,
+          functionName: 'getDebtCeiling',
+          args: [t.tokenAddress],
+        },
+        { address: pool, abi: poolAbi, functionName: 'getConfiguration', args: [t.tokenAddress] },
+        {
+          address: dataProvider,
+          abi: dataProviderAbi,
+          functionName: 'getReserveEModeCategory',
+          args: [t.tokenAddress],
+        },
       ] as const;
-    }) as never,
-    allowFailure: true,
+    }),
     blockNumber,
-  })) as never;
+    true,
+  )) as CallResult[];
 
-  const incentives = await merklIncentives(counter, warn);
+  // Pools before v3.2 (SparkLend) keep the rate parameters on the strategy itself, in ray.
+  const legacyIrmIdx = tokens
+    .map((_, i) => i)
+    .filter((i) => round2[i * R2 + 1]?.status !== 'success');
+  const legacyIrm = legacyIrmIdx.length
+    ? ((await multicallChunked(
+        read,
+        legacyIrmIdx.flatMap((i) => {
+          const strategy = r1(i, 5) as Address;
+          return [
+            { address: strategy, abi: legacyIrmAbi, functionName: 'OPTIMAL_USAGE_RATIO' },
+            { address: strategy, abi: legacyIrmAbi, functionName: 'getBaseVariableBorrowRate' },
+            { address: strategy, abi: legacyIrmAbi, functionName: 'getVariableRateSlope1' },
+            { address: strategy, abi: legacyIrmAbi, functionName: 'getVariableRateSlope2' },
+          ] as const;
+        }),
+        blockNumber,
+        true,
+      )) as CallResult[])
+    : [];
+  const rayToBps = (v: unknown) => aaveRayToNumber(v as bigint) * 10_000;
+  const legacyIrmOf = new Map<number, NonNullable<RawAaveReserve['irm']>>();
+  legacyIrmIdx.forEach((i, k) => {
+    const res = legacyIrm.slice(k * 4, k * 4 + 4);
+    if (res.some((x) => x?.status !== 'success')) return;
+    legacyIrmOf.set(i, {
+      strategy: r1(i, 5) as string,
+      optimalUsageRatio: rayToBps(res[0]!.result),
+      baseVariableBorrowRate: rayToBps(res[1]!.result),
+      variableRateSlope1: rayToBps(res[2]!.result),
+      variableRateSlope2: rayToBps(res[3]!.result),
+    });
+  });
+
   let eModes = new Map<string, AaveEMode[]>();
   try {
     eModes = await readEModes(
-      client,
+      read,
+      pool,
       blockNumber,
       tokens.map((t) => t.tokenAddress),
     );
+    const top = Math.max(0, ...[...eModes.values()].flat().map((e) => e.id));
+    if (top >= EMODE_MAX_ID) {
+      warn(`${def.key}: e-mode category ${top} in use, probe past ${EMODE_MAX_ID}`);
+    }
+    if (eModes.size === 0) {
+      const legacyCategory = new Map<string, number>();
+      tokens.forEach((t, i) => {
+        const res = round2[i * R2 + 4];
+        const id = res?.status === 'success' ? Number(res.result) : 0;
+        if (id > 0) legacyCategory.set(t.tokenAddress.toLowerCase(), id);
+      });
+      if (legacyCategory.size) {
+        eModes = await readLegacyEModes(read, pool, blockNumber, legacyCategory, tokens, (i) => {
+          const cfg = r1(i, 0) as readonly unknown[];
+          return {
+            ltv: cfg[1] as bigint,
+            collateral: cfg[5] as boolean,
+            borrowing: cfg[6] as boolean,
+          };
+        });
+      }
+    }
   } catch (err) {
-    warn(`e-mode categories unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    warn(
+      `${def.key}: e-mode categories unavailable: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 
   const reserves = tokens.map((t, i) => {
@@ -433,7 +700,7 @@ export async function collectAaveSnapshot(
     const data = r1(i, 1) as readonly bigint[];
     const caps = r1(i, 2) as readonly [bigint, bigint];
     const addrs = r1(i, 4) as readonly [string, string, string];
-    const irmRes = round2[i * 2 + 1];
+    const irmRes = round2[i * R2 + 1];
     const irmData =
       irmRes?.status === 'success'
         ? (irmRes.result as {
@@ -443,6 +710,8 @@ export async function collectAaveSnapshot(
             variableRateSlope2: number;
           })
         : null;
+    const ceilingRes = round2[i * R2 + 2];
+    const configRes = round2[i * R2 + 3];
     const key = t.tokenAddress.toLowerCase();
     const raw: RawAaveReserve = {
       asset: t.tokenAddress,
@@ -456,7 +725,7 @@ export async function collectAaveSnapshot(
       totalAToken: data[2]!,
       totalVariableDebt: data[4]!,
       availableLiquidity:
-        round2[i * 2]?.status === 'success' ? (round2[i * 2]!.result as bigint) : 0n,
+        round2[i * R2]?.status === 'success' ? (round2[i * R2]!.result as bigint) : 0n,
       liquidityRate: data[5]!,
       variableBorrowRate: data[6]!,
       ltv: cfg[1],
@@ -470,31 +739,104 @@ export async function collectAaveSnapshot(
       isActive: cfg[8],
       isFrozen: cfg[9],
       isPaused: r1(i, 3) as boolean,
-      irm: irmData ? { strategy: r1(i, 5) as string, ...irmData } : null,
-      incentivesApr:
-        incentives.supply.get(key) ?? incentives.supply.get(addrs[0].toLowerCase()) ?? null,
-      incentivesBorrowApr: incentives.borrow.get(addrs[2].toLowerCase()) ?? null,
-      supplyPoints:
-        incentives.supplyPoints.get(key) ?? incentives.supplyPoints.get(addrs[0].toLowerCase()),
-      borrowPoints: incentives.borrowPoints.get(addrs[2].toLowerCase()),
+      irm: irmData ? { strategy: r1(i, 5) as string, ...irmData } : (legacyIrmOf.get(i) ?? null),
+      incentivesApr: incentives
+        ? (incentives.supply.get(key) ?? incentives.supply.get(addrs[0].toLowerCase()) ?? null)
+        : null,
+      incentivesBorrowApr: incentives?.borrow.get(addrs[2].toLowerCase()) ?? null,
+      supplyPoints: incentives
+        ? (incentives.supplyPoints.get(key) ?? incentives.supplyPoints.get(addrs[0].toLowerCase()))
+        : undefined,
+      borrowPoints: incentives?.borrowPoints.get(addrs[2].toLowerCase()),
       eModes: eModes.get(key),
+      ...(ceilingRes?.status === 'success' ? { debtCeiling: ceilingRes.result as bigint } : {}),
+      ...(configRes?.status === 'success'
+        ? (() => {
+            const flag = isolationFlag(
+              BigInt((configRes.result as { data: bigint }).data),
+              cfg[1],
+              cfg[8],
+            );
+            return flag === undefined ? {} : { borrowableInIsolation: flag };
+          })()
+        : {}),
     };
     return buildAaveReserve(raw);
   });
 
-  const market: AaveMarket = {
-    protocol: TYDRO_INK.protocol,
-    chainId: TYDRO_INK.chainId,
-    pool: TYDRO_INK.pool,
-    addressesProvider: TYDRO_INK.addressesProvider,
+  return {
+    key: def.key,
+    protocol: def.protocol,
+    name: def.name,
+    ...(def.sourceUrl ? { sourceUrl: def.sourceUrl } : {}),
+    checkedAt: def.checkedAt,
+    incentivesRead: incentives !== null,
+    chainId: def.chainId,
+    pool: def.pool,
+    addressesProvider: def.addressesProvider,
     dataProvider,
     oracle,
     blockNumber: Number(blockNumber),
-    blockTimestamp: Number(block.timestamp),
+    blockTimestamp: Number(blockTimestamp),
     totalSuppliedUsd: sumUsd(reserves, 'totalSuppliedUsd'),
     totalBorrowedUsd: sumUsd(reserves, 'totalBorrowedUsd'),
     reserves,
   };
+}
+
+/**
+ * Tydro (with the Avant products) and every other pool in AAVE_MARKETS, each at its own pinned
+ * block. Tydro failing throws (Avant is priced from it). Another pool failing is logged, recorded
+ * in `failed` and carried forward from `previous` when that snapshot has it.
+ */
+export async function collectAaveSnapshot(
+  counter: Counter = { rpc: 0, http: 0 },
+  warn: (msg: string) => void = () => {},
+  log: Logger = defaultLogger,
+  previous: AaveSnapshot | null = null,
+  markets: readonly AaveMarketDef[] = AAVE_MARKETS,
+): Promise<AaveSnapshot> {
+  const tydroDef = markets.find((m) => m.protocol === 'tydro');
+  if (!tydroDef) throw new Error('aave: Tydro missing from the market list');
+  const client = inkClient(counter);
+  const block = await client.getBlock();
+  const blockNumber = block.number;
+  const oldBlock = blockNumber - BigInt((WINDOW_DAYS * 86_400) / INK_BLOCK_SEC);
+
+  const incentives = await merklIncentives(counter, warn);
+  const tydro = await readMarket(
+    tydroDef,
+    (fn) => fn(client),
+    blockNumber,
+    block.timestamp,
+    incentives,
+    warn,
+  );
+  const reserves = tydro.reserves;
+
+  // Every other pool on its own, one at a time (they share the mainnet pool's pacing).
+  const out: AaveMarket[] = [tydro];
+  const failed: { key: string; error: string }[] = [];
+  for (const def of markets) {
+    if (def === tydroDef) continue;
+    try {
+      const read = readerFor(def.chainId, counter, log);
+      const head = await read((c) => c.getBlockNumber());
+      const pinned = await read((c) => c.getBlock({ blockNumber: head - PIN_LAG }));
+      const m = await readMarket(def, read, pinned.number, pinned.timestamp, null, warn);
+      const parsed = aaveMarketSchema.safeParse(m);
+      if (!parsed.success) {
+        throw new Error(`failed validation: ${JSON.stringify(parsed.error.issues.slice(0, 2))}`);
+      }
+      out.push(parsed.data);
+    } catch (err) {
+      const error = err instanceof Error ? err.message.slice(0, 300) : String(err);
+      warn(`aave: ${def.key} failed: ${error}`);
+      failed.push({ key: def.key, error });
+      const prev = previous?.markets.find((m) => m.key === def.key);
+      if (prev) out.push(prev);
+    }
+  }
 
   const kbtc = reserves.find((r) => r.asset.toLowerCase() === AVANT_INK.kbtc.toLowerCase());
   if (!kbtc) throw new Error('aave: kBTC reserve missing, cannot price Avant products');
@@ -519,8 +861,9 @@ export async function collectAaveSnapshot(
 
   const snapshot: AaveSnapshot = {
     fetchedAt: new Date().toISOString(),
-    markets: [market],
+    markets: out,
     earn,
+    ...(failed.length ? { failed } : {}),
   };
   const parsed = aaveSnapshotSchema.safeParse(snapshot);
   if (!parsed.success) {
@@ -636,9 +979,14 @@ async function collectAvant(
   ];
 }
 
+/** Dry run: prints the snapshot, writes nothing. `bun src/pipelines/aave-markets.ts > out.json` */
 if (import.meta.main) {
   const counter: Counter = { rpc: 0, http: 0 };
-  const snap = await collectAaveSnapshot(counter, (m) => console.error('warn:', m));
+  const snap = await collectAaveSnapshot(
+    counter,
+    (m) => console.error('warn:', m),
+    pino({ level: 'warn' }, pino.destination(2)),
+  );
   process.stdout.write(JSON.stringify(snap, null, 2) + '\n');
   console.error(`requests: rpc=${counter.rpc} http=${counter.http}`);
 }

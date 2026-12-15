@@ -6,7 +6,12 @@ export const VENUES = [
   ['morpho', 'Morpho'],
   ['tydro', 'Tydro'],
   ['euler', 'Euler'],
+  ['aave', 'Aave v3'],
+  ['spark', 'SparkLend'],
+  ['compound', 'Compound v3'],
 ] as const;
+/** Always in the venue menu; the others only once they have a listed market (or are selected). */
+const CORE_VENUES = new Set<string>(['morpho', 'tydro', 'euler']);
 export type Venue = (typeof VENUES)[number][0];
 
 export interface MarketQuery {
@@ -97,7 +102,9 @@ export function MarketFilters({
       label: 'Venue',
       allLabel: 'All venues',
       clear: marketHref(query, { venue: null }),
-      options: VENUES.map(([id, label]) => ({
+      options: VENUES.filter(
+        ([id]) => CORE_VENUES.has(id) || id === query.venue || rows.some((r) => r.venue === id),
+      ).map(([id, label]) => ({
         value: id,
         label,
         logo: providerLogo(id),

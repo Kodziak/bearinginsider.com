@@ -34,6 +34,22 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Seven new providers
+            <time dateTime="2026-12-15" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-15')}
+            </time>
+          </h2>
+          <P>
+            <Mono>provider</Mono> has seven new values: <Mono>sky</Mono>, <Mono>ethena</Mono>,{' '}
+            <Mono>spark</Mono>, <Mono>maple</Mono>, <Mono>fluid</Mono>, <Mono>circle</Mono> and{' '}
+            <Mono>centrifuge</Mono>. Their savings tokens are read on-chain and appear in the vault
+            endpoints, the overview totals and its history like any other product, so totals are
+            higher from this date. Clients should accept provider ids they do not know. No field was
+            added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Premium key price
             <time dateTime="2026-12-15" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-15')}

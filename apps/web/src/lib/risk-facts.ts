@@ -92,6 +92,8 @@ export interface RiskInput {
    * samples behind a house APY), as the headline source line on the vault page says.
    */
   sharePriceOnchain: boolean;
+  /** Price source from the product's reviewed config, where it has one (savings tokens read on-chain). */
+  reviewedPrice?: { kind: PriceKind; text: string; detail: string; source: string };
   holders: { count: number; top10Share: number } | null;
   /** The batched holders read failed on this load: holders are not recorded, not zero. */
   holdersFailed?: boolean;
@@ -319,6 +321,7 @@ function priceFact(i: RiskInput): RiskFacts['price'] {
       source: 'Avant PriceStorage, on-chain',
       asOf: i.asOf,
     };
+  if (i.reviewedPrice) return { known: true, ...i.reviewedPrice, asOf: i.asOf };
   const erc4626 = i.contracts.some(
     (r) => (r.facts.kind === 'vault' || r.facts.kind === 'token') && r.facts.standards.erc4626,
   );
@@ -492,7 +495,7 @@ export const controlMatches = (r: RiskFacts, v: string) =>
   v === 'none' ? !r.control.known : (r.control.kinds as string[]).includes(v);
 
 export const PRICE_LABEL: Record<PriceKind, string> = {
-  'nav-feed': 'Issuer NAV feed',
+  'nav-feed': 'Issuer NAV feed or oracle',
   'operator-nav': 'Operator-posted NAV',
   'price-storage': 'Price contract (PriceStorage)',
   erc4626: 'Vault contract (ERC-4626)',

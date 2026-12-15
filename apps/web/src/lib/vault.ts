@@ -139,6 +139,7 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
   if (summary.kamino) return kaminoDetail(summary, summary.kamino, universe.now);
   if (summary.upshift) return upshiftDetail(summary, summary.upshift, universe.now);
   if (summary.nest) return nestDetail(summary, summary.nest, universe.now);
+  if (summary.onchain) return onchainDetail(summary, summary.onchain, universe.now);
 
   const isMidas = summary.provider === 'midas';
   const isAvant = summary.provider === 'avant';
@@ -811,6 +812,46 @@ function nestDetail(
     droppedPoints: 0,
     priceLabel: 'Share price',
     priceSource: 'Nest API, daily share price on Plume (USD per share), last 120 days',
+    change30d: change30d(priceSeries, now),
+    now,
+    flows: [],
+    holders: null,
+    supply: null,
+    withdrawals: null,
+    liveSince: null,
+    contracts: [],
+    config: [],
+    feedUpdates: [],
+    midasFees: null,
+  };
+}
+
+/**
+ * A savings token read on-chain: the snapshot carries its daily share price from archive reads.
+ * The contracts (share token, price source, queue) are in the facts card.
+ */
+function onchainDetail(
+  summary: VaultSummary,
+  o: NonNullable<VaultSummary['onchain']>,
+  now: number,
+): VaultDetail {
+  const priceSeries = o.history.map((h) => ({ day: h.t, v: h.nav }));
+  const unit = o.product.asset.symbol;
+  return {
+    summary,
+    product: null,
+    priceSeries,
+    priceSampling: [],
+    dailyFrom: priceSeries[0]?.day ?? null,
+    assetSeries: [],
+    priceUnavailable:
+      priceSeries.length >= 2 ? null : 'Fewer than two days of this token’s price have been read.',
+    droppedPoints: 0,
+    priceLabel: o.product.price.kind === 'oracle' ? 'Price' : 'Share price',
+    priceSource:
+      o.product.price.kind === 'oracle'
+        ? `${o.product.price.description} oracle, on-chain, one read a day (${unit} per token)`
+        : `Contract’s own conversion (convertToAssets), on-chain, one read a day (${unit} per share)`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

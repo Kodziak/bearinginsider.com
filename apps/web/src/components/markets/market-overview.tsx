@@ -42,9 +42,13 @@ export function MarketOverview({
   const priced = rows.filter((m) => m.supplyApy !== null && !m.small);
   if (priced.length < 3) return null;
 
+  // A reserve nothing is borrowed from (collateral only, or borrowing off) pays 0% by design: it
+  // is not a loan market, and counting it would pull the medians to zero.
+  const lent = priced.filter((m) => m.borrowedUsd === null || m.borrowedUsd > 0);
+  const unlent = priced.length - lent.length;
   const groups = [...GROUPS, { key: 'other', label: 'Other assets' } as const]
     .map((g) => {
-      const ms = priced.filter((m) => groupOf(m) === g.key);
+      const ms = lent.filter((m) => groupOf(m) === g.key);
       const apys = ms.map((m) => m.supplyApy!);
       return ms.length
         ? {
@@ -130,7 +134,11 @@ export function MarketOverview({
           {tbill
             ? `Dashed line: 3M T-bill ${pct(tbill.apy)}, U.S. Treasury, as of ${tbill.asOf}. Drawn on the USD row only.`
             : 'No T-bill rate stored yet.'}{' '}
-          Markets under {usd(10_000)} supplied are left out.{' '}
+          Markets under {usd(10_000)} supplied are left out
+          {unlent
+            ? `, and so are ${unlent} with nothing borrowed, which pay no supply interest`
+            : ''}
+          .{' '}
           {suppliedAsOf ? (
             <span className={suppliedAsOf.stale ? 'text-stale' : undefined}>
               USD supplied as of {suppliedAsOf.label}, its oldest input.

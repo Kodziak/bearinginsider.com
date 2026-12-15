@@ -5,7 +5,7 @@ import { PanelBone, Sized, SizedCard } from './parts';
 
 const TILES = ['Supply APY', 'Borrow APY', 'Utilization', 'Total supplied'];
 
-/** A Tydro reserve page while it loads: breadcrumb, header, four figures and the panels. */
+/** An Aave-style reserve page (Tydro, Aave v3, SparkLend) while it loads: breadcrumb, header, four figures and the panels. */
 export function AaveReserveSkeleton() {
   return (
     <div className="flex flex-col gap-6">
@@ -14,9 +14,8 @@ export function AaveReserveSkeleton() {
           Lending markets
         </Link>
         <ChevronRight size={14} />
-        <Link href="/providers/tydro" className="hover:text-ink">
-          Tydro
-        </Link>
+        {/* The pool (Tydro, an Aave v3 pool or SparkLend) is not known until the id resolves. */}
+        <TextBone w={56} size={14} />
         <ChevronRight size={14} />
         <TextBone w={44} size={14} />
       </nav>

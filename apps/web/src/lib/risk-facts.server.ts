@@ -14,6 +14,7 @@ import {
   type FactRowLike,
   type RiskBySlug,
   type RiskFacts,
+  type RiskInput,
 } from './risk-facts';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -191,6 +192,33 @@ function holdersIndexed(v: VaultSummary, u: Universe, synced: Loaded['synced']):
   });
 }
 
+/** How a savings token is priced, from its reviewed config. */
+function onchainPrice(o: NonNullable<VaultSummary['onchain']>): RiskInput['reviewedPrice'] {
+  const p = o.product;
+  if (p.price.kind === 'oracle')
+    return {
+      kind: 'nav-feed',
+      text: `${p.price.description} oracle`,
+      detail: `The issuer posts the price in an on-chain oracle (${p.price.oracle}); we read its latest round.`,
+      source: 'Price oracle, on-chain',
+    };
+  if (p.price.kind === 'centrifuge-vault')
+    return {
+      kind: 'nav-feed',
+      text: 'Fund price posted on-chain',
+      detail:
+        'Centrifuge posts the share price on-chain after each fund valuation; we read it through the vault’s convertToAssets.',
+      source: 'Centrifuge vault, on-chain',
+    };
+  return {
+    kind: 'erc4626',
+    text: 'Vault contract (ERC-4626)',
+    detail:
+      'The share price is the vault contract’s own ERC-4626 conversion (convertToAssets), read on-chain.',
+    source: 'Contract reads on-chain',
+  };
+}
+
 function build(
   v: VaultSummary,
   u: Universe,
@@ -213,6 +241,7 @@ function build(
     sharePriceOnchain: v.morpho
       ? !!v.morpho.onchainAt
       : !!(v.houseApy && (v.euler || v.accountable || v.upshift)),
+    reviewedPrice: v.onchain ? onchainPrice(v.onchain) : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,

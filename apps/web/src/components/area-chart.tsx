@@ -215,6 +215,8 @@ export function AreaChart({
     ticks = [];
     for (let t = Math.floor(max / step) * step; t >= min; t -= step) ticks.push(t);
   }
+  // A short series moves by tenths of a percent: whole-percent ticks would all read 0%.
+  const axisDigits = !compare ? 1 : max - min < 1 ? 2 : max - min < 5 ? 1 : 0;
   const benchMissing = compare && benchmark !== undefined && bench.length === 0;
   const labels = [0, 0.25, 0.5, 0.75, 1].map((t) => start + t * (end - start));
   // Hover shows the value in force at that moment: the last point at or before it.
@@ -399,7 +401,7 @@ export function AreaChart({
                       : 'translateY(-50%)',
               }}
             >
-              {formatValue(t, kind, compare ? 0 : 1)}
+              {formatValue(t, kind, axisDigits)}
             </span>
           ))}
         </div>

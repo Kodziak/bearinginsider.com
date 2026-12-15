@@ -305,3 +305,42 @@ describe('exit from reviewed facts and provider rules', () => {
     expect(deriveTerms(k(null, null), { now: NOW2 }).exit).toBe('unknown');
   });
 });
+
+describe('on-chain savings tokens', () => {
+  const now = Date.parse('2026-12-15T00:00:00Z');
+  const v = (provider: string, key: string, liquidityAssets: number | null = null) => ({
+    provider,
+    capacityUsed: null,
+    onchain: { key, liquidityAssets, cooldownSeconds: null },
+  });
+
+  test('sUSDS is instant and permissionless from its contract', () => {
+    const t = deriveTerms(v('sky', 'sky-susds'), { now });
+    expect(t.exit).toBe('instant');
+    expect(t.access).toBe('permissionless');
+  });
+
+  test('sUSDe takes the longer of docs (up to 7 days) and contract (0)', () => {
+    const t = deriveTerms(v('ethena', 'ethena-susde'), { now });
+    expect(t.exit).toBe('weekly');
+    expect(t.exitBasis).toMatch(/cooldownDuration\(\) read 0/);
+  });
+
+  test('Spark V2 is instant only while the vault holds idle liquidity; sUSDC is not reviewed', () => {
+    expect(deriveTerms(v('spark', 'spark-spusdc', 10), { now }).exit).toBe('instant');
+    expect(deriveTerms(v('spark', 'spark-spusdc', 0), { now }).exit).toBe('unknown');
+    const s = deriveTerms(v('spark', 'spark-susdc', 10), { now });
+    expect(s.exit).toBe('unknown');
+    expect(s.access).toBe('unknown');
+  });
+
+  test('Maple: up to 30 days is monthly, deposits gated', () => {
+    const t = deriveTerms(v('maple', 'maple-syrupusdc', 1), { now });
+    expect(t.exit).toBe('monthly');
+    expect(t.access).toBe('gated');
+  });
+
+  test('Centrifuge has no reviewed exit', () => {
+    expect(deriveTerms(v('centrifuge', 'centrifuge-jtrsy'), { now }).exit).toBe('unknown');
+  });
+});

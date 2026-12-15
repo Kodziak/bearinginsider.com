@@ -50,6 +50,7 @@ export function ReturnsSection({ result }: { result: ReturnsResult }) {
           <MonthlyHeatmap months={result.monthly} asOf={result.asOf} measure={result.measure} />
           <PeriodicReturnsCard
             measure={result.measure}
+            recordOnly={result.recordOnly}
             periodic={result.periodic}
             benchmark={result.benchmark}
             apy7={result.apy7}

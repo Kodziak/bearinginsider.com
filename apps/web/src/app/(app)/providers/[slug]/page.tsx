@@ -139,7 +139,8 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 slug === 'atoma' ||
                 slug === 'kamino' ||
                 slug === 'upshift' ||
-                slug === 'nest'
+                slug === 'nest' ||
+                vaults.some((v) => v.onchain)
                   ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
                   : [
                       'Curators',
@@ -229,6 +230,9 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
             </p>
           ) : null}
           {slug === 'upshift' && u.upshift ? <UpshiftCoverage snap={u.upshift.snapshot} /> : null}
+          {u.onchain && vaults.some((v) => v.onchain) ? (
+            <OnchainCoverage vaults={vaults} fetchedAt={u.onchain.fetchedAt} />
+          ) : null}
           {slug === 'nest' && u.nest ? (
             <p className="mt-4 text-[14px] text-muted">
               Nest lists {u.nest.snapshot.listed} vaults; {u.nest.snapshot.belowFloor.vaults} are
@@ -315,10 +319,12 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
         ) : (
           <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
             <CardHeader title="Deployments" subtitle="Products per chain" />
-            <p className="mt-2 text-[13px] text-muted">
-              A product can be on several chains, so these counts add up to more than the{' '}
-              {vaults.length} products.
-            </p>
+            {vaults.some((v) => v.chains.length > 1) ? (
+              <p className="mt-2 text-[13px] text-muted">
+                A product can be on several chains, so these counts add up to more than the{' '}
+                {vaults.length} products.
+              </p>
+            ) : null}
             <ul className="mt-4">
               {s.chains.map((c) => (
                 <li
@@ -511,5 +517,36 @@ function EulerCoverage({ snap }: { snap: EulerSnapshot }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** What of an on-chain savings provider is counted, and what is not. */
+function OnchainCoverage({ vaults, fetchedAt }: { vaults: VaultSummary[]; fetchedAt: string }) {
+  const unpriced = vaults.filter((v) => v.tvlUsd === null);
+  const holders = vaults.filter((v) => (v.tvlHeldInListedUsd ?? 0) > 0);
+  return (
+    <p className="mt-4 text-[14px] text-muted">
+      {holders.map((v) => (
+        <span key={v.slug}>
+          {usd(v.tvlHeldInListedUsd!)} of {v.name} is shares of{' '}
+          {v.onchain!.holdsListed.map((h, i) => (
+            <span key={h.slug}>
+              {i > 0 ? ', ' : ''}
+              <Link
+                href={`/vaults/${h.slug}`}
+                className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
+              >
+                {h.name}
+              </Link>
+            </span>
+          ))}{' '}
+          and is counted once in the totals.{' '}
+        </span>
+      ))}
+      {unpriced.length > 0
+        ? `No USD price is read for the deposit asset of ${unpriced.map((v) => v.name).join(', ')}, so it has no TVL in USD here. `
+        : ''}
+      As of {fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+    </p>
   );
 }

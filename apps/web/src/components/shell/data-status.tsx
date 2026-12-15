@@ -1,4 +1,5 @@
 import { getTbill, tbillIsStale } from '@/lib/benchmarks';
+import { getCompound } from '@/lib/compound';
 import { getUniverse } from '@/lib/data';
 import { chainLabel, utcStamp } from '@/lib/format';
 import { DataStatusPanel, type SourceRow } from './data-status-panel';
@@ -30,15 +31,40 @@ function age(ms: number): string {
   return `${Math.round(h / 24)} days ago`;
 }
 
+/** A source whose last run carried some pools or markets from an earlier block: stale, and says why. */
+const partly = (rows: SourceRow[], failed: number, what: string): SourceRow[] =>
+  failed
+    ? rows.map((r) => ({
+        ...r,
+        stale: true,
+        title: [r.title, `${failed} ${what} not read this run, shown from an earlier block`]
+          .filter(Boolean)
+          .join(' · '),
+      }))
+    : rows;
+
 /** Per-source freshness and a status headline, in the sidebar and the menu sheet. */
 export async function DataStatus() {
-  const [u, tbill] = await Promise.all([getUniverse(), getTbill().catch(() => null)]);
+  const [u, tbill, compound] = await Promise.all([
+    getUniverse(),
+    getTbill().catch(() => null),
+    getCompound(),
+  ]);
   const chains = [
     ...new Set([
       ...u.vaults.flatMap((v) => v.chains),
       ...(u.aave?.snapshot.markets.map((m) => m.chainId) ?? []),
+      ...(compound?.markets.map((m) => m.chainId) ?? []),
     ]),
   ];
+  // aave:markets holds Tydro and Avant, and since the pool list grew also Aave v3 on Ethereum and
+  // SparkLend. A pool that failed its last read is carried from an earlier run: the row says so.
+  const aaveSnap = u.aave?.snapshot;
+  const aaveLabel = aaveSnap?.markets.some((m) => m.protocol !== 'tydro')
+    ? 'Aave v3, SparkLend, Tydro and Avant'
+    : 'Tydro and Avant';
+  const aaveFailed = aaveSnap?.failed?.length ?? 0;
+  const compoundFailed = compound?.markets.filter((m) => m.carried).length ?? 0;
   const freshest = Object.values(u.heads)
     .map((h) => h.at)
     .toSorted()
@@ -69,8 +95,14 @@ export async function DataStatus() {
     ...timed('Kamino API', u.kamino?.fetchedAt, API_STALE_MS),
     ...timed('Upshift API', u.upshift?.fetchedAt, API_STALE_MS),
     ...timed('Nest API', u.nest?.fetchedAt, NEST_STALE_MS),
+    ...timed('Savings tokens, on-chain', u.onchain?.fetchedAt, API_STALE_MS),
     ...timed('Atoma', u.atoma?.fetchedAt, API_STALE_MS),
-    ...timed('Tydro and Avant', u.aave?.fetchedAt, API_STALE_MS),
+    ...partly(timed(aaveLabel, u.aave?.fetchedAt, API_STALE_MS), aaveFailed, 'pools'),
+    ...partly(
+      timed('Compound v3, on-chain', compound?.snapshotAt, API_STALE_MS),
+      compoundFailed,
+      'markets',
+    ),
     ...(u.rewardsFetchedAt
       ? timed('Merkl rewards', u.rewardsFetchedAt, Number.POSITIVE_INFINITY).map((r) => ({
           ...r,

@@ -1,19 +1,30 @@
 import 'server-only';
-import { type AaveEMode, type AaveMarket, type AaveReserve } from '@bearing/core';
+import { AAVE_MARKETS, type AaveEMode, type AaveMarket, type AaveReserve } from '@bearing/core';
 import { MARKET_FLOOR_USD } from '@/components/markets/format';
 import { sql } from 'drizzle-orm';
 import { getUniverse } from './data';
 import { getDb } from './db';
 
 /**
- * Tydro (Aave v3 on Ink) reserves, read from the aave:markets snapshot that getUniverse() already
- * loads. No query of its own, so a reserve page costs no extra database work.
+ * Aave v3 style pools (Tydro on Ink, the Aave v3 pools on Ethereum, SparkLend), read from the
+ * aave:markets snapshot that getUniverse() already loads. No query of its own, so a reserve page
+ * costs no extra database work.
+ *
+ * getAave() is Tydro alone, in the shape it always had (providers, wallet, API and OG images use
+ * it). getAaveMarkets() is every pool, for the markets list, reserve pages and leveraged yield.
  */
+export type AavePlatform = 'tydro' | 'aave' | 'spark';
+
 export interface AaveReserveRow extends AaveReserve {
-  /** URL id: `${chainId}-${asset address, lowercase}`. */
+  /** URL id: `${chainId}-${asset}` on Tydro, `${market key}-${asset}` elsewhere (lowercase). */
   id: string;
   chainId: number;
   protocol: string;
+  /** Who runs the pool, for platform labels and filters. */
+  platform: AavePlatform;
+  /** Market key (AaveMarketDef.key; 'tydro-ink' on Tydro) and display name ("Aave v3 Core"). */
+  marketKey: string;
+  marketName: string;
   /** Under MARKET_FLOOR_USD supplied. Rates are not shown in tables. */
   small: boolean;
   /** Supply minus debt, USD. */
@@ -24,35 +35,122 @@ export interface AaveData {
   market: Omit<AaveMarket, 'reserves'>;
   reserves: AaveReserveRow[];
   snapshotAt: string;
+  platform: AavePlatform;
+  /** AaveMarketDef.key ('tydro-ink' for Tydro, also in snapshots stored before keys existed). */
+  key: string;
+  name: string;
+  /** The pool on its own app. */
+  appUrl: string;
+  /** Address book the addresses come from and the day they were checked on-chain. */
+  sourceUrl: string | null;
+  checkedAt: string | null;
+  /** False where Merkl incentives are not read: rates then exclude any reward. */
+  incentivesRead: boolean;
+  /** This pool failed the latest run: its rows are from an earlier block (market.blockTimestamp). */
+  carried: boolean;
+  /** Reserves the listing rule leaves out (see leftOut), and what they are. */
+  leftOut: { count: number; inactive: number; windDown: number };
 }
 
-export const reserveId = (chainId: number, asset: string) => `${chainId}-${asset.toLowerCase()}`;
+/**
+ * Listing rule for every pool but Tydro (whose listing predates it and stays as it was):
+ * - inactive reserves are left out;
+ * - frozen or paused reserves with under MARKET_FLOOR_USD supplied are left out: wind-downs such
+ *   as expired Pendle PT listings, where nothing can be supplied or borrowed and nothing is left;
+ * - every other reserve is listed, under the floor in the smaller-markets fold with no rates.
+ * Frozen or paused reserves above the floor stay, with their state: debt there still accrues.
+ */
+export function leftOutReason(
+  r: Pick<AaveReserve, 'isActive' | 'isFrozen' | 'isPaused' | 'totalSuppliedUsd'>,
+  platform: AavePlatform,
+): 'inactive' | 'wind-down' | null {
+  if (platform === 'tydro') return null;
+  if (!r.isActive) return 'inactive';
+  if ((r.isFrozen || r.isPaused) && r.totalSuppliedUsd < MARKET_FLOOR_USD) return 'wind-down';
+  return null;
+}
 
-export async function getAave(): Promise<AaveData | null> {
-  const { aave } = await getUniverse();
-  const m = aave?.snapshot.markets[0];
-  if (!aave || !m) return null;
+const TYDRO_KEY = 'tydro-ink';
+
+export const reserveId = (chainId: number, asset: string, marketKey: string = TYDRO_KEY) =>
+  marketKey === TYDRO_KEY
+    ? `${chainId}-${asset.toLowerCase()}`
+    : `${marketKey}-${asset.toLowerCase()}`;
+
+const platformOf = (protocol: string): AavePlatform =>
+  protocol === 'aave' ? 'aave' : protocol === 'spark' ? 'spark' : 'tydro';
+
+/** One stored pool as page data, with the listing rule applied. */
+export function toAaveData(m: AaveMarket, snapshotAt: string, failedKeys: Set<string>): AaveData {
   const { reserves, ...market } = m;
+  const platform = platformOf(m.protocol);
+  const key = m.key ?? TYDRO_KEY;
+  const def = AAVE_MARKETS.find((d) => d.key === key);
+  const name = m.name ?? def?.name ?? 'Tydro';
+  const leftOut = { count: 0, inactive: 0, windDown: 0 };
+  const rows: AaveReserveRow[] = [];
+  for (const r of reserves) {
+    const why = leftOutReason(r, platform);
+    if (why) {
+      leftOut.count++;
+      if (why === 'inactive') leftOut.inactive++;
+      else leftOut.windDown++;
+      continue;
+    }
+    rows.push({
+      ...r,
+      id: reserveId(m.chainId, r.asset, key),
+      chainId: m.chainId,
+      protocol: m.protocol,
+      platform,
+      marketKey: key,
+      marketName: name,
+      small: r.totalSuppliedUsd < MARKET_FLOOR_USD,
+      liquidityUsd: Math.max(0, r.totalSuppliedUsd - r.totalBorrowedUsd),
+    });
+  }
   return {
     market,
-    snapshotAt: aave.fetchedAt,
-    reserves: reserves
-      .map((r): AaveReserveRow => ({
-        ...r,
-        id: reserveId(m.chainId, r.asset),
-        chainId: m.chainId,
-        protocol: m.protocol,
-        small: r.totalSuppliedUsd < MARKET_FLOOR_USD,
-        liquidityUsd: Math.max(0, r.totalSuppliedUsd - r.totalBorrowedUsd),
-      }))
-      .toSorted((a, b) => b.totalSuppliedUsd - a.totalSuppliedUsd),
+    snapshotAt,
+    platform,
+    key,
+    name,
+    appUrl: def?.appUrl ?? 'https://app.tydro.com',
+    sourceUrl: m.sourceUrl ?? def?.sourceUrl ?? null,
+    checkedAt: m.checkedAt ?? def?.checkedAt ?? null,
+    incentivesRead: m.incentivesRead ?? true,
+    carried: failedKeys.has(key),
+    leftOut,
+    reserves: rows.toSorted((a, b) => b.totalSuppliedUsd - a.totalSuppliedUsd),
   };
 }
 
+/** Every pool in the latest snapshot, Tydro first. Empty when there is no snapshot. */
+export async function getAaveMarkets(): Promise<AaveData[]> {
+  const { aave } = await getUniverse();
+  if (!aave) return [];
+  const failed = new Set((aave.snapshot.failed ?? []).map((f) => f.key));
+  return aave.snapshot.markets
+    .map((m) => toAaveData(m, aave.fetchedAt, failed))
+    .toSorted((a, b) => Number(b.platform === 'tydro') - Number(a.platform === 'tydro'));
+}
+
+/** Tydro alone, as before more pools were read. */
+export async function getAave(): Promise<AaveData | null> {
+  const { aave } = await getUniverse();
+  const m = aave?.snapshot.markets.find((x) => x.protocol === 'tydro');
+  if (!aave || !m) return null;
+  return toAaveData(m, aave.fetchedAt, new Set((aave.snapshot.failed ?? []).map((f) => f.key)));
+}
+
+/** A reserve of any pool by its URL id. */
 export async function getReserve(id: string) {
-  const data = await getAave();
-  const reserve = data?.reserves.find((r) => r.id === id.toLowerCase());
-  return data && reserve ? { data, reserve } : null;
+  const want = id.toLowerCase();
+  for (const data of await getAaveMarkets()) {
+    const reserve = data.reserves.find((r) => r.id === want);
+    if (reserve) return { data, reserve };
+  }
+  return null;
 }
 
 export interface TydroStats {
@@ -132,8 +230,16 @@ export interface ReservePoint {
 /**
  * Stored samples of one reserve: daily since launch, hourly going forward (aave_reserve_samples).
  * Returns [] while the table does not exist yet or holds nothing for this reserve.
+ *
+ * Tydro only: the table is keyed by chain and asset, and the Ethereum pools share assets, so their
+ * samples cannot be stored apart until it has a market column. Any other market gets [].
  */
-export async function getReserveHistory(chainId: number, asset: string): Promise<ReservePoint[]> {
+export async function getReserveHistory(
+  chainId: number,
+  asset: string,
+  marketKey: string = TYDRO_KEY,
+): Promise<ReservePoint[]> {
+  if (marketKey !== TYDRO_KEY) return [];
   try {
     const rows = (await getDb().execute(sql`
       select hour, supply_apy, borrow_apy, utilization, supplied, borrowed, price_usd
@@ -179,9 +285,10 @@ function isMissingRelation(e: unknown): boolean {
 // --- e-mode ----------------------------------------------------------------------------------
 
 /**
- * A collateral / debt pair that an e-mode category allows, at the category's LTV. In Tydro the base
- * LTV is 0 and borrowing is off; a user enters a category and then borrows `debt` against
- * `collateral` up to `ltv`, liquidated past `liquidationThreshold`.
+ * A collateral / debt pair that an e-mode category allows, at the category's LTV. A user enters a
+ * category and then borrows `debt` against `collateral` up to `ltv`, liquidated past
+ * `liquidationThreshold`. In Tydro the base LTV is 0 and borrowing is off, so e-mode is the only
+ * way to borrow; on the Ethereum pools it raises the LTV of correlated pairs.
  */
 export interface AaveEModePair {
   chainId: number;
@@ -235,4 +342,35 @@ export function aaveEModePairs(data: AaveData): AaveEModePair[] {
     }
   }
   return out;
+}
+
+// --- page text for pools other than Tydro --------------------------------------------------
+
+/**
+ * Title and description of a reserve page outside Tydro. Tydro's come from seo-data.ts, which
+ * names Tydro; these name the pool and its chain.
+ */
+export function poolReserveSeo(
+  data: Pick<AaveData, 'name'>,
+  r: Pick<
+    AaveReserveRow,
+    'symbol' | 'chainId' | 'supplyApy' | 'borrowApy' | 'totalSuppliedUsd' | 'small'
+  >,
+  chain: string,
+  fmt: { pct: (v: number) => string; usd: (v: number) => string },
+): { title: string; description: string } {
+  const rates = r.small
+    ? 'Under $10K supplied, so no rates shown.'
+    : `Supply APY ${fmt.pct(r.supplyApy)}, borrow APY ${fmt.pct(r.borrowApy)}.`;
+  return {
+    title: `${r.symbol} on ${data.name}: supply and borrow rates`,
+    description: [
+      `${r.symbol} reserve on ${data.name}, an Aave v3 style lending pool on ${chain}, read on-chain.`,
+      rates,
+      r.totalSuppliedUsd ? `${fmt.usd(r.totalSuppliedUsd)} supplied.` : null,
+      'Utilization, liquidity, e-mode and risk parameters.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
 }

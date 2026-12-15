@@ -13,7 +13,7 @@ import {
   type NavPoint,
   type PeriodicReturns,
 } from '@bearing/core';
-import { getUniverse } from './data';
+import { getUniverse, recordOnly } from './data';
 import { getDb } from './db';
 import { getVaultDetail, type VaultDetail } from './vault';
 
@@ -24,6 +24,8 @@ export interface ReturnsReady {
   /** Last NAV observation, epoch ms. All windows end here. */
   asOf: number;
   firstT: number;
+  /** The series starts at our first reading, not at launch (data.ts recordOnly). */
+  recordOnly: boolean;
   observations: number;
   /** Runs of UTC days without a NAV observation between the first and last one. */
   gapDays: number;
@@ -142,6 +144,7 @@ export async function getReturns(slug: string, loaded?: VaultDetail): Promise<Re
     status: 'ready',
     slug,
     name: product?.name ?? summary.name,
+    recordOnly: recordOnly(summary),
     asOf,
     firstT: points[0]!.t,
     observations: points.length,

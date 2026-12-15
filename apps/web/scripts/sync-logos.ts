@@ -50,6 +50,17 @@ const PROVIDER_ICONS = {
   robinhood: 'https://icons.llamao.fi/icons/protocols/robinhood?w=192&h=192',
   coinbase: 'https://icons.llamao.fi/icons/protocols/coinbase?w=192&h=192',
   ondo: 'https://icons.llamao.fi/icons/protocols/ondo-finance?w=192&h=192',
+  sky: 'https://icons.llamao.fi/icons/protocols/sky?w=192&h=192',
+  ethena: 'https://icons.llamao.fi/icons/protocols/ethena?w=192&h=192',
+  spark: 'https://icons.llamao.fi/icons/protocols/spark?w=192&h=192',
+  maple: 'https://icons.llamao.fi/icons/protocols/maple?w=192&h=192',
+  fluid: 'https://icons.llamao.fi/icons/protocols/fluid?w=192&h=192',
+  circle: 'https://icons.llamao.fi/icons/protocols/circle?w=192&h=192',
+  centrifuge: 'https://icons.llamao.fi/icons/protocols/centrifuge?w=192&h=192',
+  pendle: 'https://icons.llamao.fi/icons/protocols/pendle?w=192&h=192',
+  aave: 'https://icons.llamao.fi/icons/protocols/aave?w=192&h=192',
+  compound: 'https://icons.llamao.fi/icons/protocols/compound-finance?w=192&h=192',
+  jupiter: 'https://icons.llamao.fi/icons/protocols/jupiter-lend?w=192&h=192',
 } as const;
 
 /**

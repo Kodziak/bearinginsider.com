@@ -2,7 +2,7 @@ import { MethodNote } from '@/components/method-note';
 import { Card } from '@/components/ui';
 import type { Universe } from '@/lib/data';
 import { TVL_FLOOR_USD } from '@/lib/floor';
-import { usd } from '@/lib/format';
+import { chainLabel, usd } from '@/lib/format';
 import { isProvider } from '@/lib/providers';
 import {
   breakdown,
@@ -10,6 +10,7 @@ import {
   FLOOR_KEY,
   REST_KEY,
   totals,
+  lendingSupply,
   trackedTvl,
   type Dimension,
 } from '@/lib/overview';
@@ -33,9 +34,21 @@ function hrefFor(dim: Dimension, key: string): string | undefined {
   return undefined;
 }
 
-export function Composition({ u }: { u: Universe }) {
+export function Composition({
+  u,
+  compound = null,
+}: {
+  u: Universe;
+  compound?: Parameters<typeof lendingSupply>[1];
+}) {
   const t = totals(u);
   const tydro = trackedTvl(u).tydro;
+  const lending = lendingSupply(u, compound);
+  // Compound v3 is one part per chain: a name that repeats says which chain it is.
+  const partName = (p: (typeof lending.parts)[number]) =>
+    lending.parts.filter((q) => q.name === p.name).length > 1
+      ? `${p.name} on ${chainLabel(p.chainId)}`
+      : p.name;
   const multi = u.vaults.filter(
     (v) => v.chains.length > 1 && v.tvlUsd !== null && v.tvlUsd >= TVL_FLOOR_USD,
   ).length;
@@ -68,14 +81,21 @@ export function Composition({ u }: { u: Universe }) {
             label: 'Providers',
             text: `A provider is one with at least one listed product. Tydro is not one: it runs a lending market, not products.`,
           },
-          ...(tydro > 0
+          ...(lending.parts.some((p) => p.name !== 'Tydro')
             ? [
                 {
                   label: 'Lending',
-                  text: `The ${usd(tydro)} supplied to the Tydro lending market is not included: it is lending supply, not a product.`,
+                  text: `The ${usd(lending.total)} supplied to the lending markets we read (${lending.parts.map((p) => `${partName(p)} ${usd(p.suppliedUsd)}`).join(', ')}) is not included: it is lending supply, not a product.`,
                 },
               ]
-            : []),
+            : tydro > 0
+              ? [
+                  {
+                    label: 'Lending',
+                    text: `The ${usd(tydro)} supplied to the Tydro lending market is not included: it is lending supply, not a product.`,
+                  },
+                ]
+              : []),
           ...(t.unmeasured
             ? [
                 {

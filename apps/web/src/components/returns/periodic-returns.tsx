@@ -43,7 +43,10 @@ export function PeriodicReturnsCard({
   apy7,
   apy30,
   measure = 'NAV',
+  recordOnly = false,
 }: {
+  /** The series starts at the first reading we have, not at launch. */
+  recordOnly?: boolean;
   measure?: 'NAV' | 'share price';
   periodic: PeriodicReturns;
   /** asOf: the benchmark's newest observation; its windows end there when it is behind the product. */
@@ -96,7 +99,7 @@ export function PeriodicReturnsCard({
           }
         />
         <Stat
-          label="Since inception, annualised"
+          label={`${recordOnly ? 'Since first reading' : 'Since inception'}, annualised`}
           value={signed(periodic.sinceInceptionAnnualised)}
           hint={
             periodic.sinceInceptionAnnualised === null ? 'Under 30 days of history' : 'Compounded'
@@ -135,7 +138,9 @@ export function PeriodicReturnsCard({
               </tr>
             </thead>
             <tbody>
-              {ROWS.map(({ key, label }) => {
+              {ROWS.map(({ key, label: fixed }) => {
+                const label =
+                  key === 'sinceInception' && recordOnly ? 'Since first reading' : fixed;
                 const p = periodic[key];
                 const b = benchmark?.periodic[key] ?? null;
                 return (

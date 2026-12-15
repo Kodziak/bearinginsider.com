@@ -27,6 +27,8 @@ import {
   PROVIDER_EVENT_COVERAGE,
   SHARE_PRICE_DROP_MIN,
   TRACKING_HOLDBACK_MS,
+  ONCHAIN_PRODUCTS,
+  ONCHAIN_VAULTS_CHECKED_AT,
 } from '@bearing/core';
 import {
   ACCOUNTABLE_CATEGORY_SOURCE,
@@ -153,6 +155,28 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
   { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
   { provider: 'nest', from: 'the daily share price Nest’s API reports' },
+  { provider: 'sky', from: 'convertToAssets of one sUSDS, read on-chain at 00:00 UTC each day' },
+  { provider: 'ethena', from: 'convertToAssets of one sUSDe, read on-chain at 00:00 UTC each day' },
+  {
+    provider: 'spark',
+    from: 'convertToAssets of one share, read on-chain at 00:00 UTC each day',
+  },
+  {
+    provider: 'maple',
+    from: 'convertToAssets of one pool share, read on-chain at 00:00 UTC each day',
+  },
+  {
+    provider: 'fluid',
+    from: 'convertToAssets of one fToken, read on-chain at 00:00 UTC each day; any Fluid reward programme is paid into that price, so this one includes it',
+  },
+  {
+    provider: 'circle',
+    from: 'the USYC price in its on-chain oracle, dated by the oracle’s own updates',
+  },
+  {
+    provider: 'centrifuge',
+    from: 'the share price the Centrifuge vault answers on-chain, read at 00:00 UTC each day',
+  },
 ];
 
 export const HOUSE_APY_SUMMARY = `The realised change of a product’s own share price or NAV over about 30 days (${HOUSE_MIN_DAYS} to ${HOUSE_MAX_DAYS} days between the two readings, the newer one at most ${days(HOUSE_MAX_AGE_MS)} old), compounded to a year, after the fees taken in that price, rewards not included.`;
@@ -246,6 +270,27 @@ function registryMappings(prefix: string, listedOnly: boolean): string[] {
 
 const tableMappings = (t: Record<string, { category: Category; stated: string | null }>) =>
   Object.values(t).map((c) => `${c.stated ?? 'No wording'} → ${cat(c.category)}`);
+
+/** Category, the basis for it and its source of every on-chain savings token of one provider. */
+function onchainRule(provider: Provider, how: string): CategoryRule {
+  const products = ONCHAIN_PRODUCTS.filter((p) => p.provider === provider);
+  const byBasis = Map.groupBy(products, (p) => `${cat(p.category.value)}|${p.category.basis}`);
+  const urls = new Set(
+    products.flatMap((p) => /https?:\/\/[^\s;,)]+/.exec(p.category.source)?.[0] ?? []),
+  );
+  return {
+    provider,
+    how,
+    mappings: [...byBasis.values()].map(
+      (ps) =>
+        `${ps.map((p) => p.name).join(', ')} → ${cat(ps[0]!.category.value)}. ${ps[0]!.category.basis}`,
+    ),
+    sources: [...urls].map((href) => ({
+      href,
+      label: `${new URL(href).hostname}, ${checked(ONCHAIN_VAULTS_CHECKED_AT)}`,
+    })),
+  };
+}
 
 /** One entry per provider. A new provider appends one. */
 export const CATEGORY_RULES: CategoryRule[] = [
@@ -342,6 +387,16 @@ export const CATEGORY_RULES: CategoryRule[] = [
       },
     ],
   },
+  onchainRule(
+    'sky',
+    'Sky’s docs describe a savings rate set by governance, not a strategy, so sUSDS is Other.',
+  ),
+  onchainRule('ethena', 'The source of yield Ethena’s docs name for staked USDe.'),
+  onchainRule('spark', 'What Spark’s docs and address registry say each vault does.'),
+  onchainRule('maple', 'The source of yield Maple’s docs name for the syrup pools.'),
+  onchainRule('fluid', 'fTokens are the deposit side of Fluid’s lending protocol.'),
+  onchainRule('circle', 'What Circle’s docs say the fund behind USYC invests in.'),
+  onchainRule('centrifuge', 'What Centrifuge and the fund’s manager say each fund holds.'),
   {
     provider: 'tydro',
     how: 'Tydro is a lending market, not a product: its reserves are shown as lending market supply and never added to product totals or categories.',

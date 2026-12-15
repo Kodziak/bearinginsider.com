@@ -4,6 +4,8 @@ import {
   AVANT_INK,
   INK_CHAIN_ID,
   mergeVaultHistory,
+  onchainProduct,
+  onchainTvlHistory,
   morphoVaultHistorySnapshotSchema,
   MORPHO_VAULT_HISTORY_SOURCE,
   sumDailyTvl,
@@ -60,6 +62,18 @@ export interface TvlHistory {
    * another listed Nest vault counts only its other holdings, at today's split for every day.
    */
   nest: DayPoint[];
+  /**
+   * Savings tokens read on-chain (the onchain:vaults snapshot): supply times share price once a
+   * day, at today's USD price of the deposit asset, less shares held by another listed one. Our
+   * daily readings start about 37 days before the pipeline's first run, so each series starts there, not when the token did.
+   */
+  sky: DayPoint[];
+  ethena: DayPoint[];
+  spark: DayPoint[];
+  maple: DayPoint[];
+  fluid: DayPoint[];
+  circle: DayPoint[];
+  centrifuge: DayPoint[];
   /** Vaults behind each series, for the caption. */
   counts: {
     morpho: number;
@@ -392,6 +406,37 @@ async function vaultSeries(
   };
 }
 
+/**
+ * Savings tokens read on-chain, per provider. Shares of one held by another are left out of the
+ * holder on each day they were read (config `heldBy`); a pure wrapper (config `holds`) adds nothing.
+ */
+export function onchainDaily(u: Pick<Universe, 'onchain'>): Record<string, DayPoint[]> {
+  const readings = u.onchain?.snapshot.products ?? [];
+  const byProvider = new Map<string, DayPoint[][]>();
+  for (const r of readings) {
+    const p = onchainProduct(r.key);
+    const price = r.assetUsd?.price;
+    if (!p || price === undefined || p.holds?.length) continue;
+    const heldUsd = new Map<number, number>();
+    for (const o of readings) {
+      const oPrice = o.assetUsd?.price;
+      if (o.key === r.key || oPrice === undefined) continue;
+      for (const h of o.history) {
+        const shares = h.held?.[r.key];
+        if (!shares) continue;
+        const day = h.day ?? dayOf(h.t);
+        heldUsd.set(day, shares * h.nav * oPrice);
+      }
+    }
+    const points = onchainTvlHistory(r, p).map(({ day, asset }) => ({
+      day,
+      usd: Math.max(0, asset * price - (heldUsd.get(day) ?? 0)),
+    }));
+    if (points.length) byProvider.set(p.provider, [...(byProvider.get(p.provider) ?? []), points]);
+  }
+  return Object.fromEntries([...byProvider].map(([k, s]) => [k, sumSteps(s)]));
+}
+
 /** Nest: the snapshot's daily TVL per vault, less today's share held in other listed vaults. */
 function nestDaily(u: Universe): { points: DayPoint[]; vaults: number } {
   const series: DayPoint[][] = [];
@@ -478,6 +523,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
         upshiftSeries(u),
       ]);
     const nest = nestDaily(u);
+    const onchain = onchainDaily(u);
     // A bad read (a NAV posted at the wrong scale, say) must not flatten the chart: spikes are
     // rejected per provider before the series are stacked.
     const clean = {
@@ -492,6 +538,13 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       kamino: rejectSpikes(kamino.points),
       upshift: rejectSpikes(upshift.points),
       nest: rejectSpikes(nest.points),
+      sky: rejectSpikes(onchain.sky ?? []),
+      ethena: rejectSpikes(onchain.ethena ?? []),
+      spark: rejectSpikes(onchain.spark ?? []),
+      maple: rejectSpikes(onchain.maple ?? []),
+      fluid: rejectSpikes(onchain.fluid ?? []),
+      circle: rejectSpikes(onchain.circle ?? []),
+      centrifuge: rejectSpikes(onchain.centrifuge ?? []),
     };
     // Today's point of every series is that provider's live figure, the one the headline sums, so
     // the stack ends at the headline. Tydro is not in the headline and keeps its own live point.
@@ -508,6 +561,13 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       kamino: anchored('kamino'),
       upshift: anchored('upshift'),
       nest: anchored('nest'),
+      sky: anchored('sky'),
+      ethena: anchored('ethena'),
+      spark: anchored('spark'),
+      maple: anchored('maple'),
+      fluid: anchored('fluid'),
+      circle: anchored('circle'),
+      centrifuge: anchored('centrifuge'),
       lagoon: anchored('lagoon'),
       euler: anchored('euler'),
       rejected: Object.fromEntries(
@@ -688,6 +748,15 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
         a.assetSymbol,
         'share token totalSupply and convertToAssets, read on-chain once a day (state_samples)',
         `Total supply × assets per share, in ${a.assetSymbol}.`,
+      );
+    }
+    if (v.onchain) {
+      const p = v.onchain.product;
+      return finish(
+        onchainTvlHistory(v.onchain, p).map((x) => ({ day: x.day, v: x.asset })),
+        p.asset.symbol,
+        'share supply and share price, read on-chain at 00:00 UTC each day (onchain:vaults)',
+        `Share supply × share price, in ${p.asset.symbol}, from the first day BearingInsider read it.`,
       );
     }
     if (v.provider === 'midas') return await midasTvl(d, u, finish);

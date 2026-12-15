@@ -12,6 +12,7 @@ const {
   liveByProvider,
   listedOf,
   totals,
+  lendingSupply,
   trackedTvl,
   tvlChange30d,
   tvlStack,
@@ -38,6 +39,13 @@ const empty = {
   kamino: [],
   upshift: [],
   nest: [],
+  sky: [],
+  ethena: [],
+  spark: [],
+  maple: [],
+  fluid: [],
+  circle: [],
+  centrifuge: [],
 };
 const hist = (
   over: Partial<Record<keyof typeof empty, { day: number; usd: number }[]>>,
@@ -204,5 +212,45 @@ describe('breakdown', () => {
       ['tbill', 'few', 1, 1],
     ]);
     expect(s.withApy).toBe(3);
+  });
+});
+
+describe('lending supply', () => {
+  const base = { vaults: [], now: Date.UTC(2026, 11, 15) } as unknown as Universe;
+  const withPools = {
+    ...base,
+    aave: {
+      fetchedAt: '2026-12-15T14:00:00.000Z',
+      snapshot: {
+        markets: [
+          { protocol: 'tydro', chainId: 57073, totalSuppliedUsd: 9e6, blockTimestamp: 1 },
+          {
+            protocol: 'aave',
+            name: 'Aave v3 Core',
+            chainId: 1,
+            totalSuppliedUsd: 1e9,
+            blockTimestamp: Date.UTC(2026, 11, 15, 13) / 1000,
+          },
+        ],
+      },
+    },
+  } as unknown as Universe;
+
+  test('sums every pool and names it; trackedTvl stays Tydro only', () => {
+    const l = lendingSupply(withPools, {
+      markets: [
+        { chainId: 1, totalSuppliedUsd: 3e8, blockTimestamp: Date.UTC(2026, 11, 15, 12) / 1000 },
+        { chainId: 1, totalSuppliedUsd: null, blockTimestamp: Date.UTC(2026, 11, 15, 12) / 1000 },
+      ],
+    });
+    expect(l.total).toBe(9e6 + 1e9 + 3e8);
+    expect(l.parts.map((p) => p.name)).toEqual(['Tydro', 'Aave v3 Core', 'Compound v3']);
+    // Dated by the oldest part: Compound's block at 12:00.
+    expect(l.asOf).toBe('2026-12-15T12:00:00.000Z');
+    expect(trackedTvl(withPools).tydro).toBe(9e6);
+  });
+
+  test('nothing read gives zero and no date', () => {
+    expect(lendingSupply(base)).toEqual({ total: 0, parts: [], asOf: null });
   });
 });

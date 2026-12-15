@@ -50,7 +50,7 @@ async function safe(build: () => Promise<Response>): Promise<Response> {
   }
 }
 
-/** The OG fonts are Latin subsets: swap glyphs they lack (USD₮0 on Tydro) for their plain letters. */
+/** The OG fonts are Latin subsets: swap glyphs they lack (USD₮0) for their plain letters. */
 const latin = (t: string) => t.replaceAll('₮', 'T');
 
 const dash = (v: number | null | undefined, f: (n: number) => string = (n) => pct(n)) =>
@@ -244,13 +244,17 @@ export const morphoMarketOg = (id: string) =>
     });
   });
 
-export const tydroReserveOg = (id: string) =>
+/** A reserve card for any Aave-style pool: Tydro, Aave v3 on Ethereum or SparkLend. */
+export const reserveOg = (id: string) =>
   safe(async () => {
     const hit = await getReserve(id);
     if (!hit) return homeOg();
     const { data, reserve: r } = hit;
+    const tydro = r.platform === 'tydro';
+    // Tydro keeps the snapshot time; other pools are dated by the block they were read at.
+    const at = tydro ? data.snapshotAt : new Date(data.market.blockTimestamp * 1000).toISOString();
     return ogProduct({
-      kicker: `Tydro reserve · ${chainLabel(r.chainId)} · Aave v3`,
+      kicker: `${tydro ? 'Tydro reserve' : data.name} · ${chainLabel(r.chainId)} · Aave v3`,
       name: latin(`${r.symbol} reserve`),
       headline: {
         label: 'Supply APY',
@@ -261,6 +265,6 @@ export const tydroReserveOg = (id: string) =>
         { k: 'Utilization', v: pct(r.utilization, 1) },
         { k: 'Supplied', v: usd(r.totalSuppliedUsd) },
       ],
-      source: `On-chain, block ${data.market.blockNumber} · as of ${ogAsOf(data.snapshotAt)}`,
+      source: `On-chain, block ${data.market.blockNumber} · as of ${ogAsOf(at)}`,
     });
   });

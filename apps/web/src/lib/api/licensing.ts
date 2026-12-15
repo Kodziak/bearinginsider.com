@@ -34,6 +34,14 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   kamino: 'kamino-api',
   upshift: 'upshift-api',
   nest: 'nest-api',
+  // Read from public contracts by our indexer (pipeline onchain-vaults).
+  sky: 'on-chain',
+  ethena: 'on-chain',
+  spark: 'on-chain',
+  maple: 'on-chain',
+  fluid: 'on-chain',
+  circle: 'on-chain',
+  centrifuge: 'on-chain',
 };
 
 /** ApySource values to the licence source they belong to. */

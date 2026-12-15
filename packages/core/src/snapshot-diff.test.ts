@@ -336,6 +336,34 @@ describe('Tydro and Avant', () => {
     );
   });
 
+  test('pools sharing a chain are told apart and only Tydro is watched', () => {
+    // First run after the pool list grew: the old row has no market keys, the new one has
+    // Tydro keyed plus two Ethereum pools that list the same asset with different settings.
+    const pool = (key: string, cap: number) => {
+      const m = clone(fixture.aave.markets[0]!) as Json;
+      m.key = key;
+      m.protocol = 'aave';
+      m.chainId = 1;
+      m.reserves[0].supplyCap = cap;
+      return m;
+    };
+    const grow = (p: Json) => {
+      p.markets[0].key = 'tydro-ink';
+      p.markets.push(pool('aave-core', 1_000), pool('aave-horizon', 2_000));
+    };
+    expect(run('aave:markets', fixture.aave, grow)).toEqual([]);
+
+    const before = clone(fixture.aave) as Json;
+    grow(before);
+    const out = run('aave:markets', before, (p) => {
+      p.markets[1].reserves[0].supplyCap = 5_000;
+      p.markets[2].reserves[0].isFrozen = true;
+      p.markets[0].reserves[0].isFrozen = true;
+    })!;
+    expect(out.map((e) => e.title)).toEqual(['WETH reserve: reserve frozen']);
+    expect(out[0]!.chainId).toBe(57073);
+  });
+
   test('Avant cooldown', () => {
     const out = run('aave:markets', fixture.aave, (p) => {
       p.earn[0].cooldownSeconds = 172_800;

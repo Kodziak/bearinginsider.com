@@ -479,7 +479,7 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
         </>
       );
     }),
-    row('Return since inception', (c) => {
+    row('Return since inception or first reading', (c) => {
       const x = c.v.lagoon?.returnSinceInception ?? null;
       const own = c.returns?.periodic.sinceInception ?? null;
       if (x === null && own)

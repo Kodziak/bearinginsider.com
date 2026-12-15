@@ -96,6 +96,14 @@ function headlineRead(
   if (v.euler) return { label: 'Euler Data API, vault rates', asOf: v.euler.fetchedAt };
   if (v.lagoon) return { label: 'Lagoon API, vault performance', asOf: v.lagoon.fetchedAt };
   if (v.upshift) return { label: 'Upshift API, vault state', asOf: v.upshift.fetchedAt };
+  if (v.onchain)
+    return {
+      label:
+        v.onchain.product.price.kind === 'oracle'
+          ? 'token contract and price oracle, on-chain reads'
+          : 'vault contract, on-chain reads',
+      asOf: v.asOf ?? v.onchain.fetchedAt,
+    };
   if (v.nest) return { label: 'Nest API, vault state', asOf: v.nest.fetchedAt };
   if (v.accountable)
     return { label: 'Accountable API, vault state', asOf: v.accountable.fetchedAt };

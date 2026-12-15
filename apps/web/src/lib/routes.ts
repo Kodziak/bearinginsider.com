@@ -63,6 +63,9 @@ export function depositAssetsOf(v: VaultSummary): { symbol: string; chainId: num
   if (v.earn) return at(v.earn.assetSymbol, v.chains[0]);
   if (v.nest) return v.nest.depositAssets.flatMap((s) => at(s, v.chains[0]));
   if (v.upshift) return at(v.upshift.depositSymbol, v.upshift.chainId);
+  // Only tokens with a deposit asset: USYC is priced by an oracle in USD.
+  if (v.onchain?.product.asset.address)
+    return at(v.onchain.product.asset.symbol, v.onchain.chainId);
   return [];
 }
 

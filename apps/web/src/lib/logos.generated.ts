@@ -172,18 +172,29 @@ export const CURATOR_LOGOS: readonly string[] = [
 ];
 
 export const PROVIDER_LOGOS: readonly string[] = [
+  'aave',
   'accountable',
   'atoma',
   'avant',
+  'centrifuge',
+  'circle',
   'coinbase',
+  'compound',
+  'ethena',
   'euler',
+  'fluid',
+  'jupiter',
   'kamino',
   'lagoon',
+  'maple',
   'midas',
   'morpho',
   'nest',
   'ondo',
+  'pendle',
   'robinhood',
+  'sky',
+  'spark',
   'tydro',
   'upshift',
   'xstocks',
@@ -199,6 +210,7 @@ export const WORDMARK_LOGOS: readonly string[] = [
   'curators/meridian-x-kappa-x-neutral-trade',
   'curators/noon',
   'curators/spice',
+  'providers/aave',
 ];
 
 /** Light marks made for dark backgrounds (dir/slug): rendered on a dark tile. */

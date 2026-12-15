@@ -34,6 +34,13 @@ export const PROVIDER_IDS = [
   'kamino',
   'upshift',
   'nest',
+  'sky',
+  'ethena',
+  'spark',
+  'maple',
+  'fluid',
+  'circle',
+  'centrifuge',
   'tydro',
 ] as const;
 export const CATEGORY_IDS = [

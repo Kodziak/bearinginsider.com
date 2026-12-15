@@ -6,9 +6,9 @@ import { RollNumber } from '@/components/roll-number';
 import { asOfLabel, isStale, oldest } from '@/lib/as-of';
 import type { Universe } from '@/lib/data';
 import { TVL_FLOOR_USD } from '@/lib/data';
-import { pct, signedUsd, usd } from '@/lib/format';
+import { chainLabel, pct, signedUsd, usd } from '@/lib/format';
 import { HOUSE_STALE_MS } from '@/lib/house-apy';
-import { netFlows, totals, trackedTvl, unmeasuredReasons } from '@/lib/overview';
+import { lendingSupply, netFlows, totals, trackedTvl, unmeasuredReasons } from '@/lib/overview';
 
 const list = (xs: string[]) =>
   xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
@@ -116,6 +116,14 @@ const STALE_MS = 24 * 3_600_000;
 export const KPI_FOOTNOTE =
   'Vault TVL is the TVL of vaults and tokenized products. Lending market supply is the total supplied to the Tydro lending market on Ink, which is not a product, so it is never added to vault TVL.';
 
+/** The footnote once lending supply sums more than Tydro: names what is summed. */
+const lendingFootnote = (names: string) =>
+  `Vault TVL is the TVL of vaults and tokenized products. Lending market supply is the total supplied to the lending markets we read (${names}), which are not products, so it is never added to vault TVL.`;
+
+/** "Tydro, Aave v3 Core and SparkLend". */
+const joinNames = (xs: string[]) =>
+  xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+
 /** No deltas: history is gated, so a change figure would be a guess. Sits inside a Card. */
 export function KpiStrip({
   u,
@@ -123,6 +131,7 @@ export function KpiStrip({
   tbillDate,
   animate = false,
   lean = false,
+  compound = null,
 }: {
   u: Universe;
   tbillApy: number | null;
@@ -131,12 +140,18 @@ export function KpiStrip({
   animate?: boolean;
   /** Overview: vault TVL, listings, median APY and the T-bill only, no footnote. */
   lean?: boolean;
+  /** Compound v3 markets (getCompound()), added to lending market supply when given. */
+  compound?: Parameters<typeof lendingSupply>[1];
 }) {
   const roll = (n: number) => (animate ? n * 80 : undefined);
   const t = totals(u);
   const tracked = trackedTvl(u);
   const flows = netFlows(u);
   const lendingAsOf = u.aave?.fetchedAt ? asOfLabel(u.aave.fetchedAt) : null;
+  // More than Tydro once the other pools (or Compound) are read: the figure names what it sums.
+  const lending = lendingSupply(u, compound);
+  const lendingMany = lending.parts.some((p) => p.name !== 'Tydro');
+  const lendingNames = joinNames([...new Set(lending.parts.map((p) => p.name))]);
   // A figure is as old as its oldest input: the oldest read behind any measured product's TVL
   // (Morpho TVL uses the snapshot's USD prices, which can be older than its on-chain amounts).
   const tvlAsOf = oldest(...u.vaults.filter((v) => v.tvlUsd !== null).map((v) => v.asOf));
@@ -158,7 +173,20 @@ export function KpiStrip({
               : ''
           }${tvlAsOf ? ` Dated by its oldest input, ${asOfLabel(tvlAsOf)}${tvlStale ? ': older than a day, not refreshed since' : ''}.` : ''}`}
         />
-        {lean ? null : (
+        {lean ? null : lendingMany ? (
+          <Kpi
+            label="Lending market supply"
+            value={usd(lending.total)}
+            roll={roll(1)}
+            note={`${lendingNames}${lending.asOf ? `, as of ${asOfLabel(lending.asOf)}` : ''}`}
+            tone={isStale(lending.asOf, u.now, STALE_MS) ? 'stale' : 'plain'}
+            title={`Total supplied to the lending markets we read, all reserves at each market's own prices: ${lending.parts
+              .map((p) => `${p.name} on ${chainLabel(p.chainId)} ${usd(p.suppliedUsd)}`)
+              .join(
+                ', ',
+              )}. It is lending supply, not the TVL of a product. Dated by its oldest input.`}
+          />
+        ) : (
           <Kpi
             label="Lending market supply"
             value={tracked.tydro > 0 ? usd(tracked.tydro) : '—'}
@@ -204,7 +232,11 @@ export function KpiStrip({
           />
         )}
       </div>
-      {lean ? null : <p className="mt-4 text-[13px] leading-relaxed text-faint">{KPI_FOOTNOTE}</p>}
+      {lean ? null : (
+        <p className="mt-4 text-[13px] leading-relaxed text-faint">
+          {lendingMany ? lendingFootnote(lendingNames) : KPI_FOOTNOTE}
+        </p>
+      )}
     </>
   );
 }

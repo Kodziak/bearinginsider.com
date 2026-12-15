@@ -563,6 +563,13 @@ const STACK: {
   { key: 'kamino', label: 'Kamino' },
   { key: 'upshift', label: 'Upshift' },
   { key: 'nest', label: 'Nest (Plume)' },
+  { key: 'sky', label: 'Sky' },
+  { key: 'ethena', label: 'Ethena' },
+  { key: 'spark', label: 'Spark' },
+  { key: 'maple', label: 'Maple' },
+  { key: 'fluid', label: 'Fluid' },
+  { key: 'circle', label: 'Circle' },
+  { key: 'centrifuge', label: 'Centrifuge' },
   { key: 'tydro', label: 'Tydro' },
 ];
 
@@ -660,6 +667,61 @@ export function trackedTvl(u: Universe): { total: number; products: number; tydr
   const tydro =
     u.aave?.snapshot.markets.find((m) => m.chainId === INK_CHAIN_ID)?.totalSuppliedUsd ?? 0;
   return { total: products + tydro, products, tydro };
+}
+
+/** One lending market (an Aave v3 style pool or a Compound chain) behind lending supply. */
+export interface LendingPart {
+  name: string;
+  chainId: number;
+  suppliedUsd: number;
+  /** As of: the snapshot fetch for Tydro (as before), the block time for the others. */
+  asOf: string;
+}
+
+/**
+ * Total supplied to the lending markets we read: every Aave v3 style pool in the aave:markets
+ * snapshot (Tydro, the Aave v3 pools on Ethereum, SparkLend) and, when given, the Compound v3
+ * markets per chain. Lending supply, never vault TVL: trackedTvl() and the league rows keep
+ * Tydro alone, as the public API defines tracked TVL. Dated by the oldest part.
+ */
+export function lendingSupply(
+  u: Universe,
+  compound?: {
+    markets: { chainId: number; totalSuppliedUsd: number | null; blockTimestamp: number }[];
+  } | null,
+): { total: number; parts: LendingPart[]; asOf: string | null } {
+  const parts: LendingPart[] = [];
+  for (const m of u.aave?.snapshot.markets ?? []) {
+    const tydro = m.protocol === 'tydro';
+    parts.push({
+      name: tydro ? 'Tydro' : (m.name ?? m.protocol),
+      chainId: m.chainId,
+      suppliedUsd: m.totalSuppliedUsd,
+      asOf: tydro ? u.aave!.fetchedAt : new Date(m.blockTimestamp * 1000).toISOString(),
+    });
+  }
+  const byChain = new Map<number, { usd: number; ts: number }>();
+  for (const m of compound?.markets ?? []) {
+    const c = byChain.get(m.chainId) ?? { usd: 0, ts: Infinity };
+    byChain.set(m.chainId, {
+      usd: c.usd + (m.totalSuppliedUsd ?? 0),
+      ts: Math.min(c.ts, m.blockTimestamp),
+    });
+  }
+  for (const [chainId, c] of byChain) {
+    parts.push({
+      name: 'Compound v3',
+      chainId,
+      suppliedUsd: c.usd,
+      asOf: new Date(c.ts * 1000).toISOString(),
+    });
+  }
+  const live = parts.filter((p) => p.suppliedUsd > 0);
+  return {
+    total: live.reduce((a, p) => a + p.suppliedUsd, 0),
+    parts: live,
+    asOf: live.length ? live.map((p) => p.asOf).reduce((a, b) => (b < a ? b : a)) : null,
+  };
 }
 
 // --- Yield scale and landing -------------------------------------------------------------

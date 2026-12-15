@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { unitsToNumber } from './morpho-vaults';
 
 /**
- * Aave v3 forks as lending markets, today only Tydro (Aave v3 "Whitelabel" market on Ink), plus the
- * Avant "Earn" products Tydro surfaces. Written by the indexer pipeline `aave-markets` into
- * api_snapshots (source AAVE_MARKETS_SOURCE), read by the web universe.
+ * Aave v3 pools as lending markets: Tydro (Aave v3 "Whitelabel" market on Ink), the Aave v3 pools
+ * on Ethereum and SparkLend (an Aave v3 fork), see AAVE_MARKETS. Plus the Avant "Earn" products
+ * Tydro surfaces. Written by the indexer pipeline `aave-markets` into api_snapshots (source
+ * AAVE_MARKETS_SOURCE), read by the web universe.
  *
  * Everything is read on-chain from one block (PoolDataProvider, oracle, ERC-4626 views), so the
  * numbers are reproducible. Rates are ratios (0.0642 = 6.42%). Token amounts are decimal-adjusted
@@ -25,6 +26,115 @@ export const TYDRO_INK = {
   addressesProvider: '0x4172E6aAEC070ACB31aaCE343A58c93E4C70f44D',
   pool: '0x2816cf15F6d2A220E789aA011D5EE4eB6c47FEbA',
 } as const;
+
+/**
+ * One Aave v3 style pool we read. Addresses come from the protocol's own address book (sourceUrl,
+ * fetched on checkedAt) and were confirmed on-chain the same day: the addresses provider returns
+ * this pool from getPool() and the market id named in `marketId`.
+ */
+export interface AaveMarketDef {
+  /** Stable id, part of reserve URLs for every market but Tydro (whose ids predate it). */
+  key: string;
+  /** Who runs the pool, as the web names it: 'tydro', 'aave' or 'spark'. */
+  protocol: 'tydro' | 'aave' | 'spark';
+  /** Display name: "Aave v3 Core". */
+  name: string;
+  chainId: number;
+  addressesProvider: string;
+  pool: string;
+  /** getMarketId() on the addresses provider, as read on checkedAt. */
+  marketId: string;
+  /** Address book the addresses come from; Tydro's predate this list and have none recorded. */
+  sourceUrl?: string;
+  checkedAt: string;
+  /**
+   * App page for the pool, for the "open on" link. Aave market ids (proto_*_v3) checked in
+   * aave/interface src/ui-config/marketsConfig.tsx on 2026-12-15; Spark's app root only.
+   */
+  appUrl: string;
+}
+
+const AAVE_BOOK =
+  'https://github.com/bgd-labs/aave-address-book/blob/5cda402a6636d34c8ba67760bf586a161031b4e7/src';
+
+/**
+ * The reviewed list of pools. Tydro first: its failure still fails the run (the Avant products are
+ * priced from it); any other pool failing is carried forward from the previous snapshot.
+ */
+export const AAVE_MARKETS: readonly AaveMarketDef[] = [
+  {
+    key: 'tydro-ink',
+    protocol: 'tydro',
+    name: 'Tydro',
+    chainId: INK_CHAIN_ID,
+    addressesProvider: TYDRO_INK.addressesProvider,
+    pool: TYDRO_INK.pool,
+    marketId: 'Aave V3 Ink Whitelabel Market',
+    checkedAt: '2026-12-15',
+    appUrl: 'https://app.tydro.com',
+  },
+  {
+    key: 'aave-core',
+    protocol: 'aave',
+    name: 'Aave v3 Core',
+    chainId: 1,
+    addressesProvider: '0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e',
+    pool: '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2',
+    marketId: 'Aave Ethereum Market',
+    sourceUrl: `${AAVE_BOOK}/AaveV3Ethereum.sol`,
+    checkedAt: '2026-12-15',
+    appUrl: 'https://app.aave.com/markets/?marketName=proto_mainnet_v3',
+  },
+  {
+    key: 'aave-prime',
+    protocol: 'aave',
+    name: 'Aave v3 Prime',
+    chainId: 1,
+    addressesProvider: '0xcfBf336fe147D643B9Cb705648500e101504B16d',
+    pool: '0x4e033931ad43597d96D6bcc25c280717730B58B1',
+    marketId: 'Aave V3 Lido Ethereum',
+    sourceUrl: `${AAVE_BOOK}/AaveV3EthereumLido.sol`,
+    checkedAt: '2026-12-15',
+    appUrl: 'https://app.aave.com/markets/?marketName=proto_lido_v3',
+  },
+  {
+    key: 'aave-etherfi',
+    protocol: 'aave',
+    name: 'Aave v3 EtherFi',
+    chainId: 1,
+    addressesProvider: '0xeBa440B438Ad808101d1c451C1C5322c90BEFCdA',
+    pool: '0x0AA97c284e98396202b6A04024F5E2c65026F3c0',
+    marketId: 'Aave V3 EtherFi Ethereum',
+    sourceUrl: `${AAVE_BOOK}/AaveV3EthereumEtherFi.sol`,
+    checkedAt: '2026-12-15',
+    appUrl: 'https://app.aave.com/markets/?marketName=proto_etherfi_v3',
+  },
+  {
+    key: 'aave-horizon',
+    protocol: 'aave',
+    name: 'Aave Horizon',
+    chainId: 1,
+    addressesProvider: '0x5D39E06b825C1F2B80bf2756a73e28eFAA128ba0',
+    pool: '0xAe05Cd22df81871bc7cC2a04BeCfb516bFe332C8',
+    marketId: 'Horizon RWA Market',
+    sourceUrl: `${AAVE_BOOK}/AaveV3EthereumHorizon.sol`,
+    checkedAt: '2026-12-15',
+    appUrl: 'https://app.aave.com/markets/?marketName=proto_horizon_v3',
+  },
+  {
+    key: 'sparklend',
+    protocol: 'spark',
+    name: 'SparkLend',
+    chainId: 1,
+    addressesProvider: '0x02C3eA4e34C0cBd694D2adFa2c690EECbC1793eE',
+    pool: '0xC13e21B648A5Ee794902342038FF3aDAB66BE987',
+    marketId: 'Spark Protocol',
+    sourceUrl:
+      'https://github.com/sparkdotfi/spark-address-registry/blob/494f592c4522ec6571164416a1f1828f345b1a58/src/SparkLend.sol',
+    checkedAt: '2026-12-15',
+    appUrl: 'https://app.spark.fi',
+  },
+];
 
 /** Avant Bitcoin Yield on Ink: the products behind app.tydro.com/earn/avant. */
 export const AVANT_INK = {
@@ -121,6 +231,9 @@ export interface RawAaveReserve {
   supplyPoints?: MerklPoints[];
   borrowPoints?: MerklPoints[];
   eModes?: AaveEMode[];
+  /** Isolation-mode debt ceiling, whole USD cents as stored (2 decimals); 0 = not isolated. */
+  debtCeiling?: bigint;
+  borrowableInIsolation?: boolean;
 }
 
 export function buildAaveReserve(raw: RawAaveReserve): AaveReserve {
@@ -168,8 +281,16 @@ export function buildAaveReserve(raw: RawAaveReserve): AaveReserve {
     supplyPoints: raw.supplyPoints ?? [],
     borrowPoints: raw.borrowPoints ?? [],
     ...(raw.eModes ? { eModes: raw.eModes } : {}),
+    ...(raw.debtCeiling !== undefined ? { debtCeilingUsd: debtCeilingToUsd(raw.debtCeiling) } : {}),
+    ...(raw.borrowableInIsolation !== undefined
+      ? { borrowableInIsolation: raw.borrowableInIsolation }
+      : {}),
   };
 }
+
+/** Aave stores the isolation-mode debt ceiling with 2 decimals (USD cents); 0 = not isolated. */
+export const debtCeilingToUsd = (raw: bigint | number): number | null =>
+  Number(raw) === 0 ? null : Number(raw) / 100;
 
 // --- schema ----------------------------------------------------------------------------------
 
@@ -279,10 +400,26 @@ export const aaveReserveSchema = z.object({
   borrowPoints: z.array(merklPointsSchema).default([]),
   /** E-mode categories the reserve is collateral and/or borrowable in; absent in old snapshots. */
   eModes: z.array(aaveEModeSchema).optional(),
+  /**
+   * Isolation mode: as collateral it backs only the stablecoins the pool marks borrowable in
+   * isolation, up to this debt ceiling (USD). Null = not isolated; absent in old snapshots.
+   */
+  debtCeilingUsd: num.nullable().optional(),
+  /** Borrowable by a user whose collateral is in isolation mode; absent in old snapshots. */
+  borrowableInIsolation: z.boolean().optional(),
 });
 
 export const aaveMarketSchema = z.object({
+  /** AaveMarketDef.key. Absent in snapshots stored before more than Tydro was read. */
+  key: z.string().optional(),
   protocol: z.string(),
+  /** AaveMarketDef.name; absent in old snapshots (Tydro only). */
+  name: z.string().optional(),
+  /** Where the addresses come from and when they were checked on-chain. */
+  sourceUrl: z.string().optional(),
+  checkedAt: z.string().optional(),
+  /** False when Merkl incentives were not read for this pool (rates then exclude any). */
+  incentivesRead: z.boolean().optional(),
   chainId: z.number().int(),
   pool: address,
   addressesProvider: address,
@@ -331,6 +468,11 @@ export const aaveSnapshotSchema = z.object({
   fetchedAt: z.string(),
   markets: z.array(aaveMarketSchema),
   earn: z.array(aaveEarnSchema),
+  /**
+   * Pools that failed this run, by key. Their entry in `markets` is the one from the previous
+   * snapshot (its own block and time) or missing when there was none. Absent in old snapshots.
+   */
+  failed: z.array(z.object({ key: z.string(), error: z.string() })).optional(),
 });
 
 export type AaveReserve = z.infer<typeof aaveReserveSchema>;

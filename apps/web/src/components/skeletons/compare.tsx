@@ -10,7 +10,7 @@ const LABELS = [
   '30-day APY',
   'Net APY, as reported',
   'APY, 7 days',
-  'Return since inception',
+  'Return since inception or first reading',
   'TVL',
   'Holders',
   'Top 10 holders’ share',

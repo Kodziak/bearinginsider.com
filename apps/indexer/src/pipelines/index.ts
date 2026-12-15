@@ -1,6 +1,8 @@
 import { CHAIN_IDS } from '@bearing/chains';
 import { rpcPool } from '../rpc/pool';
 import { AaveMarketsPipeline } from './aave-markets';
+import { CompoundMarketsPipeline } from './compound-markets';
+import { OnchainVaultsPipeline } from './onchain-vaults';
 import { AaveReserveHistoryPipeline } from './aave-reserve-history';
 import { AccountableApiPipeline } from './accountable-api';
 import { AccountableLoansPipeline } from './accountable-loans';
@@ -82,6 +84,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     ),
     new MerklPipeline(deps),
     new AaveMarketsPipeline(deps),
+    new CompoundMarketsPipeline(deps),
     new AaveReserveHistoryPipeline(deps),
     new AtomaVaultsPipeline(deps),
     new LagoonVaultsPipeline(deps),
@@ -90,6 +93,10 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new UpshiftVaultsPipeline(deps),
     new UpshiftHistoryPipeline(deps),
     new NestVaultsPipeline(deps),
+    new OnchainVaultsPipeline(
+      deps,
+      new Map([1, 42161].map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
     new XstocksCatalogPipeline(deps),
     new XstocksMarketPipeline(deps),
     new XstocksActionsPipeline(deps),

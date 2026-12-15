@@ -2,9 +2,16 @@ import 'server-only';
 import { PRODUCTS } from '@bearing/registry';
 import { eulerVaultSlug, trailingApy, worstDrawdown } from '@bearing/core';
 import { MARKET_FLOOR_USD } from '@/components/markets/format';
-import { aaveEModePairs, getAave, getReserveHistory, type AaveReserveRow } from './aave';
+import {
+  aaveEModePairs,
+  getAaveMarkets,
+  getReserveHistory,
+  type AaveData,
+  type AaveReserveRow,
+} from './aave';
+import { getCompound, type CompoundData } from './compound';
 import { denominationOfAsset, getUniverse, type Denomination, type VaultSummary } from './data';
-import { CATEGORY_LABEL, pct } from './format';
+import { CATEGORY_LABEL, chainLabel, pct } from './format';
 import { statedApy } from './house-apy';
 import { productLogo, tokenLogo } from './logos';
 import { getMorpho, type MorphoMarket, type MorphoData } from './morpho';
@@ -15,10 +22,13 @@ import { midasNoApy } from './vault-position';
 
 export { MARKET_FLOOR_USD };
 
+/** Venues a loop can be on. Aave and SparkLend are the Aave v3 style pools on Ethereum. */
+export type LeverageProtocol = 'morpho' | 'tydro' | 'euler' | 'aave' | 'spark' | 'compound';
+
 /** One market where a tracked product can be supplied as collateral against a borrowable asset. */
 export interface LeverageRow {
   id: string;
-  protocol: 'morpho' | 'tydro' | 'euler';
+  protocol: LeverageProtocol;
   protocolLabel: string;
   chainId: number;
   /** Market or reserve page on this site. */
@@ -46,7 +56,7 @@ export interface LeverageRow {
   borrowApy: number;
   /** Average borrow APY over stored history, where the venue has any. Null means spot only. */
   borrowAvg: BorrowAvg | null;
-  /** Tydro e-mode category the LTV comes from, or null for the reserve's own LTV. */
+  /** Aave style e-mode category the LTV comes from, or null for the reserve's own LTV. */
   eMode: string | null;
   /** Highest LTV the market lets you borrow to. On Morpho this is the LLTV. */
   maxLtv: number;
@@ -78,12 +88,12 @@ export interface BorrowAvg {
 
 /** A pairing left out because the collateral is not a product we track: the backlog of products to add. */
 export interface UntrackedCollateral {
-  protocol: 'morpho' | 'tydro' | 'euler';
+  protocol: LeverageProtocol;
   chainId: number;
   symbol: string;
   address: string;
   loanSymbol: string;
-  /** Size of the market (Morpho), the collateral reserve (Tydro) or the lending vault (Euler), USD. */
+  /** Size of the market (Morpho, Compound), the collateral reserve (Aave style pools) or the lending vault (Euler), USD. */
   supplyUsd: number | null;
   /** Borrowable now against this collateral, USD. */
   liquidityUsd: number | null;
@@ -98,7 +108,11 @@ export interface HiddenCounts {
   unit: number;
   /** Loan asset is itself a product we track. */
   loanTracked: number;
-  /** Tydro: collateral or borrowing switched off, frozen or paused. Euler: LTV ramping down. */
+  /**
+   * Aave style pools: collateral or borrowing switched off, frozen or paused, or isolated collateral
+   * against a loan not borrowable in isolation. Euler: LTV ramping down. Compound: collateral
+   * factor 0, supply cap 0 or supply paused.
+   */
   disabled: number;
   /** Markets whose collateral is not a product we track, so there is no collateral APY. Not listed. */
   untracked: number;
@@ -117,6 +131,8 @@ export interface LeverageData {
   tydroAsOf: string | null;
   tydroBlock: number | null;
   eulerAsOf: string | null;
+  /** The other on-chain venues behind listed or counted rows: each pool or chain, as of its block. */
+  onchainSources: { name: string; asOf: string; block: number }[];
   now: number;
 }
 
@@ -149,9 +165,28 @@ function productIndex(vaults: VaultSummary[]) {
       }
     }
   }
+  // Any other registry share or token contract (products added later get their own roles).
+  for (const p of PRODUCTS) {
+    const v = bySlug.get(p.slug);
+    if (!v) continue;
+    for (const d of p.deployments) {
+      for (const c of d.contracts) {
+        const key = `${d.chainId}:${c.address.toLowerCase()}`;
+        if (/\.(token|shares)$/.test(c.role) && !map.has(key)) map.set(key, v);
+      }
+    }
+  }
   for (const v of vaults) {
+    // Vault facts that carry their own share token address on one chain.
+    for (const f of [v.lagoon, v.upshift] as unknown[]) {
+      const o = f as { chainId?: unknown; address?: unknown } | undefined;
+      if (typeof o?.chainId === 'number' && typeof o.address === 'string') {
+        map.set(`${o.chainId}:${o.address.toLowerCase()}`, v);
+      }
+    }
     if (v.earn) map.set(`${v.chains[0]}:${v.earn.address.toLowerCase()}`, v);
     if (v.morpho) map.set(`${v.morpho.chainId}:${v.morpho.address.toLowerCase()}`, v);
+    if (v.onchain) map.set(`${v.onchain.chainId}:${v.onchain.address.toLowerCase()}`, v);
     // Nest share tokens have one address on every chain Nest names.
     if (v.nest) for (const c of v.nest.chains) map.set(`${c}:${v.nest.address.toLowerCase()}`, v);
   }
@@ -205,7 +240,9 @@ async function detailsFor(slugs: string[]): Promise<Map<string, VaultDetail | nu
 
 interface Candidate {
   id: string;
-  protocol: 'morpho' | 'tydro' | 'euler';
+  protocol: LeverageProtocol;
+  /** Shown as the venue: "Morpho", "Tydro", "Aave v3 Core", "Compound v3". */
+  protocolLabel: string;
   chainId: number;
   href: string;
   product: VaultSummary;
@@ -252,8 +289,12 @@ function morphoBorrowAvg(m: MorphoMarket, morpho: MorphoData): BorrowAvg | null 
 }
 
 /** Time-weighted mean of a reserve's stored borrow APY over the last 30 days (samples are daily, then hourly). */
-async function reserveBorrowAvg(chainId: number, asset: string): Promise<BorrowAvg | null> {
-  const pts = (await getReserveHistory(chainId, asset)).toSorted((a, b) => a.t - b.t);
+async function reserveBorrowAvg(
+  chainId: number,
+  asset: string,
+  marketKey: string,
+): Promise<BorrowAvg | null> {
+  const pts = (await getReserveHistory(chainId, asset, marketKey)).toSorted((a, b) => a.t - b.t);
   const last = pts.at(-1);
   if (!last) return null;
   const from = last.t - 30 * DAY_MS;
@@ -273,7 +314,7 @@ async function reserveBorrowAvg(chainId: number, asset: string): Promise<BorrowA
 
 // --- candidate sources -----------------------------------------------------------------------
 // One function per venue, each returning Candidate[]. Adding a venue is one more function here and
-// one more line in getLeverageData. Tydro e-mode is wired in tydroCandidates.
+// one more line in getLeverageData. Aave style e-mode is wired in aaveCandidates.
 
 function morphoCandidates(morpho: MorphoData, { productAt, hidden, untracked }: Ctx): Candidate[] {
   const out: Candidate[] = [];
@@ -312,6 +353,7 @@ function morphoCandidates(morpho: MorphoData, { productAt, hidden, untracked }: 
     out.push({
       id: m.id,
       protocol: 'morpho',
+      protocolLabel: 'Morpho',
       chainId: m.chainId,
       href: `/markets/${m.id}`,
       product,
@@ -337,18 +379,51 @@ function morphoCandidates(morpho: MorphoData, { productAt, hidden, untracked }: 
   return out;
 }
 
-async function tydroCandidates(
-  aave: NonNullable<Awaited<ReturnType<typeof getAave>>>,
+/**
+ * One Aave v3 style pool (Tydro, an Aave v3 pool on Ethereum, SparkLend): every collateral and
+ * loan reserve pair in it, at the base LTV and, through e-mode, at a category's LTV. Pairs never
+ * cross pools.
+ */
+async function aaveCandidates(
+  pool: AaveData,
   { productAt, hidden, untracked }: Ctx,
 ): Promise<Candidate[]> {
   const out: Candidate[] = [];
-  const asOf = aave.snapshotAt;
-  const collaterals = aave.reserves.filter((r) => r.usageAsCollateralEnabled && r.ltv > 0);
-  const loans = aave.reserves.filter((r) => r.borrowingEnabled);
-  // E-mode: pairs of reserves that can only be borrowed against each other inside an e-mode
-  // category, at the category's LTV. Used for collateral whose own LTV is 0; a reserve that also
-  // has a base LTV keeps listing at the base LTV (its e-mode pairs are not added).
-  const eModePairs = aaveEModePairs(aave).filter((p) => !(p.collateral.ltv > 0));
+  const tydro = pool.platform === 'tydro';
+  // Tydro rows keep the snapshot time they always had; other pools use their own block time.
+  const asOf = tydro ? pool.snapshotAt : new Date(pool.market.blockTimestamp * 1000).toISOString();
+  const protocolLabel = tydro ? 'Tydro' : pool.name;
+  const source = tydro
+    ? 'Tydro PoolDataProvider, read on-chain'
+    : `${pool.name} PoolDataProvider, read on-chain`;
+  // Outside Tydro a base LTV under 1% (Horizon lists one at 0.05%) is no loop: treated as 0.
+  const minLtv = tydro ? 0 : 0.01;
+  const collaterals = pool.reserves.filter(
+    (r) => r.usageAsCollateralEnabled && r.ltv > 0 && r.ltv >= minLtv,
+  );
+  const loans = pool.reserves.filter((r) => r.borrowingEnabled);
+  // E-mode: pairs a category allows at its own LTV. On Tydro only for collateral whose own LTV is
+  // 0, one row per category (as listed before the other pools were read). Elsewhere also where
+  // the category LTV is above the collateral's base LTV, the usual case for correlated assets on
+  // Ethereum, and one row per collateral and loan pair: the category with the highest LTV (Aave
+  // Core puts sUSDe in over a dozen), which then replaces the base-LTV row of that pair.
+  const allPairs = aaveEModePairs(pool).filter((p) =>
+    tydro ? !(p.collateral.ltv > 0) : !(p.collateral.ltv >= minLtv) || p.ltv > p.collateral.ltv,
+  );
+  const pairKey = (c: AaveReserveRow, l: AaveReserveRow) => `${c.id}|${l.id}`;
+  const eModePairs = tydro
+    ? allPairs
+    : [
+        ...allPairs
+          .reduce((m, p) => {
+            const k = pairKey(p.collateral, p.debt);
+            const prev = m.get(k);
+            if (!prev || p.ltv > prev.ltv) m.set(k, p);
+            return m;
+          }, new Map<string, (typeof allPairs)[number]>())
+          .values(),
+      ];
+  const inEMode = new Set(tydro ? [] : eModePairs.map((p) => pairKey(p.collateral, p.debt)));
 
   // Stored borrow history per loan reserve, a few at a time. Only reserves that end up listed.
   const avgs = new Map<string, BorrowAvg | null>();
@@ -368,7 +443,7 @@ async function tydroCandidates(
     const got = await Promise.all(
       batch.map((k) => {
         const l = wanted.get(k)!;
-        return reserveBorrowAvg(l.chainId, l.asset).catch(() => null);
+        return reserveBorrowAvg(l.chainId, l.asset, l.marketKey).catch(() => null);
       }),
     );
     batch.forEach((k, j) => avgs.set(k, got[j] ?? null));
@@ -384,7 +459,7 @@ async function tydroCandidates(
     if (!product) {
       hidden.untracked++;
       untracked.push({
-        protocol: 'tydro',
+        protocol: pool.platform,
         chainId: c.chainId,
         symbol: c.symbol,
         address: c.asset,
@@ -395,7 +470,9 @@ async function tydroCandidates(
       return;
     }
     if (l.asset.toLowerCase() === c.asset.toLowerCase()) return;
-    if (!live(c) || !live(l)) {
+    // Isolated collateral backs only loans the pool marks borrowable in isolation.
+    const isolated = c.debtCeilingUsd != null && c.debtCeilingUsd > 0;
+    if (!live(c) || !live(l) || (isolated && l.borrowableInIsolation !== true)) {
       hidden.disabled++;
       return;
     }
@@ -419,7 +496,8 @@ async function tydroCandidates(
     const room = l.borrowCap === null ? Infinity : Math.max(0, l.borrowCap - l.totalBorrowed);
     out.push({
       id: `${c.id}-${l.id}${limits.categoryId ? `-emode${limits.categoryId}` : ''}`,
-      protocol: 'tydro',
+      protocol: pool.platform,
+      protocolLabel,
       chainId: c.chainId,
       href: `/markets/aave/${c.id}`,
       product,
@@ -435,12 +513,13 @@ async function tydroCandidates(
       totalSuppliedUsd: l.totalSuppliedUsd,
       utilization: l.utilization,
       asOf,
-      source: 'Tydro PoolDataProvider, read on-chain',
+      source,
     });
   };
 
   for (const c of collaterals) {
     for (const l of loans) {
+      if (inEMode.has(pairKey(c, l))) continue;
       add(c, l, { eMode: null, maxLtv: c.ltv, liquidationLtv: c.liquidationThreshold });
     }
   }
@@ -451,6 +530,79 @@ async function tydroCandidates(
       maxLtv: p.ltv,
       liquidationLtv: p.liquidationThreshold,
     });
+  }
+  return out;
+}
+
+/**
+ * Compound v3: a Comet lends one base asset against several collaterals. A row is a tracked
+ * product accepted as collateral, borrowing the base asset up to its borrow collateral factor.
+ * We store no Comet rate history, so these rows are spot only.
+ */
+function compoundCandidates(
+  compound: CompoundData,
+  { productAt, hidden, untracked }: Ctx,
+): Candidate[] {
+  const out: Candidate[] = [];
+  for (const m of compound.markets) {
+    const asOf = new Date(m.blockTimestamp * 1000).toISOString();
+    for (const c of m.collaterals) {
+      const product = productAt(m.chainId, c.asset);
+      if (!product) {
+        hidden.untracked++;
+        untracked.push({
+          protocol: 'compound',
+          chainId: m.chainId,
+          symbol: c.symbol,
+          address: c.asset,
+          loanSymbol: m.base.symbol,
+          supplyUsd: m.totalSuppliedUsd,
+          liquidityUsd: m.liquidityUsd,
+        });
+        continue;
+      }
+      if (!(c.borrowCollateralFactor > 0) || c.supplyCap === 0 || m.paused?.supply) {
+        hidden.disabled++;
+        continue;
+      }
+      if (m.small || m.totalSupplied <= 0) {
+        hidden.floor++;
+        continue;
+      }
+      if (m.liquidityUsd === null || !Number.isFinite(m.borrowApy)) {
+        hidden.borrowUnknown++;
+        continue;
+      }
+      if (productAt(m.chainId, m.base.address)) {
+        hidden.loanTracked++;
+        continue;
+      }
+      if (denominationOfAsset(m.base.symbol) !== product.denomination) {
+        hidden.unit++;
+        continue;
+      }
+      out.push({
+        id: `compound-${m.id}-${c.asset.toLowerCase()}`,
+        protocol: 'compound',
+        protocolLabel: 'Compound v3',
+        chainId: m.chainId,
+        href: `/markets/compound/${m.id}`,
+        product,
+        collateralSymbol: c.symbol,
+        loanSymbol: m.base.symbol,
+        loanAddress: m.base.address,
+        eMode: null,
+        maxLtv: c.borrowCollateralFactor,
+        liquidationLtv: c.liquidateCollateralFactor,
+        borrowApy: m.borrowApy,
+        borrowAvg: null,
+        availableUsd: m.liquidityUsd,
+        totalSuppliedUsd: m.totalSuppliedUsd,
+        utilization: m.utilization,
+        asOf,
+        source: 'Compound v3 Comet, read on-chain',
+      });
+    }
   }
   return out;
 }
@@ -505,6 +657,7 @@ function eulerCandidates(
       out.push({
         id: `euler-${l.chainId}-${l.address}-${c.vault}`,
         protocol: 'euler',
+        protocolLabel: 'Euler',
         chainId: l.chainId,
         href: `/vaults/${eulerVaultSlug(l.chainId, l.address)}`,
         product,
@@ -537,7 +690,14 @@ export function getLeverageData(): Promise<LeverageData> {
 }
 
 async function loadLeverageData(): Promise<LeverageData> {
-  const [universe, morpho, aave] = await Promise.all([getUniverse(), getMorpho(), getAave()]);
+  const [universe, morpho, pools, compound] = await Promise.all([
+    getUniverse(),
+    getMorpho(),
+    getAaveMarkets(),
+    getCompound(),
+  ]);
+  const aave = pools.find((p) => p.platform === 'tydro') ?? null;
+  const others = pools.filter((p) => p.platform !== 'tydro');
   const ctx: Ctx = {
     productAt: productIndex(universe.vaults),
     hidden: { floor: 0, borrowUnknown: 0, unit: 0, loanTracked: 0, disabled: 0, untracked: 0 },
@@ -547,8 +707,10 @@ async function loadLeverageData(): Promise<LeverageData> {
 
   const found: Candidate[] = [
     ...(morpho ? morphoCandidates(morpho, ctx) : []),
-    ...(aave ? await tydroCandidates(aave, ctx) : []),
+    ...(aave ? await aaveCandidates(aave, ctx) : []),
     ...(universe.euler ? eulerCandidates(universe.euler, ctx) : []),
+    ...(await Promise.all(others.map((p) => aaveCandidates(p, ctx)))).flat(),
+    ...(compound ? compoundCandidates(compound, ctx) : []),
   ];
 
   const slugs = [...new Set(found.map((f) => f.product.slug))];
@@ -582,8 +744,7 @@ async function loadLeverageData(): Promise<LeverageData> {
     return {
       id: f.id,
       protocol: f.protocol,
-      protocolLabel:
-        f.protocol === 'morpho' ? 'Morpho' : f.protocol === 'euler' ? 'Euler' : 'Tydro',
+      protocolLabel: f.protocolLabel,
       chainId: f.chainId,
       href: f.href,
       collateral: {
@@ -630,6 +791,22 @@ async function loadLeverageData(): Promise<LeverageData> {
     tydroAsOf: aave?.snapshotAt ?? null,
     tydroBlock: aave?.market.blockNumber ?? null,
     eulerAsOf: universe.euler?.fetchedAt ?? null,
+    onchainSources: [
+      ...others.map((p) => ({
+        name: p.name,
+        asOf: new Date(p.market.blockTimestamp * 1000).toISOString(),
+        block: p.market.blockNumber,
+      })),
+      ...[...new Set((compound?.markets ?? []).map((m) => m.chainId))].map((chainId) => {
+        const ms = compound!.markets.filter((m) => m.chainId === chainId);
+        const first = ms.reduce((a, b) => (b.blockTimestamp < a.blockTimestamp ? b : a));
+        return {
+          name: `Compound v3 on ${chainLabel(chainId)}`,
+          asOf: new Date(first.blockTimestamp * 1000).toISOString(),
+          block: first.blockNumber,
+        };
+      }),
+    ],
     now: universe.now,
   };
 }

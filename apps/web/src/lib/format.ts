@@ -234,6 +234,13 @@ export const PROVIDER_NAME: Record<string, string> = {
   kamino: 'Kamino',
   upshift: 'Upshift',
   nest: 'Nest (Plume)',
+  sky: 'Sky',
+  ethena: 'Ethena',
+  spark: 'Spark',
+  maple: 'Maple',
+  fluid: 'Fluid',
+  circle: 'Circle',
+  centrifuge: 'Centrifuge',
   tydro: 'Tydro',
 };
 
