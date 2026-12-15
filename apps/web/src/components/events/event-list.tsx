@@ -8,6 +8,7 @@ import { CHAIN_SHORT, initials, shortAddress } from '@/lib/format';
 import {
   curatedIncidentsForCurator,
   curatedIncidentsForProduct,
+  ONCHAIN_PROVIDERS,
   PROVIDER_EVENT_COVERAGE,
 } from '@bearing/core';
 
@@ -91,26 +92,30 @@ export function EventRow({
   );
 }
 
-export type EventsProvider =
-  'midas' | 'accountable' | 'morpho' | 'lagoon' | 'euler' | 'avant' | 'atoma';
-
-/** What detection watches, per provider that has any. A provider without an entry has none yet. */
-const TRACKED: Partial<Record<EventsProvider, string>> = {
+/** Wording for the providers whose rules need more than a list of fields. */
+const TRACKED_TEXT: Record<string, string> = {
   midas:
     'On-chain NAV updates (a fall of 0.25% or more is listed as detected, unverified), pauses and unpauses, and fee, limit and minimum changes on the Midas vaults, from each contract’s deployment.',
   accountable:
     'Changes in the Accountable API (state, capacity, fees, and APY drops that hold for 3 snapshots in a row) seen between hourly snapshots, from the first snapshot we stored.',
   morpho:
     'Share price drops from 90 days of daily history, and allocation, cap, curator, timelock and fee changes seen between hourly snapshots, from the first snapshot we stored.',
-  ...Object.fromEntries(
-    (['lagoon', 'euler', 'atoma', 'avant'] as const)
-      .filter((p) => PROVIDER_EVENT_COVERAGE[p])
-      .map((p) => [
-        p,
-        `Changes seen between consecutive snapshots (${listText(PROVIDER_EVENT_COVERAGE[p]!.tracks)}), from the first snapshot we stored. Owner, Safe and implementation changes come from our contract checks.`,
-      ]),
-  ),
 };
+/** Providers whose contracts the six-hourly check reads (registry contracts and savings tokens), beside the above. */
+const CONTRACT_CHECKED = new Set<string>(['atoma', 'avant', ...ONCHAIN_PROVIDERS]);
+
+/** What detection watches for a provider; null when no rule runs for it. */
+function trackedText(provider: string): string | null {
+  const text = TRACKED_TEXT[provider];
+  if (text) return text;
+  const c = PROVIDER_EVENT_COVERAGE[provider];
+  if (!c) return null;
+  return `Changes seen between consecutive snapshots (${listText(c.tracks)}), from the first snapshot we stored.${
+    CONTRACT_CHECKED.has(provider)
+      ? ' Owner, Safe and implementation changes come from our contract checks.'
+      : ''
+  }`;
+}
 
 /** Incidents and changes of one product. Incidents first; changes behind a toggle. */
 export function EventsCard({
@@ -122,7 +127,7 @@ export function EventsCard({
   curator,
 }: {
   events: ProductEvent[];
-  provider: EventsProvider;
+  provider: string;
   /** Display name of the provider, for the empty state. */
   providerName?: string;
   trackedSince: string | null;
@@ -133,7 +138,7 @@ export function EventsCard({
   const curatorOnly = slug ? curatedIncidentsForCurator(curator, slug) : [];
   const detected = events.filter((e) => e.category === 'detected');
   const changes = events.filter((e) => e.category === 'change');
-  const tracked = TRACKED[provider] ?? null;
+  const tracked = trackedText(provider);
   // No detection for this provider and nothing recorded: say so, never "no incidents recorded".
   const undetected = tracked === null && events.length === 0;
   const since =

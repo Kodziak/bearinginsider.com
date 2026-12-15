@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.9.0';
+export const METHODOLOGY_VERSION = '1.10.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.10.0',
+    date: '2026-12-15',
+    changes: [
+      'Changes are now also recorded for Kamino, Upshift, Nest and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): fees, admins, strategists, deposit assets, rates and cooldowns where the source states them, and share price falls. Funds marked to market are listed from a daily fall of more than 0.25%, the others from 0.01%.',
+      'Launch dates of Nest vaults and of savings tokens read on-chain are the block that deployed the share token.',
+    ],
+  },
   {
     version: '1.9.0',
     date: '2026-12-15',

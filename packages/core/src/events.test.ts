@@ -24,6 +24,7 @@ import {
   type ConfigUpdate,
   type NavUpdate,
 } from './events';
+import { EVENT_SOURCE_IDS } from './api/common';
 import type { MorphoVault, MorphoVaultAllocation } from './morpho-vaults';
 
 const T0 = new Date('2026-12-01T00:00:00Z');
@@ -448,6 +449,10 @@ describe('hold-back, reclassification, nav collapse', () => {
     expect(isHeldBack('2026-12-11T11:59:00Z', start)).toBe(true);
     expect(isHeldBack('2026-12-11T12:01:00Z', start)).toBe(false);
     expect(isHeldBack('2026-12-05T00:00:00Z', null)).toBe(false);
+  });
+
+  test('the public API names every event source', () => {
+    expect([...EVENT_SOURCE_IDS].toSorted()).toEqual([...EVENT_SOURCES].toSorted());
   });
 
   test('stored incidents that are not curated become detected', () => {

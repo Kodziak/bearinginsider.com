@@ -57,6 +57,9 @@ export const EVENT_SOURCES = [
   'curated',
   'lagoon-api',
   'euler-api',
+  'kamino-api',
+  'upshift-api',
+  'nest-api',
   'onchain-snapshot',
   'contract-facts',
 ] as const;
@@ -106,6 +109,21 @@ export const EVENT_COVERAGE: Record<EventSource, EventCoverage> = {
     basis: 'between-snapshots',
     method: 'Difference between two hourly snapshots of the Euler data API.',
   },
+  'kamino-api': {
+    label: 'Kamino API',
+    basis: 'between-snapshots',
+    method: 'Difference between two stored snapshots of the Kamino API.',
+  },
+  'upshift-api': {
+    label: 'Upshift API',
+    basis: 'between-snapshots',
+    method: 'Difference between two stored snapshots of the Upshift API.',
+  },
+  'nest-api': {
+    label: 'Nest API',
+    basis: 'between-snapshots',
+    method: 'Difference between two stored snapshots of the Nest API.',
+  },
   'onchain-snapshot': {
     label: 'On-chain reads',
     basis: 'between-snapshots',
@@ -117,6 +135,11 @@ export const EVENT_COVERAGE: Record<EventSource, EventCoverage> = {
     method: 'Difference between two six-hourly contract checks (owner, implementation, Safe).',
   },
 };
+
+/** Share price falls read from a provider's daily history, as `tracks` words them. */
+const DAILY_DROPS = 'share price drops of more than 0.01% in 90 days of daily history';
+/** The same for funds whose NAV follows the market (NAV_DROP_INCIDENT_PCT). */
+const DAILY_NAV_DROPS = 'share price drops of more than 0.25% in 90 days of daily history';
 
 /** What the change log watches per provider. Fields not listed here are not tracked. */
 export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; tracks: string[] }> =
@@ -182,6 +205,40 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       sources: ['onchain-snapshot'],
       tracks: ['cooldown'],
     },
+    kamino: {
+      sources: ['kamino-api'],
+      tracks: [
+        'performance and management fee',
+        'vault admin and allocation admin',
+        'share price drops of more than 0.01% between two snapshots',
+      ],
+    },
+    upshift: {
+      sources: ['upshift-api'],
+      tracks: [
+        'strategists',
+        'instant redemption pause (RWA)',
+        'display buffer on the withdrawal period',
+        'KYC requirement',
+      ],
+    },
+    nest: {
+      sources: ['nest-api'],
+      tracks: [
+        'accountant and teller contracts',
+        'chains the share token is on',
+        'accepted deposit assets',
+        'target APY Nest states',
+        DAILY_NAV_DROPS,
+      ],
+    },
+    sky: { sources: ['onchain-snapshot'], tracks: ['Sky Savings Rate', DAILY_DROPS] },
+    ethena: { sources: ['onchain-snapshot'], tracks: ['cooldown', DAILY_DROPS] },
+    spark: { sources: ['onchain-snapshot'], tracks: ['Spark vault rate', DAILY_DROPS] },
+    maple: { sources: ['onchain-snapshot'], tracks: [DAILY_DROPS] },
+    fluid: { sources: ['onchain-snapshot'], tracks: [DAILY_DROPS] },
+    circle: { sources: ['onchain-snapshot'], tracks: [DAILY_NAV_DROPS] },
+    centrifuge: { sources: ['onchain-snapshot'], tracks: [DAILY_NAV_DROPS] },
     contracts: {
       sources: ['contract-facts'],
       tracks: [
@@ -274,6 +331,10 @@ export const CONTROL_FIELDS = [
   'oracle',
   'hook-target',
   'delegate',
+  'vault-admin',
+  'allocation-admin',
+  'accountant',
+  'teller',
 ] as const;
 export type ControlField = (typeof CONTROL_FIELDS)[number];
 
@@ -448,7 +509,7 @@ export const eventDetailsSchemas = {
   }),
   'control-change': z.object({
     field: z.enum(CONTROL_FIELDS),
-    /** Lowercase addresses, null = none. */
+    /** Addresses, EVM ones lowercase, null = none. */
     from: z.string().nullable(),
     to: z.string().nullable(),
     contract: z.string(),
@@ -535,6 +596,9 @@ function categoryOf(kind: EventKind, base: DraftBase, details: unknown): EventCa
   return EVENT_CATEGORY_OF_KIND[kind];
 }
 
+/** EVM addresses lowercase; Solana and other base58 addresses are case-sensitive and kept. */
+export const normalAddress = (a: string) => (/^0x/i.test(a) ? a.toLowerCase() : a);
+
 /** Validates details, derives category and title. The one place drafts are built. */
 export function buildEvent<K extends EventKind>(
   kind: K,
@@ -548,7 +612,7 @@ export function buildEvent<K extends EventKind>(
     kind,
     productSlug: base.productSlug,
     chainId: base.chainId ?? null,
-    address: base.address?.toLowerCase() ?? null,
+    address: base.address ? normalAddress(base.address) : null,
     at: base.at,
     blockNumber: base.blockNumber ?? null,
     txHash: base.txHash ?? null,
@@ -673,6 +737,10 @@ const CONTROL_LABEL: Record<ControlField, string> = {
   oracle: 'Oracle',
   'hook-target': 'Hook target',
   delegate: 'Delegate',
+  'vault-admin': 'Vault admin',
+  'allocation-admin': 'Allocation admin',
+  accountant: 'Accountant contract',
+  teller: 'Teller contract',
 };
 
 /** 0xabcdef...1234 -> "0xabcd…1234"; the zero address is named. */
@@ -737,7 +805,7 @@ function baseTitle<K extends EventKind>(kind: K, details: EventDetails<K>): stri
     }
     case 'share-price-drop': {
       const x = d as EventDetails<'share-price-drop'>;
-      return `Share price fell ${formatPct(x.changePct)} in one day`;
+      return `Share price fell ${formatPct(x.changePct)} ${x.observedBetween ? 'between two snapshots' : 'in one day'}`;
     }
     case 'apy-drop': {
       const x = d as EventDetails<'apy-drop'>;
@@ -1401,24 +1469,38 @@ export function detectMorphoChanges(pair: SnapshotPair<MorphoVault>): ProductEve
  * or a loss realisation shows up in an ERC-4626 vault.
  */
 export function detectSharePriceDrops(vault: MorphoVault): ProductEventDraft[] {
-  const slug = morphoVaultSlug(vault.chainId, vault.address);
-  const history = vault.history.toSorted((a, b) => a[0] - b[0]);
+  return dailySharePriceDrops(vault.history, {
+    slug: morphoVaultSlug(vault.chainId, vault.address),
+    chainId: vault.chainId,
+    address: vault.address,
+    source: 'morpho-api',
+  });
+}
+
+/** The same rule over any daily share price history ([epoch ms, price] points, any order). */
+export function dailySharePriceDrops(
+  points: readonly (readonly [number, number])[],
+  t: { slug: string; chainId: number; address: string; source: EventSource },
+  /** Smallest fall that counts, as a ratio. */
+  min = SHARE_PRICE_DROP_MIN,
+): ProductEventDraft[] {
+  const history = points.toSorted((a, b) => a[0] - b[0]);
   const out: ProductEventDraft[] = [];
   for (let i = 1; i < history.length; i++) {
     const [fromMs, from] = history[i - 1]!;
     const [toMs, to] = history[i]!;
-    if (!(from > 0) || to >= from * (1 - SHARE_PRICE_DROP_MIN)) continue;
+    if (!(from > 0) || to >= from * (1 - min)) continue;
     const day = new Date(toMs).toISOString().slice(0, 10);
     out.push(
       buildEvent(
         'share-price-drop',
         {
-          dedupeKey: `share-price-drop:${slug}:${day}`,
-          productSlug: slug,
-          chainId: vault.chainId,
-          address: vault.address,
+          dedupeKey: `share-price-drop:${t.slug}:${day}`,
+          productSlug: t.slug,
+          chainId: t.chainId,
+          address: t.address,
           at: new Date(toMs),
-          source: 'morpho-api',
+          source: t.source,
         },
         {
           from,

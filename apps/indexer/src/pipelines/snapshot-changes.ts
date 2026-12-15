@@ -16,8 +16,8 @@ const INSERT_CHUNK = 200;
 type Watermarks = Partial<Record<SnapshotDiffSource, number>>;
 
 /**
- * Change events for providers whose APIs state no history: Lagoon, Euler, Atoma, Tydro and Avant
- * (packages/core snapshot-diff.ts holds the rules). Each source keeps a watermark, the id of the
+ * Change events for providers whose APIs state no history: every source in SNAPSHOT_DIFF_SOURCES
+ * (packages/core snapshot-diff.ts holds the list and the rules). Each source keeps a watermark, the id of the
  * last api_snapshots row diffed, in pipeline_state.metadata.snapshotIds. A new row is compared with
  * the row before it; events go into product_events with a dedupe key that carries the newer
  * snapshot id, so re-running (or losing the watermark) never duplicates.

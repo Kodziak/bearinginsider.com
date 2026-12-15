@@ -9,7 +9,12 @@ import { ATOMA_VAULTS_SOURCE, atomaSnapshotSchema, type AtomaVault } from './ato
 import { EULER_VAULTS_SOURCE, eulerSnapshotSchema, type EulerVault } from './euler';
 import {
   buildEvent,
+  dailySharePriceDrops,
+  normalAddress,
+  NAV_DROP_INCIDENT_PCT,
+  SHARE_PRICE_DROP_MIN,
   type ControlField,
+  formatNumber,
   type EventDetails,
   type EventKind,
   type EventSource,
@@ -26,6 +31,33 @@ import {
 } from './lagoon';
 import { eulerVaultSlug } from './euler';
 import type { ContractFacts } from './contract-facts';
+import {
+  KAMINO_VAULTS_SOURCE,
+  kaminoSnapshotSchema,
+  kaminoVaultSlug,
+  SOLANA_CHAIN_ID,
+  type KaminoVault,
+} from './kamino';
+import {
+  NEST_CHAIN_KEYS,
+  NEST_VAULTS_SOURCE,
+  nestSnapshotSchema,
+  nestVaultSlug,
+  PLUME_CHAIN_ID,
+  type NestVault,
+} from './nest';
+import {
+  ONCHAIN_VAULTS_SOURCE,
+  onchainProduct,
+  onchainSnapshotSchema,
+  type OnchainReading,
+} from './onchain-vaults';
+import {
+  UPSHIFT_VAULTS_SOURCE,
+  upshiftSnapshotSchema,
+  upshiftVaultSlug,
+  type UpshiftVault,
+} from './upshift';
 
 /**
  * Change detection for providers whose APIs state no history: compare two consecutive stored
@@ -46,6 +78,10 @@ export const SNAPSHOT_DIFF_SOURCES = [
   EULER_VAULTS_SOURCE,
   ATOMA_VAULTS_SOURCE,
   AAVE_MARKETS_SOURCE,
+  KAMINO_VAULTS_SOURCE,
+  UPSHIFT_VAULTS_SOURCE,
+  NEST_VAULTS_SOURCE,
+  ONCHAIN_VAULTS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
 
@@ -53,6 +89,8 @@ export const isSnapshotDiffSource = (s: string): s is SnapshotDiffSource =>
   (SNAPSHOT_DIFF_SOURCES as readonly string[]).includes(s);
 
 const RATIO_EPS = 1e-9;
+/** A governance rate is stored as a compounded APY: half a hundredth of a point is the same rate. */
+const RATE_EPS = 5e-5;
 const sameRatio = (a: number | null, b: number | null) =>
   a === null || b === null ? a === b : Math.abs(a - b) <= RATIO_EPS;
 const sameAmount = (a: number | null, b: number | null) =>
@@ -123,8 +161,8 @@ function control(
   to: string | null | undefined,
 ) {
   if (from === undefined || to === undefined) return;
-  const f = from?.toLowerCase() ?? null;
-  const n = to?.toLowerCase() ?? null;
+  const f = from ? normalAddress(from) : null;
+  const n = to ? normalAddress(to) : null;
   if (f !== n) emit('control-change', field, { field, from: f, to: n, contract });
 }
 
@@ -382,6 +420,186 @@ export function diffAvantProduct(pair: SnapshotPair<AaveEarnProduct>): ProductEv
 }
 
 /* ------------------------------------------------------------------------------------------ *
+ * Kamino, Upshift, Nest and the savings tokens read on-chain
+ * ------------------------------------------------------------------------------------------ */
+
+/** Daily history is checked this far back, as the Morpho rule does. */
+const DAILY_HISTORY_MS = 90 * 86_400_000;
+/** Funds marked to market move down on ordinary days: the Midas NAV threshold applies to them. */
+const NAV_DROP_MIN = NAV_DROP_INCIDENT_PCT / 100;
+
+export function diffKaminoVault(pair: SnapshotPair<KaminoVault>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const { out, emit } = collector(pair, {
+    slug: kaminoVaultSlug(cur.address),
+    chainId: SOLANA_CHAIN_ID,
+    address: cur.address,
+    source: 'kamino-api',
+  });
+  if (bothSet(prev.performanceFee, cur.performanceFee))
+    fee(emit, 'performance', prev.performanceFee, cur.performanceFee);
+  if (bothSet(prev.managementFee, cur.managementFee))
+    fee(emit, 'management', prev.managementFee, cur.managementFee);
+  if (bothSet(prev.admin, cur.admin))
+    control(emit, 'vault-admin', cur.address, prev.admin, cur.admin);
+  if (bothSet(prev.allocationAdmin, cur.allocationAdmin))
+    control(emit, 'allocation-admin', cur.address, prev.allocationAdmin, cur.allocationAdmin);
+  // The API gives no dated daily series with the snapshot, so the two readings are compared.
+  const from = prev.tokensPerShare;
+  const to = cur.tokensPerShare;
+  if (bothSet(from, to) && from > 0 && to! > 0 && to! < from * (1 - SHARE_PRICE_DROP_MIN))
+    emit('share-price-drop', '', {
+      from,
+      to: to!,
+      changePct: ((to! - from) / from) * 100,
+      fromAt: pair.prevAt.toISOString(),
+      toAt: pair.at.toISOString(),
+    });
+  return out;
+}
+
+/** A list as one line of text for a setting-change; order does not count as a change. */
+const listValue = (xs: readonly (string | number)[]) =>
+  [...new Set(xs.map(String))].toSorted().join(', ') || 'none';
+
+export function diffUpshiftVault(pair: SnapshotPair<UpshiftVault>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const { out, emit } = collector(pair, {
+    slug: upshiftVaultSlug(cur.chainId, cur.address),
+    chainId: cur.chainId,
+    address: cur.address,
+    source: 'upshift-api',
+  });
+  // An empty list is "not named", which a partial answer also gives: only a move between two
+  // named lists is a change.
+  if (prev.strategists.length > 0 && cur.strategists.length > 0) {
+    const a = listValue(prev.strategists);
+    const b = listValue(cur.strategists);
+    if (a !== b) emit('curator-change', '', { from: { id: a, name: a }, to: { id: b, name: b } });
+  }
+  flag(
+    emit,
+    'instant-redemption-paused',
+    'Instant redemption pause (RWA)',
+    prev.instantRedeem?.paused,
+    cur.instantRedeem?.paused,
+  );
+  if (
+    bothSet(prev.withdrawalMarginSec, cur.withdrawalMarginSec) &&
+    prev.withdrawalMarginSec !== cur.withdrawalMarginSec
+  )
+    emit('setting-change', 'withdrawal-buffer', {
+      setting: 'withdrawal-buffer',
+      label: 'Display buffer on the withdrawal period',
+      from: prev.withdrawalMarginSec,
+      to: cur.withdrawalMarginSec,
+      unit: 'seconds',
+    });
+  flag(emit, 'kyc-required', 'KYC requirement', prev.requiresKyc, cur.requiresKyc);
+  return out;
+}
+
+/** Nest's API keys that are not the chain's name. */
+const NEST_KEY_NAME: Record<string, string> = { mainnet: 'Ethereum', bsc: 'BNB Chain' };
+const NEST_CHAIN_NAME = new Map<number, string>([
+  ...Object.entries(NEST_CHAIN_KEYS).map(
+    ([key, id]) => [id, NEST_KEY_NAME[key] ?? key[0]!.toUpperCase() + key.slice(1)] as const,
+  ),
+  [SOLANA_CHAIN_ID, 'Solana'],
+]);
+const chainName = (id: number) => NEST_CHAIN_NAME.get(id) ?? `chain ${id}`;
+const ratioText = (r: number) => `${formatNumber(r * 100)}%`;
+
+export function diffNestVault(pair: SnapshotPair<NestVault>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const target = {
+    slug: nestVaultSlug(cur.slug),
+    chainId: PLUME_CHAIN_ID,
+    address: cur.address,
+    source: 'nest-api',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  if (bothSet(prev.accountant, cur.accountant))
+    control(emit, 'accountant', cur.address, prev.accountant, cur.accountant);
+  if (bothSet(prev.teller, cur.teller))
+    control(emit, 'teller', cur.address, prev.teller, cur.teller);
+  for (const [setting, label, from, to] of [
+    ['chains', 'Chains', prev.chains.map(chainName), cur.chains.map(chainName)],
+    ['deposit-assets', 'Accepted deposit assets', prev.depositAssets, cur.depositAssets],
+  ] as const) {
+    if (from.length === 0 || to.length === 0) continue;
+    const a = listValue(from);
+    const b = listValue(to);
+    if (a !== b) emit('setting-change', setting, { setting, label, from: a, to: b });
+  }
+  if (bothSet(prev.targetApy, cur.targetApy) && !sameRatio(prev.targetApy, cur.targetApy))
+    emit('setting-change', 'target-apy', {
+      setting: 'target-apy',
+      label: 'Target APY',
+      from: ratioText(prev.targetApy),
+      to: ratioText(cur.targetApy!),
+    });
+  const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  out.push(
+    ...dailySharePriceDrops(
+      cur.history.filter(([t]) => t >= since),
+      target,
+      NAV_DROP_MIN,
+    ),
+  );
+  return out;
+}
+
+export function diffOnchainProduct(pair: SnapshotPair<OnchainReading>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const target = {
+    slug: cur.key,
+    chainId: cur.chainId,
+    address: cur.address,
+    source: 'onchain-snapshot',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  if (
+    bothSet(prev.cooldownSeconds, cur.cooldownSeconds) &&
+    prev.cooldownSeconds !== cur.cooldownSeconds
+  )
+    emit('setting-change', 'cooldown', {
+      setting: 'cooldown',
+      label: 'Cooldown',
+      from: prev.cooldownSeconds,
+      to: cur.cooldownSeconds,
+      unit: 'seconds',
+    });
+  // Only a rate governance sets (ssr, vsr) is a setting; Fluid's supply rate moves by itself.
+  if (
+    onchainProduct(cur.key)?.rate &&
+    prev.currentRate &&
+    cur.currentRate &&
+    Math.abs(prev.currentRate.value - cur.currentRate.value) > RATE_EPS
+  )
+    emit('setting-change', 'rate', {
+      setting: 'rate',
+      // "Sky Savings Rate (ssr), set by Sky governance": the title needs the name only.
+      label: cur.currentRate.label.split(',')[0]!,
+      from: ratioText(prev.currentRate.value),
+      to: ratioText(cur.currentRate.value),
+    });
+  if (typeof prev.paused === 'boolean' && typeof cur.paused === 'boolean')
+    if (prev.paused !== cur.paused)
+      emit(cur.paused ? 'paused' : 'unpaused', '', { scope: 'vault', contract: cur.address });
+  const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  out.push(
+    ...dailySharePriceDrops(
+      cur.history.filter((p) => p.t >= since).map((p) => [p.t, p.nav] as const),
+      target,
+      // A lending or savings token only falls on a loss; a fund's NAV also falls with the market.
+      onchainProduct(cur.key)?.price.kind === 'erc4626' ? SHARE_PRICE_DROP_MIN : NAV_DROP_MIN,
+    ),
+  );
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------ *
  * Whole snapshots
  * ------------------------------------------------------------------------------------------ */
 
@@ -432,6 +650,42 @@ export function diffSnapshots(
     for (const v of b.data.vaults) {
       const was = before.get(v.slug);
       if (was) out.push(...diffAtomaVault(pairs(was, v)));
+    }
+  } else if (source === KAMINO_VAULTS_SOURCE) {
+    const a = kaminoSnapshotSchema.safeParse(prev.payload);
+    const b = kaminoSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.vaults, (v) => v.address);
+    for (const v of b.data.vaults) {
+      const was = before.get(v.address);
+      if (was) out.push(...diffKaminoVault(pairs(was, v)));
+    }
+  } else if (source === UPSHIFT_VAULTS_SOURCE) {
+    const a = upshiftSnapshotSchema.safeParse(prev.payload);
+    const b = upshiftSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.vaults, (v) => `${v.chainId}:${v.address}`);
+    for (const v of b.data.vaults) {
+      const was = before.get(`${v.chainId}:${v.address}`);
+      if (was) out.push(...diffUpshiftVault(pairs(was, v)));
+    }
+  } else if (source === NEST_VAULTS_SOURCE) {
+    const a = nestSnapshotSchema.safeParse(prev.payload);
+    const b = nestSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.vaults, (v) => v.slug);
+    for (const v of b.data.vaults) {
+      const was = before.get(v.slug);
+      if (was) out.push(...diffNestVault(pairs(was, v)));
+    }
+  } else if (source === ONCHAIN_VAULTS_SOURCE) {
+    const a = onchainSnapshotSchema.safeParse(prev.payload);
+    const b = onchainSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.products, (p) => p.key);
+    for (const p of b.data.products) {
+      const was = before.get(p.key);
+      if (was) out.push(...diffOnchainProduct(pairs(was, p)));
     }
   } else {
     const a = aaveSnapshotSchema.safeParse(prev.payload);

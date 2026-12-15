@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { METHODOLOGY_PUBLIC } from '@/lib/site';
 import { Suspense } from 'react';
-import { CURATED_INCIDENTS } from '@bearing/core';
+import { CURATED_INCIDENTS, INCIDENT_REVIEWS } from '@bearing/core';
 import { CuratedIncidentItem } from '@/components/events/curated';
 import { OpenOnHash } from '@/components/events/open-on-hash';
 import { IncidentsHeader, IncidentsSkeleton } from '@/components/skeletons/incidents';
@@ -42,6 +42,13 @@ const SINCE = [
   { id: '90d', label: 'Last 90 days', days: 90 },
   { id: 'all', label: 'All time', days: null },
 ] as const;
+/** How many incidents name the provider and when it was last searched for them. */
+function documented(p: (typeof PROVIDER_ORDER)[number]): string {
+  const n = CURATED_INCIDENTS.filter((i) => (i.providers as readonly string[]).includes(p)).length;
+  const found = n === 0 ? 'none found' : `${n} listed`;
+  return `Documented incidents: ${found}, last searched ${date(`${INCIDENT_REVIEWS[p]}T00:00:00Z`)}.`;
+}
+
 const DISPUTE_MAIL = 'mailto:contact@syncra.xyz?subject=BearingInsider%20incident%20entry';
 
 export default function IncidentsPage({ searchParams }: PageProps<'/incidents'>) {
@@ -245,14 +252,18 @@ async function Incidents({
             </dd>
           </div>
           <div>
-            <dt className="font-medium text-ink">Accountable and Morpho, from APIs</dt>
+            <dt className="font-medium text-ink">Every other provider, from snapshots</dt>
             <dd className="mt-0.5 text-muted">
-              Changes are seen by comparing hourly snapshots of the provider API, so we only see
-              what changed after we started storing snapshots
-              {trackedSince ? ` (${date(trackedSince)})` : ''}, and only to the precision of the
-              hour. The first 7 days of each source are held back as a baseline, and an APY drop is
-              only recorded after it has held for 3 snapshots in a row. Morpho share price drops
-              come from the vault&apos;s 90-day daily history, so they reach back before that date.
+              Changes are seen by comparing stored snapshots of the provider API or of on-chain
+              reads, so we only see what changed after we started storing them
+              {trackedSince
+                ? ` (${date(trackedSince)} for the first providers, later for those added since)`
+                : ''}
+              , and only to the precision of the snapshot interval. The first 7 days of each source
+              are held back as a baseline, and an Accountable APY drop is only recorded after it has
+              held for 3 snapshots in a row. Share price drops of Morpho vaults, Nest vaults and the
+              savings tokens read on-chain come from 90 days of daily history, so they reach back
+              before that date.
             </dd>
           </div>
           <div>
@@ -269,7 +280,8 @@ async function Incidents({
                       </>
                     ) : (
                       'not covered, no events are detected for this provider.'
-                    )}
+                    )}{' '}
+                    {documented(p)}
                   </li>
                 ))}
               </ul>

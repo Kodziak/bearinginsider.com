@@ -124,7 +124,7 @@ async function Body() {
   // History of detected changes only reaches back to when snapshots started; say so instead of "30 days".
   const recorded =
     tracking && Date.parse(tracking) > u.now - 30 * 86_400_000
-      ? `since we started recording on ${date(tracking)}`
+      ? `since recording began on ${date(tracking)}, later for providers added since`
       : 'in the last 30 days';
   const flowRows = netFlowRows(u.vaults);
   const launches = c.newProducts.length ? c.newProducts : c.latestLaunches;
@@ -157,8 +157,9 @@ async function Body() {
         <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
           Dates are launch dates as their source states them, named in each row: vault creation per
           the Morpho, Euler or Kamino API, the start date per the Upshift API, the inception date
-          per the Lagoon API, or the first token mint seen on-chain (Midas, Accountable, Avant and
-          Atoma). They are not the date BearingInsider added the product
+          per the Lagoon API, the first token mint seen on-chain (Midas, Accountable, Avant and
+          Atoma), or the block that deployed the share token (Nest and the savings tokens read
+          on-chain). They are not the date BearingInsider added the product
           {tracking ? `, because API snapshots only began on ${date(tracking)}` : ''}.
           {c.launchesHidden > 0
             ? ` Launches with TVL under ${usd(LAUNCH_MIN_TVL_USD)}, or no TVL yet, are not listed: ${c.launchesHidden} hidden.`

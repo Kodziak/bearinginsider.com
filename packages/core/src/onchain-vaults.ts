@@ -22,8 +22,16 @@ export const ONCHAIN_VAULTS_SOURCE = 'onchain:vaults';
 /** Day the config below was last reviewed against its sources. */
 export const ONCHAIN_VAULTS_CHECKED_AT = '2026-12-15';
 
-export type OnchainProviderKey =
-  'sky' | 'ethena' | 'spark' | 'maple' | 'fluid' | 'circle' | 'centrifuge';
+export const ONCHAIN_PROVIDERS = [
+  'sky',
+  'ethena',
+  'spark',
+  'maple',
+  'fluid',
+  'circle',
+  'centrifuge',
+] as const;
+export type OnchainProviderKey = (typeof ONCHAIN_PROVIDERS)[number];
 
 type Hex = `0x${string}`;
 

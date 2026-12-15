@@ -1027,4 +1027,709 @@ export const PROVIDER_AUDITS: Partial<Record<Provider, ProviderAudits>> = {
       },
     ],
   },
+  ethena: {
+    note: 'USDe, its minting contract and sUSDe staking, from the audits page of Ethena’s docs. Dates are those in the reports; Quantstamp and Code4rena are dated by the completion date on that page. ENA, sENA, LP staking and USDtb audits and the economic risk reports on the same page are left out.',
+    checkedAt: '2026-12-15',
+    reports: [
+      {
+        scope: 'USDe minting (EthenaMinting V2)',
+        auditor: 'Pashov Audit Group',
+        date: '2024-05-23',
+        reportUrl:
+          'https://596495599-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FsBsPyff5ft3inFy9jyjt%2Fuploads%2FJHbdthPqKCPoZFzrpryW%2Fv2-audit.pdf?alt=media&token=68bbdbae-4fcf-4e90-ad20-8c4d6a5a29a0',
+        listedAt: 'https://docs.ethena.fi/resources/audits',
+      },
+      {
+        scope: 'USDe, minting and sUSDe staking (public contest)',
+        auditor: 'Code4rena',
+        date: '2023-11-13',
+        reportUrl: 'https://code4rena.com/contests/2023-10-ethena-labs#top',
+        listedAt: 'https://docs.ethena.fi/resources/audits',
+      },
+      {
+        scope: 'USDe, minting and sUSDe staking',
+        auditor: 'Spearbit (Cantina managed review)',
+        date: '2023-10-31',
+        reportUrl:
+          'https://596495599-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FsBsPyff5ft3inFy9jyjt%2Fuploads%2FsX7xO54StGnS6RlZM0Qa%2FSpearbit%20_Ethena_v2_Final_report-ethena__1_.pdf?alt=media&token=d0968065-7e4d-4661-b53f-a1d5181c30bd',
+        listedAt: 'https://docs.ethena.fi/resources/audits',
+      },
+      {
+        scope: 'USDe, minting and sUSDe staking',
+        auditor: 'Pashov',
+        date: '2023-10-21',
+        reportUrl:
+          'https://596495599-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FsBsPyff5ft3inFy9jyjt%2Fuploads%2FzUZDAQ77jrhUOIMqFka9%2FEthena-security-review%20(1).pdf?alt=media&token=0358ec8b-36fe-4166-a159-2c782a9f8d40',
+        listedAt: 'https://docs.ethena.fi/resources/audits',
+      },
+      {
+        scope: 'USDe, minting and sUSDe staking',
+        auditor: 'Quantstamp',
+        date: '2023-10-18',
+        reportUrl:
+          'https://596495599-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FsBsPyff5ft3inFy9jyjt%2Fuploads%2F17Ucep7IYMBZ6mAHGLyw%2FEthena%20Final%20Report%20(1).pdf?alt=media&token=51a6a101-516e-4984-8360-14daf860a961',
+        listedAt: 'https://docs.ethena.fi/resources/audits',
+      },
+      {
+        scope: 'First version of the minting, staking and lending contracts (file marked draft)',
+        auditor: 'Zellic',
+        date: '2023-07-05',
+        reportUrl:
+          'https://596495599-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FsBsPyff5ft3inFy9jyjt%2Fuploads%2FGZbd1DrrG3YmnTlJnTHa%2FEthena%20-%20Zellic%20Audit%20Report%20Draft.pdf?alt=media&token=2e65890c-6724-49b7-97f4-6d2223ba086e',
+        listedAt: 'https://docs.ethena.fi/resources/audits',
+      },
+    ],
+  },
+  spark: {
+    note: 'Spark savings vaults, the Spark Liquidity Layer controller and SparkLend, from the audits folders of Spark’s GitHub repositories (pinned commits). Dates are those on the report covers. SparkLend is based on Aave v3; the audits of Aave v3 itself are left out.',
+    checkedAt: '2026-12-15',
+    reports: [
+      {
+        scope: 'Boosted Spark Savings Vault',
+        auditor: 'ChainSecurity',
+        date: '2026-08-17',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-boosted-vault/blob/dc7a9d09df733506f82703e23fa450828cb418f7/audits/v100-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-boosted-vault/tree/dc7a9d09df733506f82703e23fa450828cb418f7/audits',
+      },
+      {
+        scope: 'Permissionless withdrawals from the Liquidity Layer (savings vaults)',
+        auditor: 'ChainSecurity',
+        date: '2026-08-17',
+        reportUrl:
+          'https://github.com/sparkdotfi/permissionless-withdrawals/blob/9c330b396706de7c8cb3389b9cd7ee46e5bcc06f/audits/v100-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/permissionless-withdrawals/tree/9c330b396706de7c8cb3389b9cd7ee46e5bcc06f/audits',
+      },
+      {
+        scope: 'Boosted Spark Savings Vault',
+        auditor: 'Cantina',
+        date: '2026-08-14',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-boosted-vault/blob/dc7a9d09df733506f82703e23fa450828cb418f7/audits/v100-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-boosted-vault/tree/dc7a9d09df733506f82703e23fa450828cb418f7/audits',
+      },
+      {
+        scope: 'Permissionless withdrawals from the Liquidity Layer (savings vaults)',
+        auditor: 'Cantina',
+        date: '2026-08-14',
+        reportUrl:
+          'https://github.com/sparkdotfi/permissionless-withdrawals/blob/9c330b396706de7c8cb3389b9cd7ee46e5bcc06f/audits/v100-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/permissionless-withdrawals/tree/9c330b396706de7c8cb3389b9cd7ee46e5bcc06f/audits',
+      },
+      {
+        scope: 'Savings Vault Intents (large withdrawal requests)',
+        auditor: 'Cantina',
+        date: '2026-03-11',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-savings-intents/blob/20d9a5b521e3c7d70af1988413e7e02b640c520e/audits/v100-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-savings-intents/tree/20d9a5b521e3c7d70af1988413e7e02b640c520e/audits',
+      },
+      {
+        scope: 'Savings Vault Intents (large withdrawal requests)',
+        auditor: 'ChainSecurity',
+        date: '2026-03-11',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-savings-intents/blob/20d9a5b521e3c7d70af1988413e7e02b640c520e/audits/v100-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-savings-intents/tree/20d9a5b521e3c7d70af1988413e7e02b640c520e/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.10.0',
+        auditor: 'Cantina',
+        date: '2026-02-25',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v1100-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'SparkLend Advanced v1.6.0 (oracles and rate strategies)',
+        auditor: 'Cantina',
+        date: '2026-02-25',
+        reportUrl:
+          'https://github.com/sparkdotfi/sparklend-advanced/blob/cf5bc269af45b7a3b7a8e4e07ee5bbb0f65e5f76/audits/v160-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/sparklend-advanced/tree/cf5bc269af45b7a3b7a8e4e07ee5bbb0f65e5f76/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.10.0',
+        auditor: 'ChainSecurity',
+        date: '2026-02-17',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v1100-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'SparkLend Advanced v1.6.0 (oracles and rate strategies)',
+        auditor: 'ChainSecurity',
+        date: '2026-02-17',
+        reportUrl:
+          'https://github.com/sparkdotfi/sparklend-advanced/blob/cf5bc269af45b7a3b7a8e4e07ee5bbb0f65e5f76/audits/v160-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/sparklend-advanced/tree/cf5bc269af45b7a3b7a8e4e07ee5bbb0f65e5f76/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.9.0 (file marked draft)',
+        auditor: 'Cantina',
+        date: '2026-01-06',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v190-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.9.0',
+        auditor: 'Certora',
+        date: '2025-12',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v190-certora-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.8.0',
+        auditor: 'Cantina',
+        date: '2025-11-14',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v180-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Vaults V2 v1.0.1 (savings vaults)',
+        auditor: 'Cantina',
+        date: '2025-10-01',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-vaults-v2/blob/51c6d7a1da85944804ba87234f2eac13dba8330e/audits/v101-cantina.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-vaults-v2/tree/51c6d7a1da85944804ba87234f2eac13dba8330e/audits',
+      },
+      {
+        scope: 'Spark Vaults V2 v1.0.1 (savings vaults)',
+        auditor: 'ChainSecurity',
+        date: '2025-10-01',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-vaults-v2/blob/51c6d7a1da85944804ba87234f2eac13dba8330e/audits/v101-chainsecurity.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-vaults-v2/tree/51c6d7a1da85944804ba87234f2eac13dba8330e/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.8.0 (file marked draft)',
+        auditor: 'Certora',
+        date: '2025-10',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v180-certora-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Vaults V2 v1.0.0 (savings vaults)',
+        auditor: 'Cantina',
+        date: '2025-09-19',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-vaults-v2/blob/51c6d7a1da85944804ba87234f2eac13dba8330e/audits/v100-cantina.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-vaults-v2/tree/51c6d7a1da85944804ba87234f2eac13dba8330e/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.7.0',
+        auditor: 'Cantina',
+        date: '2025-09-11',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v170-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.7.0',
+        auditor: 'ChainSecurity',
+        date: '2025-09-11',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v170-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Vaults V2 v1.0.0 (savings vaults)',
+        auditor: 'ChainSecurity',
+        date: '2025-09-09',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-vaults-v2/blob/51c6d7a1da85944804ba87234f2eac13dba8330e/audits/v100-chainsecurity.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-vaults-v2/tree/51c6d7a1da85944804ba87234f2eac13dba8330e/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.6.0',
+        auditor: 'Cantina',
+        date: '2025-08-18',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v160-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.6.0',
+        auditor: 'ChainSecurity',
+        date: '2025-08-18',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v160-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.5.0',
+        auditor: 'Cantina',
+        date: '2025-07-23',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v150-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.5.0',
+        auditor: 'ChainSecurity',
+        date: '2025-07-23',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v150-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.4.0',
+        auditor: 'Cantina',
+        date: '2025-04-08',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v140-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.4.0',
+        auditor: 'ChainSecurity',
+        date: '2025-04-03',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v140-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.3.0',
+        auditor: 'Cantina',
+        date: '2025-03-28',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v130-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.3.0',
+        auditor: 'ChainSecurity',
+        date: '2025-03-28',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v130-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'SparkLend Advanced v1.5.0 (oracles and rate strategies)',
+        auditor: 'ChainSecurity',
+        date: '2025-03-12',
+        reportUrl:
+          'https://github.com/sparkdotfi/sparklend-advanced/blob/cf5bc269af45b7a3b7a8e4e07ee5bbb0f65e5f76/audits/v150-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/sparklend-advanced/tree/cf5bc269af45b7a3b7a8e4e07ee5bbb0f65e5f76/audits',
+      },
+      {
+        scope: 'Spark USDC Vault (sUSDC; file marked draft)',
+        auditor: 'Cantina',
+        date: '2025-02-26',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-vaults/blob/78d37c8919f0d8c9943db02b9bca7077b6c38c10/audits/20250226-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-vaults/tree/78d37c8919f0d8c9943db02b9bca7077b6c38c10/audits',
+      },
+      {
+        scope: 'Spark USDC Vault (sUSDC)',
+        auditor: 'ChainSecurity',
+        date: '2025-01-24',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-vaults/blob/78d37c8919f0d8c9943db02b9bca7077b6c38c10/audits/20250124-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-vaults/tree/78d37c8919f0d8c9943db02b9bca7077b6c38c10/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.1.0',
+        auditor: 'Cantina',
+        date: '2024-12-13',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v110-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.1.0',
+        auditor: 'ChainSecurity',
+        date: '2024-12-13',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v110-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.0.0',
+        auditor: 'Cantina',
+        date: '2024-10-23',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v100-cantina-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.0.0',
+        auditor: 'ChainSecurity',
+        date: '2024-10-22',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v100-chainsecurity-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'Spark Liquidity Layer: ALM Controller v1.0.0 beta',
+        auditor: 'Cantina',
+        date: '2024-09-25',
+        reportUrl:
+          'https://github.com/sparkdotfi/spark-alm-controller/blob/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits/v100-cantina-beta-audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/spark-alm-controller/tree/9c7dffe3c1171428684bc63cbbfb17e23b8a7bf3/audits',
+      },
+      {
+        scope: 'SparkLend core updates (changes on top of Aave v3)',
+        auditor: 'ChainSecurity',
+        date: '2024-03-15',
+        reportUrl:
+          'https://github.com/sparkdotfi/sparklend-v1-core/blob/242230b4b7789298d8500b718767f0d65d4c6513/audits/ChainSecurity_Sparklend_Core_Updates_audit.pdf',
+        listedAt:
+          'https://github.com/sparkdotfi/sparklend-v1-core/tree/242230b4b7789298d8500b718767f0d65d4c6513/audits',
+      },
+    ],
+  },
+  maple: {
+    note: 'Maple v2 core, the Syrup contracts and the cross-chain receiver, from the audits folders of Maple’s GitHub repositories (pinned commits). Dates are those on the report covers, or the last day of the audit where the cover has none; Maple’s docs group some reports under an earlier or later month.',
+    checkedAt: '2026-12-15',
+    reports: [
+      {
+        scope: 'Shared strategies release (pools, globals, strategy managers)',
+        auditor: 'Cantina',
+        date: '2026-10-15',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2026-november/Cantina-Maple-Finance-Modular-Oct-2026.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2026-november',
+      },
+      {
+        scope: 'Shared strategies release (pools, globals, strategy managers)',
+        auditor: 'Sherlock',
+        date: '2026-09-18',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2026-november/Sherlock-Maple-Finance-Modular-Sep-2026.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2026-november',
+      },
+      {
+        scope: 'CCIP Receiver (cross-chain deposits and redemptions)',
+        auditor: 'Sigma Prime',
+        date: '2026-01',
+        reportUrl:
+          'https://github.com/maple-labs/maple-cross-chain-receiver/blob/72f97be7ed2131edb537d97a2b6ab24311cc7ac3/audits/2026-january/SigmaPrime-Chainlink-Maple.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-cross-chain-receiver/tree/72f97be7ed2131edb537d97a2b6ab24311cc7ac3/audits/2026-january',
+      },
+      {
+        scope: 'Withdrawal Manager (queue) v2.0.0',
+        auditor: 'Spearbit',
+        date: '2025-11-25',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-november/Spearbit-Maple-Finance-WM-Nov-2025.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-november',
+      },
+      {
+        scope: 'CCIP Receiver (cross-chain deposits and redemptions)',
+        auditor: 'Dedaub',
+        date: '2025-11-19',
+        reportUrl:
+          'https://github.com/maple-labs/maple-cross-chain-receiver/blob/72f97be7ed2131edb537d97a2b6ab24311cc7ac3/audits/2025-november/Dedaub-Chainlink-Maple.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-cross-chain-receiver/tree/72f97be7ed2131edb537d97a2b6ab24311cc7ac3/audits/2025-november',
+      },
+      {
+        scope: 'Withdrawal Manager (queue) v2.0.0',
+        auditor: 'Sherlock',
+        date: '2025-10-29',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-november/Sherlock-Maple-Finance-WM-Nov-2025.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-november',
+      },
+      {
+        scope: 'Governor Timelock',
+        auditor: '0xMacro',
+        date: '2025-09-18',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-sept-governor-timelock/0xMacro-Maple-Finance-timelock-Sept-2025.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-sept-governor-timelock',
+      },
+      {
+        scope: 'Governor Timelock',
+        auditor: 'Sherlock',
+        date: '2025-09-10',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-sept-governor-timelock/Sherlock-Maple-Finance-timelock-Sept-2025.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2025-sept-governor-timelock',
+      },
+      {
+        scope: 'Borrower actions and loan contracts (syrup-utils, term loans)',
+        auditor: '0xMacro',
+        date: '2025-02-07',
+        reportUrl:
+          'https://github.com/maple-labs/syrup-utils/blob/87debb1877b0ff3290738a4ee5776924e403e436/audits/0xMacro-BorrowerActions-OTL-ACL-Audit-Feb-2025.pdf',
+        listedAt:
+          'https://github.com/maple-labs/syrup-utils/tree/87debb1877b0ff3290738a4ee5776924e403e436/audits',
+      },
+      {
+        scope: 'Pool strategies (Aave, Sky)',
+        auditor: '0xMacro',
+        date: '2024-12-20',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-december/0xMacro-Maple-Finance-Dec-2024.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-december',
+      },
+      {
+        scope: 'Pool strategies (Aave, Sky), pools and globals',
+        auditor: 'Three Sigma',
+        date: '2024-12-06',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-december/Three-Sigma-Maple-Finance-Dec-2024%20.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-december',
+      },
+      {
+        scope: 'Syrup utilities, MPL migration and loans',
+        auditor: 'Three Sigma',
+        date: '2024-08-23',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-august/Three-Sigma-Maple-Finance-Aug-2024.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-august',
+      },
+      {
+        scope: 'Syrup utilities, MPL migration and loans',
+        auditor: '0xMacro',
+        date: '2024-08-14',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-august/0xMacro-Maple-Finance-Aug-2024.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-august',
+      },
+      {
+        scope: 'SyrupRouter and SyrupRateProvider',
+        auditor: 'Three Sigma',
+        date: '2024-05-22',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-august/Three-Sigma-Maple-Finance-Aug-2024-Syrup.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2024-august',
+      },
+      {
+        scope: 'Maple v2 core, December 2023 release',
+        auditor: '0xMacro',
+        date: '2023-12-15',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-december/0xMacro-Maple-Finance-Dec-2023.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-december',
+      },
+      {
+        scope: 'Maple v2 core, December 2023 release',
+        auditor: 'Three Sigma',
+        date: '2023-11-17',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-december/Three-Sigma-Maple-Finance-Dec-2023.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-december',
+      },
+      {
+        scope: 'Maple v2 core, June 2023 release (open-term loans)',
+        auditor: 'Spearbit (Cantina managed review)',
+        date: '2023-06-05',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-june/Cantina-Maple.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-june',
+      },
+      {
+        scope: 'Maple v2 core, June 2023 release',
+        auditor: 'Three Sigma',
+        date: '2023-04-21',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-june/Three-Sigma-Maple-Finance-Jun-2023.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2023-june',
+      },
+      {
+        scope: 'Maple v2 core',
+        auditor: 'Trail of Bits',
+        date: '2022-12-14',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2022-december/TrailOfBits-Maple.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2022-december',
+      },
+      {
+        scope: 'Maple v2 core',
+        auditor: 'Spearbit',
+        date: '2022-12-02',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2022-december/Spearbit-maple.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2022-december',
+      },
+      {
+        scope: 'Maple v2 core and migration from v1',
+        auditor: 'Three Sigma',
+        date: '2022-11-09',
+        reportUrl:
+          'https://github.com/maple-labs/maple-core-v2/blob/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2022-december/Three-Sigma-Maple-Finance-Dec-2022.pdf',
+        listedAt:
+          'https://github.com/maple-labs/maple-core-v2/tree/c9f564b3acad592e89c6ce6408257b653fc9fb2b/audits/2022-december',
+      },
+    ],
+  },
+  fluid: {
+    note: 'Fluid Liquidity Layer and lending (fTokens) on EVM chains, from the audits page of Fluid’s docs. Dates are those in the reports; for Statemind, the last day of the audit. Vault-only, DEX and Sui audits on the same page are left out.',
+    checkedAt: '2026-12-15',
+    reports: [
+      {
+        scope: 'Liquidity Layer',
+        auditor: 'MixBytes',
+        date: '2025-12-10',
+        reportUrl: 'https://docs.fluid.instadapp.io/MixBytes_Fluid_Liquidity_Audit.pdf',
+        listedAt: 'https://docs.fluid.instadapp.io/audits-and-security.html',
+      },
+      {
+        scope: 'Liquidity Layer update',
+        auditor: 'Statemind',
+        date: '2025-10-14',
+        reportUrl: 'https://docs.fluid.instadapp.io/Statemind_Fluid_Liquidity_Updates_Audit.pdf',
+        listedAt: 'https://docs.fluid.instadapp.io/audits-and-security.html',
+      },
+      {
+        scope:
+          'Fluid protocol: Liquidity Layer, lending (iTokens in the report), vaults and oracles',
+        auditor: 'Statemind',
+        date: '2023-12-29',
+        reportUrl: 'https://docs.fluid.instadapp.io/Statemind_Fluid_Audit.pdf',
+        listedAt: 'https://docs.fluid.instadapp.io/audits-and-security.html',
+      },
+      {
+        scope: 'Fluid protocol: Liquidity Layer, lending and vaults',
+        auditor: 'PeckShield',
+        date: '2023-11-10',
+        reportUrl: 'https://docs.fluid.instadapp.io/Peckshield_Fluid_Audit.pdf',
+        listedAt: 'https://docs.fluid.instadapp.io/audits-and-security.html',
+      },
+    ],
+  },
+  circle: {
+    note: 'Circle’s and Hashnote’s USYC docs call the token and Teller contracts audited but link no report.',
+    checkedAt: '2026-12-15',
+    reports: [],
+  },
+  tydro: {
+    note: 'From the audit page of Tydro’s docs. Tydro runs on the Aave V3 code; the audits of that code do not cover Tydro’s own contracts or settings. The page also lists a Zellic payload and economic review of August 2026 and a LlamaRisk parameter review, left out here.',
+    checkedAt: '2026-12-16',
+    reports: [
+      {
+        scope: 'Tydro Multiply',
+        auditor: 'Zellic',
+        date: '2026-08',
+        reportUrl:
+          'https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FUBm7pNGfoWEDcBs1hL6I%2Fuploads%2Fakc507jHCVuMyDTeQgCx%2FMultiply%20-%20Zellic%20Audit%20Report%20(1).pdf?alt=media&token=c977ba6a-b21b-4c17-8d74-d4b973183f72',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3.0.1 base code',
+        auditor: 'SigmaPrime',
+        date: '2022-12-23',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/23-12-2022_SigmaPrime_AaveV3-0-1.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3.0.1 base code',
+        auditor: 'PeckShield',
+        date: '2022-12-09',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/09-12-2022_PeckShield_AaveV3-0-1.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3 base code',
+        auditor: 'ABDK',
+        date: '2022-01-27',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/27-01-2022_ABDK_AaveV3.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3 base code',
+        auditor: 'SigmaPrime',
+        date: '2022-01-27',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/27-01-2022_SigmaPrime_AaveV3.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3 base code',
+        auditor: 'PeckShield',
+        date: '2022-01-14',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/14-01-2022_PeckShield_AaveV3.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3 base code',
+        auditor: 'Trail of Bits',
+        date: '2022-01-07',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/07-01-2022_TrailOfBits_AaveV3.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3 base code (formal verification)',
+        auditor: 'Certora',
+        date: '2022-01',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/certora/Aave_V3_Formal_Verification_Report_Jan2022.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+      {
+        scope: 'Aave V3 base code',
+        auditor: 'OpenZeppelin',
+        date: '2021-11-01',
+        reportUrl:
+          'https://github.com/aave/aave-v3-core/blob/master/audits/01-11-2021_OpenZeppelin_AaveV3.pdf',
+        listedAt: 'https://docs.tydro.com/vi.-security/audit-reports',
+      },
+    ],
+  },
 };

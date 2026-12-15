@@ -27,8 +27,8 @@ import { productKey, type ExposureInput } from './wallet-exposure';
  *
  * Two sources, both facts:
  *  1. Indexed share tokens (Midas, Accountable, Avant, Atoma): Transfer logs in raw_logs, one query.
- *  2. Morpho, Lagoon and Euler vault shares, Upshift and Nest share tokens on EVM chains, Tydro
- *     aTokens: not indexed, so one Multicall3 eth_call per chain against a public RPC, time-boxed.
+ *  2. Morpho, Lagoon and Euler vault shares, Upshift and Nest share tokens on EVM chains,
+ *     savings tokens, Tydro aTokens: not indexed, so one Multicall3 eth_call per chain against a public RPC, time-boxed.
  *     What could not be read (no RPC configured, no answer in time, a share token we cannot
  *     confirm, a non-EVM chain) is listed as not checked, with the reason.
  */

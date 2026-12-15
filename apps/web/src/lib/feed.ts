@@ -24,6 +24,7 @@ export const FEED_SOURCE_LABEL: Record<string, string> = {
   'morpho-api': 'Morpho API snapshots',
   'lagoon-api': 'Lagoon API',
   'euler-api': 'Euler API',
+  'kamino-api': 'Kamino API',
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
   'onchain-snapshot': 'On-chain reads',

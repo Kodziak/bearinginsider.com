@@ -23,8 +23,8 @@ export async function LargeTransfers({ days = 7 }: { days?: 7 | 30 }) {
         address, a redemption a transfer to it. Dollar values use the product’s current TVL per
         token, across {data.products} indexed products. Products without a TVL, or still
         backfilling, are left out. Only Midas, Accountable, Avant and Atoma share tokens are
-        indexed, so a large move in a Morpho, Lagoon, Euler, Kamino or Upshift vault does not appear
-        here; TVL moves below cover those.
+        indexed, so a large move in a product of any other provider does not appear here; TVL moves
+        below cover most of those.
       </p>
     </Card>
   );

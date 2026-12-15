@@ -378,10 +378,10 @@ function RiskNote({ risk, total }: { risk: RiskBySlug; total: number }) {
         “Not recorded” means we do not hold the fact, never that it is absent. Audits are the
         reports each provider lists for its contracts (checked {asOfLabel(AUDITS_CHECKED_AT)}), so
         they are per provider, not per product. Admin and timelock come from our contract reads,
-        which cover Morpho, Midas, Accountable, Avant and Atoma; for the others the price source is
-        the provider’s API and the contract is not read. Top 10 holders needs an indexed share token
-        (Midas, Accountable, Avant, Atoma). Incidents count the entries of our curated incident
-        record that name the product.
+        which cover Morpho, Midas, Accountable, Avant, Atoma and the savings tokens read on-chain;
+        for the others the price source is the provider’s API and the contract is not read. Top 10
+        holders needs an indexed share token (Midas, Accountable, Avant, Atoma). Incidents count the
+        entries of our curated incident record that name the product.
       </p>
     </div>
   );

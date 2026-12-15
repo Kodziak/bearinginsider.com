@@ -102,6 +102,10 @@ function asOfOf(v: VaultSummary, u: Universe): string | number {
     v.lagoon?.fetchedAt ??
     v.euler?.fetchedAt ??
     v.atoma?.fetchedAt ??
+    v.kamino?.fetchedAt ??
+    v.upshift?.fetchedAt ??
+    v.nest?.fetchedAt ??
+    v.onchain?.fetchedAt ??
     (v.morpho ? u.morphoFetchedAt : null) ??
     v.chains
       .map((c) => u.heads[c]?.at)
@@ -616,7 +620,10 @@ function asOfNote(v: VaultSummary, u: Universe): string {
   if (v.accountable) return 'Accountable API snapshot';
   if (v.lagoon) return 'Lagoon API snapshot';
   if (v.euler) return 'Euler API snapshot';
-  if (v.atoma) return 'On-chain read';
+  if (v.kamino) return 'Kamino API snapshot';
+  if (v.upshift) return 'Upshift API snapshot';
+  if (v.nest) return 'Nest API snapshot';
+  if (v.atoma || v.onchain) return 'On-chain read';
   if (v.morpho) return u.morphoFetchedAt ? 'Morpho API snapshot' : 'No snapshot time';
   return 'Latest finalized block the indexer has for its chains';
 }
@@ -640,9 +647,16 @@ function Fees({ c }: { c: Col }) {
         ? [['Interest fee', v.euler.interestFee]]
         : v.accountable
           ? [['Performance', v.accountable.performanceFee]]
-          : [];
+          : v.kamino
+            ? [
+                ['Performance', v.kamino.performanceFee],
+                ['Management', v.kamino.managementFee],
+              ]
+            : [];
   const shown = parts.filter(([, x]) => x !== null) as [string, number][];
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
+  if (shown.length === 0 && !instant && v.onchain?.product.fees)
+    return <Sub>{v.onchain.product.fees.basis}</Sub>;
   if (shown.length === 0 && !instant)
     return (
       <>
@@ -671,7 +685,9 @@ function Fees({ c }: { c: Col }) {
               ? 'Euler API'
               : v.accountable
                 ? 'Accountable API'
-                : 'Redemption vault contract'}
+                : v.kamino
+                  ? 'Kamino API'
+                  : 'Redemption vault contract'}
       </Sub>
     </>
   );

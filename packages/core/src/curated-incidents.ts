@@ -45,6 +45,7 @@ const CuratedIncident = z.object({
 export type CuratedIncident = z.infer<typeof CuratedIncident>;
 
 const VERIFIED = '2026-12-14';
+const VERIFIED_DEC_15 = '2026-12-15';
 
 export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedIncident).parse([
   {
@@ -54,7 +55,7 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     summary:
       "Stream Finance suspended deposits and withdrawals after an external fund manager overseeing Stream funds disclosed a loss of about $93 million (as stated by Stream). Stream's xUSD, xBTC and xETH were rehypothecated across lending protocols including Euler, Silo, Morpho and Sonic. By Nov 6, 2025, xUSD was trading below $0.20 (The Block).",
     impact:
-      'Analysts at YieldsAndMore estimated about $285M of Stream-related debt, excluding indirect exposure, with TelosC ($123.6M), Elixir ($68M) and MEV Capital ($25.4M) the largest linked curators; this is an estimate, as reported by The Block. MEV Capital stated its Arbitrum USDC vault on Morpho realised a loss of about 600K USDC of the remaining 5M USDC when it removed the Stream xUSD/USDC market (as stated by MEV Capital). Hyperithm stated Stream held about $75M of leveraged mHYPER positions, that mHYPER holders remained unaffected, and that Stream had fully unwound the position by Nov 5, 2025 (as stated by Hyperithm). Gauntlet states its vaults had no positions in Stream/xUSD or other impacted assets and suffered no losses (as stated by Gauntlet). Total depositor losses are not stated.',
+      'Analysts at YieldsAndMore estimated about $285M of Stream-related debt, excluding indirect exposure, with TelosC ($123.6M), Elixir ($68M) and MEV Capital ($25.4M) the largest linked curators; this is an estimate, as reported by The Block. MEV Capital stated its Arbitrum USDC vault on Morpho realised a loss of about 600K USDC of the remaining 5M USDC when it removed the Stream xUSD/USDC market (as stated by MEV Capital). Hyperithm stated Stream held about $75M of leveraged mHYPER positions, that mHYPER holders remained unaffected, and that Stream had fully unwound the position by Nov 5, 2025 (as stated by Hyperithm). Gauntlet states its vaults had no positions in Stream/xUSD or other impacted assets and suffered no losses (as stated by Gauntlet). Euler Labs states Stream had borrowed much of the supply on Euler’s Plasma deployment, which was effectively wiped out by the default, with no figure given (as stated by Euler Labs). Total depositor losses are not stated.',
     status:
       "Stream's co-founders, suing as Stream Trading Corp., sued the external manager in December 2025, alleging the $93M was used to cover personal losses (an allegation, per DL News). In May 2026 Stream said its goal was to consolidate, liquidate and distribute assets, and in June 2026 it began collecting claim information, stating that the form does not establish any claim (as stated by Stream). Recovery amounts are not stated.",
     sources: [
@@ -98,8 +99,12 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
         label: 'Gauntlet: market report, liquidity stress period of November 2025',
         url: 'https://www.gauntlet.xyz/resources/market-report-liquidity-stress-period-nov-2025',
       },
+      {
+        label: 'Euler Labs: Q1 2026 report (Apr 7, 2026)',
+        url: 'https://www.euler.finance/blog/euler-q1-2026',
+      },
     ],
-    verifiedAt: VERIFIED,
+    verifiedAt: VERIFIED_DEC_15,
     productSlugs: ['midas-mhyper'],
     productReasons: {
       'midas-mhyper':
@@ -112,7 +117,7 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
       { name: 'Gauntlet', match: ['Gauntlet'], note: 'states it had no exposure' },
     ],
     morphoVaults: [],
-    providers: ['morpho', 'midas'],
+    providers: ['morpho', 'midas', 'euler'],
   },
   {
     id: 'elixir-deusd-sunset',
@@ -176,9 +181,9 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     summary:
       "A compromised key was used to mint about 80 million unbacked USR, which fell to about $0.025 on Curve within 17 minutes of the first mint. Morpho markets valued USR and wstUSR collateral with hardcoded oracles at $1, and curator-managed vaults supplied USDC into them. Per Morpho's co-founder, about 15 of the roughly 500 Morpho vaults with more than $10,000 in deposits had more than $10,000 of exposure to the affected markets.",
     impact:
-      'About $6.2M of USDC from Morpho vaults flowed into the affected markets after the exploit, about 96% of it from Gauntlet vaults (Rekt); Oak Research counts it as bad debt. 9Summits reported about $41,000 of residual bad debt. KPK states its Ethereum funds recovered with zero depositor loss (as stated by KPK, per DL News). Sentora states it had no exposure (as stated by Sentora). Midas confirmed mAPOLLO redeemed its USR position in full (per Rekt).',
+      'About $6.2M of USDC from Morpho vaults flowed into the affected markets after the exploit, about 96% of it from Gauntlet vaults (Rekt); Oak Research counts it as bad debt. 9Summits reported about $41,000 of residual bad debt. KPK states its Ethereum funds recovered with zero depositor loss (as stated by KPK, per DL News). Sentora states it had no exposure (as stated by Sentora). Midas confirmed mAPOLLO redeemed its USR position in full (per Rekt). Fluid incurred about $21M of bad debt and states there was no impact to user deposits (as stated by Fluid).',
     status:
-      'Resolv paused all protocol functions and revoked the compromised role (The Block, Rekt). Its recovery plan paid 1 USDC per pre-exploit USR and states that recovery for USDC and USDT supplied to lending markets runs through the protocol or curator; the recovery portal closed on Sep 27, 2026 (as stated by Resolv). Gauntlet and Resolv agreed compensation on Jun 4, 2026, opening more than 4.37M USDC of claims for affected Gauntlet vault users, and Re7 Labs opened a 223,000 USDC pool for users of its Re7 USDC Base and Re7 USDC Core Mainnet vaults (The Defiant).',
+      'Resolv paused all protocol functions and revoked the compromised role (The Block, Rekt). Its recovery plan paid 1 USDC per pre-exploit USR and states that recovery for USDC and USDT supplied to lending markets runs through the protocol or curator; the recovery portal closed on Sep 27, 2026 (as stated by Resolv). Gauntlet and Resolv agreed compensation on Jun 4, 2026, opening more than 4.37M USDC of claims for affected Gauntlet vault users, and Re7 Labs opened a 223,000 USDC pool for users of its Re7 USDC Base and Re7 USDC Core Mainnet vaults (The Defiant). Fluid said on May 11, 2026 that Resolv, its treasury and its team would cover the remaining $19.3M; Yearn reports the last of that debt was cleared on Jul 21, 2026.',
     sources: [
       { label: 'Rekt: Resolv Labs', url: 'https://rekt.news/resolv-labs-rekt' },
       {
@@ -210,8 +215,13 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
         label: 'The Defiant: Re7 Labs compensation pool',
         url: 'https://thedefiant.io/news/defi/re7-labs-223k-usdc-compensation-pool-usr-exploit-victims',
       },
+      {
+        label: 'Fluid forum: post-mortem and treasury actions (May 11, 2026)',
+        url: 'https://gov.fluid.io/t/post-mortem-treasury-actions-and-forward-strategy-following-resolv-incident/1774',
+      },
+      { label: 'Yearn curation: Fluid report', url: 'https://curation.yearn.fi/report/fluid/' },
     ],
-    verifiedAt: VERIFIED,
+    verifiedAt: VERIFIED_DEC_15,
     productSlugs: ['midas-mapollo'],
     productReasons: {
       'midas-mapollo':
@@ -237,7 +247,7 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
         slug: 'morpho-1-0x9a1d6bd5b8642c41f25e0958129b85f8e1176f3e',
       },
     ],
-    providers: ['morpho', 'midas'],
+    providers: ['morpho', 'midas', 'fluid'],
   },
   {
     id: 'altura-main-street',
@@ -390,13 +400,13 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
   {
     id: 'kelp-rseth-bridge-exploit',
     date: '2026-04-18',
-    title: 'Kelp rsETH bridge exploit leads Midas, Upshift, Tydro and Kamino to pause',
+    title: 'Kelp rsETH bridge exploit leads Midas, Upshift, Tydro, Kamino and others to pause',
     summary:
-      "An attacker used LayerZero's EndpointV2 to make Kelp's rsETH bridge release 116,500 rsETH, worth about $292 million, at 17:35 UTC (The Block). Midas paused all mToken minting and redemptions as a precaution (as stated by Midas). Upshift paused its High Growth ETH and Kelp Gain vaults (Galaxy Research). The Aave Guardian froze wrsETH on Ink, Tydro's Aave instance (Aave governance). Kamino, which listed no rsETH, set its LayerZero-bridged reserves (USDS, LBTC and FBTC) to reduce-only (Kamino governance forum).",
+      "An attacker used LayerZero's EndpointV2 to make Kelp's rsETH bridge release 116,500 rsETH, worth about $292 million, at 17:35 UTC (The Block). Midas paused all mToken minting and redemptions as a precaution (as stated by Midas). Upshift paused its High Growth ETH and Kelp Gain vaults (Galaxy Research). The Aave Guardian froze wrsETH on Ink, Tydro's Aave instance (Aave governance). Kamino, which listed no rsETH, set its LayerZero-bridged reserves (USDS, LBTC and FBTC) to reduce-only (Kamino governance forum). Fluid froze its rsETH markets within hours (Yearn). Ethena and Sky paused their LayerZero bridges for USDe and USDS. Aave froze rsETH, which the attacker had used as collateral to borrow WETH, and Compound paused withdrawals in several markets (Aave and Compound governance).",
     impact:
-      "No loss is stated for Midas or Kamino products. Yearn's curation report (Sep 9, 2026) reads a fall in the hgETH exchange rate after the pause and says its cause is not publicly documented. No figure is stated for Kelp Gain.",
+      "No loss is stated for Midas or Kamino products. Yearn's curation report (Sep 9, 2026) reads a fall in the hgETH exchange rate after the pause and says its cause is not publicly documented. No figure is stated for Kelp Gain. Fluid temporarily prevented withdrawals from its ETH Lite vault and states all losses were covered (as stated by Fluid).",
     status:
-      'Midas resumed minting and standard redemptions for most mTokens on Apr 21, 2026 (as stated by Midas). Yearn reports hgETH was unpaused between late April and late June 2026. The sources do not state when Kelp Gain reopened or when Kamino lifted reduce-only.',
+      'Midas resumed minting and standard redemptions for most mTokens on Apr 21, 2026 (as stated by Midas). Yearn reports hgETH was unpaused between late April and late June 2026. The sources do not state when Kelp Gain reopened or when Kamino lifted reduce-only. Ethena restored its bridges by Apr 22 (KuCoin News). Sky reopened the Solana route in May while Avalanche stayed paused (Sky governance). Aave Labs states the backing of rsETH was restored by May 26 and all Aave markets returned to normal operation.',
     sources: [
       {
         label: "The Block: Kelp DAO's rsETH bridge exploited for about $292 million",
@@ -426,8 +436,34 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
         label: 'Yearn curation: hgETH report (Sep 9, 2026)',
         url: 'https://curation.yearn.fi/report/kerneldao-hgeth/',
       },
+      {
+        label: 'Live Bitcoin News: Ethena extends its bridge halt (Apr 20, 2026)',
+        url: 'https://www.livebitcoinnews.com/ethena-extends-oft-bridge-halt-pending-rseth-root-cause-analysis/',
+      },
+      {
+        label: 'KuCoin News: Ethena restores its bridges (Apr 22, 2026)',
+        url: 'https://www.kucoin.com/news/flash/ethena-restores-layerzero-cross-chain-bridge-for-susde-and-usde-enhances-security',
+      },
+      {
+        label: 'KuCoin News: Sky pauses the USDS bridge (Apr 19, 2026)',
+        url: 'https://www.kucoin.com/news/flash/sky-pauses-usds-oft-cross-chain-bridge-amid-rseth-security-incident',
+      },
+      {
+        label: 'Sky governance: unpause the Solana bridge (May 7, 2026)',
+        url: 'https://vote.sky.money/executive/template-executive-vote-unpause-solana-skylink-bridge-increase-gsm-pause-delay-april-2026-monthly-settlement-cycle-update-staking-rewards-prime-agent-proxy-spells-may-7-2026',
+      },
+      { label: 'Yearn curation: Fluid report', url: 'https://curation.yearn.fi/report/fluid/' },
+      {
+        label: 'Fluid forum: post-mortem and treasury actions (May 11, 2026)',
+        url: 'https://gov.fluid.io/t/post-mortem-treasury-actions-and-forward-strategy-following-resolv-incident/1774',
+      },
+      {
+        label: 'Aave Labs: report with the rsETH resolution',
+        url: 'https://governance.aave.com/t/26342',
+      },
+      { label: 'Compound forum: rsETH pause', url: 'https://www.comp.xyz/t/7732' },
     ],
-    verifiedAt: VERIFIED,
+    verifiedAt: VERIFIED_DEC_15,
     productSlugs: [
       'upshift-1-0xc824a08db624942c5e5f330d56530cd1598859fd',
       'upshift-1-0xe1b4d34e8754600962cd944b535180bd758e6c2e',
@@ -440,7 +476,7 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     },
     curators: [],
     morphoVaults: [],
-    providers: ['midas', 'upshift', 'tydro', 'kamino'],
+    providers: ['midas', 'upshift', 'tydro', 'kamino', 'fluid', 'ethena', 'sky'],
   },
   {
     id: 'tydro-oracle-provider-pause',
@@ -502,9 +538,9 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     date: '2026-10-29',
     title: 'Midas, Tydro and Kamino pause some functions during an Oct 29 security incident',
     summary:
-      'On Oct 29, 2026, Midas paused instant redemptions and some new investments after what it called a potential security incident in the wider market; standard redemptions and pricing kept running (as stated by Midas). Tydro froze its lending markets, citing recent reported exploits, and kept a lower USDC borrow cap until Binance confirmed full isolation of the impact (The Defiant). Kamino said it was unaffected by the Binance situation and paused borrowing in its SOL/BTC Market (as stated by Kamino).',
+      'On Oct 29, 2026, Midas paused instant redemptions and some new investments after what it called a potential security incident in the wider market; standard redemptions and pricing kept running (as stated by Midas). Tydro froze its lending markets, citing recent reported exploits, and kept a lower USDC borrow cap until Binance confirmed full isolation of the impact (The Defiant). Kamino said it was unaffected by the Binance situation and paused borrowing in its SOL/BTC Market (as stated by Kamino). Aave froze 175 reserves on Aave V3 across 16 networks and 117 on Aave V4, after the Binance exploiter supplied 60M USDT and borrowed 19,762 WETH (LlamaRisk). Compound paused supply on its major markets (Compound forum).',
     impact:
-      'No loss is stated. Midas states its assets were unaffected and that mTokens saw net inflows over the period. Tydro kept repayments, withdrawals and liquidations available during its freeze (The Defiant).',
+      'No loss is stated. Midas states its assets were unaffected and that mTokens saw net inflows over the period. Tydro kept repayments, withdrawals and liquidations available during its freeze (The Defiant). On Compound, repayments stayed available on L2 markets but were paused on Ethereum (Compound forum).',
     status:
       "Midas restored instant redemptions step by step after verifying the underlying assets, price oracles and contracts (as stated by Midas). Tydro's market parameters were back to their pre-freeze state on Oct 31, 2026 (as stated by Tydro, per The Defiant).",
     sources: [
@@ -524,8 +560,13 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
         label: 'Kamino on X: SOL/BTC Market borrowing paused (Oct 29, 2026)',
         url: 'https://x.com/kamino/status/2115927540212650346',
       },
+      {
+        label: "Aave governance: Binance exploit, Aave's response by LlamaRisk",
+        url: 'https://governance.aave.com/t/binance-hot-wallet-exploit-aaves-response/25954',
+      },
+      { label: 'Compound forum: market pause', url: 'https://www.comp.xyz/t/8203' },
     ],
-    verifiedAt: VERIFIED,
+    verifiedAt: VERIFIED_DEC_15,
     productSlugs: [],
     curators: [],
     morphoVaults: [],
@@ -592,6 +633,653 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     morphoVaults: [],
     providers: ['kamino'],
   },
+  {
+    id: 'sky-stusds-withdrawal-liquidity',
+    date: '2026-11-10',
+    dateNote: 'First day the pool was fully lent, per Bitquery.',
+    title: 'Sky stUSDS pool is fully lent, leaving depositors unable to withdraw on demand',
+    summary:
+      "stUSDS lends USDS against staked SKY. Bitquery found the pool fully lent from Nov 10, 2026, with liquidations switched off and one borrower owing 48% of it. On Nov 20 at 17:50 UTC, $60,484 of about $161.6 million was available for immediate withdrawal (CryptoSlate, citing Spark's data). Sky co-founder Rune Christensen said on Nov 23 that he had repaid 3 million USDS and still owed about 77 million (Protos).",
+    impact:
+      'Holders could redeem only as borrowers repaid or others deposited. stUSDS traded near $0.88 on Curve on Nov 23 (Protos). No realised loss is stated. Sky Frontier Foundation states USDS and sUSDS are separate from stUSDS and were not affected.',
+    status:
+      "A group led by Galaxy Digital agreed to buy about 3.227 billion SKY for about $103 million (as stated by Sky Frontier Foundation, Nov 30, 2026). About $69.4 million repaid Christensen's stUSDS borrowing, and new borrowing was disabled (Bankless). On Dec 7, $49.9 million was available for withdrawal, with about $90 million still lent out (Cryptopolitan). Later status is not verified.",
+    sources: [
+      {
+        label: 'Sky Frontier Foundation: SKY sale to Galaxy-led group (Nov 30, 2026)',
+        url: 'https://insights.skyeco.com/insights/sky-frontier-foundation-announces-sky-token-sale-to-galaxy-digital',
+      },
+      {
+        label: 'Bitquery: stUSDS pool investigation (Nov 19, 2026)',
+        url: 'https://bitquery.io/investigations/sky-stusds-rune-eth-loan',
+      },
+      {
+        label: 'CryptoSlate: stUSDS withdrawal liquidity',
+        url: 'https://cryptoslate.com/sky-offers-nearly-30-yield-but-99-96-of-its-lending-vault-is-unavailable-for-immediate-withdrawals/',
+      },
+      {
+        label: 'Protos: stUSDS pool drained after repayment (Nov 23, 2026)',
+        url: 'https://protos.com/usds-stakers-drain-sky-liquidity-pool-in-24-seconds/',
+      },
+      {
+        label: 'Bankless: stUSDS crunch eases after repayment',
+        url: 'https://www.bankless.com/read/news/skys-stusds-crunch-eases-after-69m-repayment',
+      },
+      {
+        label: 'Cryptopolitan, republished by cryptonews.net (Dec 7, 2026)',
+        url: 'https://cryptonews.net/news/defi/33864941/',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['sky'],
+  },
+  {
+    id: 'sky-usds-psm-outflow',
+    date: '2026-11-19',
+    title: 'More than $2 billion of USDS is swapped for USDC in one day',
+    summary:
+      "Holders swapped more than $2 billion of USDS for USDC through Sky's Peg Stability Module on Nov 19, 2026. The same day, CoinDesk reported Inca Digital research linking $518 million of the module's transactions over five years to illicit activity; Block Analitica, a risk adviser to Sky, disputed parts of it (Cointelegraph).",
+    impact:
+      "The module's USDC reserve fell from 2.56 billion to 867 million before a repayment refilled part of it (CryptoSlate). Sky states USDS held its $1 peg, swaps stayed one-for-one and the balance never fell below $800 million (per crypto.news). USDS supply fell nearly 40% in one day, to about 3.2 billion (Cointelegraph). No loss is stated.",
+    status:
+      "The reserve was 1.76 billion USDC at 12:38 UTC on Nov 23, 2026, or 28.3% of circulating USDS and DAI, below Sky's 30% target (CryptoSlate). Later status is not verified.",
+    sources: [
+      {
+        label: 'Cointelegraph: Sky sees $2 billion in withdrawals',
+        url: 'https://cointelegraph.com/news/sky-protocol-sees-2b-in-stablecoin-withdrawals-disputes-illicit-fund-claims',
+      },
+      {
+        label: 'CryptoSlate: Sky USDC reserve, Nov 19 to 23',
+        url: 'https://cryptoslate.com/more-than-2-billion-rushed-out-of-skys-stablecoin-in-a-single-day/',
+      },
+      {
+        label: 'crypto.news: Sky statement on the swaps',
+        url: 'https://crypto.news/sky-usds-psm-outflows/',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: ['sky-susds'],
+    productReasons: {
+      'sky-susds':
+        'Listed here because sUSDS is redeemed for USDS, the token swapped in the outflow. Sky states swaps stayed one-for-one; no loss to sUSDS is stated.',
+    },
+    curators: [],
+    morphoVaults: [],
+    providers: ['sky'],
+  },
+  {
+    id: 'makerdao-dai-usdc-depeg',
+    date: '2023-03-11',
+    title: 'DAI falls below $1 with USDC after the Silicon Valley Bank collapse',
+    summary:
+      "DAI, issued by MakerDAO (now Sky) and then 54.5% backed by USDC, fell with it after Circle confirmed that about $3.3 billion of USDC reserves were held at Silicon Valley Bank (The Block). MakerDAO's module kept accepting USDC one-for-one for DAI up to a 950 million daily cap (Federal Reserve staff).",
+    impact:
+      'DAI fell to as low as $0.88 on Mar 11, 2023 (NewsBTC). Federal Reserve staff state that DAI remained solvent and overcollateralised. No holder loss figure is stated.',
+    status:
+      'DAI was back at $0.99 on Mar 13, 2023. An emergency proposal to cut the daily mint limit to 250 million DAI had majority support (NewsBTC).',
+    sources: [
+      {
+        label: 'Federal Reserve: FEDS Notes on SVB and stablecoins (Dec 17, 2025)',
+        url: 'https://www.federalreserve.gov/econres/notes/feds-notes/in-the-shadow-of-bank-run-lessons-from-the-silicon-valley-bank-failure-and-its-impact-on-stablecoins-20251217.html',
+      },
+      {
+        label: 'The Block: MakerDAO emergency proposal (Mar 11, 2023)',
+        url: 'https://www.theblock.co/news/defi/2023-03-11-makerdao-launches-emergency-proposal-to-limit-usdc-exposure-219039',
+      },
+      {
+        label: 'NewsBTC: DAI price and emergency vote',
+        url: 'https://www.newsbtc.com/news/how-makerdao-intervened-saving-dai-from-depegging/',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['sky'],
+  },
+  {
+    id: 'ethena-gmbh-bafin-wind-up',
+    date: '2025-03-21',
+    title: 'BaFin bars Ethena GmbH from offering USDe, then orders its wind-up',
+    summary:
+      'On Mar 21, 2025, BaFin prohibited Ethena GmbH from offering USDe to the public and instructed it to have its reserve assets frozen by the custodians. Ethena GmbH withdrew its MiCAR application on Apr 3, and on Apr 14 BaFin ordered it to wind up the business that required authorisation.',
+    impact:
+      'BaFin imposed a coercive fine of EUR 600,000 on Apr 4, 2025, and stated that secondary-market trading in USDe was no longer permissible in the European Union. Holders had from Jun 25 to Aug 6, 2025 to assert redemption claims against Ethena GmbH. No holder loss is stated.',
+    status:
+      'BaFin stated that claims from Aug 7, 2025 may only be asserted against Ethena (BVI) Limited. Completion of the redemption process and the amount redeemed are not verified.',
+    sources: [
+      {
+        label: 'BaFin: new business with USDe prohibited (Mar 21, 2025)',
+        url: 'https://www.bafin.de/SharedDocs/Veroeffentlichungen/EN/Verbrauchermitteilung/weitere/2025/meldung_2025_03_21_Ethena_GmbH_en.html',
+      },
+      {
+        label: 'BaFin: winding-up ordered (Apr 15, 2025)',
+        url: 'https://www.bafin.de/SharedDocs/Veroeffentlichungen/EN/Verbrauchermitteilung/weitere/2025/meldung_2025_04_15_Ethena_GmbH_en.html',
+      },
+      {
+        label: 'BaFin: redemption process (Jun 25, 2025)',
+        url: 'https://www.bafin.de/SharedDocs/Veroeffentlichungen/EN/Verbrauchermitteilung/weitere/2025/meldung_2025_06_25_Ethena_GmbH_en.html',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: ['ethena-susde'],
+    productReasons: {
+      'ethena-susde':
+        "Listed here because sUSDe is staked USDe, the token BaFin's measures concern. No loss to sUSDe holders is stated.",
+    },
+    curators: [],
+    morphoVaults: [],
+    providers: ['ethena'],
+  },
+  {
+    id: 'usde-binance-price-drop',
+    date: '2025-10-10',
+    title: 'USDe falls below $0.66 on Binance during a market sell-off',
+    summary:
+      "USDe briefly fell below $0.66 on Binance, where BNSOL and WBETH also lost their pegs. Binance said the severe de-pegging occurred after 21:36 UTC (The Block). Ethena's founder attributed the USDe price to Binance's oracle using its own order book (Cointelegraph).",
+    impact:
+      "Binance said it paid about $283 million to users affected across the three assets; a USDe-only figure is not stated. Ethena's founder stated that minting and redemption kept working, that $2 billion of USDe was redeemed in 24 hours, and that price deviations on Curve, Fluid and Uniswap were 0.30% or less (per Cointelegraph).",
+    status:
+      'Binance said on Oct 12, 2025 that compensation had been paid in two batches (The Block).',
+    sources: [
+      {
+        label: 'The Block: Binance pays $283 million (Oct 12, 2025)',
+        url: 'https://www.theblock.co/news/markets/2025-10-12-binance-pays-283-million-in-compensation-following-fridays-depegs-covering-user-losses-374295',
+      },
+      {
+        label: 'Cointelegraph: Ethena founder on the Binance oracle',
+        url: 'https://cointelegraph.com/news/usde-depeg-oracle-issues-ethena-founder',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: ['ethena-susde'],
+    productReasons: {
+      'ethena-susde':
+        'Listed here because sUSDe is staked USDe. The fall was in the price of USDe on one exchange; no loss to sUSDe is stated.',
+    },
+    curators: [],
+    morphoVaults: [],
+    providers: ['ethena'],
+  },
+  {
+    id: 'ethena-bybit-hack-discount',
+    date: '2025-02-21',
+    title: 'USDe and sUSDe trade at a discount after the Bybit hack',
+    summary:
+      'After funds were stolen from Bybit, an exchange Ethena used for hedging, USDe fell to $0.994 on Curve and 0.96 USDT on Bybit. sUSDe reached a discount of 8% to sDAI on Curve. The USDe discount on Curve lasted about an hour (Chaos Labs).',
+    impact:
+      'Six liquidations of sUSDe collateral on Aave totalled $22 million, with no bad debt for Aave (Chaos Labs). Ethena stated it had less than $30 million of unrealised profit and loss on Bybit, under half its reserve fund. No loss to USDe backing is stated.',
+    status:
+      'Ethena announced at 16:12 UTC the same day that its unrealised exposure to Bybit was zero. About $117 million of USDe had been redeemed when Chaos Labs wrote its post-mortem.',
+    sources: [
+      {
+        label: 'Chaos Labs on Aave governance: Bybit event and USDe, update and post-mortem',
+        url: 'https://governance.aave.com/t/chaos-labs-update-on-bybit-security-event-and-usde-market-reaction/21158',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: ['ethena-susde'],
+    curators: [],
+    morphoVaults: [],
+    providers: ['ethena'],
+  },
+  {
+    id: 'maple-orthogonal-default',
+    date: '2022-12-03',
+    dateNote: 'Date Orthogonal said it was defaulting, per The Block.',
+    title: 'Orthogonal Trading defaults on $36M of Maple loans',
+    summary:
+      'Orthogonal Trading defaulted on eight loans totalling $36 million, about 30% of active loans on Maple, after its funds became tied up on FTX. About $31 million was in the M11 USDC pool and $5 million in the M11 WETH pool, both run by M11 Credit (The Block). These pools came before syrupUSDC and syrupUSDT.',
+    impact:
+      'The Block reported a hit of roughly 80% for remaining investors in the M11 USDC pool and 17% in the M11 WETH pool. Other pools were not affected.',
+    status:
+      'Maple removed Orthogonal as a borrower and pool delegate, and expected to recover at least $2.5 million (The Block). Final recovery is not verified.',
+    sources: [
+      {
+        label: 'The Block: Orthogonal Trading defaults on $36 million of loans',
+        url: 'https://www.theblock.co/post/192097/maple-finance-default-orthogonal-trading',
+      },
+      {
+        label: 'CoinDesk: Maple severs ties with Orthogonal Trading',
+        url: 'https://www.coindesk.com/markets/2022/12/05/maple-finance-severs-ties-with-orthogonal-trading-alleging-it-misrepresented-financial-position',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['maple'],
+  },
+  {
+    id: 'maple-babel-default',
+    date: '2022-07-01',
+    dateNote: 'The sources give the month (July 2022), not the day.',
+    title: 'Babel Finance defaults on a $10M Maple loan',
+    summary:
+      'Babel Finance defaulted on a $10 million loan from the USDC pool run by Orthogonal on Maple (CoinDesk). On Jun 21, 2022, Maple had said there might be insufficient cash in its pools (CryptoSlate).',
+    impact:
+      "Creditors in the pool booked a $7.9 million loss. CoinDesk gives the haircut as 3.2% of the pool's $244 million of deposits in one article and 3.8% in another.",
+    status: 'The loss was booked (CoinDesk). Later recovery is not verified.',
+    sources: [
+      {
+        label: 'CoinDesk: Maple severs ties with Orthogonal Trading',
+        url: 'https://www.coindesk.com/markets/2022/12/05/maple-finance-severs-ties-with-orthogonal-trading-alleging-it-misrepresented-financial-position',
+      },
+      {
+        label: "CoinDesk via Yahoo: Maple Finance's $54M of sour debt",
+        url: 'https://malaysia.news.yahoo.com/maple-finances-54m-sour-debt-035326041.html',
+      },
+      {
+        label: 'CryptoSlate: Maple joins list of platforms facing liquidity issues',
+        url: 'https://cryptoslate.com/crypto-lender-maple-finance-joins-list-of-platforms-facing-liquidity-issues/',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['maple'],
+  },
+  {
+    id: 'maple-core-btc-yield-injunction',
+    date: '2025-11-19',
+    dateNote: 'Date Core Foundation announced the injunction; the order itself may be earlier.',
+    title: "Cayman court blocks Maple's syrupBTC in a dispute with Core Foundation",
+    summary:
+      "The Grand Court of the Cayman Islands granted Core Foundation an injunction that blocked Maple from launching a competing bitcoin yield product and restricted its dealings in Core's token, pending arbitration (The Block). Maple denied any wrongdoing.",
+    impact:
+      'Core Foundation accused Maple of declaring impairments on millions of dollars of bitcoin deposited in the BTC Yield product (an allegation, per The Block). No final lender loss is stated. syrupUSDC and syrupUSDT are not named in the dispute.',
+    status:
+      'Settled on May 22, 2026: the terms are confidential (as stated by Maple). Whether BTC Yield lenders were repaid in full is not verified.',
+    sources: [
+      {
+        label: 'The Block: Core Foundation secures injunction',
+        url: 'https://www.theblock.co/post/379601/core-foundation-maple-finance-injunction',
+      },
+      {
+        label: 'Maple: full and final settlement with Core Foundation (May 22, 2026)',
+        url: 'https://maple.finance/insights/core-foundation-and-maple-international-operations-spc-reach-full-and-final-settlement',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['maple'],
+  },
+  {
+    id: 'maple-web-app-compromise',
+    date: '2026-02-09',
+    dateNote: "Publication date of the report on Maple's announcement.",
+    title: 'Maple takes its web app offline after a front-end attack',
+    summary:
+      "Maple announced a security vulnerability in its web application, said it had been fixed, and temporarily shut the app down (ChainCatcher). Protos described it as a front-end attack, in which malicious code on a project's site prompts users to transfer assets.",
+    impact:
+      'Maple stated that smart contracts and funds remained safe and unaffected (as stated by Maple, per Protos). The sources do not say whether any user lost funds through the site.',
+    status: 'The web app was back online by Feb 16, 2026 (as stated by Maple, per Protos).',
+    sources: [
+      {
+        label: 'ChainCatcher: Maple web application temporarily closed',
+        url: 'https://www.chaincatcher.com/en/article/2244513',
+      },
+      {
+        label: 'Protos: fresh wave of front-end attacks (Feb 16, 2026)',
+        url: 'https://protos.com/defi-projects-hit-by-fresh-wave-of-front-end-attacks',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['maple'],
+  },
+  {
+    id: 'fluid-usdc-lite-withdrawal-shortage',
+    date: '2026-12-08',
+    title: 'Fluid USDC Lite vault runs short of instant withdrawal liquidity',
+    summary:
+      "On Dec 8, 2026, Fluid's USDC Lite vault showed 0.47 USDC available for immediate withdrawal against about $29.5 million in total assets. Fluid's founder said heavy withdrawals during the market selloff had left it short of available funds and that some positions would need to be unwound (The Defiant). USDC Lite is a separate vault from the fUSDC lending token.",
+    impact:
+      'At 22:17 UTC on Dec 9, the Ethereum vault showed 0.010901 USDC available. Five withdrawals totalling 658.24 USDC were paid that day by the evening (CryptoSlate). No loss is stated.',
+    status:
+      'On Dec 10, Fluid said withdrawal liquidity had been topped up and is managed to meet demand (as stated by Fluid). At 16:12 UTC that day the vault showed 7,668,456 USDC available against $32.13 million in total assets (The Defiant).',
+    sources: [
+      {
+        label: 'The Defiant, republished by cryptonews.net: USDC Lite replenishes withdrawal funds',
+        url: 'https://cryptonews.net/news/defi/33883403/',
+      },
+      {
+        label: 'CryptoSlate: one cent available for instant withdrawals',
+        url: 'https://cryptoslate.com/fluids-29-6-million-usdc-vault-had-just-one-cent-available-for-instant-withdrawals/',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['fluid'],
+  },
+  {
+    id: 'fluid-dex-swap-pause',
+    date: '2026-11-26',
+    title: 'Fluid pauses all DEX swaps after a security review',
+    summary:
+      'Fluid paused token swaps on its DEX on Nov 26, 2026, following a security review. Lending, borrowing, withdrawals, repayments and liquidations kept running (as stated by Fluid, per crypto.news).',
+    impact:
+      'Fluid stated that all funds were safe, with no reported losses (per Phemex News). While Smart Debt swaps were paused, borrowers paid interest without the offset from swap fees (Phemex News).',
+    status:
+      'Smart Collateral swaps were restored on Nov 29, 2026 (BitcoinWorld). Smart Debt swaps on six DEX v1 pools reopened at 23:14 UTC on Dec 7 (Phemex News).',
+    sources: [
+      {
+        label: 'crypto.news: Fluid pauses DEX swaps',
+        url: 'https://crypto.news/fluid-pauses-dex-swaps-following-mythos-5-2-security-review/',
+      },
+      {
+        label: 'BitcoinWorld: Smart Collateral swaps restored',
+        url: 'https://bitcoinworld.co.in/fluid-restores-smart-collateral-swaps/',
+      },
+      {
+        label: 'Phemex News: Smart Debt swaps reopen',
+        url: 'https://phemex.com/news/article/fluid-reopens-smart-debt-swaps-after-11day-security-pause-105934',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['fluid'],
+  },
+  {
+    id: 'fluid-merkle-rewards-theft',
+    date: '2026-06-01',
+    dateNote: 'Date of the first reports; the theft happened shortly before.',
+    title: "About $215,000 taken from Fluid's reward distributors",
+    summary:
+      'An attacker gained control of two operational keys used to create and approve reward lists, and directed distributions to one address (BitcoinWorld). The assets came from three reward distributors (ChainCatcher).',
+    impact:
+      "Reports put the loss at about $215,000, including 112,883 FLUID, 47,903 GHO and some cbBTC (ChainCatcher). A later report on Fluid's own account gives about 163,706 FLUID and 49,526 GHO (KuCoin News). Fluid said lending markets, vaults, the DEX and user deposits were not affected (as stated by Fluid, per BitcoinWorld).",
+    status:
+      'Fluid replaced the keys and moved the remaining reward funds within about 10 hours (ChainCatcher). It expected reward claims to resume within 10 days of Jun 2, 2026 (KuCoin News); the resumption is not verified.',
+    sources: [
+      {
+        label: 'ChainCatcher: Fluid reward contract breached',
+        url: 'https://www.chaincatcher.com/en/article/2268492',
+      },
+      {
+        label: 'BitcoinWorld, republished by cryptonews.net',
+        url: 'https://cryptonews.net/news/security/32946037/',
+      },
+      {
+        label: 'KuCoin News: Fluid reports on the attack (Jun 2, 2026)',
+        url: 'https://www.kucoin.com/news/flash/defi-protocol-fluid-reports-hack-impacting-backend-system-promises-full-loss-coverage',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['fluid'],
+  },
+  {
+    id: 'centrifuge-1754-factory-overdue-loans',
+    date: '2023-02-03',
+    dateNote: "Date of CoinDesk's report; the loans were already overdue.",
+    title: "All loans overdue in Centrifuge's 1754 Factory (Bling) pool",
+    summary:
+      'All 16 active loans in the pool, worth about $5.1 million, were past their repayment deadline. Across Centrifuge, about $5.8 million of loans in two pools were overdue (CoinDesk). The pool ran on an earlier version of Centrifuge, not the one that issues JTRSY and JAAA.',
+    impact:
+      'The loans were not repaid on time. A final investor loss figure is not stated in the sources.',
+    status:
+      'In October 2025, a Centrifuge representative said its own legal efforts had not achieved any recovery, and in December 2025 that the Centrifuge Network Foundation had exhausted the legal avenues available to it (Centrifuge forum).',
+    sources: [
+      {
+        label: 'CoinDesk: Centrifuge accrues $6M unpaid debt',
+        url: 'https://www.coindesk.com/markets/2023/02/03/decentralized-lending-protocol-centrifuge-accrues-6m-unpaid-debt',
+      },
+      {
+        label: 'Centrifuge forum: 1754 Factory legal review thread',
+        url: 'https://gov.centrifuge.io/t/1754-factory-proposed-legal-review-and-report-to-centrifuge-community/5322',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['centrifuge'],
+  },
+  {
+    id: 'centrifuge-harbor-trade-default',
+    date: '2023-07-20',
+    dateNote: 'Date of the MakerDAO vote; the loans matured unpaid in April 2023.',
+    title: 'MakerDAO halts lending to a Centrifuge pool after $2.1M of defaults',
+    summary:
+      'A borrower failed to repay $2.1 million of debt to the Harbor Trade Credit pool that matured in April 2023. The pool had minted about $1.5 million of DAI from MakerDAO (CoinDesk). MakerDAO voted to cut its 7 million debt ceiling to zero (Unchained).',
+    impact:
+      'A forum participant wrote in October 2023 that the three remaining assets in the pool had been in default since April 2023 (Centrifuge forum). A final loss is not stated.',
+    status:
+      'In March 2026, an investor wrote on the Centrifuge forum that they had received no update since 2023. The outcome is not verified.',
+    sources: [
+      {
+        label: 'CoinDesk: MakerDAO votes to halt lending',
+        url: 'https://www.coindesk.com/markets/2023/07/20/makerdao-votes-to-halt-lending-to-tokenized-credit-pool-after-2m-loan-default',
+      },
+      {
+        label: 'Unchained: MakerDAO halts lending to tokenized credit pool',
+        url: 'https://unchainedcrypto.com/makerdao-halts-lending-to-tokenized-credit-pool-after-2-million-default/',
+      },
+      {
+        label: 'Centrifuge forum: HT2DRP redemptions (Oct 2023)',
+        url: 'https://gov.centrifuge.io/t/harbor-trade-credit-series-2-ht2drp-redemptions-issue/5798',
+      },
+      {
+        label: 'Centrifuge forum: HTC2 redemption status (Mar 2026)',
+        url: 'https://gov.centrifuge.io/t/htc2-redemption-status/7361',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['centrifuge'],
+  },
+  {
+    id: 'centrifuge-consolfreight-default',
+    date: '2023-08-25',
+    title: 'ConsolFreight warns of losses in its Centrifuge pool',
+    summary:
+      "ConsolFreight warned of a significant risk of total or partial loss on amounts owed by its borrowers Hanhwa Australia and Hanwha New Zealand. The Series 4 pool's exposure to the two was 1,792,471 DAI (as stated by ConsolFreight).",
+    impact:
+      'MakerDAO had lent $1.84 million of DAI to the $2.7 million pool (CoinDesk). A realised loss is not stated.',
+    status:
+      'An Australian court rejected its subpoena request on May 27, 2024. ConsolFreight later said it would stop legal action unless another party took over within 30 days (as stated by ConsolFreight). The final recovery is not verified.',
+    sources: [
+      {
+        label: 'Centrifuge forum: ConsolFreight notice (Aug 25, 2023)',
+        url: 'https://gov.centrifuge.io/t/consolfreight-cf4-pool-update-august-2023-important-notice/5674',
+      },
+      {
+        label: 'CoinDesk: default puts MakerDAO investment at risk',
+        url: 'https://www.coindesk.com/markets/2023/08/25/default-of-tokenized-loans-on-centrifuge-puts-makerdaos-investment-at-risk',
+      },
+      {
+        label: 'Centrifuge forum: ConsolFreight legal updates',
+        url: 'https://gov.centrifuge.io/t/legal-proceedings-update-consolfreight-pilot-llc-vs-hanhwa-ceo/5802',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['centrifuge'],
+  },
+  {
+    id: 'neutrl-nusd-redemption-pause',
+    date: '2026-08-13',
+    title: 'Neutrl pauses NUSD redemptions, then opens them at an on-chain rate of 0.51',
+    summary:
+      "Neutrl paused NUSD minting and redemptions on Aug 13, 2026. It said the cause was a strategy position that affected reserve liquidity, not a hack or code vulnerability (as stated by Neutrl, per crypto.news). Upshift's K3 Neutrl NUSD Vault is denominated in NUSD.",
+    impact:
+      "About $53.6M of NUSD was in circulation (Cointelegraph), against about $27M of liquid assets disclosed by Aug 28 (crypto.news). Upshift's API shows the vault's assets per share at 1.0293 NUSD on Aug 13 and 0.7702 NUSD on Oct 16, 2026, with no readings in between. The cause of that fall is not stated.",
+    status:
+      'Neutrl opened redemptions on Sep 17, 2026, at a contract rate read on-chain as 0.51, with the window expected to stay open until Nov 14 (crypto.news). Later recoveries are not verified.',
+    sources: [
+      {
+        label: 'Cointelegraph: Neutrl pauses NUSD redemptions',
+        url: 'https://cointelegraph.com/news/neutrl-pauses-nusd-redemptions-over-undisclosed-reserve-issue',
+      },
+      {
+        label: 'crypto.news: Neutrl halts NUSD redemptions',
+        url: 'https://crypto.news/neutrl-halts-nusd-redemptions-over-reserve-concerns/',
+      },
+      {
+        label: 'crypto.news: Neutrl opens NUSD redemptions',
+        url: 'https://crypto.news/neutrl-opens-nusd-redemptions-as-contract-reads-0-51/',
+      },
+      {
+        label: 'Upshift API: K3 Neutrl NUSD Vault',
+        url: 'https://api.augustdigital.io/api/v1/tokenized_vault/0xaeeb2fb279a5aa837367b9d2582f898a63b06ca1',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: ['upshift-1-0xaeeb2fb279a5aa837367b9d2582f898a63b06ca1'],
+    productReasons: {
+      'upshift-1-0xaeeb2fb279a5aa837367b9d2582f898a63b06ca1':
+        'Listed here because the vault is denominated in NUSD (Upshift API). The articles on Neutrl do not name the vault.',
+    },
+    curators: [],
+    morphoVaults: [],
+    providers: ['upshift'],
+  },
+  {
+    id: 'aave-wsteth-capo-liquidations',
+    date: '2026-03-10',
+    title: 'Aave oracle configuration error liquidates about 10,938 wstETH across 34 accounts',
+    summary:
+      "A misaligned update to Aave's CAPO risk oracle put the wstETH/stETH rate cap about 2.85% below the market rate on Aave V3 Ethereum Core and Prime, which triggered liquidations in E-Mode positions (as stated by Chaos Labs, which operated the oracle).",
+    impact:
+      'About 10,938 wstETH was liquidated across 34 accounts, $26M in liquidation volume, and Aave took no bad debt (as stated by Chaos Labs). TokenLogic itemised user losses as 382.76 ETH of oracle profit and 129.72 ETH of liquidation bonus.',
+    status:
+      'Chaos Labs stated the oracle was realigned. On Mar 11, 2026, TokenLogic proposed a 513.19 ETH allowance from the Aave treasury to refund affected users, and on Mar 12 it put the net cost to the DAO at 316.94 WETH after recoveries. Completion of the refunds is not verified.',
+    sources: [
+      {
+        label: 'Aave governance: wstETH post-mortem by Chaos Labs (Mar 10, 2026)',
+        url: 'https://governance.aave.com/t/post-mortem-exchange-rate-misallignment-on-wsteth-core-and-prime-instances/24269',
+      },
+      {
+        label: 'Aave governance: user reimbursement proposal (Mar 11, 2026)',
+        url: 'https://governance.aave.com/t/direct-to-aip-wsteth-capo-oracle-incident-user-reimbursement/24275',
+      },
+      {
+        label: 'The Block: Aave oracle glitch',
+        url: 'https://www.theblock.co/post/393121/aave-oracle-glitch-wsteth',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: [],
+  },
+  {
+    id: 'compound-deusd-withdrawal-pause',
+    date: '2025-11-04',
+    dateNote: 'Date of the pause recommendation; the pause was confirmed as executed on Nov 5.',
+    title: 'Compound pauses withdrawals in three Ethereum stablecoin markets over deUSD collateral',
+    summary:
+      'Gauntlet recommended pausing withdrawals and new borrows in the Ethereum USDC, USDS and USDT markets of Compound V3, which accepted deUSD and sdeUSD as collateral. It observed sdeUSD at $0.86 while the oracle still showed $1.06 (as stated by Gauntlet).',
+    impact:
+      "Suppliers and borrowers could not withdraw during the pause; deposits and repayments stayed open. The Compound Foundation put the protocol's exposure to deUSD and sdeUSD positions at $15,568,062. No loss to suppliers is stated.",
+    status:
+      'The USDC and USDS markets were unpaused by Nov 6, 2025, and Gauntlet said all three were operating normally on Nov 13. Elixir later agreed to a payment, did not make it, and on Apr 16, 2026 purported to rescind the agreement (as stated by the Compound Foundation). On Dec 10, 2026, the Foundation reported receiving 8 million USDC under a settlement, for a total recovery of about $8.69 million.',
+    sources: [
+      {
+        label: 'Compound forum: pausing the Ethereum USDC, USDS and USDT markets',
+        url: 'https://www.comp.xyz/t/gauntlet-pausing-ethereum-usdc-usds-and-usdt-comets/7326',
+      },
+      {
+        label: 'Compound forum: financial update, Elixir exposure',
+        url: 'https://www.comp.xyz/t/financial-update/7653',
+      },
+      {
+        label: 'Compound Foundation: Elixir recovery update (Apr 19, 2026)',
+        url: 'https://www.comp.xyz/t/update-elixir-funds-recovery-kelp-dao-exploit/7741',
+      },
+      {
+        label: 'Compound Foundation: November 2026 update, Elixir settlement',
+        url: 'https://www.comp.xyz/t/8335',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: [],
+  },
+  {
+    id: 'aave-compound-tbtc-freeze',
+    date: '2026-10-30',
+    dateNote: "Date Threshold's app stopped taking redemption requests. Aave froze tBTC on Oct 31.",
+    title: 'Aave freezes tBTC and Compound cuts its limits while tBTC redemptions are paused',
+    summary:
+      "Threshold Network paused tBTC redemptions on Oct 30, 2026 (CryptoSlate). Aave's guardian froze tBTC on Aave V3 Ethereum Core at 10:01 UTC on Oct 31. Compound set tBTC limits to 0 in six markets through proposals executed on Nov 7 and 8 (as stated by Gauntlet).",
+    impact:
+      'About 1,760 tBTC ($136.6M) was supplied on Aave at the time (CryptoSlate). On Compound, 72 accounts supplied 101.2 tBTC, about $7.8M (as stated by Gauntlet). Holders could not redeem for BTC through the app for 11 days. Threshold stated that tBTC stayed fully backed and that no funds were lost (per CryptoSlate).',
+    status:
+      "Redemptions reopened on Nov 10, 2026 (CryptoSlate). No source read here states that Aave lifted its tBTC freeze. Later status of Compound's limits is not verified.",
+    sources: [
+      {
+        label: "Aave governance: tBTC pause, Aave's response (Oct 31, 2026)",
+        url: 'https://governance.aave.com/t/25965',
+      },
+      { label: 'Compound forum: tBTC risk parameter update', url: 'https://www.comp.xyz/t/8220' },
+      {
+        label: 'CryptoSlate: redemption freeze and the Aave market (Nov 1, 2026)',
+        url: 'https://cryptoslate.com/bitcoin-redemption-freeze-puts-136-million-aave-market-under-scrutiny/',
+      },
+      {
+        label: "CryptoSlate: Threshold's 11-day redemption freeze",
+        url: 'https://cryptoslate.com/thresholds-11-day-bitcoin-redemption-freeze-exposes-a-hidden-risk-in-btc-backed-tokens/',
+      },
+      {
+        label: 'Cointelegraph: Aave reserve stays frozen (Nov 9, 2026)',
+        url: 'https://cointelegraph.com/news/tbtc-bridge-resumes-aave-120m-reserve-frozen',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: [],
+  },
+  {
+    id: 'penpie-exploit-pendle-pause',
+    date: '2024-09-03',
+    title: 'Pendle pauses all contracts after Penpie is exploited for about $27.3M',
+    summary:
+      'Penpie, an independent protocol built on Pendle, was first attacked at 18:23 UTC. Pendle paused all of its contracts at 18:45 UTC and said the vulnerability was specific to Penpie (as stated by Pendle).',
+    impact:
+      'About $27.3M was taken from Penpie (The Block). Pendle stated that the pause protected about $105M on Penpie. Principal tokens used as collateral elsewhere could not be liquidated during the pause (as stated by Pendle).',
+    status:
+      'Pendle unpaused its contracts at 00:50 UTC on Sep 4, 2024 (as stated by Pendle). Penpie was still paused when The Block reported on Sep 4; later recovery is not verified.',
+    sources: [
+      {
+        label: 'Pendle on X: post-mortem (Sep 4, 2024)',
+        url: 'https://x.com/pendle_fi/status/1831168623634993402',
+      },
+      {
+        label: 'The Block: Pendle and the Penpie hack',
+        url: 'https://www.theblock.co/amp/post/314616/pendle-says-it-saved-105-million-that-could-have-been-further-drained-amid-penpie-hack',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_15,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: [],
+  },
 ]);
 
 export const curatedIncidentsForProduct = (slug: string) =>
@@ -611,4 +1299,30 @@ export const curatedIncidentsForCurator = (curator: string | null | undefined, s
     incident: i,
     note: i.curators.find((x) => x.match.some((m) => m.toLowerCase() === c))?.note,
   }));
+};
+
+/**
+ * When each provider was last searched for incidents. A provider in this list with no entry above
+ * was checked and nothing documented was found; a provider missing here was never checked, and
+ * provider-coverage.test.ts fails. Update the date after each review, not before.
+ */
+export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
+  midas: VERIFIED,
+  accountable: VERIFIED,
+  morpho: VERIFIED,
+  avant: VERIFIED_DEC_15,
+  atoma: VERIFIED,
+  lagoon: VERIFIED_DEC_15,
+  euler: VERIFIED_DEC_15,
+  kamino: VERIFIED,
+  upshift: VERIFIED_DEC_15,
+  nest: VERIFIED_DEC_15,
+  sky: VERIFIED_DEC_15,
+  ethena: VERIFIED_DEC_15,
+  spark: VERIFIED_DEC_15,
+  maple: VERIFIED_DEC_15,
+  fluid: VERIFIED_DEC_15,
+  circle: VERIFIED_DEC_15,
+  centrifuge: VERIFIED_DEC_15,
+  tydro: VERIFIED,
 };

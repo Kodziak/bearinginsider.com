@@ -197,7 +197,8 @@ async function Wallet({
           <p className="text-[13px] text-muted">
             Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
             from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift and
-            Nest share tokens and Tydro supplied balances read from the chain now (balanceOf), on{' '}
+            Nest share tokens, savings tokens (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge)
+            and Tydro supplied balances read from the chain now (balanceOf), on{' '}
             {wallet.checkedChains.length
               ? wallet.checkedChains.map(chainLabel).join(', ')
               : 'no chain this time'}
@@ -287,7 +288,7 @@ async function Wallet({
         <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title="Recent transfers"
-            subtitle={`${wallet.transferTotal.toLocaleString('en-US')} Transfer events of indexed share tokens (Midas, Accountable, Avant, Atoma) to or from this address, newest first. Morpho, Lagoon, Euler, Upshift, Nest and Tydro transfers are not indexed.`}
+            subtitle={`${wallet.transferTotal.toLocaleString('en-US')} Transfer events of indexed share tokens (Midas, Accountable, Avant, Atoma) to or from this address, newest first. Transfers of other providers’ products are not indexed.`}
           />
         </div>
         {wallet.touched.length > 1 || wallet.product ? (

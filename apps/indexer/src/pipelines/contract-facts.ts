@@ -29,6 +29,7 @@ import {
   feedProvider,
   isZeroAddress,
   morphoVaultSlug,
+  ONCHAIN_PRODUCTS,
   morphoVaultsSnapshotSchema,
   morphoSnapshotSchema,
   normalizeAddress,
@@ -258,6 +259,20 @@ export function buildTargets(opts: CollectOptions) {
         morphoVersion: null,
       });
     }
+  }
+
+  // Savings tokens read on-chain (packages/core onchain-vaults): who owns and upgrades the token.
+  for (const p of ONCHAIN_PRODUCTS) {
+    if (!chainOk(p.chainId) || !opts.pools.has(p.chainId)) continue;
+    const address = p.address.toLowerCase() as Addr;
+    contracts.set(key(p.chainId, address), {
+      chainId: p.chainId,
+      address,
+      kind: p.price.kind === 'erc4626' ? 'vault' : 'token',
+      role: `${p.provider}.shares`,
+      productSlug: p.key,
+      morphoVersion: null,
+    });
   }
 
   const vaults = (opts.vaults?.vaults ?? [])

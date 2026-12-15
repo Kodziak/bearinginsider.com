@@ -255,7 +255,7 @@ const OPS: Op[] = [
     tag: 'Aggregates',
     summary: 'Providers',
     description:
-      'Midas, Accountable, Morpho, Avant, Atoma, Lagoon, Euler, Kamino, Upshift and Tydro with what each does, where its data comes from and its totals.',
+      'Every issuer and platform behind the tracked products, with what each does, where its data comes from and its totals.',
     query: providersQuery,
     response: R.ProviderListResponse,
   },

@@ -19,6 +19,19 @@
 - No placeholders ("Soon", "Not read yet" beyond the budget in the audit config). Empty states say which window was recorded.
 - Run `bun run --cwd apps/web audit:site` (dev server on :3000, or `BASE=https://bearinginsider.com`) before calling work done and before deploy. It must exit 0. A push to `main` deploys (`.github/workflows/deploy.yml`), so run it before pushing. Config (patterns, budgets) is at the top of `apps/web/scripts/site-audit.mjs`.
 
+## Adding a provider
+
+A provider is done when every place that describes providers knows it, in the same change that adds it. `apps/web/src/lib/provider-coverage.test.ts` fails while the first five are missing.
+
+- Change log: a diff in `packages/core/src/snapshot-diff.ts` with tests, its source in `SNAPSHOT_DIFF_SOURCES` and `SNAPSHOT_SOURCE_OF_PREFIX` (`apps/web/src/lib/events.ts`), what it watches in `PROVIDER_EVENT_COVERAGE`. A new event source also goes into `EVENT_SOURCE_IDS`.
+- Incidents: search for depegs, exploits, pauses, defaults, withdrawal limits and regulator action; add entries with fetched sources to `packages/core/src/curated-incidents.ts`, add the provider to existing incidents that reached it, and set its day in `INCIDENT_REVIEWS`, also when nothing was found.
+- Audits: `PROVIDER_AUDITS` in `packages/registry/src/audits.ts`. No report found: an entry with no reports and a note saying where we looked.
+- Launch dates: a stated date in `launchDate()` (`changes-launch.ts`), or the deployment block in `packages/core/src/deployments.ts`.
+- Name, order and card: `PROVIDERS`, `PROVIDER_ORDER`, `PROVIDER_NAME`, logo.
+- Contract checks: the share token in `buildTargets` (`apps/indexer/src/pipelines/contract-facts.ts`) when it is on a chain we read.
+- Compare page (`asOfOf`, `asOfNote`, `Fees`), wallet view, routes by asset, terms (exit, access), licence source, methodology changelog, and every text that lists providers (`grep` for the last one added).
+- Rebuild the indexer on the VPS when core or the pipelines changed.
+
 ## Visibility switches
 
 - `API_PUBLIC` (on) and `METHODOLOGY_PUBLIC` (on) in `apps/web/src/lib/site.ts`. While a switch is off, its pages and endpoints answer 404 and nothing links to them.

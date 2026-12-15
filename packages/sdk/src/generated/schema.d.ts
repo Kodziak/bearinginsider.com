@@ -193,7 +193,7 @@ export interface paths {
         };
         /**
          * Providers
-         * @description Midas, Accountable, Morpho, Avant, Atoma, Lagoon, Euler, Kamino, Upshift and Tydro with what each does, where its data comes from and its totals.
+         * @description Every issuer and platform behind the tracked products, with what each does, where its data comes from and its totals.
          */
         get: operations["listProviders"];
         put?: never;
@@ -1684,7 +1684,7 @@ export interface components {
              * @description Where the event was detected.
              * @enum {string}
              */
-            source: "on-chain" | "accountable-api" | "morpho-api" | "curated" | "lagoon-api" | "euler-api" | "onchain-snapshot" | "contract-facts";
+            source: "on-chain" | "accountable-api" | "morpho-api" | "curated" | "lagoon-api" | "euler-api" | "onchain-snapshot" | "contract-facts" | "kamino-api" | "upshift-api" | "nest-api";
             /** @description One-line description. Null when withheld. */
             title: string | null;
             /** @description Evidence the detector recorded. The keys depend on kind and are the detector’s own, so they do not follow the unit conventions of the other fields; see the methodology. Null when withheld. */

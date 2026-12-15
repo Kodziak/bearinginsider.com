@@ -1,0 +1,651 @@
+{
+  "kamino": {
+    "listed": 204,
+    "vaults": [
+      {
+        "apy": {
+          "d1": 0.078852121108711,
+          "d7": 0.0819392971159226,
+          "d14": 0.08418171385855502,
+          "d30": 0.08101176062547248,
+          "d90": 0.08581364080016063,
+          "now": 0.04420618752852179,
+          "d180": 0.06934497823693377,
+          "d365": 0.06934497823693377
+        },
+        "name": "Plume x Re7 USDC",
+        "admin": "De9x4akGAgNJ7YLZBEKgkyvR9aBZ8HkUcVpT4S3at8qG",
+        "asset": {
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "symbol": "USDC",
+          "decimals": 6
+        },
+        "spark": [1.0100091331689045, 1.010134229005472, 1.010252641928806],
+        "appUrl": "https://kamino.com/earn/HJFEPRRRLBfJBfSJaC69r3nMYskViL9Yy1QLLAqjvnW",
+        "tvlUsd": 13039757.647968244,
+        "address": "HJFEPRRRLBfJBfSJaC69r3nMYskViL9Yy1QLLAqjvnW",
+        "holders": 371,
+        "realised": {
+          "apy": 0.04888869399822515,
+          "days": 30
+        },
+        "createdAt": "2026-08-11T10:43:34.000Z",
+        "detailUrl": "https://api.kamino.finance/kvaults/HJFEPRRRLBfJBfSJaC69r3nMYskViL9Yy1QLLAqjvnW/metrics",
+        "incentives": {
+          "farm": 0.03425437538208388,
+          "reserves": 0,
+          "incentives": 0
+        },
+        "sharesMint": "BVPfgxUyzw8xYSq9ZvuKnRpr3Czoixnz5pCK5Xj69WEh",
+        "allocations": [
+          {
+            "ratio": 1,
+            "token": "USDC",
+            "market": "Plume Vaults Market",
+            "maxLtv": 0,
+            "reserve": "9dAj2Aq3e8K1GKP1a61smvSkMQs8haehzeLjHyvf1D3T",
+            "borrowApy": 0.06957726071983905,
+            "supplyApy": 0.0483443513085865,
+            "rewardsApy": 0,
+            "utilization": 0.7939478374018522,
+            "totalSupplyUsd": 13232862.058294538
+          }
+        ],
+        "investedUsd": 13037508.168357188,
+        "availableUsd": 2249.479611055454,
+        "allocationsAt": "2026-12-15T00:00:00.000Z",
+        "managementFee": 0,
+        "performanceFee": 0.1,
+        "tokensPerShare": 1.0103631344829125,
+        "allocationAdmin": "5yqr7bSthjhzzJ8DXmqqvzvrJRhJeL7pMGnm2hfDR4uw",
+        "cumulativeInterestUsd": 93846.19806850188
+      },
+      {
+        "apy": {
+          "d1": 0.04021095048160137,
+          "d7": 0.04660113195689795,
+          "d14": 0.04431843045954985,
+          "d30": 0.043704856308216515,
+          "d90": 0.04094608184924808,
+          "now": 0.04051074666849397,
+          "d180": 0.038048174643223805,
+          "d365": 0.05039229589327751
+        },
+        "name": "Kamino Vault CASH",
+        "admin": "JC8sPweHaHr1kWzAvykaAmLsWtSWhi3M4NnyYGRdxgkt",
+        "asset": {
+          "mint": "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH",
+          "symbol": "CASH",
+          "decimals": 6
+        },
+        "spark": [1.053194801807934, 1.0533269313827813, 1.0534397281505314],
+        "appUrl": "https://kamino.com/earn/NSSESC5s9Mk7uhUg7hdRiEeNaz7FQmZveJseF62Zjbc",
+        "tvlUsd": 1806502.61466478,
+        "address": "NSSESC5s9Mk7uhUg7hdRiEeNaz7FQmZveJseF62Zjbc",
+        "holders": 290,
+        "realised": {
+          "apy": 0.04228999635756048,
+          "days": 30
+        },
+        "createdAt": "2025-09-08T21:23:31.000Z",
+        "detailUrl": "https://api.kamino.finance/kvaults/NSSESC5s9Mk7uhUg7hdRiEeNaz7FQmZveJseF62Zjbc/metrics",
+        "incentives": {
+          "farm": 0,
+          "reserves": 0,
+          "incentives": 0
+        },
+        "sharesMint": "44jZGfgAp9t36m2JJeNNxKL7cFQemi2TiaS7dyBxLpzd",
+        "allocations": [
+          {
+            "ratio": 0.6647,
+            "token": "CASH",
+            "market": "Figure Market",
+            "maxLtv": 0,
+            "reserve": "GCRm26EuqzHtH8U3zTsXMEnq864qAGkkcAjMBL4dw9XC",
+            "borrowApy": 0.05064052698162946,
+            "supplyApy": 0.040824816435048816,
+            "rewardsApy": 0,
+            "utilization": 0.8990953925014957,
+            "totalSupplyUsd": 23930239.264389142
+          }
+        ],
+        "investedUsd": 1806502.61466378,
+        "availableUsd": 0.000001,
+        "allocationsAt": "2026-12-15T00:00:00.000Z",
+        "managementFee": 0,
+        "performanceFee": 0,
+        "tokensPerShare": 1.0535429566389753,
+        "allocationAdmin": "AvDRjGfFrMtCJUKiXxTkCci8tZAEsyL4bXiwd2M5CK19",
+        "cumulativeInterestUsd": 1499412.65212078
+      }
+    ],
+    "excluded": {
+      "failed": 0,
+      "nonUsd": {
+        "mints": {
+          "GSoLRcWKQE5nbWTYFr83Ei3HGjnp9YzQNAFK6VAATg3": 1,
+          "So11111111111111111111111111111111111111112": 23,
+          "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij": 1,
+          "euro5sNHrZC2wu2RoLvy6xxoVMc3Qnd1vjxoWf4MftA": 3,
+          "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4": 1,
+          "6FrrzDk5mQARGc1TDYoyVnSyRdds1t4PbtohCD6p3tgG": 1,
+          "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs": 1,
+          "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih": 1,
+          "ALR5X2H6THn2VDPoMtkVwxVktcN1kQGvxCwLfejzpump": 1,
+          "DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT": 1,
+          "GB2Y9s7N9HcpCmrqyByygMfRsJDLH1Gt7wasTtczohYL": 3
+        },
+        "vaults": 37
+      },
+      "unpriced": 0,
+      "belowFloor": {
+        "tvlUsd": 253857.9319577428,
+        "vaults": 138
+      }
+    },
+    "floorUsd": 100000,
+    "fetchedAt": "2026-12-15T22:46:00.774Z",
+    "historyOk": true,
+    "marketsOk": true
+  },
+  "upshift": {
+    "listed": 171,
+    "vaults": [
+      {
+        "asOf": "2026-12-15T00:02:06.712Z",
+        "kind": "evm",
+        "name": "Upshift Clear RWA",
+        "netApy": 0.02890094866116022,
+        "tvlUsd": 204991.89363348967,
+        "address": "0x076f3f14d87ea2d34db66a4b5b9f091918008552",
+        "chainId": 1,
+        "feesRaw": {
+          "waived": false,
+          "managementFee": 0,
+          "weeklyPerformanceFeeBps": 0
+        },
+        "logoUrl": "https://imagedelivery.net/JKqfgGWnlUbSJb3LhpWg6w/2ca92adf-14e2-40a5-1309-c8950aef1900/public",
+        "rewards": [
+          {
+            "name": "Upshift Points",
+            "endAt": null,
+            "startAt": "2026-04-30T20:00:00.000Z",
+            "multiplier": 5
+          }
+        ],
+        "apySimple": {
+          "d1": 0,
+          "d7": 0.024485352929237456,
+          "d30": 0.0285245779778734
+        },
+        "detailUrl": "https://api.upshift.finance/v1/tokenized_vaults/0x076f3f14d87eA2D34DB66A4b5b9f091918008552",
+        "startDate": "2026-04-09",
+        "publicType": "DeFi Yield",
+        "apyCompound": {
+          "d1": 0,
+          "d7": 0.02478169127745855,
+          "d30": 0.02890094866116022
+        },
+        "description": null,
+        "netApyBasis": "compound",
+        "reportedApy": null,
+        "requiresKyc": false,
+        "strategists": ["August"],
+        "depositSymbol": null,
+        "instantRedeem": {
+          "paused": false,
+          "outputAsset": "USDC",
+          "redeemableAssets": ["USCC"]
+        },
+        "receiptSymbol": "Upshift Clear RWA",
+        "campaignTopUpApy": null,
+        "netApyWindowDays": 30,
+        "defaultHorizonDays": null,
+        "netApyWindowStated": false,
+        "withdrawalMarginSec": null
+      },
+      {
+        "asOf": "2026-12-15T22:31:26.474Z",
+        "kind": "stellar",
+        "name": "Gami earnUSDC",
+        "netApy": 0.03900325962912299,
+        "tvlUsd": 36315996.775138736,
+        "address": "CCL3WITWFFXIHV2I52ECV5DPIEOFSTU3PBPR53ILPLF2IP5KHECXRUTY",
+        "chainId": 148,
+        "feesRaw": {
+          "waived": false,
+          "managementFee": 0,
+          "weeklyPerformanceFeeBps": 10
+        },
+        "logoUrl": null,
+        "rewards": [
+          {
+            "name": "USDC",
+            "endAt": "2026-09-17T10:00:00.000Z",
+            "startAt": "2026-08-17T10:00:00.000Z",
+            "multiplier": 1
+          },
+          {
+            "name": "Upshift Points",
+            "endAt": null,
+            "startAt": "2026-10-21T12:15:53.343Z",
+            "multiplier": 5
+          }
+        ],
+        "apySimple": {
+          "d1": 0.04355696970165314,
+          "d7": 0.042584099413123855,
+          "d30": 0.03832207561880591
+        },
+        "detailUrl": "https://api.upshift.finance/v1/tokenized_vaults/CCL3WITWFFXIHV2I52ECV5DPIEOFSTU3PBPR53ILPLF2IP5KHECXRUTY",
+        "startDate": "2026-05-18",
+        "publicType": "DeFi Yield",
+        "apyCompound": {
+          "d1": 0.044516784180933966,
+          "d7": 0.0434856754724684,
+          "d30": 0.03900325962912299
+        },
+        "description": null,
+        "netApyBasis": "compound",
+        "reportedApy": {
+          "apy": 0.1,
+          "updatedAt": "2026-08-17T09:37:30.125Z"
+        },
+        "requiresKyc": false,
+        "strategists": ["Gami Labs"],
+        "depositSymbol": "USDC",
+        "instantRedeem": null,
+        "receiptSymbol": "earnUSDC",
+        "campaignTopUpApy": 0.0616779243811941,
+        "netApyWindowDays": 30,
+        "defaultHorizonDays": 30,
+        "netApyWindowStated": true,
+        "withdrawalMarginSec": 172800
+      }
+    ],
+    "leftOut": {
+      "hidden": {
+        "tvlUsd": 272991136.02926916,
+        "vaults": 118
+      },
+      "testnet": {
+        "tvlUsd": 1590.2142038,
+        "vaults": 9
+      },
+      "wrapper": {
+        "tvlUsd": 0,
+        "vaults": 0
+      },
+      "not-active": {
+        "tvlUsd": 856.4090938034178,
+        "vaults": 4
+      },
+      "other-chain": {
+        "tvlUsd": 0,
+        "vaults": 0
+      },
+      "withdrawal-only": {
+        "tvlUsd": 1091630.5314898097,
+        "vaults": 1
+      }
+    },
+    "floorUsd": 100000,
+    "fetchedAt": "2026-12-15T22:46:01.539Z",
+    "otherChains": []
+  },
+  "nest": {
+    "listed": 16,
+    "vaults": [
+      {
+        "name": "Nest Alpha Vault",
+        "slug": "nest-alpha-vault",
+        "chains": [98866, 5042, 1, 8453, 56, 501],
+        "navApy": {
+          "d7": 0.1062576345140207,
+          "d30": 0.09731103652765949,
+          "sec30d": 0.10028264001402554
+        },
+        "symbol": "nALPHA",
+        "teller": "0xc9f6a492fb1d623690dc065bbced6dfb4a324a35",
+        "tvlDay": 1797292800000,
+        "tvlUsd": 11366843.045400001,
+        "address": "0x593ccca4c4bf58b7526a4c164ceef4003c6388db",
+        "history": [
+          [1797120000000, 1.142436],
+          [1797206400000, 1.142764],
+          [1797292800000, 1.142991]
+        ],
+        "holders": 68306,
+        "targetApy": null,
+        "vaultType": "boringNest",
+        "accountant": "0xe0cf451d6e373ff04e8ee3c50340f18afa6421e1",
+        "heldInNest": [],
+        "tvlHistory": [
+          [1797120000000, 11365576.60895],
+          [1797206400000, 11364767.68615],
+          [1797292800000, 11366843.045400001]
+        ],
+        "composition": [
+          {
+            "name": "Nest BlackOpal LiquidStone II Vault",
+            "slug": "nest-opal-vault"
+          },
+          {
+            "name": "Nest ACRDX Vault",
+            "slug": "nest-acrdx-vault"
+          }
+        ],
+        "depositAssets": ["USDC", "pUSD", "USDT"],
+        "compositionApy": {
+          "d7": 0.10446030969550074,
+          "d30": 0.10511746850657042,
+          "sec30d": 0.11072248902464915
+        },
+        "liquiditySchedule": [
+          {
+            "usd": 2221731.1931402455,
+            "date": "2026-12-16",
+            "businessDays": 1
+          }
+        ]
+      },
+      {
+        "name": "Nest Treasury Vault",
+        "slug": "nest-treasury-vault",
+        "chains": [98866, 5042, 1, 56, 501],
+        "navApy": {
+          "d7": 0.03777493107561147,
+          "d30": 0.0351089326466727,
+          "sec30d": 0.03616823616375675
+        },
+        "symbol": "nTBILL",
+        "teller": "0x1492062b3ae7996c71f87a2b390b6b82afea0c59",
+        "tvlDay": 1797292800000,
+        "tvlUsd": 4459382.997932999,
+        "address": "0xe72fe64840f4ef80e3ec73a1c749491b5c938cb9",
+        "history": [
+          [1797120000000, 1.066219],
+          [1797206400000, 1.066329],
+          [1797292800000, 1.066616]
+        ],
+        "holders": 31283,
+        "targetApy": null,
+        "vaultType": "boringNest",
+        "accountant": "0x0b738cd187872b265a689e8e4130c336e76892ec",
+        "heldInNest": [],
+        "tvlHistory": [
+          [1797120000000, 4169752.8323580003],
+          [1797206400000, 4270183.119446],
+          [1797292800000, 4459382.997932999]
+        ],
+        "composition": [
+          {
+            "name": "Janus Henderson Fund",
+            "slug": "janus-henderson-fund"
+          },
+          {
+            "name": "Superstate USTB",
+            "slug": "superstate-ustb"
+          }
+        ],
+        "depositAssets": ["USDC", "pUSD", "USDT"],
+        "compositionApy": {
+          "d7": 0.022914677506743985,
+          "d30": 0.03448804923048039,
+          "sec30d": 0.03758347617844957
+        },
+        "liquiditySchedule": [
+          {
+            "usd": 4459383.080850169,
+            "date": "2026-12-16",
+            "businessDays": 1
+          }
+        ]
+      }
+    ],
+    "floorUsd": 100000,
+    "fetchedAt": "2026-12-15T21:49:53.170Z",
+    "belowFloor": {
+      "tvlUsd": 71165.31512539998,
+      "vaults": 6
+    }
+  },
+  "onchain": {
+    "blocks": {
+      "1": {
+        "time": "2026-12-15T22:27:35.000Z",
+        "number": 26638692
+      },
+      "42161": {
+        "time": "2026-12-15T22:25:47.000Z",
+        "number": 533665593
+      }
+    },
+    "errors": [],
+    "totals": {
+      "rule": "Sum of tvlUsd over products that do not hold another tracked product and have a USD price, minus shares of a counted product that another counted product holds (read on-chain). Each product counts only the chain its supplyRule names. Products tracked elsewhere on Bearing (Morpho, Midas, Nest) are not subtracted.",
+      "excluded": [
+        {
+          "key": "spark-susdc",
+          "reason": "Holds sUSDS, already counted"
+        },
+        {
+          "key": "fluid-fwsteth-ethereum",
+          "reason": "No USD price for the deposit asset"
+        }
+      ],
+      "countedUsd": 6245324717.204342,
+      "overlapUsd": 377609657.43702304,
+      "countedProducts": 20
+    },
+    "products": [
+      {
+        "key": "sky-susds",
+        "block": 26638692,
+        "error": null,
+        "heldBy": [
+          {
+            "key": "spark-spusdt",
+            "usd": 377609657.43702304,
+            "label": "Spark spUSDT liquidity layer (SPUSDT_PAU_ALM_PROXY)",
+            "shares": 337232609.74159503
+          },
+          {
+            "key": "spark-spusdc",
+            "usd": 0,
+            "label": "Spark spUSDC liquidity layer (SPUSDC_PAU_ALM_PROXY)",
+            "shares": 0
+          }
+        ],
+        "paused": null,
+        "symbol": "sUSDS",
+        "tvlUsd": 3117593508.337457,
+        "address": "0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD",
+        "chainId": 1,
+        "counted": true,
+        "history": [
+          {
+            "t": 1797119999000,
+            "day": 1797120000000,
+            "nav": 1.1195646319941197,
+            "held": {
+              "spark-spusdc": 0,
+              "spark-spusdt": 302118687.5198833
+            },
+            "block": 26617604,
+            "supply": 2507660273.4128385
+          },
+          {
+            "t": 1797206399000,
+            "day": 1797206400000,
+            "nav": 1.1196790352129256,
+            "held": {
+              "spark-spusdc": 0,
+              "spark-spusdt": 307914860.0713441
+            },
+            "block": 26624786,
+            "supply": 2515679603.2442446
+          },
+          {
+            "t": 1797292799000,
+            "day": 1797292800000,
+            "nav": 1.1197934501220759,
+            "held": {
+              "spark-spusdc": 0,
+              "spark-spusdt": 303644323.71755385
+            },
+            "block": 26631966,
+            "supply": 2512654995.4847164
+          }
+        ],
+        "priceAt": "2026-12-15T22:27:35.000Z",
+        "assetUsd": {
+          "at": "2026-12-15T19:09:47.000Z",
+          "price": 0.99984822,
+          "source": "Chainlink USDS / USD (Ethereum)"
+        },
+        "houseApy": {
+          "apy": 0.03800000000000048,
+          "toT": 1797292799000,
+          "days": 30,
+          "fromT": 1794700799000
+        },
+        "provider": "sky",
+        "tvlAsset": 3118066768.511582,
+        "blockTime": "2026-12-15T22:27:35.000Z",
+        "liquidity": null,
+        "sharePrice": 1.1199005339981638,
+        "currentRate": {
+          "kind": "apy",
+          "label": "Sky Savings Rate (ssr), set by Sky governance",
+          "value": 0.03799999999999999,
+          "source": "https://developers.skyeco.com/protocol/tokens/susds"
+        },
+        "historyGaps": [],
+        "totalAssets": 3118066768.511582,
+        "totalSupply": 2784235451.1429267,
+        "queuedShares": null,
+        "historyDatedBy": "block",
+        "cooldownSeconds": null
+      },
+      {
+        "key": "ethena-susde",
+        "block": 26638692,
+        "error": null,
+        "paused": null,
+        "symbol": "sUSDe",
+        "tvlUsd": 846164713.1546252,
+        "address": "0x9D39A5DE30e57443BfF2A8307A4256c8797A3497",
+        "chainId": 1,
+        "counted": true,
+        "history": [
+          {
+            "t": 1797119999000,
+            "day": 1797120000000,
+            "nav": 1.2631435902250414,
+            "block": 26617604,
+            "supply": 692398124.2372383
+          },
+          {
+            "t": 1797206399000,
+            "day": 1797206400000,
+            "nav": 1.2633319783403307,
+            "block": 26624786,
+            "supply": 668833154.499493
+          },
+          {
+            "t": 1797292799000,
+            "day": 1797292800000,
+            "nav": 1.263519172911119,
+            "block": 26631966,
+            "supply": 671923927.340362
+          }
+        ],
+        "priceAt": "2026-12-15T22:27:35.000Z",
+        "assetUsd": {
+          "at": "2026-12-15T00:39:59.000Z",
+          "price": 0.999687,
+          "source": "Chainlink USDe / USD (Ethereum)"
+        },
+        "houseApy": {
+          "apy": 0.051722110913186015,
+          "toT": 1797292799000,
+          "days": 30,
+          "fromT": 1794700799000
+        },
+        "provider": "ethena",
+        "tvlAsset": 846429645.6337085,
+        "blockTime": "2026-12-15T22:27:35.000Z",
+        "liquidity": null,
+        "sharePrice": 1.263694580603423,
+        "currentRate": null,
+        "historyGaps": [],
+        "totalAssets": 846429645.6337085,
+        "totalSupply": 669805551.6147995,
+        "queuedShares": null,
+        "historyDatedBy": "block",
+        "cooldownSeconds": 0
+      },
+      {
+        "key": "centrifuge-jaaa",
+        "block": 26638692,
+        "error": null,
+        "paused": null,
+        "symbol": "JAAA",
+        "tvlUsd": 326396951.45145845,
+        "address": "0x5a0F93D040De44e78F251b03c43be9CF317Dcf64",
+        "chainId": 1,
+        "counted": true,
+        "history": [
+          {
+            "t": 1797119999000,
+            "day": 1797120000000,
+            "nav": 1.060298680187,
+            "block": 26617604,
+            "supply": 305649633.520073
+          },
+          {
+            "t": 1797206399000,
+            "day": 1797206400000,
+            "nav": 1.060298680187,
+            "block": 26624786,
+            "supply": 305649633.520073
+          },
+          {
+            "t": 1797292799000,
+            "day": 1797292800000,
+            "nav": 1.060721376663,
+            "block": 26631966,
+            "supply": 307724520.569456
+          }
+        ],
+        "priceAt": "2026-12-14T12:00:00.000Z",
+        "assetUsd": {
+          "at": "2026-12-15T17:08:47.000Z",
+          "price": 0.99981703,
+          "source": "Chainlink USDC / USD (Ethereum)"
+        },
+        "houseApy": {
+          "apy": 0.05058970010757591,
+          "toT": 1797292799000,
+          "days": 30,
+          "fromT": 1794700799000
+        },
+        "provider": "centrifuge",
+        "tvlAsset": 326456683.2307892,
+        "blockTime": "2026-12-15T22:27:35.000Z",
+        "liquidity": null,
+        "sharePrice": 1.060873155726,
+        "currentRate": null,
+        "historyGaps": [],
+        "totalAssets": null,
+        "totalSupply": 307724520.569456,
+        "queuedShares": null,
+        "historyDatedBy": "block",
+        "cooldownSeconds": null
+      }
+    ],
+    "checkedAt": "2026-12-15",
+    "fetchedAt": "2026-12-15T22:46:00.718Z"
+  }
+}

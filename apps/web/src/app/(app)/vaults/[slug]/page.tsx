@@ -12,7 +12,7 @@ import { Suspense, type ReactNode } from 'react';
 import { TokenMark } from '@/components/token-mark';
 import { AreaChart } from '@/components/area-chart';
 import { DivergingBars } from '@/components/charts';
-import { EventsCard, type EventsProvider } from '@/components/events/event-list';
+import { EventsCard } from '@/components/events/event-list';
 import { CompareToggle } from '@/components/compare-toggle';
 import { WatchToggle } from '@/components/watch-toggle';
 import { RiskFactsCard } from '@/components/risk/risk-facts-card';
@@ -269,7 +269,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
       getTbillIndex(),
       getProductFacts(slug),
       getProductEvents(slug),
-      getSnapshotTrackingStart(),
+      getSnapshotTrackingStart(slug),
       getMorpho(),
     ]);
   if (!d) notFound();
@@ -310,7 +310,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
   const eventsCard = (
     <EventsCard
       events={events}
-      provider={v.provider as EventsProvider}
+      provider={v.provider}
       providerName={provider.name}
       trackedSince={trackedSince}
       slug={v.slug}

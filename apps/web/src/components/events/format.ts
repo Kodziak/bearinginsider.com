@@ -7,6 +7,9 @@ export const SOURCE_NAME: Record<string, string> = {
   'morpho-api': 'Morpho API',
   'lagoon-api': 'Lagoon API',
   'euler-api': 'Euler API',
+  'kamino-api': 'Kamino API',
+  'upshift-api': 'Upshift API',
+  'nest-api': 'Nest API',
   'onchain-snapshot': 'On-chain reads',
   'contract-facts': 'Contract checks',
   curated: 'Curated note',
@@ -15,8 +18,9 @@ export const SOURCE_NAME: Record<string, string> = {
 /** Plain-language coverage of one event: how far back we can see, so absence is not misread. */
 export function coverageLabel(e: ProductEvent, trackedSince: string | null): string {
   if (typeof e.details.coverageFromBlock === 'number') return 'Tracked since deployment';
+  const since = e.trackedSince ?? trackedSince;
   if (Array.isArray(e.details.observedBetween))
-    return trackedSince ? `Tracked since ${date(trackedSince)}` : 'Tracked from hourly snapshots';
+    return since ? `Tracked since ${date(since)}` : 'Tracked from hourly snapshots';
   if (e.kind === 'share-price-drop') return 'From 90 days of daily share price';
   return SOURCE_NAME[e.source] ?? e.source;
 }

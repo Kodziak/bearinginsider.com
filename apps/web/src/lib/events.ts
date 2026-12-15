@@ -5,6 +5,7 @@ import {
   collapseNavDrops,
   isHeldBack,
   isUnreliableStored,
+  ONCHAIN_PROVIDERS,
   readCategory,
   type EventSource,
 } from '@bearing/core';
@@ -13,8 +14,8 @@ import { and, desc, eq, gte, inArray, like, ne, notInArray, or, sql } from 'driz
 import { getUniverse } from './data';
 import { getDb } from './db';
 
-export type EventProvider =
-  'midas' | 'accountable' | 'morpho' | 'lagoon' | 'euler' | 'atoma' | 'avant' | 'tydro';
+/** Slug prefix of the products an event belongs to: a provider slug, or `tydro`. */
+export type EventProvider = string;
 
 export interface ProductEvent {
   id: number;
@@ -34,6 +35,8 @@ export interface ProductEvent {
   details: Record<string, unknown>;
   /** Set when several near-identical NAV updates of one feed were folded into this event. */
   merged?: { count: number; from: string; to: string };
+  /** First stored snapshot of the source this provider is watched through, ISO. */
+  trackedSince?: string;
 }
 
 export type EventCategory = ProductEvent['category'];
@@ -75,12 +78,22 @@ const SNAPSHOT_SOURCE_OF_PREFIX: Record<string, string> = {
   atoma: 'atoma:vaults',
   tydro: 'aave:markets',
   avant: 'aave:markets',
+  kamino: 'kamino:vaults',
+  upshift: 'upshift:vaults',
+  nest: 'nest:vaults',
+  ...Object.fromEntries(ONCHAIN_PROVIDERS.map((p) => [p, 'onchain:vaults'])),
 };
 
+const sourceOfSlug = (slug: string) => SNAPSHOT_SOURCE_OF_PREFIX[slug.split('-')[0] ?? ''] ?? '';
+
 async function trackingStarts(): Promise<Record<string, number>> {
+  const sources = [...new Set(Object.values(SNAPSHOT_SOURCE_OF_PREFIX))];
   const rows = (await getDb().execute(
     sql`select source, min(fetched_at) as first from api_snapshots
-        where source in ('accountable', 'morpho:vaults', 'lagoon:vaults', 'euler:vaults', 'atoma:vaults', 'aave:markets')
+        where source in (${sql.join(
+          sources.map((x) => sql`${x}`),
+          sql`, `,
+        )})
         group by source`,
   )) as unknown as { source: string; first: Date | string | null }[];
   return Object.fromEntries(
@@ -96,14 +109,12 @@ async function trackingStarts(): Promise<Record<string, number>> {
  * - runs of near-identical NAV updates of one feed (folded into the largest).
  */
 function clean(events: ProductEvent[], starts: Record<string, number>): ProductEvent[] {
-  const visible = events.filter((e) => {
-    if (isUnreliableStored(e.kind, e.details)) return false;
-    if (Array.isArray(e.details.observedBetween)) {
-      const prefix = e.productSlug.split('-')[0] ?? '';
-      const start = starts[SNAPSHOT_SOURCE_OF_PREFIX[prefix] ?? ''];
-      if (start !== undefined && isHeldBack(e.at, start)) return false;
-    }
-    return true;
+  const visible = events.flatMap((e) => {
+    if (isUnreliableStored(e.kind, e.details)) return [];
+    if (!Array.isArray(e.details.observedBetween)) return [e];
+    const start = starts[sourceOfSlug(e.productSlug)];
+    if (start === undefined) return [e];
+    return isHeldBack(e.at, start) ? [] : [{ ...e, trackedSince: new Date(start).toISOString() }];
   });
   return collapseNavDrops(visible);
 }
@@ -202,18 +213,19 @@ export async function getEventCounts(
 }
 
 /**
- * When snapshot-based tracking started. Each snapshot source began on its own date, so this is the
- * latest of their first snapshots: from that time on every snapshot-based provider is covered, and
- * a provider that started earlier is never claimed for a period it was not watched.
+ * When snapshot-based tracking started. With a product slug: the first snapshot of the source that
+ * product is watched through, null when none watches it. Without one: the first snapshot of any
+ * source. Providers added later start later, so a page that shows this date says so; each event
+ * carries its own source's start (`trackedSince`).
  */
-export async function getSnapshotTrackingStart(): Promise<string | null> {
-  const rows = (await getDb().execute(
-    sql`select source, min(fetched_at) as first from api_snapshots
-        where source in ('accountable', 'morpho:vaults', 'lagoon:vaults', 'euler:vaults', 'atoma:vaults', 'aave:markets')
-        group by source`,
-  )) as unknown as { source: string; first: Date | string | null }[];
-  const firsts = rows.flatMap((r) => (r.first ? [new Date(r.first).getTime()] : []));
-  return firsts.length ? new Date(Math.max(...firsts)).toISOString() : null;
+export async function getSnapshotTrackingStart(slug?: string): Promise<string | null> {
+  const starts = await trackingStarts();
+  if (slug !== undefined) {
+    const at = starts[sourceOfSlug(slug)];
+    return at === undefined ? null : new Date(at).toISOString();
+  }
+  const firsts = Object.values(starts);
+  return firsts.length ? new Date(Math.min(...firsts)).toISOString() : null;
 }
 
 /** Slugs of products that have at least one stored event (to tell covered providers apart). */

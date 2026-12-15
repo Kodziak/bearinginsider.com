@@ -8,7 +8,7 @@ import { SITE_NAME, SITE_URL } from '@/lib/site';
 
 /** Dataset JSON-LD for the vault; streams in beside the page so it never delays it. */
 async function VaultDataset({ s, slug }: { s: VaultSeo; slug: string }) {
-  const since = await getSnapshotTrackingStart().catch(() => null);
+  const since = await getSnapshotTrackingStart(slug).catch(() => null);
   return (
     <JsonLd
       data={{

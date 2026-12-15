@@ -1,3 +1,4 @@
+import { PLUME_CHAIN_ID, tokenDeployment } from '@bearing/core';
 import type { VaultSummary } from './data';
 
 /** A product's launch date and the source it comes from, in plain words. */
@@ -7,7 +8,10 @@ export interface LaunchDate {
   basis: string;
 }
 
-type LaunchFacts = Pick<VaultSummary, 'morpho' | 'euler' | 'kamino' | 'upshift' | 'lagoon'>;
+type LaunchFacts = Pick<
+  VaultSummary,
+  'morpho' | 'euler' | 'kamino' | 'upshift' | 'lagoon' | 'nest' | 'onchain'
+>;
 
 const ms = (iso: string | null | undefined): number | null => {
   if (!iso) return null;
@@ -22,11 +26,17 @@ const epoch = (n: number | null | undefined): number | null =>
 /**
  * Launch date of a product from a source that states one, with that source named. Order: the
  * provider's own creation or start date, then the first token mint our indexer saw (`firstMint`,
- * only passed when the backfill reaches the deployment). Null when no source states a date: the
+ * only passed when the backfill reaches the deployment), then the block that deployed the share
+ * token (core deployments.ts). Null when no source states a date: the
  * first day we stored a snapshot is never used, because it is when we started looking, not when
  * the product started.
  */
 export function launchDate(v: LaunchFacts, firstMint: number | null): LaunchDate | null {
+  const deployed = v.onchain
+    ? tokenDeployment(v.onchain.chainId, v.onchain.address)
+    : v.nest
+      ? tokenDeployment(PLUME_CHAIN_ID, v.nest.address)
+      : null;
   const stated: [number | null, string][] = [
     [epoch(v.morpho?.createdAt), 'Vault created, per the Morpho API'],
     [ms(v.euler?.createdAt), 'Vault created, per the Euler API'],
@@ -38,6 +48,7 @@ export function launchDate(v: LaunchFacts, firstMint: number | null): LaunchDate
     ],
     [epoch(v.lagoon?.inceptionAt), 'Inception date, per the Lagoon API'],
     [firstMint, 'First token mint, on-chain'],
+    [ms(deployed?.at), 'Share token deployed, on-chain'],
   ];
   const hit = stated.find(([t]) => t !== null);
   return hit ? { since: hit[0]!, basis: hit[1] } : null;

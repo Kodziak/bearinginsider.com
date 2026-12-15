@@ -487,7 +487,7 @@ function sourcesSection(): Section {
  * Incidents, detected events and changes
  * ------------------------------------------------------------------------------------------ */
 
-export const EVENTS_SUMMARY = `Incidents are documented by hand from public sources; no automatic rule ever creates one. Rules record detected events, which nobody has verified: a NAV fall of ${NAV_DROP_INCIDENT_PCT}% or more in one update, a daily share-price fall of more than ${ratioPct(SHARE_PRICE_DROP_MIN)}, an APY drop held for ${APY_DROP_CONFIRM_SNAPSHOTS} hourly snapshots, a pause seen between two snapshots. Everything else that changes (fees, caps, limits, curators, owners) is recorded as a change.`;
+export const EVENTS_SUMMARY = `Incidents are documented by hand from public sources; no automatic rule ever creates one. Rules record detected events, which nobody has verified: a NAV fall of ${NAV_DROP_INCIDENT_PCT}% or more in one update, a daily share-price fall of more than ${ratioPct(SHARE_PRICE_DROP_MIN)} (${NAV_DROP_INCIDENT_PCT}% for funds marked to market), an APY drop held for ${APY_DROP_CONFIRM_SNAPSHOTS} hourly snapshots, a pause seen between two snapshots. Everything else that changes (fees, caps, limits, curators, owners) is recorded as a change.`;
 
 function eventsSection(): Section {
   const tracked = Object.entries(PROVIDER_EVENT_COVERAGE).map(
@@ -517,8 +517,8 @@ function eventsSection(): Section {
         body: `Every NAV feed update below the one before it is recorded. A fall of ${NAV_DROP_INCIDENT_PCT}% or more in one update is detected; a smaller one is a change. The first ${NAV_SETUP_ROUNDS} rounds of a feed replace set-up values and are never recorded. Updates of one feed less than ${hours(NAV_DEDUPE_WINDOW_MS)} apart are shown as one movement, the largest fall of the run.`,
       },
       {
-        title: 'Share price fall (Morpho vaults)',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. Recorded once per vault and day.`,
+        title: 'Share price fall',
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%.`,
       },
       {
         title: 'APY drop (Accountable)',

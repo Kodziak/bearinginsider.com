@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'bun:test';
+import fixture from './snapshot-diff-providers.fixture.json';
+import { diffSnapshots, type SnapshotDiffSource } from './snapshot-diff';
+
+// Trimmed from the stored snapshots of 2026-12-15 (api_snapshots), kept in full schema shape.
+const T0 = new Date('2026-12-15T10:00:00Z');
+const T1 = new Date('2026-12-15T11:00:00Z');
+// Fixtures are mutated freely in tests; typing every snapshot shape here adds nothing.
+// oxlint-disable-next-line typescript/no-explicit-any
+type Json = Record<string, any>;
+const run = (source: SnapshotDiffSource, before: Json, mutate: (p: Json) => void) => {
+  const after = structuredClone(before);
+  mutate(after);
+  const out = diffSnapshots(
+    source,
+    { payload: before, at: T0, id: 10 },
+    { payload: after, at: T1, id: 11 },
+  );
+  if (!out) throw new Error('fixture did not parse');
+  return out;
+};
+
+describe('no change', () => {
+  for (const [source, payload] of [
+    ['kamino:vaults', fixture.kamino],
+    ['upshift:vaults', fixture.upshift],
+    ['nest:vaults', fixture.nest],
+    ['onchain:vaults', fixture.onchain],
+  ] as const) {
+    test(`${source}: identical snapshots give no events`, () => {
+      expect(run(source, payload, () => {})).toEqual([]);
+    });
+    test(`${source}: an unparseable payload gives null`, () => {
+      const good = { payload, at: T1, id: 2 };
+      expect(diffSnapshots(source, { payload: {}, at: T0, id: 1 }, good)).toBeNull();
+    });
+  }
+});
+
+describe('Kamino', () => {
+  const kamino = (f: (v: Json) => void) =>
+    run('kamino:vaults', fixture.kamino, (p) => f(p.vaults[0]));
+  test('fee change', () => {
+    const [e, ...rest] = kamino((v) => (v.performanceFee = 0.15));
+    expect(rest).toEqual([]);
+    expect(e!.title).toBe('Performance fee changed from 10% to 15%');
+    expect(e!.source).toBe('kamino-api');
+  });
+  test('an admin change keeps the case of Solana addresses', () => {
+    const admin = 'JC8sPweHaHr1kWzAvykaAmLsWtSWhi3M4NnyYGRdxgkt';
+    const [e] = kamino((v) => (v.admin = admin));
+    expect(e!.details).toMatchObject({ field: 'vault-admin', to: admin });
+    expect(e!.address).toBe(fixture.kamino.vaults[0]!.address);
+  });
+  test('a share price fall is detected, a missing reading is not a fall', () => {
+    const [e] = kamino((v) => (v.tokensPerShare *= 0.99));
+    expect(e!.category).toBe('detected');
+    expect(e!.title).toBe('Share price fell 1% between two snapshots');
+    expect(kamino((v) => (v.tokensPerShare = null))).toEqual([]);
+    expect(kamino((v) => (v.tokensPerShare = 0))).toEqual([]);
+  });
+});
+
+describe('Upshift', () => {
+  test('strategist and withdrawal buffer', () => {
+    const i = fixture.upshift.vaults.findIndex(
+      (v) => v.strategists.length > 0 && v.withdrawalMarginSec !== null,
+    );
+    const out = run('upshift:vaults', fixture.upshift, (p) => {
+      p.vaults[i].strategists = ['Someone else'];
+      p.vaults[i].withdrawalMarginSec += 86_400;
+    });
+    expect(out.map((e) => e.kind).toSorted()).toEqual(['curator-change', 'setting-change']);
+  });
+  test('an emptied strategist list is not a change', () => {
+    expect(
+      run('upshift:vaults', fixture.upshift, (p) => {
+        for (const v of p.vaults) v.strategists = [];
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('Nest', () => {
+  test('a chain added names the chain', () => {
+    const [e] = run('nest:vaults', fixture.nest, (p) => {
+      p.vaults[0].chains = [98866];
+      p.vaults[0].history = [];
+    });
+    expect(e!.details).toMatchObject({ setting: 'chains', to: 'Plume' });
+  });
+  test('only a daily fall of 0.25% or more is listed, once per day', () => {
+    const nest = (ratio: number) =>
+      run('nest:vaults', fixture.nest, (p) => {
+        const h = p.vaults[0].history;
+        h.at(-1)[1] = h.at(-2)[1] * ratio;
+      });
+    expect(nest(0.998)).toEqual([]);
+    const [e] = nest(0.99);
+    expect(e!.kind).toBe('share-price-drop');
+    expect(e!.dedupeKey).toMatch(/^share-price-drop:nest-.*:\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('savings tokens read on-chain', () => {
+  const product = (key: string, f: (v: Json) => void) =>
+    run('onchain:vaults', fixture.onchain, (p) => f(p.products.find((x: Json) => x.key === key)));
+  test('a governance rate change', () => {
+    const [e, ...rest] = product('sky-susds', (v) => (v.currentRate.value += 0.0025));
+    expect(rest).toEqual([]);
+    expect(e!.title).toStartWith('Sky Savings Rate (ssr) changed from ');
+  });
+  test('cooldown', () => {
+    const [e] = product('ethena-susde', (v) => (v.cooldownSeconds = 604_800));
+    expect(e!.title).toContain('7 days');
+  });
+  test('a lending token is watched from 0.01%, a fund from 0.25%', () => {
+    const fall = (ratio: number) => (v: Json) =>
+      (v.history.at(-1).nav = v.history.at(-2).nav * ratio);
+    expect(product('sky-susds', fall(0.999)).map((e) => e.kind)).toEqual(['share-price-drop']);
+    expect(product('centrifuge-jaaa', fall(0.999))).toEqual([]);
+    expect(product('centrifuge-jaaa', fall(0.99)).map((e) => e.kind)).toEqual(['share-price-drop']);
+  });
+});

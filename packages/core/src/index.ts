@@ -32,6 +32,7 @@ export * from './equity-issuers';
 export * from './upshift-history';
 export * from './xstocks';
 export * from './compound';
+export * from './deployments';
 export * from './onchain-vaults';
 export * from './pendle';
 export * from './pendle-seed';

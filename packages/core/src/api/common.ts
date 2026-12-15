@@ -86,6 +86,9 @@ export const EVENT_SOURCE_IDS = [
   'euler-api',
   'onchain-snapshot',
   'contract-facts',
+  'kamino-api',
+  'upshift-api',
+  'nest-api',
 ] as const;
 
 /** ISO 8601 instant in UTC, for example 2026-12-05T12:11:26.481Z. */

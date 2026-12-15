@@ -30,6 +30,19 @@ describe('launchDate', () => {
     expect(ms?.since).toBe(1_700_000_000_000);
   });
 
+  test('savings tokens and Nest vaults use the block that deployed the share token', () => {
+    const susds = { chainId: 1, address: '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD' };
+    expect(launchDate({ ...none, onchain: susds } as never, null)).toEqual({
+      since: Date.parse('2024-09-04T13:11:23Z'),
+      basis: 'Share token deployed, on-chain',
+    });
+    const nest = { address: '0x593ccca4c4bf58b7526a4c164ceef4003c6388db' };
+    expect(launchDate({ ...none, nest } as never, null)?.since).toBe(
+      Date.parse('2025-04-03T21:28:58Z'),
+    );
+    expect(launchDate({ ...none, nest: { address: '0x00' } } as never, null)).toBeNull();
+  });
+
   test('falls back to the first mint, and to nothing rather than a guess', () => {
     expect(launchDate(none, 1_000)).toEqual({ since: 1_000, basis: 'First token mint, on-chain' });
     expect(launchDate(none, null)).toBeNull();
