@@ -70,7 +70,12 @@ export function leftOutReason(
   return null;
 }
 
-const TYDRO_KEY = 'tydro-ink';
+export const TYDRO_KEY = 'tydro-ink';
+
+/** Tydro's main pool, or another one it runs on Ink ("Euro"). */
+export const isTydroPool = (marketKey: string) =>
+  marketKey === TYDRO_KEY ||
+  AAVE_MARKETS.some((m) => m.key === marketKey && m.protocol === 'tydro');
 
 export const reserveId = (chainId: number, asset: string, marketKey: string = TYDRO_KEY) =>
   marketKey === TYDRO_KEY
@@ -135,12 +140,30 @@ export async function getAaveMarkets(): Promise<AaveData[]> {
     .toSorted((a, b) => Number(b.platform === 'tydro') - Number(a.platform === 'tydro'));
 }
 
-/** Tydro alone, as before more pools were read. */
+/**
+ * Every Tydro pool (Core and Euro) as one venue: the reserves together, largest first, the market
+ * facts of the main pool with the totals of both. Each row keeps its own `marketKey` and
+ * `marketName`; a pair never crosses pools, so anything that pairs reserves uses getAaveMarkets().
+ */
 export async function getAave(): Promise<AaveData | null> {
-  const { aave } = await getUniverse();
-  const m = aave?.snapshot.markets.find((x) => x.protocol === 'tydro');
-  if (!aave || !m) return null;
-  return toAaveData(m, aave.fetchedAt, new Set((aave.snapshot.failed ?? []).map((f) => f.key)));
+  const pools = (await getAaveMarkets()).filter((p) => p.platform === 'tydro');
+  const main = pools.find((p) => p.key === TYDRO_KEY);
+  if (!main || pools.length === 1) return main ?? null;
+  const blockTime = (p: AaveData) => new Date(p.market.blockTimestamp * 1000).toISOString();
+  return {
+    ...main,
+    // As old as its oldest part: a pool carried forward from an earlier run dates the whole.
+    snapshotAt: [main.snapshotAt, ...pools.filter((p) => p.carried).map(blockTime)].toSorted()[0]!,
+    carried: pools.some((p) => p.carried),
+    market: {
+      ...main.market,
+      totalSuppliedUsd: pools.reduce((n, p) => n + p.market.totalSuppliedUsd, 0),
+      totalBorrowedUsd: pools.reduce((n, p) => n + p.market.totalBorrowedUsd, 0),
+    },
+    reserves: pools
+      .flatMap((p) => p.reserves)
+      .toSorted((a, b) => b.totalSuppliedUsd - a.totalSuppliedUsd),
+  };
 }
 
 /** A reserve of any pool by its URL id. */
@@ -231,7 +254,7 @@ export interface ReservePoint {
  * Stored samples of one reserve: daily since launch, hourly going forward (aave_reserve_samples).
  * Returns [] while the table does not exist yet or holds nothing for this reserve.
  *
- * Tydro only: the table is keyed by chain and asset, and the Ethereum pools share assets, so their
+ * Tydro's pools only: the table is keyed by chain and asset (no asset sits in two of them), and the Ethereum pools share assets, so their
  * samples cannot be stored apart until it has a market column. Any other market gets [].
  */
 export async function getReserveHistory(
@@ -239,7 +262,7 @@ export async function getReserveHistory(
   asset: string,
   marketKey: string = TYDRO_KEY,
 ): Promise<ReservePoint[]> {
-  if (marketKey !== TYDRO_KEY) return [];
+  if (!isTydroPool(marketKey)) return [];
   try {
     const rows = (await getDb().execute(sql`
       select hour, supply_apy, borrow_apy, utilization, supplied, borrowed, price_usd

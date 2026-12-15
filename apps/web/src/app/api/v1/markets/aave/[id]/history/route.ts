@@ -1,5 +1,5 @@
 import { getAave, getReserveHistory } from '@/lib/aave';
-import { guardQuery, historyWindow, internalId } from '@/lib/api/guards';
+import { apiId, guardQuery, historyWindow, internalId } from '@/lib/api/guards';
 import { handle, isoTime, notFound, ok, options, parseQuery, round } from '@/lib/api/http';
 import { rangeQuery } from '@/lib/api/schemas';
 import { licenceMeta, type ReservePointDto } from '@bearing/core/api';
@@ -32,7 +32,7 @@ export function GET(req: Request, ctx: RouteContext<'/api/v1/markets/aave/[id]/h
       source: 'aave_reserve_samples: on-chain Aave v3 reads on Ink, daily since launch then hourly',
       asOf: points.at(-1)?.at ?? null,
       anchor: 'market-history',
-      id: `${r.chainId}:${r.asset.toLowerCase()}`,
+      id: apiId(r.id),
       symbol: r.symbol,
       from: isoTime(w.from)!,
       to: isoTime(w.to)!,

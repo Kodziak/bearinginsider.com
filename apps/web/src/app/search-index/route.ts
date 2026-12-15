@@ -190,7 +190,7 @@ export async function GET() {
       items.push({
         k: 'market',
         l: r.symbol,
-        s: `${p.platform === 'tydro' ? 'Tydro' : p.name} reserve · ${chainLabel(r.chainId)}`,
+        s: `${p.name} reserve · ${chainLabel(r.chainId)}`,
         h: `/markets/aave/${r.id}`,
         i: tokenLogo(r.chainId, r.asset),
         a: initials(r.symbol),

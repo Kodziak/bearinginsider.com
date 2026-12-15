@@ -254,7 +254,7 @@ export const reserveOg = (id: string) =>
     // Tydro keeps the snapshot time; other pools are dated by the block they were read at.
     const at = tydro ? data.snapshotAt : new Date(data.market.blockTimestamp * 1000).toISOString();
     return ogProduct({
-      kicker: `${tydro ? 'Tydro reserve' : data.name} · ${chainLabel(r.chainId)} · Aave v3`,
+      kicker: `${tydro ? `${data.name} reserve` : data.name} · ${chainLabel(r.chainId)} · Aave v3`,
       name: latin(`${r.symbol} reserve`),
       headline: {
         label: 'Supply APY',

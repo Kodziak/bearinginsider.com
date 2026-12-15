@@ -24,7 +24,7 @@ import { PageHeader } from '@/components/page-header';
 import { MorphoMarketsSkeleton } from '@/components/skeletons/markets';
 import { Card } from '@/components/ui';
 import { ageText, isOld, utcStamp } from '@/components/markets/format';
-import { getAave, getAaveMarkets, type AaveData } from '@/lib/aave';
+import { getAave, getAaveMarkets, TYDRO_KEY, type AaveData } from '@/lib/aave';
 import { getCompound } from '@/lib/compound';
 import { getTbill } from '@/lib/benchmarks';
 import { MarketOverview } from '@/components/markets/market-overview';
@@ -84,6 +84,8 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
   const tydroAt = aave ? new Date(aave.market.blockTimestamp * 1000).toISOString() : null;
   // The other Aave v3 style pools (Aave on Ethereum, SparkLend), each as of its own block.
   const others = pools.filter((p) => p.platform !== 'tydro');
+  // Tydro's other pools (Euro), each as of its own block too.
+  const tydroMore = pools.filter((p) => p.platform === 'tydro' && p.key !== TYDRO_KEY);
   // Compound: one as-of per chain, the oldest block read there.
   const cometAt = new Map<number, string>();
   for (const m of compound?.markets ?? []) {
@@ -93,7 +95,10 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
   }
   const all: UnifiedMarket[] = [
     ...(morpho?.markets ?? []).map((m) => fromMorpho(m, morpho!.snapshotAt, morpho!.apiAt)),
-    ...(aave?.reserves ?? []).map((r) => fromTydro(r, tydroAt!)),
+    ...(aave?.reserves ?? [])
+      .filter((r) => r.marketKey === TYDRO_KEY)
+      .map((r) => fromTydro(r, tydroAt!)),
+    ...tydroMore.flatMap((p) => p.reserves.map((r) => fromTydro(r, blockAt(p)))),
     ...(euler?.rows ?? []).map((r) => fromEuler(r, euler!.snapshotAt)),
     ...others.flatMap((p) => p.reserves.map((r) => fromAaveReserve(r, blockAt(p)))),
     ...(compound?.markets ?? []).map(fromComet),
@@ -152,6 +157,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     shown('tydro') && aave && tydroAt
       ? { name: 'Tydro', at: tydroAt, note: 'read on-chain' }
       : null,
+    ...tydroMore
+      .filter((p) => shown(p.platform))
+      .map((p) => ({ name: p.name, at: blockAt(p), note: 'read on-chain' })),
     shown('euler') && euler ? { name: 'Euler', at: euler.snapshotAt, note: 'vault data' } : null,
     ...others
       .filter((p) => shown(p.platform))
@@ -172,7 +180,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     has('morpho') && morpho?.apiAt ? { name: 'Morpho USD prices', at: morpho.apiAt } : null,
     has('tydro') && tydroAt ? { name: 'Tydro', at: tydroAt } : null,
     has('euler') && euler ? { name: 'Euler', at: euler.snapshotAt } : null,
-    ...others
+    ...[...tydroMore, ...others]
       .filter((p) => live.some((m) => m.href.startsWith(`/markets/aave/${p.key}-`)))
       .map((p) => ({ name: p.name, at: blockAt(p) })),
     ...[...cometAt]
@@ -347,6 +355,10 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
                 Reserves, supply, debt, rates, caps and risk parameters are read on-chain on Ink
                 from Tydro&rsquo;s pool at block {aave.market.blockNumber.toLocaleString('en-US')} (
                 {utcStamp(tydroAt!)}). USD values use the pool&rsquo;s own oracle price.
+                {tydroMore.map(
+                  (p) =>
+                    ` ${p.name} is a separate pool, read the same way at block ${p.market.blockNumber.toLocaleString('en-US')}: collateral there backs loans there only.`,
+                )}
               </li>
               <li>
                 Supply and borrow APY are the pool’s variable rates, compounded per second to a

@@ -46,6 +46,12 @@ const FIELD =
  * token, a chain or an amount answers at once; the URL follows through the History API, which keeps
  * it shareable and makes Back work without a request.
  */
+/** A price or a small amount keeps its cents ("$1.08"); from $1,000 whole dollars are enough. */
+const unitUsd = (v: number) =>
+  Math.abs(v) >= 1000
+    ? usd(v, { compact: false })
+    : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v < 0.1 ? 4 : 2 })}`;
+
 export function RoutesExplorer({
   groups,
   routes,
@@ -219,7 +225,7 @@ export function RoutesExplorer({
           </div>
           <p className="px-4 pb-5 text-[13px] text-muted tabular-nums sm:px-5 lg:px-7">
             {price
-              ? `${num(amount ?? 1, 2)} ${asset} ≈ ${usd(amountUsd ?? price.usd, { compact: false })} (${price.source}, as of ${asOfLabel(price.at) || 'date not stated'}). ${amount === null ? 'Enter an amount to see it against each route’s size and room.' : 'Each row sets it against the route’s size and the room it states.'}`
+              ? `${num(amount ?? 1, 2)} ${asset} ≈ ${unitUsd(amountUsd ?? price.usd)} (${price.source}, as of ${asOfLabel(price.at) || 'date not stated'}). ${amount === null ? 'Enter an amount to see it against each route’s size and room.' : 'Each row sets it against the route’s size and the room it states.'}`
               : `We hold no USD price for ${asset}, so an amount is not set against sizes.`}
           </p>
         </Card>

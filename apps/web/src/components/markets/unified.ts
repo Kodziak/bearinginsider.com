@@ -151,17 +151,18 @@ export function tydroStatus(r: AaveReserveRow, flags: string[]): UnifiedMarket['
 
 /**
  * Second line of a reserve row: the borrowing state, or what is borrowed when borrowing is open.
- * On the Aave pools it starts with the pool's name, since one asset sits in several of them.
+ * Where a venue runs several pools it starts with the pool's name, since one asset sits in several of them.
  */
 function reserveSub(r: AaveReserveRow, flags: string[]): string {
   const st = tydroStatus(r, flags);
   const state = st ? st.label : `${usd(r.totalBorrowedUsd)} borrowed`;
-  return r.platform === 'aave' ? `${r.marketName.replace(/^Aave (v3 )?/, '')} · ${state}` : state;
+  const pool = r.marketName.replace(/^(Aave|Tydro) ?(v3 )?/, '');
+  return pool && r.platform !== 'spark' ? `${pool} · ${state}` : state;
 }
 
 /** Where an Aave style reserve was read, for the source line. */
 const reserveVenue = (r: AaveReserveRow) =>
-  r.platform === 'tydro' ? 'Tydro' : `the ${r.marketName} pool on ${chainLabel(r.chainId)}`;
+  r.platform === 'tydro' ? r.marketName : `the ${r.marketName} pool on ${chainLabel(r.chainId)}`;
 
 /** A reserve of any Aave v3 style pool: Tydro, the Aave v3 pools, SparkLend. */
 export function fromAaveReserve(r: AaveReserveRow, blockAt: string): UnifiedMarket {

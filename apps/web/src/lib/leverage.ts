@@ -6,6 +6,7 @@ import {
   aaveEModePairs,
   getAaveMarkets,
   getReserveHistory,
+  TYDRO_KEY,
   type AaveData,
   type AaveReserveRow,
 } from './aave';
@@ -389,7 +390,8 @@ async function aaveCandidates(
   { productAt, hidden, untracked }: Ctx,
 ): Promise<Candidate[]> {
   const out: Candidate[] = [];
-  const tydro = pool.platform === 'tydro';
+  // Tydro's main pool; its Euro pool is read like the Ethereum ones.
+  const tydro = pool.key === TYDRO_KEY;
   // Tydro rows keep the snapshot time they always had; other pools use their own block time.
   const asOf = tydro ? pool.snapshotAt : new Date(pool.market.blockTimestamp * 1000).toISOString();
   const protocolLabel = tydro ? 'Tydro' : pool.name;
@@ -696,8 +698,8 @@ async function loadLeverageData(): Promise<LeverageData> {
     getAaveMarkets(),
     getCompound(),
   ]);
-  const aave = pools.find((p) => p.platform === 'tydro') ?? null;
-  const others = pools.filter((p) => p.platform !== 'tydro');
+  const aave = pools.find((p) => p.key === TYDRO_KEY) ?? null;
+  const others = pools.filter((p) => p.key !== TYDRO_KEY);
   const ctx: Ctx = {
     productAt: productIndex(universe.vaults),
     hidden: { floor: 0, borrowUnknown: 0, unit: 0, loanTracked: 0, disabled: 0, untracked: 0 },

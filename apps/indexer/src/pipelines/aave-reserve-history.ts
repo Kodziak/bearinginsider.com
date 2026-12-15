@@ -1,6 +1,7 @@
 import {
+  AAVE_MARKETS,
   INK_CHAIN_ID,
-  TYDRO_INK,
+  type AaveMarketDef,
   lastBlockAtOrBefore,
   buildReserveSample,
   firstBlockWhere,
@@ -20,6 +21,9 @@ import { Pipeline } from './base';
  * Forward: one sample per UTC hour at the latest block. Backfill: one sample per UTC day at 00:00,
  * newest first, back to the day the pool was deployed, CHUNK_DAYS per run. The deployment block
  * and the backfill cursor live in pipeline_state.metadata so a restart resumes where it stopped.
+ *
+ * Samples are keyed by chain and asset, so every Tydro pool is sampled as long as no asset sits in
+ * two of them; `store` refuses a batch where one does.
  */
 const CHAIN_ID = INK_CHAIN_ID;
 const CHUNK_DAYS = 30;
@@ -28,11 +32,18 @@ const RUN_BUDGET_MS = 45_000;
 const DAY_S = 86_400;
 const INK_BLOCK_SEC = 1;
 
-interface Meta {
+const TYDRO_POOLS = AAVE_MARKETS.filter((m) => m.protocol === 'tydro');
+
+interface Cursor {
   deployBlock?: number;
   /** Unix seconds (UTC midnight) of the next backfill day to sample, going backwards. */
   backfillNext?: number;
   backfillDone?: boolean;
+}
+
+/** The main pool's cursor sits at the top level (as stored since launch), the others under `pools`. */
+interface Meta extends Cursor {
+  pools?: Record<string, Cursor>;
 }
 
 interface Row {
@@ -74,7 +85,9 @@ export class AaveReserveHistoryPipeline extends Pipeline {
     const latest = latestRow?.latest;
     const latestTs = latest ? new Date(latest).getTime() / 1000 : 0;
     if (latestTs < hour) {
-      const rows = await this.sample(client, head.number, hour);
+      const rows: Row[] = [];
+      for (const pool of TYDRO_POOLS)
+        rows.push(...(await this.sample(client, head.number, hour, pool)));
       await this.store(rows);
       this.logger.info(
         { pipeline: this.name, hour: new Date(hour * 1000).toISOString(), reserves: rows.length },
@@ -82,22 +95,40 @@ export class AaveReserveHistoryPipeline extends Pipeline {
       );
     }
 
-    if (!meta.backfillDone) await this.backfill(client, meta, head.number, headTs);
-    this.backfillPending = !meta.backfillDone;
+    this.backfillPending = false;
+    for (const pool of TYDRO_POOLS) {
+      const main = pool === TYDRO_POOLS[0];
+      const cursor = main ? meta : { ...meta.pools?.[pool.key] };
+      const save = main
+        ? (patch: Cursor) => this.saveMeta(patch)
+        : async (patch: Cursor) => {
+            // The merge in saveMeta is one level deep, so the whole `pools` object is written.
+            meta.pools = { ...meta.pools, [pool.key]: { ...cursor, ...patch } };
+            await this.saveMeta({ pools: meta.pools });
+          };
+      if (!cursor.backfillDone)
+        await this.backfill(client, pool, cursor, save, head.number, headTs);
+      if (!cursor.backfillDone) this.backfillPending = true;
+    }
     this.logger.debug({ pipeline: this.name, rpcRequests: counter.rpc }, 'cycle requests');
   }
 
   private async backfill(
     client: PublicClient,
-    meta: Meta,
+    pool: AaveMarketDef,
+    meta: Cursor,
+    save: (patch: Cursor) => Promise<void>,
     headBlock: bigint,
     headTs: number,
   ): Promise<void> {
     const started = Date.now();
     if (meta.deployBlock === undefined) {
-      meta.deployBlock = Number(await findDeployBlock(client, headBlock));
-      await this.saveMeta({ deployBlock: meta.deployBlock });
-      this.logger.info({ pipeline: this.name, deployBlock: meta.deployBlock }, 'pool deploy found');
+      meta.deployBlock = Number(await findDeployBlock(client, headBlock, pool.pool as Address));
+      await save({ deployBlock: meta.deployBlock });
+      this.logger.info(
+        { pipeline: this.name, pool: pool.key, deployBlock: meta.deployBlock },
+        'pool deploy found',
+      );
     }
     const deployBlock = BigInt(meta.deployBlock);
     const deployTs = Number((await client.getBlock({ blockNumber: deployBlock })).timestamp);
@@ -105,10 +136,14 @@ export class AaveReserveHistoryPipeline extends Pipeline {
 
     if (meta.backfillNext === undefined) {
       // First run: resume below the oldest stored sample, else from yesterday.
-      const [oldestRow] = await this.db
-        .select({ oldest: min(aaveReserveSamples.hour) })
-        .from(aaveReserveSamples)
-        .where(eq(aaveReserveSamples.chainId, CHAIN_ID));
+      // Only the main pool has samples from before its cursor was stored.
+      const [oldestRow] =
+        pool === TYDRO_POOLS[0]
+          ? await this.db
+              .select({ oldest: min(aaveReserveSamples.hour) })
+              .from(aaveReserveSamples)
+              .where(eq(aaveReserveSamples.chainId, CHAIN_ID))
+          : [];
       const oldest = oldestRow?.oldest;
       const oldestTs: number = oldest ? new Date(oldest).getTime() / 1000 : headTs;
       const oldestDay = floorToDay(oldestTs);
@@ -136,7 +171,7 @@ export class AaveReserveHistoryPipeline extends Pipeline {
             );
       guess = block - BigInt(DAY_S / INK_BLOCK_SEC);
       try {
-        const rows = await this.sample(client, block, day);
+        const rows = await this.sample(client, block, day, pool);
         await this.store(rows);
         stored += rows.length;
       } catch (err) {
@@ -150,15 +185,16 @@ export class AaveReserveHistoryPipeline extends Pipeline {
       }
       meta.backfillNext = day - DAY_S;
       done += 1;
-      await this.saveMeta({ backfillNext: meta.backfillNext });
+      await save({ backfillNext: meta.backfillNext });
     }
     if (meta.backfillNext < firstDay) {
       meta.backfillDone = true;
-      await this.saveMeta({ backfillDone: true });
+      await save({ backfillDone: true });
     }
     this.logger.info(
       {
         pipeline: this.name,
+        pool: pool.key,
         days: done,
         rows: stored,
         next: new Date(meta.backfillNext * 1000).toISOString().slice(0, 10),
@@ -173,8 +209,13 @@ export class AaveReserveHistoryPipeline extends Pipeline {
    * that block, so a reserve listed later simply has no row. An empty list (pool not set up yet)
    * yields no rows.
    */
-  async sample(client: PublicClient, block: bigint, hourTs: number): Promise<Row[]> {
-    const provider = TYDRO_INK.addressesProvider as Address;
+  async sample(
+    client: PublicClient,
+    block: bigint,
+    hourTs: number,
+    pool: AaveMarketDef,
+  ): Promise<Row[]> {
+    const provider = pool.addressesProvider as Address;
     const [dpRes, oracleRes] = await client.multicall({
       contracts: [
         { address: provider, abi: providerAbi, functionName: 'getPoolDataProvider' },
@@ -253,6 +294,10 @@ export class AaveReserveHistoryPipeline extends Pipeline {
 
   private async store(rows: Row[]): Promise<void> {
     if (rows.length === 0) return;
+    if (new Set(rows.map((r) => r.asset)).size !== rows.length)
+      throw new Error(
+        'aave-reserve-history: one asset in two Tydro pools, samples need a pool key',
+      );
     await this.db.insert(aaveReserveSamples).values(rows).onConflictDoNothing();
   }
 
@@ -277,12 +322,16 @@ export class AaveReserveHistoryPipeline extends Pipeline {
   }
 }
 
-/** First block at which the Tydro pool proxy has code (binary search on eth_getCode). */
-export async function findDeployBlock(client: PublicClient, head: bigint): Promise<bigint> {
+/** First block at which a pool proxy has code (binary search on eth_getCode). */
+export async function findDeployBlock(
+  client: PublicClient,
+  head: bigint,
+  pool: Address,
+): Promise<bigint> {
   return firstBlockWhere(
     async (n) => {
       const code = await client.getCode({
-        address: TYDRO_INK.pool as Address,
+        address: pool,
         blockNumber: n,
       });
       return !!code && code !== '0x';

@@ -664,8 +664,9 @@ export function tvlChange30d(
 export function trackedTvl(u: Universe): { total: number; products: number; tydro: number } {
   // `products` is vault TVL; `tydro` is lending-market supply. The Overview shows them apart.
   const products = totals(u).tvl;
-  const tydro =
-    u.aave?.snapshot.markets.find((m) => m.chainId === INK_CHAIN_ID)?.totalSuppliedUsd ?? 0;
+  const tydro = (u.aave?.snapshot.markets ?? [])
+    .filter((m) => m.protocol === 'tydro')
+    .reduce((n, m) => n + m.totalSuppliedUsd, 0);
   return { total: products + tydro, products, tydro };
 }
 
@@ -694,7 +695,7 @@ export function lendingSupply(
   for (const m of u.aave?.snapshot.markets ?? []) {
     const tydro = m.protocol === 'tydro';
     parts.push({
-      name: tydro ? 'Tydro' : (m.name ?? m.protocol),
+      name: m.name ?? (tydro ? 'Tydro' : m.protocol),
       chainId: m.chainId,
       suppliedUsd: m.totalSuppliedUsd,
       asOf: tydro ? u.aave!.fetchedAt : new Date(m.blockTimestamp * 1000).toISOString(),

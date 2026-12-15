@@ -45,7 +45,6 @@ export function morphoMarketUrl(chainId: number, marketId: string): string {
 }
 
 /** Tydro has no reserve deep link we have verified, so this is the app. */
-export const tydroAppUrl = () => 'https://app.tydro.com';
 
 /** Provider mark (our own logo, never invented) with initials as the fallback. */
 export function PlatformMark({ platform, size = 16 }: { platform: Platform; size?: 16 | 20 }) {

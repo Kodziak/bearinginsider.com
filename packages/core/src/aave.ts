@@ -73,6 +73,20 @@ export const AAVE_MARKETS: readonly AaveMarketDef[] = [
     checkedAt: '2026-12-15',
     appUrl: 'https://app.tydro.com',
   },
+  // Tydro's second pool, "Euro" in its app, run with Bitwise: EURC lent against PST, sUSDai and
+  // mGLOeuro. Addresses from the market config in the app's bundle (app.tydro.com), checked
+  // on-chain: the addresses provider returns this pool and market id.
+  {
+    key: 'tydro-euro',
+    protocol: 'tydro',
+    name: 'Tydro Euro',
+    chainId: INK_CHAIN_ID,
+    addressesProvider: '0x971E5b3cD02E6cCB5C0F4dA3D165aC1d979499b8',
+    pool: '0xBfF9343Df8680Fa4B7a04a3F0265965a5fEb60c4',
+    marketId: 'Aave V3 Ink Whitelabel Bitwise Market',
+    checkedAt: '2026-12-16',
+    appUrl: 'https://app.tydro.com/markets/?marketName=bitwise_ink_v3',
+  },
   {
     key: 'aave-core',
     protocol: 'aave',

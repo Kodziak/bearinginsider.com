@@ -214,7 +214,7 @@ const OPS: Op[] = [
     tag: 'Markets',
     summary: 'One market',
     description:
-      'A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.',
+      'A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address, or tydro-euro-asset address in the Euro pool). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.',
     pathParams: [marketIdParam('Market id from /markets.')],
     response: R.MarketResponse,
     notFound: true,

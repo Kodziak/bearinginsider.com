@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * One market
-         * @description A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.
+         * @description A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address, or tydro-euro-asset address in the Euro pool). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.
          */
         get: operations["getMarket"];
         put?: never;
@@ -1416,7 +1416,7 @@ export interface components {
         };
         MorphoMarket: {
             /**
-             * @description Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro). Use it in /markets/{id}.
+             * @description Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.
              * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
              */
             id: string;
@@ -1502,7 +1502,7 @@ export interface components {
         };
         TydroReserve: {
             /**
-             * @description Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro). Use it in /markets/{id}.
+             * @description Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.
              * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
              */
             id: string;

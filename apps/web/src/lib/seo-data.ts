@@ -132,13 +132,14 @@ export async function getReserveSeo(id: string): Promise<ReserveSeo | null> {
       snapshotAt: new Date(hit.data.market.blockTimestamp * 1000).toISOString(),
     };
   }
+  const pool = hit.data.name;
   const title =
     [
-      `${r.symbol} on Tydro (Ink): supply and borrow rates`,
-      `${r.symbol} on Tydro: supply and borrow rates`,
-    ].find((t) => t.length <= TITLE_MAX) ?? clip(`${r.symbol} reserve on Tydro`, TITLE_MAX);
+      `${r.symbol} on ${pool} (Ink): supply and borrow rates`,
+      `${r.symbol} on ${pool}: supply and borrow rates`,
+    ].find((t) => t.length <= TITLE_MAX) ?? clip(`${r.symbol} reserve on ${pool}`, TITLE_MAX);
   const bits = [
-    `${r.symbol} reserve on Tydro, an Aave v3 market on Ink.`,
+    `${r.symbol} reserve on ${pool}, an Aave v3 market on Ink.`,
     `Supply APY ${pct(r.supplyApy)}, borrow APY ${pct(r.borrowApy)}.`,
     r.totalSuppliedUsd ? `${usd(r.totalSuppliedUsd)} supplied.` : null,
     'Utilization, liquidity and risk parameters.',

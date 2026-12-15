@@ -785,7 +785,7 @@ async function readMarket(
 }
 
 /**
- * Tydro (with the Avant products) and every other pool in AAVE_MARKETS, each at its own pinned
+ * Tydro's main pool (with the Avant products) and every other pool in AAVE_MARKETS, each at its own pinned
  * block. Tydro failing throws (Avant is priced from it). Another pool failing is logged, recorded
  * in `failed` and carried forward from `previous` when that snapshot has it.
  */
@@ -823,7 +823,9 @@ export async function collectAaveSnapshot(
       const read = readerFor(def.chainId, counter, log);
       const head = await read((c) => c.getBlockNumber());
       const pinned = await read((c) => c.getBlock({ blockNumber: head - PIN_LAG }));
-      const m = await readMarket(def, read, pinned.number, pinned.timestamp, null, warn);
+      // The Merkl campaigns read above are Tydro's on Ink, matched by token; its pools share none.
+      const inc = def.protocol === 'tydro' ? incentives : null;
+      const m = await readMarket(def, read, pinned.number, pinned.timestamp, inc, warn);
       const parsed = aaveMarketSchema.safeParse(m);
       if (!parsed.success) {
         throw new Error(`failed validation: ${JSON.stringify(parsed.error.issues.slice(0, 2))}`);

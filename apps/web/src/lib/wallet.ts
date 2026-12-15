@@ -3,7 +3,7 @@ import { CHAINS, XSTOCK_CHAINS } from '@bearing/chains';
 import { nestVaultSlug, type ExitTerm } from '@bearing/core';
 import { PRODUCTS } from '@bearing/registry';
 import { sql } from 'drizzle-orm';
-import { getAave, reserveId, type AaveReserveRow } from './aave';
+import { getAave, TYDRO_KEY, type AaveReserveRow } from './aave';
 import { oldest } from './as-of';
 import {
   denominationOfAsset as denominationOf,
@@ -683,10 +683,13 @@ export async function getWallet(
           ...base,
           key,
           slug: null,
-          name: `${r.symbol} supplied`,
+          name:
+            r.marketKey === TYDRO_KEY
+              ? `${r.symbol} supplied`
+              : `${r.symbol} supplied, ${r.marketName}`,
           logo: tokenLogo(chainId, r.asset),
           provider: 'tydro',
-          href: `/markets/aave/${reserveId(chainId, r.asset)}`,
+          href: `/markets/aave/${r.id}`,
           category: 'lending',
           denomination: denominationOf(r.symbol),
           curator: null,

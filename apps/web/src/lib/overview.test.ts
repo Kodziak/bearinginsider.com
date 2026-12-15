@@ -166,7 +166,9 @@ describe('breakdown', () => {
       }),
       v({ slug: 'g', tvlUsd: 20_000, provider: 'upshift', category: 'other', chains: [8453] }),
     ],
-    aave: { snapshot: { markets: [{ chainId: 57073, totalSuppliedUsd: 9_000_000 }] } },
+    aave: {
+      snapshot: { markets: [{ protocol: 'tydro', chainId: 57073, totalSuppliedUsd: 9_000_000 }] },
+    },
   } as unknown as Universe;
 
   test('every breakdown adds up to the header TVL and product count', () => {

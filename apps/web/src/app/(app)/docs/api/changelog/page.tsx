@@ -33,6 +33,20 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Tydro’s Euro pool
+            <time dateTime="2026-12-16" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-16')}
+            </time>
+          </h2>
+          <P>
+            <Mono>/api/v1/markets</Mono> now lists the reserves of Tydro&apos;s second pool, Euro
+            (EURC, PST, sUSDai and mGLOeuro), and the overview totals include them. Their ids start
+            with the pool: <Mono>tydro-euro-</Mono> and the asset address. Ids of the Core pool stay{' '}
+            <Mono>chainId:assetAddress</Mono>. No field was added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Seven new providers
             <time dateTime="2026-12-15" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-15')}

@@ -132,10 +132,12 @@ export function ReserveTable({
                         />
                       </span>
                       <span className="flex flex-wrap gap-x-3 text-[13px] text-muted tabular-nums">
+                        {r.id.startsWith(r.marketKey) ? <span>{r.marketName} pool</span> : null}
                         <span className="@min-[700px]:hidden">
                           Utilization {pct(r.utilization, 1)}
                         </span>
-                        <span className="@min-[800px]:hidden">
+                        {/* An e-mode's label is one long word, so it may break anywhere. */}
+                        <span className="wrap-anywhere @min-[800px]:hidden">
                           LTV {pct(r.ltv, 0)}
                           {em ? ` (${eModeLtvText(em)})` : ''}
                         </span>

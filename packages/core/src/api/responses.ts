@@ -553,7 +553,7 @@ const MarketToken = z.object({
 
 const marketCommon = {
   id: str(
-    'Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro). Use it in /markets/{id}.',
+    'Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.',
     '1:0x0000000000000000000000000000000000000000000000000000000000000000',
   ),
   chainId,

@@ -1,8 +1,9 @@
 import 'server-only';
-import { getAave } from './aave';
+import { getAaveMarkets } from './aave';
 import { oldest } from './as-of';
 import { LOOP_LEVERAGE, type Family, type Route } from './asset-routes';
 import { figures, fmtX, NO_LIQUIDITY_USD } from '@/components/leverage/figures';
+import { getCompound } from './compound';
 import { denominationOfAsset, getUniverse, type VaultSummary } from './data';
 import { apyMethodOf, EXIT_LABEL } from './filters';
 import { TVL_FLOOR_USD } from './floor';
@@ -30,7 +31,9 @@ const DOLLAR_TOKENS = new Set(['USD₮0', 'pUSD', 'CASH']);
  *    `asset`, Accountable `assetSymbol`, Avant `assetSymbol`, Nest `depositAssets`, Upshift
  *    `depositSymbol` on Solana, Stellar and Sui). Midas and Upshift EVM vaults state none, so they
  *    are counted, not matched by their unit.
- *  - Lending markets: Morpho markets by loan token, Tydro reserves, Euler lending vaults by asset.
+ *  - Lending markets: Morpho markets by loan token, the reserves of every Aave v3 style pool we read
+ *    (Tydro, Aave on Ethereum, SparkLend), Compound v3 markets by base asset, Euler lending vaults.
+ *    A reserve that is only collateral (not lent, so it pays nothing) is no place to supply to.
  *  - Loops: leveraged-yield pairings whose loan token is the asset and whose collateral product
  *    takes that same asset as its deposit.
  */
@@ -44,7 +47,7 @@ export interface RoutesData {
   /** Products left out of the vault routes because our data states no deposit asset. */
   noDepositAsset: { count: number; providers: string[] };
   /** Vaults left out: closed or paused, or under the TVL floor. */
-  hidden: { closed: number; floor: number; smallMarkets: number };
+  hidden: { closed: number; floor: number; smallMarkets: number; collateralOnly: number };
   now: number;
 }
 
@@ -115,15 +118,16 @@ const unrankedOf = (v: VaultSummary): string | null =>
       : 'left out of rankings, see the product page';
 
 async function load(): Promise<RoutesData> {
-  const [u, morpho, aave, lev] = await Promise.all([
+  const [u, morpho, pools, compound, lev] = await Promise.all([
     getUniverse(),
     getMorpho().catch(() => null),
-    getAave(),
+    getAaveMarkets(),
+    getCompound(),
     getLeverageData().catch(() => null),
   ]);
   const terms = await getTerms(u).catch(() => ({}) as Awaited<ReturnType<typeof getTerms>>);
   const routes: Route[] = [];
-  const hidden = { closed: 0, floor: 0, smallMarkets: 0 };
+  const hidden = { closed: 0, floor: 0, smallMarkets: 0, collateralOnly: 0 };
   const noDeposit = new Map<string, number>();
   // Marks are looked up by contract address (symbols collide); the largest route's token wins.
   const marks = new Map<string, { src: string; size: number }>();
@@ -252,42 +256,91 @@ async function load(): Promise<RoutesData> {
     });
   }
 
-  for (const r of aave?.reserves ?? []) {
-    if (r.small) {
-      hidden.smallMarkets += 1;
-      continue;
+  const blockTime = (seconds: number) => new Date(seconds * 1000).toISOString();
+  for (const pool of pools) {
+    const tydro = pool.platform === 'tydro';
+    for (const r of pool.reserves) {
+      if (!r.isActive || r.isFrozen || r.isPaused) {
+        hidden.closed += 1;
+        continue;
+      }
+      if (r.small) {
+        hidden.smallMarkets += 1;
+        continue;
+      }
+      if (!r.borrowingEnabled && !(r.supplyApy > 0)) {
+        hidden.collateralOnly += 1;
+        continue;
+      }
+      mark(r.symbol, r.chainId, r.asset, r.totalSuppliedUsd);
+      const room =
+        r.supplyCap !== null && r.priceUsd !== null
+          ? Math.max(0, (r.supplyCap - r.totalSupplied) * r.priceUsd)
+          : null;
+      routes.push({
+        kind: 'supply',
+        id: `reserve:${r.id}`,
+        asset: r.symbol,
+        name: `${r.symbol} on ${pool.name}`,
+        detail: tydro
+          ? `${pool.name} (Aave v3 on Ink) reserve`
+          : `${pool.name} reserve${pool.platform === 'spark' ? ' (Aave v3 fork)' : ''}`,
+        href: `/markets/aave/${r.id}`,
+        logo: tokenLogo(r.chainId, r.asset),
+        chainId: r.chainId,
+        apy: r.supplyApy,
+        apyLabel: NET_APY_METHOD_LABEL.spot,
+        unranked: null,
+        apyNote: 'Variable supply rate now, without incentives. Not a trailing average.',
+        exit: {
+          label: 'Up to pool liquidity',
+          basis: `Supplied and not borrowed: ${Math.round(r.liquidityUsd).toLocaleString('en-US')} USD`,
+        },
+        tvlUsd: r.totalSuppliedUsd,
+        roomUsd: room,
+        roomLabel: room === null ? null : 'Room under the supply cap',
+        source: `${pool.name} reserve reads, on-chain`,
+        asOf: blockTime(pool.market.blockTimestamp),
+      });
     }
-    if (!r.isActive || r.isFrozen || r.isPaused) {
+  }
+
+  for (const m of compound?.markets ?? []) {
+    if (m.paused?.supply) {
       hidden.closed += 1;
       continue;
     }
-    mark(r.symbol, r.chainId, r.asset, r.totalSuppliedUsd);
-    const room =
-      r.supplyCap !== null && r.priceUsd !== null
-        ? Math.max(0, (r.supplyCap - r.totalSupplied) * r.priceUsd)
-        : null;
+    if (m.small) {
+      hidden.smallMarkets += 1;
+      continue;
+    }
+    mark(m.base.symbol, m.chainId, m.base.address, m.totalSuppliedUsd);
     routes.push({
       kind: 'supply',
-      id: `tydro:${r.id}`,
-      asset: r.symbol,
-      name: `${r.symbol} on Tydro`,
-      detail: 'Tydro (Aave v3 on Ink) reserve',
-      href: `/markets/aave/${r.id}`,
-      logo: tokenLogo(r.chainId, r.asset),
-      chainId: r.chainId,
-      apy: r.supplyApy,
+      id: `compound:${m.id}`,
+      asset: m.base.symbol,
+      name: `${m.label} on Compound v3`,
+      detail: 'Compound v3 market, base asset',
+      href: `/markets/compound/${m.id}`,
+      logo: tokenLogo(m.chainId, m.base.address),
+      chainId: m.chainId,
+      apy: m.supplyApy,
       apyLabel: NET_APY_METHOD_LABEL.spot,
       unranked: null,
-      apyNote: 'Variable supply rate now, without incentives. Not a trailing average.',
+      apyNote:
+        'Supply rate now, compounded per second, without COMP rewards. Not a trailing average.',
       exit: {
-        label: 'Up to pool liquidity',
-        basis: `Supplied and not borrowed: ${Math.round(r.liquidityUsd).toLocaleString('en-US')} USD`,
+        label: 'Up to market liquidity',
+        basis:
+          m.liquidityUsd === null
+            ? null
+            : `Supplied and not borrowed: ${Math.round(m.liquidityUsd).toLocaleString('en-US')} USD`,
       },
-      tvlUsd: r.totalSuppliedUsd,
-      roomUsd: room,
-      roomLabel: room === null ? null : 'Room under the supply cap',
-      source: 'Tydro reserve reads (Aave v3 pool)',
-      asOf: aave?.snapshotAt ?? null,
+      tvlUsd: m.totalSuppliedUsd,
+      roomUsd: null,
+      roomLabel: null,
+      source: 'Compound v3 contract reads, on-chain',
+      asOf: blockTime(m.blockTimestamp),
     });
   }
 
@@ -327,14 +380,15 @@ async function load(): Promise<RoutesData> {
     });
   }
 
-  // Prices: loan tokens of Morpho markets, Tydro oracle prices, Morpho vault assets.
+  // Prices: the Aave pools' oracles (Tydro first), loan tokens of Morpho markets, Morpho vault assets.
   const prices: RoutesData['prices'] = {};
   const put = (symbol: string, usd: number | null, at: string | null, source: string) => {
     if (usd === null || !(usd > 0) || prices[symbol]) return;
     prices[symbol] = { usd, at, source };
   };
-  for (const r of aave?.reserves ?? [])
-    put(r.symbol, r.priceUsd, aave?.snapshotAt ?? null, 'Aave oracle (Tydro)');
+  for (const p of pools)
+    for (const r of p.reserves)
+      put(r.symbol, r.priceUsd, blockTime(p.market.blockTimestamp), `Aave oracle (${p.name})`);
   for (const m of morpho?.markets ?? [])
     put(
       m.loan.symbol,

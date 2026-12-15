@@ -241,13 +241,13 @@ export const PROVIDERS: Record<
     role: 'Lending market (Aave v3 fork)',
     url: 'https://app.tydro.com',
     about:
-      'A whitelabel Aave v3 market on Ink. Lenders supply assets and borrowers draw against collateral at variable rates set by each reserve’s rate model. Tydro also lists the Avant Earn products. It has no vaults of its own, so it appears under Lending markets rather than Vaults.',
+      'Whitelabel Aave v3 markets on Ink: the Core pool and the Euro pool, which lends EURC. Each pool has its own reserves and parameters. Lenders supply assets and borrowers draw against collateral at variable rates set by each reserve’s rate model. Tydro also lists the Avant Earn products. It has no vaults of its own, so it appears under Lending markets rather than Vaults.',
     dataSources: [
-      'Reserves, rates, caps, risk parameters and prices: read on-chain on Ink at one block (PoolDataProvider and the Aave oracle), hourly',
+      'Reserves, rates, caps, risk parameters and prices: read on-chain on Ink, each pool at one block (PoolDataProvider and the Aave oracle), hourly',
       'Rate model: each reserve’s interest rate strategy contract (optimal utilization, base rate, slopes), read on-chain',
       'Incentives: live campaign APR per reserve from the Merkl API (api.merkl.xyz), shown beside the APY and never added to it',
       'Points: Merkl points campaigns (points a day and the TVL Merkl counts as eligible), shown apart; the implied APY appears only for a valuation the reader enters',
-      'Contract addresses (Pool, PoolDataProvider, oracle): Tydro’s Aave v3 deployment on Ink, linked on every reserve page',
+      'Contract addresses (Pool, PoolDataProvider, oracle): Tydro’s Aave v3 deployments on Ink, linked on every reserve page',
     ],
   },
 };

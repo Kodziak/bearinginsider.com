@@ -18,12 +18,7 @@ import {
   reserveNotes,
   utcStamp,
 } from '@/components/markets/format';
-import {
-  PLATFORM_SHORT,
-  PlatformLabel,
-  PlatformMark,
-  tydroAppUrl,
-} from '@/components/markets/platform';
+import { PLATFORM_SHORT, PlatformLabel, PlatformMark } from '@/components/markets/platform';
 import { ListLink } from '@/components/list-return';
 import { BUTTON_SECONDARY } from '@/components/page-header';
 import { ReserveHistory } from '@/components/markets/reserve-history';
@@ -39,6 +34,7 @@ import {
   getAaveMarkets,
   getReserve,
   getReserveHistory,
+  TYDRO_KEY,
   type AaveReserveRow,
 } from '@/lib/aave';
 import { getCompound } from '@/lib/compound';
@@ -146,9 +142,9 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
   const old = isOld(blockAt, u.now);
   const tydro = r.platform === 'tydro';
   // "Tydro", "Aave v3 Core", "SparkLend": the pool this reserve sits in, in running text.
-  const venue = tydro ? 'Tydro' : data.name;
+  const venue = data.name;
   const venueHref = `/markets?venue=${r.platform}`;
-  const appUrl = tydro ? tydroAppUrl() : data.appUrl;
+  const appUrl = data.appUrl;
   // We store reserve history for Tydro only (aave_reserve_samples has no market column yet).
   const hasHistory = tydro || history.length > 0;
   const same = (a: string) => a.toLowerCase() === r.asset.toLowerCase();
@@ -241,7 +237,9 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-muted sm:text-[16px]">
               <PlatformLabel platform={r.platform} className="text-ink" />
-              {r.platform === 'aave' ? <span className="text-ink">{data.name}</span> : null}
+              {r.platform === 'aave' || data.key === 'tydro-euro' ? (
+                <span className="text-ink">{data.name}</span>
+              ) : null}
               <span>{chainLabel(r.chainId)}</span>
               {product ? (
                 <Link
@@ -342,8 +340,7 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             ({ageText(blockAt, u.now)}
             {old ? ', not refreshed since' : ''})
           </span>
-          . Source: read on-chain from {tydro ? 'Tydro' : data.name}&apos;s pool. Rates exclude
-          incentives.
+          . Source: read on-chain from {data.name}&apos;s pool. Rates exclude incentives.
           {data.carried ? (
             <span className="text-stale">
               {' '}
@@ -423,7 +420,7 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
           <CardHeader
             title="E-mode categories"
             subtitle={
-              tydro
+              data.key === TYDRO_KEY
                 ? 'Tydro sets the base LTV to 0 and enables collateral and borrowing per category, read on-chain from the Tydro pool'
                 : `Categories that raise the LTV for correlated assets, read on-chain from the ${data.name} pool`
             }

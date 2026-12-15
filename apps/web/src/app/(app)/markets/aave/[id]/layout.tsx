@@ -37,7 +37,7 @@ async function Head({ id }: { id: string }) {
   if (!s || !hit) return null;
   const tydro = hit.reserve.platform === 'tydro';
   // "Tydro (Ink)", "Aave v3 Core (Ethereum)": the pool and its chain.
-  const venue = tydro ? 'Tydro' : hit.data.name;
+  const venue = hit.data.name;
   const chain = chainLabel(hit.reserve.chainId);
   return (
     <>
@@ -56,7 +56,7 @@ async function Head({ id }: { id: string }) {
               description: s.description,
               url: absolute(`/markets/aave/${id}`),
               creator: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
-              isBasedOn: tydro ? 'Tydro (Aave v3 on Ink)' : `${venue} on ${chain}`,
+              isBasedOn: tydro ? `${venue} (Aave v3 on Ink)` : `${venue} on ${chain}`,
               keywords: [venue, 'Aave v3', chain, s.symbol, 'lending market'],
               isAccessibleForFree: true,
               dateModified: s.snapshotAt,

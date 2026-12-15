@@ -236,7 +236,8 @@ async function tydroSeries(u: Universe): Promise<DayPoint[]> {
       and price_usd is not null
     group by 1 order by 1`);
   const points = r.map((x) => ({ day: Number(x.d) * DAY, usd: Number(x.usd) }));
-  const live = u.aave?.snapshot.markets.find((m) => m.chainId === INK_CHAIN_ID)?.totalSuppliedUsd;
+  const pools = (u.aave?.snapshot.markets ?? []).filter((m) => m.protocol === 'tydro');
+  const live = pools.length ? pools.reduce((n, m) => n + m.totalSuppliedUsd, 0) : undefined;
   return live === undefined || points.length === 0 ? points : withToday(points, dayOf(u.now), live);
 }
 
