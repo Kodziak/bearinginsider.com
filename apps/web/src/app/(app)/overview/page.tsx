@@ -7,6 +7,9 @@ import { KpiStrip } from '@/components/overview/kpi-strip';
 import { isDimension, League } from '@/components/overview/league';
 import { YieldLandscape } from '@/components/overview/yield-landscape';
 import { RecentChanges } from '@/components/overview/recent-changes';
+import { Bone, LoadingCard } from '@/components/skeleton';
+import { assetOptions, routeHref } from '@/lib/asset-routes';
+import { familyOf, getRoutes } from '@/lib/routes';
 import { PageHeader } from '@/components/page-header';
 import {
   CategorySkeleton,
@@ -89,6 +92,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['se
           lean
         />
       </Card>
+      <Suspense fallback={<StartFromAssetSkeleton />}>
+        <StartFromAsset />
+      </Suspense>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <HighestApy u={u} />
         <RecentChanges />
@@ -110,6 +116,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['se
         <span>More</span>
         {(
           [
+            ['/routes', 'Routes by asset'],
             ['/markets', 'Lending markets'],
             ['/equities', 'Tokenized equities'],
             ['/leveraged-yield', 'Leveraged yield'],
@@ -178,5 +185,59 @@ async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
         note={`Median 30-day APY of ${scale.products} of the ${scale.aboveFloor} products above ${usd(TVL_FLOOR_USD)}${notDrawn ? `; ${notDrawn} more with a 30-day APY are in categories not drawn` : ''}, ${scale.aboveFloor - scale.withApy} have none. As of ${asOf}, the oldest window end. 3M T-bill: US Treasury, ${asOfLabel(tbill.date)}.`}
       />
     </Card>
+  );
+}
+
+/** How many tokens the strip offers; the rest are one tap away on /routes. */
+const START_ASSETS = 7;
+
+const START_ROW =
+  'flex flex-col gap-3 p-4 sm:p-5 lg:px-7 xl:flex-row xl:items-center xl:justify-between xl:gap-6';
+
+/** Entry by what the reader holds: the tokens with the most routes, each opening its own list. */
+async function StartFromAsset() {
+  const data = await getRoutes().catch(() => null);
+  const assets = data
+    ? assetOptions(data.routes, familyOf)
+        .flatMap((g) => g.assets)
+        .toSorted((a, b) => b.routes - a.routes || b.tvlUsd - a.tvlUsd)
+        .slice(0, START_ASSETS)
+    : [];
+  if (assets.length === 0) return null;
+  const link =
+    'inline-flex min-h-11 items-center gap-1.5 rounded-full border border-rule px-4 text-[14px] text-ink hover:border-s3';
+  return (
+    <Card className={START_ROW}>
+      <div className="shrink-0">
+        <h2 className="text-[17px] font-medium text-ink">Start from an asset you hold</h2>
+        <p className="text-[13px] text-muted">Vaults, lending markets and loops that take it</p>
+      </div>
+      <ul className="flex flex-wrap gap-2">
+        {assets.map((a) => (
+          <li key={a.symbol}>
+            <Link href={routeHref({ asset: a.symbol })} className={link}>
+              {a.symbol}
+              <span className="text-muted tabular-nums">{a.routes}</span>
+            </Link>
+          </li>
+        ))}
+        <li>
+          <Link href="/routes" className={link}>
+            All tokens
+          </Link>
+        </li>
+      </ul>
+    </Card>
+  );
+}
+
+function StartFromAssetSkeleton() {
+  return (
+    <LoadingCard label="Loading assets">
+      <div className="flex min-h-[238px] flex-col justify-center gap-3 p-4 sm:min-h-[150px] sm:p-5 lg:px-7 xl:min-h-[84px]">
+        <Bone className="h-4 w-52" />
+        <Bone className="h-3 w-64 max-w-full" />
+      </div>
+    </LoadingCard>
   );
 }

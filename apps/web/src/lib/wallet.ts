@@ -1,24 +1,39 @@
 import 'server-only';
-import { CHAINS } from '@bearing/chains';
+import { CHAINS, XSTOCK_CHAINS } from '@bearing/chains';
+import { nestVaultSlug, type ExitTerm } from '@bearing/core';
 import { PRODUCTS } from '@bearing/registry';
 import { sql } from 'drizzle-orm';
-import { getAave, reserveId } from './aave';
-import { getUniverse, type ApySource, type VaultSummary } from './data';
+import { getAave, reserveId, type AaveReserveRow } from './aave';
+import { oldest } from './as-of';
+import {
+  denominationOfAsset as denominationOf,
+  getUniverse,
+  UNALLOCATED_ID,
+  type ApySource,
+  type VaultSummary,
+} from './data';
 import { getDb } from './db';
+import { EXIT_LABEL, apyMethodOf, type TermsBySlug } from './filters';
+import { statedApy, type NetApyMethod } from './house-apy';
 import { productLogo, tokenLogo } from './logos';
+import { getMorpho } from './morpho';
+import { CALLDATA, decodeAggregate3, encodeAggregate3, MULTICALL3 } from './multicall';
+import { getTerms } from './terms';
+import { UPSHIFT_SHARE_TOKEN } from './upshift-share-tokens';
+import { productKey, type ExposureInput } from './wallet-exposure';
 
 /**
  * Read-only address view: what one EVM address holds in the products BearingInsider tracks.
  *
  * Two sources, both facts:
- *  1. Indexed share tokens (Midas, Accountable, Avant): Transfer logs in raw_logs, one query.
- *  2. Morpho vault shares, Lagoon and Euler vault shares, Tydro aTokens: not indexed, so one
- *     Multicall3 eth_call per chain against a public RPC, time-boxed. A chain that does not answer
- *     is listed as not checked.
+ *  1. Indexed share tokens (Midas, Accountable, Avant, Atoma): Transfer logs in raw_logs, one query.
+ *  2. Morpho, Lagoon and Euler vault shares, Upshift and Nest share tokens on EVM chains, Tydro
+ *     aTokens: not indexed, so one Multicall3 eth_call per chain against a public RPC, time-boxed.
+ *     What could not be read (no RPC configured, no answer in time, a share token we cannot
+ *     confirm, a non-EVM chain) is listed as not checked, with the reason.
  */
 
 export const ZERO = '0x0000000000000000000000000000000000000000';
-const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
 const RPC_BUDGET_MS = 5_000;
 export const TRANSFERS_PER_PAGE = 25;
 
@@ -29,12 +44,17 @@ export interface WalletPosition {
   /** 'indexed': from Transfer logs. 'on-chain': a balanceOf read just now. */
   source: 'indexed' | 'on-chain';
   name: string;
+  /** Product page slug; null for a Tydro supply position. */
+  slug: string | null;
   /** Product (or reserve token) mark; null shows initials. */
   logo: string | null;
   provider: VaultSummary['provider'];
   /** Link target: vault page or Tydro reserve page. */
   href: string;
   chainId: number;
+  category: string;
+  denomination: string;
+  curator: string | null;
   balance: number;
   usd: number | null;
   /** Fraction of the token's (or vault's, or reserve's) supply. */
@@ -46,15 +66,27 @@ export interface WalletPosition {
   /** Tokens received from, and sent to, other addresses (not mints or burns). */
   received: number | null;
   sent: number | null;
-  /** Net APY of the product (or Tydro supply APY), with how it is measured. Null when none. */
+  /** The product's stated APY (statedApy: the house 30-day figure, else the reported one). */
+  apy: number | null;
+  /** How `apy` is measured, for its badge. Null when there is no APY. */
+  apyMethod: NetApyMethod | null;
+  /** The provider-reported figure and its source, kept for the tooltip. */
   netApy: number | null;
   apySource: ApySource | 'tydro-pool' | null;
+  /** Exit terms: a label and the fact it rests on. Null when nothing is on record. */
+  exit: { label: string; basis: string | null } | null;
   /** Why `usd` is null, in plain words. Null when it has a value. */
   usdNote: string | null;
+  /** How `usd` is derived, one line. */
+  valueBasis: string | null;
+  /** The oldest input behind `usd` (read time, snapshot or price date), ISO. */
+  valueAsOf: string | null;
   /** ISO time of the balanceOf read, for on-chain positions. */
   readAt: string | null;
   /** Share of the product's history still being indexed, when below 1. */
   backfill: number | null;
+  /** What the product holds, as fractions of its assets, where the data breaks it down. */
+  underlying: ExposureInput['underlying'];
 }
 
 export interface WalletTransfer {
@@ -70,16 +102,31 @@ export interface WalletTransfer {
   slug: string;
 }
 
+/** Why some holdings were not read. */
+export type NotCheckedReason = 'timeout' | 'no-rpc' | 'non-evm' | 'token-unknown' | 'call-failed';
+
+export interface NotChecked {
+  /** Null for a group spanning chains (Solana, Stellar, Sui products). */
+  chainId: number | null;
+  /** What was not read, in plain words: "Upshift vaults (3)". */
+  what: string;
+  reason: NotCheckedReason;
+}
+
 export interface WalletView {
   address: string;
   positions: WalletPosition[];
   history: WalletTransfer[];
   /** Total USD of positions that have a price. */
   totalUsd: number;
+  /** Oldest valueAsOf among the priced positions: the total is no fresher than this. */
+  totalAsOf: string | null;
   /** Positions without a USD value (price unknown or still backfilling). */
   unpriced: number;
-  /** Chains whose on-chain read did not answer in time: Morpho and Tydro holdings not checked. */
-  notChecked: { chainId: number; what: string }[];
+  /** Holdings that could not be read, with the reason. */
+  notChecked: NotChecked[];
+  /** Chains a multicall answered on, for the coverage line. */
+  checkedChains: number[];
   heads: Record<number, { finalized: number; at: string }>;
   now: number;
   /** Products this address has transfers in, for the filter. */
@@ -118,72 +165,74 @@ export function inList(values: string[]): string {
 
 /* ---- Multicall3 over JSON-RPC, no client library --------------------------------------- */
 
-const word = (hex: string) => hex.padStart(64, '0');
+/** Calls per aggregate3, the largest batch the public endpoints were measured to accept (xstock-chains.ts). */
+const MAX_BATCH = 300;
 
-/** aggregate3((address,bool,bytes)[]) with allowFailure = true, each call balanceOf(holder). */
-function encodeBalanceCalls(targets: string[], holder: string): string {
-  const callData = `70a08231${word(holder.slice(2))}`.padEnd(128, '0'); // 36 bytes, padded to 64
-  const elementSize = 32 * 4 + 64;
-  const offsets = targets.map((_, i) => word((targets.length * 32 + i * elementSize).toString(16)));
-  const elements = targets.map(
-    (t) => `${word(t.slice(2))}${word('1')}${word('60')}${word('24')}${callData}`,
-  );
-  return `0x82ad56cb${word('20')}${word(targets.length.toString(16))}${offsets.join('')}${elements.join('')}`;
-}
-
-/** Results of aggregate3: one bigint per call, null when that call failed. */
-function decodeAggregate3(hex: string, count: number): (bigint | null)[] {
-  const data = hex.startsWith('0x') ? hex.slice(2) : hex;
-  const at = (byte: number) => BigInt(`0x${data.slice(byte * 2, byte * 2 + 64)}`);
-  const arrayStart = Number(at(0));
-  const base = arrayStart + 32;
-  const out: (bigint | null)[] = [];
-  for (let i = 0; i < count; i++) {
-    const el = base + Number(at(arrayStart + 32 + i * 32));
-    const ok = at(el) === 1n;
-    const bytesAt = el + Number(at(el + 32));
-    const len = Number(at(bytesAt));
-    out.push(ok && len >= 32 ? at(bytesAt + 32) : null);
-  }
-  return out;
-}
-
-async function rpcCall(url: string, to: string, data: string, timeoutMs: number): Promise<string> {
+/**
+ * Several eth_calls to Multicall3 in one JSON-RPC batch request: one HTTP request per chain, each
+ * aggregate3 at most MAX_BATCH calls. Throws when any of them fails, so the caller tries the next
+ * endpoint.
+ */
+async function rpcBatch(url: string, datas: string[], timeoutMs: number): Promise<string[]> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'eth_call',
-      params: [{ to, data }, 'latest'],
-    }),
+    body: JSON.stringify(
+      datas.map((data, id) => ({
+        jsonrpc: '2.0',
+        id,
+        method: 'eth_call',
+        params: [{ to: MULTICALL3, data }, 'latest'],
+      })),
+    ),
     signal: AbortSignal.timeout(timeoutMs),
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`rpc ${res.status}`);
-  const json = (await res.json()) as { result?: string; error?: unknown };
-  if (typeof json.result !== 'string') throw new Error('rpc error');
-  return json.result;
+  const json = (await res.json()) as { id?: number; result?: string }[] | { error?: unknown };
+  if (!Array.isArray(json)) throw new Error('rpc error');
+  const byId = new Map(json.map((r) => [r.id, r.result]));
+  return datas.map((_, id) => {
+    const r = byId.get(id);
+    if (typeof r !== 'string' || r === '0x') throw new Error('rpc error');
+    return r;
+  });
 }
 
-/** One multicall per chain; tries the chain's endpoints in order inside one time budget. */
-async function readBalances(chainId: number, targets: string[], holder: string) {
-  const chain = (CHAINS as Record<number, { rpc: readonly { url: string }[] }>)[chainId];
-  if (!chain || targets.length === 0) return null;
-  const data = encodeBalanceCalls(targets, holder);
+/**
+ * Public endpoints for a chain: the xStocks list first (measured to answer inside multicall
+ * batches), else the indexer's. Empty when we have none configured.
+ */
+function endpointsFor(chainId: number): string[] {
+  const x = (XSTOCK_CHAINS as Record<number, { rpc: string[] } | undefined>)[chainId];
+  if (x) return x.rpc;
+  const c = (CHAINS as Record<number, { rpc: readonly { url: string }[] } | undefined>)[chainId];
+  return c ? c.rpc.map((r) => r.url) : [];
+}
+
+/** One request per chain (aggregate3 chunks in one batch); endpoints in order inside one time budget. */
+async function readChain(
+  chainId: number,
+  calls: { target: string; data: string }[],
+): Promise<(bigint | null)[] | 'no-rpc' | 'timeout'> {
+  const urls = endpointsFor(chainId);
+  if (urls.length === 0) return 'no-rpc';
+  if (calls.length === 0) return [];
+  const chunks: { target: string; data: string }[][] = [];
+  for (let i = 0; i < calls.length; i += MAX_BATCH) chunks.push(calls.slice(i, i + MAX_BATCH));
+  const datas = chunks.map(encodeAggregate3);
   const deadline = Date.now() + RPC_BUDGET_MS;
-  for (const { url } of chain.rpc) {
+  for (const url of urls) {
     const left = deadline - Date.now();
     if (left < 300) break;
     try {
-      const result = await rpcCall(url, MULTICALL3, data, Math.min(left, 3_000));
-      return decodeAggregate3(result, targets.length);
+      const results = await rpcBatch(url, datas, Math.min(left, 3_000));
+      return results.flatMap((r, i) => decodeAggregate3(r, chunks[i]!.length));
     } catch {
       // next endpoint
     }
   }
-  return null;
+  return 'timeout';
 }
 
 export const tokenKey = (chainId: number, a: string) => `${chainId}:${a}`;
@@ -233,6 +282,214 @@ export function supplyTokensBySlug(
   return out;
 }
 
+/* ---- product facts shared by every position ------------------------------------------- */
+
+const SOLANA = 501;
+const NON_EVM_NAME: Record<number, string> = { 501: 'Solana', 148: 'Stellar', 784: 'Sui' };
+
+/** Exit terms of a product as the vault list derives them; null when nothing is on record. */
+function exitOf(slug: string, terms: TermsBySlug): WalletPosition['exit'] {
+  const t = terms[slug];
+  if (!t || t.exit === 'unknown') return null;
+  return { label: EXIT_LABEL[t.exit as ExitTerm], basis: t.exitBasis };
+}
+
+/**
+ * What a product holds, where our data breaks it down: a Morpho vault's market allocations
+ * (restated against total assets, idle assets as their own row) and the shares of other listed
+ * Nest vaults a Nest vault holds. Market links only for markets we list.
+ */
+function underlyingOf(
+  v: VaultSummary,
+  bySlug: Map<string, VaultSummary>,
+  marketIds: Set<string>,
+): WalletPosition['underlying'] {
+  if (v.morpho) {
+    const m = v.morpho;
+    return m.allocations.map((a) => {
+      if (a.marketId === UNALLOCATED_ID)
+        return {
+          key: `idle:${v.slug}`,
+          label: `${v.name}: in the vault, not lent`,
+          href: `/vaults/${v.slug}`,
+          fraction: a.share,
+        };
+      const id = `${m.chainId}-${a.marketId}`;
+      return {
+        key: `market:${id}`,
+        label: a.collateralSymbol
+          ? `Morpho market ${a.collateralSymbol} / ${a.loanSymbol ?? m.asset.symbol}`
+          : `Morpho idle market (${a.loanSymbol ?? m.asset.symbol})`,
+        href: marketIds.has(id) ? `/markets/${id}` : null,
+        fraction: a.share,
+      };
+    });
+  }
+  if (v.nest && v.tvlUsd && v.tvlUsd > 0) {
+    const tvl = v.tvlUsd;
+    return v.nest.heldInNest.flatMap((h) => {
+      const held = bySlug.get(nestVaultSlug(h.slug));
+      if (!held) return [];
+      return [
+        {
+          key: productKey(`/vaults/${held.slug}`),
+          label: held.name,
+          href: `/vaults/${held.slug}`,
+          fraction: h.usd / tvl,
+        },
+      ];
+    });
+  }
+  return [];
+}
+
+function productFacts(
+  v: VaultSummary,
+  terms: TermsBySlug,
+  bySlug: Map<string, VaultSummary>,
+  marketIds: Set<string>,
+) {
+  const method = apyMethodOf(v);
+  return {
+    slug: v.slug,
+    category: v.category,
+    denomination: v.denomination,
+    curator: v.curator,
+    apy: statedApy(v),
+    apyMethod: method === 'none' ? null : method,
+    netApy: v.netApy,
+    apySource: v.apySource,
+    exit: exitOf(v.slug, terms),
+    underlying: underlyingOf(v, bySlug, marketIds),
+  };
+}
+
+/* ---- on-chain reads -------------------------------------------------------------------- */
+
+type Kind = 'morpho' | 'tydro' | 'lagoon' | 'euler' | 'upshift' | 'nest';
+type Read = 'balanceOf' | 'totalSupply' | 'decimals';
+
+interface Target {
+  kind: Kind;
+  address: string;
+  vault?: VaultSummary;
+  reserve?: AaveReserveRow;
+  reads: Read[];
+}
+
+const KIND_NAME: Record<Kind, string> = {
+  morpho: 'Morpho vaults',
+  tydro: 'Tydro supply',
+  lagoon: 'Lagoon vaults',
+  euler: 'Euler vaults',
+  upshift: 'Upshift vaults',
+  nest: 'Nest vault shares',
+};
+
+/** "Morpho vaults (3), Tydro supply (12)": what a list of targets covers. */
+function describeTargets(targets: { kind: Kind }[]): string {
+  const n = new Map<Kind, number>();
+  for (const t of targets) n.set(t.kind, (n.get(t.kind) ?? 0) + 1);
+  return [...n].map(([k, c]) => `${KIND_NAME[k]} (${c})`).join(', ');
+}
+
+/** Every on-chain target by chain, plus the non-EVM holdings we cannot read at all. */
+function onChainTargets(
+  vaults: VaultSummary[],
+  reserves: AaveReserveRow[],
+): { byChain: Map<number, Target[]>; nonEvm: NotChecked[] } {
+  const byChain = new Map<number, Target[]>();
+  const add = (chainId: number, t: Target) =>
+    byChain.set(chainId, [...(byChain.get(chainId) ?? []), t]);
+  const nonEvm = new Map<number, Map<string, number>>();
+  const skip = (chainId: number, what: string) => {
+    const m = nonEvm.get(chainId) ?? new Map<string, number>();
+    m.set(what, (m.get(what) ?? 0) + 1);
+    nonEvm.set(chainId, m);
+  };
+  for (const v of vaults) {
+    if (v.morpho)
+      add(v.morpho.chainId, {
+        kind: 'morpho',
+        address: v.morpho.address.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf'],
+      });
+    if (v.lagoon)
+      add(v.lagoon.chainId, {
+        kind: 'lagoon',
+        address: v.lagoon.address.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf', 'decimals'],
+      });
+    if (v.euler)
+      add(v.euler.chainId, {
+        kind: 'euler',
+        address: v.euler.address.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf', 'decimals'],
+      });
+    if (v.upshift) {
+      if (v.upshift.kind === 'evm')
+        // The API names the vault contract. Where that is not the share token, the token comes
+        // from the reviewed lpTokenAddress() map; a token that does not answer decimals() and
+        // totalSupply() as an ERC-20 is listed as not checked.
+        add(v.upshift.chainId, {
+          kind: 'upshift',
+          address:
+            UPSHIFT_SHARE_TOKEN[v.upshift.address.toLowerCase()] ?? v.upshift.address.toLowerCase(),
+          vault: v,
+          reads: ['balanceOf', 'totalSupply', 'decimals'],
+        });
+      else skip(v.upshift.chainId, 'Upshift vaults');
+    }
+    if (v.nest)
+      for (const c of v.nest.chains) {
+        if (NON_EVM_NAME[c]) skip(c, 'Nest vault shares');
+        else
+          add(c, {
+            kind: 'nest',
+            address: v.nest.address.toLowerCase(),
+            vault: v,
+            reads: ['balanceOf', 'decimals'],
+          });
+      }
+    if (v.kamino) skip(SOLANA, 'Kamino vaults');
+  }
+  for (const r of reserves)
+    add(r.chainId, {
+      kind: 'tydro',
+      address: r.aToken.toLowerCase(),
+      reserve: r,
+      reads: ['balanceOf'],
+    });
+  return {
+    byChain,
+    nonEvm: [...nonEvm].map(([chainId, m]) => ({
+      chainId,
+      what: [...m].map(([w, c]) => `${w} (${c})`).join(', '),
+      reason: 'non-evm' as const,
+    })),
+  };
+}
+
+async function readTargets(chainId: number, targets: Target[], holder: string) {
+  const calls = targets.flatMap((t) =>
+    t.reads.map((r) => ({
+      target: t.address,
+      data: r === 'balanceOf' ? CALLDATA.balanceOf(holder) : CALLDATA[r](),
+    })),
+  );
+  const out = await readChain(chainId, calls);
+  if (typeof out === 'string') return out;
+  let i = 0;
+  return targets.map((t) => {
+    const got: Partial<Record<Read, bigint | null>> = {};
+    for (const r of t.reads) got[r] = out[i++] ?? null;
+    return got;
+  });
+}
+
 /* ---- main ---------------------------------------------------------------------------------- */
 
 export async function getWallet(
@@ -253,45 +510,10 @@ export async function getWallet(
   const txList = inList(txTokens.map((t) => t.address));
   const offset = Math.max(0, ((opts.page ?? 1) - 1) * TRANSFERS_PER_PAGE);
 
-  // Morpho vaults and Tydro reserves: read live.
-  const morpho = universe.vaults.filter((v) => v.morpho);
   const aave = await getAave();
-  const targetsByChain = new Map<
-    number,
-    {
-      address: string;
-      kind: 'morpho' | 'tydro' | 'lagoon' | 'euler';
-      ref: VaultSummary | NonNullable<typeof aave>['reserves'][number];
-    }[]
-  >();
-  const add = (
-    chainId: number,
-    t: { address: string; kind: 'morpho' | 'tydro' | 'lagoon' | 'euler'; ref: never },
-  ) => targetsByChain.set(chainId, [...(targetsByChain.get(chainId) ?? []), t]);
-  for (const v of morpho)
-    add(v.morpho!.chainId, {
-      address: v.morpho!.address.toLowerCase(),
-      kind: 'morpho',
-      ref: v as never,
-    });
-  for (const v of universe.vaults) {
-    if (v.lagoon)
-      add(v.lagoon.chainId, {
-        address: v.lagoon.address.toLowerCase(),
-        kind: 'lagoon',
-        ref: v as never,
-      });
-    if (v.euler)
-      add(v.euler.chainId, {
-        address: v.euler.address.toLowerCase(),
-        kind: 'euler',
-        ref: v as never,
-      });
-  }
-  for (const r of aave?.reserves ?? [])
-    add(r.chainId, { address: r.aToken.toLowerCase(), kind: 'tydro', ref: r as never });
+  const { byChain, nonEvm } = onChainTargets(universe.vaults, aave?.reserves ?? []);
 
-  const [agg, supplyRows, onChain] = await Promise.all([
+  const [agg, supplyRows, onChain, terms, morpho] = await Promise.all([
     rows<{
       kind: string;
       chain_id: number;
@@ -338,17 +560,18 @@ export async function getWallet(
       from daily_supply where address in ${sql.raw(list)}
       order by chain_id, address, day desc`),
     Promise.all(
-      [...targetsByChain.entries()].map(async ([chainId, targets]) => ({
+      [...byChain.entries()].map(async ([chainId, targets]) => ({
         chainId,
         targets,
-        balances: await readBalances(
-          chainId,
-          targets.map((t) => t.address),
-          address,
-        ),
+        reads: await readTargets(chainId, targets, address),
+        at: new Date().toISOString(),
       })),
     ),
+    getTerms(universe).catch((): TermsBySlug => ({})),
+    getMorpho().catch(() => null),
   ]);
+  const marketIds = new Set((morpho?.markets ?? []).map((m) => m.id));
+  const facts = (v: VaultSummary) => productFacts(v, terms, bySlug, marketIds);
 
   // USD per token of a product: TVL ÷ circulating tokens, so it always matches the vault page.
   const supplyByToken = new Map(
@@ -370,6 +593,7 @@ export async function getWallet(
     const progress = t.summary.coverage.progress;
     const usd = tvl !== null && productSupply > 0 ? balance * (tvl / productSupply) : null;
     positions.push({
+      ...facts(t.summary),
       key: `${t.chainId}:${t.address}`,
       source: 'indexed',
       name: t.summary.name,
@@ -391,8 +615,8 @@ export async function getWallet(
                 : productSupply <= 0
                   ? 'No circulating supply on record to price the token'
                   : 'No TVL on record',
-      netApy: t.summary.netApy,
-      apySource: t.summary.apySource,
+      valueBasis: 'Balance from indexed Transfer events × the product’s TVL ÷ circulating tokens',
+      valueAsOf: usd === null ? null : oldest(universe.heads[t.chainId]?.at, t.summary.asOf),
       readAt: null,
       received: Number(r.received) / scale,
       sent: Number(r.sent) / scale,
@@ -404,51 +628,96 @@ export async function getWallet(
     });
   }
 
-  const readAt = new Date(universe.now).toISOString();
-  const onChainBase = {
-    source: 'on-chain' as const,
-    firstReceived: null,
-    minted: null,
-    burned: null,
-    received: null,
-    sent: null,
-    backfill: null,
-    readAt,
-  };
-  const notChecked: WalletView['notChecked'] = [];
-  const KIND_NAME = {
-    morpho: 'Morpho vaults',
-    tydro: 'Tydro',
-    lagoon: 'Lagoon vaults',
-    euler: 'Euler vaults',
-  };
-  for (const { chainId, targets, balances } of onChain) {
-    if (!balances) {
-      const kinds = new Set(targets.map((t) => t.kind));
-      notChecked.push({
-        chainId,
-        what: [...kinds].map((k) => KIND_NAME[k]).join(', '),
-      });
+  const notChecked: NotChecked[] = [];
+  const checkedChains: number[] = [];
+  for (const { chainId, targets, reads, at } of onChain) {
+    if (typeof reads === 'string') {
+      notChecked.push({ chainId, what: describeTargets(targets), reason: reads });
       continue;
     }
+    checkedChains.push(chainId);
+    const base = {
+      source: 'on-chain' as const,
+      firstReceived: null,
+      minted: null,
+      burned: null,
+      received: null,
+      sent: null,
+      backfill: null,
+      readAt: at,
+      chainId,
+    };
+    const unknownToken: Target[] = [];
+    const failed: Target[] = [];
     targets.forEach((t, i) => {
-      const raw = balances[i];
-      if (!raw || raw === 0n) return;
+      const got = reads[i]!;
+      const raw = got.balanceOf;
+      if (t.kind === 'upshift' && (got.decimals == null || got.totalSupply == null)) {
+        unknownToken.push(t);
+        return;
+      }
+      if (t.kind === 'nest' && got.decimals == null) {
+        unknownToken.push(t);
+        return;
+      }
+      if (raw == null) {
+        (t.kind === 'upshift' || t.kind === 'nest' ? unknownToken : failed).push(t);
+        return;
+      }
+      if (raw === 0n) return;
+      const key = `${chainId}:${t.address}`;
+      if (t.kind === 'tydro') {
+        const r = t.reserve!;
+        const bal = Number(raw) / 10 ** r.decimals;
+        if (!(bal > 1e-9)) return;
+        const usd = r.priceUsd === null ? null : bal * r.priceUsd;
+        positions.push({
+          ...base,
+          key,
+          slug: null,
+          name: `${r.symbol} supplied`,
+          logo: tokenLogo(chainId, r.asset),
+          provider: 'tydro',
+          href: `/markets/aave/${reserveId(chainId, r.asset)}`,
+          category: 'lending',
+          denomination: denominationOf(r.symbol),
+          curator: null,
+          balance: bal,
+          usd,
+          usdNote: r.priceUsd === null ? `No Aave oracle price for ${r.symbol}` : null,
+          valueBasis: 'aToken balance read now × the Aave oracle price in the Tydro snapshot',
+          valueAsOf: usd === null ? null : oldest(at, aave?.snapshotAt),
+          supplyShare: r.totalSupplied > 0 ? bal / r.totalSupplied : null,
+          apy: r.small ? null : r.supplyApy,
+          apyMethod: r.small ? null : 'spot',
+          netApy: r.small ? null : r.supplyApy,
+          apySource: r.small ? null : 'tydro-pool',
+          exit: {
+            label: 'Up to pool liquidity',
+            basis: `Withdrawals draw on what is supplied and not borrowed: ${Math.round(r.liquidityUsd).toLocaleString('en-US')} USD in the Tydro snapshot`,
+          },
+          underlying: [],
+        });
+        return;
+      }
+      const v = t.vault!;
+      const common = {
+        ...base,
+        ...facts(v),
+        key,
+        name: v.name,
+        logo: productLogo(v),
+        provider: v.provider,
+        href: `/vaults/${v.slug}`,
+      };
       if (t.kind === 'morpho') {
-        const v = t.ref as VaultSummary;
         const m = v.morpho!;
         const shares = Number(raw) / 1e18; // Morpho vault shares are 18 decimals
-        const assets = m.sharePrice === null ? null : shares * m.sharePrice;
         if (!(shares > 1e-9)) return;
+        const assets = m.sharePrice === null ? null : shares * m.sharePrice;
         const usd = assets !== null && m.asset.priceUsd !== null ? assets * m.asset.priceUsd : null;
         positions.push({
-          ...onChainBase,
-          key: `${chainId}:${t.address}`,
-          name: v.name,
-          logo: productLogo(v),
-          provider: 'morpho',
-          href: `/vaults/${v.slug}`,
-          chainId,
+          ...common,
           balance: shares,
           usd,
           usdNote:
@@ -457,67 +726,91 @@ export async function getWallet(
               : assets === null
                 ? 'No share price in the Morpho snapshot'
                 : `No USD price for ${m.asset.symbol}`,
+          valueBasis: `Shares read now × share price × ${m.asset.symbol} USD price (Morpho snapshot)`,
+          valueAsOf: usd === null ? null : oldest(at, v.asOf),
           supplyShare: assets !== null && m.totalAssets > 0 ? assets / m.totalAssets : null,
-          netApy: v.netApy,
-          apySource: v.apySource,
         });
       } else if (t.kind === 'lagoon' || t.kind === 'euler') {
-        // Share decimals equal the asset's decimals on Lagoon and Euler EVK vaults. Value =
-        // shares × share price (assets per share) × TVL ÷ total assets, the vault page's own ratio.
-        const v = t.ref as VaultSummary;
+        // Share decimals as the vault states them (Lagoon shares can have 18 on a 6-decimal asset),
+        // else the asset's. Value = shares × share price (assets per share) × TVL ÷ total assets,
+        // the vault page's own ratio.
         const f = t.kind === 'lagoon' ? v.lagoon! : v.euler!;
-        const shares = Number(raw) / 10 ** f.asset.decimals;
+        const decimals = got.decimals == null ? f.asset.decimals : Number(got.decimals);
+        const shares = Number(raw) / 10 ** decimals;
         if (!(shares > 1e-9)) return;
         const assets = f.sharePrice === null ? null : shares * f.sharePrice;
         const usd =
           assets !== null && f.tvlUsd !== null && f.totalAssets !== null && f.totalAssets > 0
             ? assets * (f.tvlUsd / f.totalAssets)
             : null;
+        const api = t.kind === 'lagoon' ? 'Lagoon' : 'Euler';
         positions.push({
-          ...onChainBase,
-          key: `${chainId}:${t.address}`,
-          name: v.name,
-          logo: productLogo(v),
-          provider: t.kind,
-          href: `/vaults/${v.slug}`,
-          chainId,
+          ...common,
           balance: shares,
           usd,
           usdNote:
             usd !== null
               ? null
               : assets === null
-                ? `No share price in ${t.kind === 'lagoon' ? 'Lagoon' : 'Euler'}’s API snapshot`
+                ? `No share price in ${api}’s API snapshot`
                 : 'No TVL or total assets in the API snapshot to price the share',
+          valueBasis: `Shares read now × share price × TVL ÷ total assets (${api} API snapshot)`,
+          valueAsOf: usd === null ? null : oldest(at, f.fetchedAt),
           supplyShare:
             assets !== null && f.totalAssets !== null && f.totalAssets > 0
               ? assets / f.totalAssets
               : null,
-          netApy: v.netApy,
-          apySource: v.apySource,
+        });
+      } else if (t.kind === 'upshift') {
+        // Value = the address's share of the token supply × the TVL Upshift's API states.
+        const u = v.upshift!;
+        const decimals = Number(got.decimals);
+        const supply = Number(got.totalSupply) / 10 ** decimals;
+        const shares = Number(raw) / 10 ** decimals;
+        if (!(shares > 1e-9)) return;
+        const share = supply > 0 ? shares / supply : null;
+        const usd = share !== null && u.tvlUsd !== null ? share * u.tvlUsd : null;
+        positions.push({
+          ...common,
+          balance: shares,
+          usd,
+          usdNote:
+            usd !== null
+              ? null
+              : u.tvlUsd === null
+                ? 'No TVL in Upshift’s API snapshot'
+                : 'No token supply read',
+          valueBasis: 'Shares ÷ token supply, both read now, × the TVL Upshift’s API states',
+          valueAsOf: usd === null ? null : oldest(at, u.asOf ?? u.fetchedAt),
+          supplyShare: share,
         });
       } else {
-        const r = t.ref as NonNullable<typeof aave>['reserves'][number];
-        const bal = Number(raw) / 10 ** r.decimals;
-        if (!(bal > 1e-9)) return;
+        // Nest: the same token on several chains and TVL across all of them, so value = shares ×
+        // the latest daily share price Nest's API reports (in its dollar deposit unit).
+        const n = v.nest!;
+        const shares = Number(raw) / 10 ** Number(got.decimals);
+        if (!(shares > 1e-9)) return;
+        const last = n.history.at(-1);
+        const usd = last ? shares * last[1] : null;
         positions.push({
-          ...onChainBase,
-          key: `${chainId}:${t.address}`,
-          name: `${r.symbol} supplied`,
-          logo: tokenLogo(chainId, r.asset),
-          provider: 'tydro',
-          href: `/markets/aave/${reserveId(chainId, r.asset)}`,
+          ...common,
+          key,
           chainId,
-          balance: bal,
-          usd: r.priceUsd === null ? null : bal * r.priceUsd,
-          usdNote: r.priceUsd === null ? `No Aave oracle price for ${r.symbol}` : null,
-          supplyShare: r.totalSupplied > 0 ? bal / r.totalSupplied : null,
-          netApy: r.small ? null : r.supplyApy,
-          apySource: r.small ? null : 'tydro-pool',
+          balance: shares,
+          usd,
+          usdNote: usd === null ? 'No share price in Nest’s API snapshot' : null,
+          valueBasis: 'Shares read now × the latest daily share price in Nest’s API (USD unit)',
+          valueAsOf: usd === null || !last ? null : oldest(at, last[0], n.fetchedAt),
+          supplyShare: null,
         });
       }
     });
+    if (failed.length)
+      notChecked.push({ chainId, what: describeTargets(failed), reason: 'call-failed' });
+    if (unknownToken.length)
+      notChecked.push({ chainId, what: describeTargets(unknownToken), reason: 'token-unknown' });
   }
+  notChecked.push(...nonEvm);
   positions.sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
 
   const history = agg
@@ -556,14 +849,17 @@ export async function getWallet(
   const transferTotal = product
     ? (countBySlug.get(product) ?? 0)
     : [...countBySlug.values()].reduce((x, y) => x + y, 0);
+  const priced = positions.filter((p) => p.usd !== null);
 
   return {
     address,
     positions,
     history,
-    totalUsd: positions.reduce((s, p) => s + (p.usd ?? 0), 0),
-    unpriced: positions.filter((p) => p.usd === null).length,
+    totalUsd: priced.reduce((s, p) => s + p.usd!, 0),
+    totalAsOf: oldest(...priced.map((p) => p.valueAsOf)),
+    unpriced: positions.length - priced.length,
     notChecked,
+    checkedChains: checkedChains.toSorted((a, b) => a - b),
     heads: universe.heads,
     now: universe.now,
     touched,

@@ -1,4 +1,6 @@
 import { getAave } from '@/lib/aave';
+import { assetOptions, routeHref } from '@/lib/asset-routes';
+import { familyOf, getRoutes } from '@/lib/routes';
 import { statedApy } from '@/lib/house-apy';
 import { getUniverse } from '@/lib/data';
 import { docsTabs } from '@/lib/docs-flags';
@@ -9,6 +11,7 @@ import { curatorLogo, equityLogo, productLogo, providerLogo, tokenLogo } from '@
 import { getMorpho } from '@/lib/morpho';
 import { PROVIDER_ORDER, PROVIDERS } from '@/lib/providers';
 import type { SearchItem } from '@/lib/search';
+import { METHODOLOGY_PUBLIC } from '@/lib/site';
 
 const PAGES: [string, string, string][] = [
   ['/overview', 'Overview', 'Tracked TVL, APY against T-bills, TVL over time'],
@@ -23,9 +26,18 @@ const PAGES: [string, string, string][] = [
     'Dividends, splits and other events on xStocks tokens',
   ],
   ['/leveraged-yield', 'Leveraged yield', 'Looping a product as collateral'],
+  ['/routes', 'Routes by asset', 'Where USDC, ETH or BTC can go: vaults, markets and loops'],
   ['/changes', 'Changes', 'Recently launched products and TVL moves'],
   ['/incidents', 'Incidents', 'Detected events and documented incidents'],
   ['/providers', 'Providers', 'Who issues or runs each product'],
+  ['/watchlist', 'Watchlist', 'Products you saved and what changed on them'],
+  ...(METHODOLOGY_PUBLIC
+    ? ([['/methodology', 'Methodology', 'How every number is defined and sourced']] as [
+        string,
+        string,
+        string,
+      ][])
+    : []),
 ];
 
 /**
@@ -33,15 +45,26 @@ const PAGES: [string, string, string][] = [
  * opens. Ordered by weight (TVL) inside each kind so ties in the match score keep the big ones first.
  */
 export async function GET() {
-  const [u, morpho, aave, eq] = await Promise.all([
+  const [u, morpho, aave, eq, routes] = await Promise.all([
     getUniverse(),
     getMorpho(),
     getAave(),
     getEquityGroups().catch(() => null),
+    getRoutes().catch(() => null),
   ]);
   const items: SearchItem[] = [];
 
   for (const [href, label, sub] of PAGES) items.push({ k: 'page', l: label, s: sub, h: href });
+  // One entry per token with routes, so "usdc" also finds where USDC can go.
+  for (const g of routes ? assetOptions(routes.routes, familyOf) : [])
+    for (const a of g.assets)
+      items.push({
+        k: 'page',
+        l: `Routes for ${a.symbol}`,
+        s: `${a.routes} vaults, markets and loops that take ${a.symbol}`,
+        h: routeHref({ asset: a.symbol }),
+        x: `${a.symbol.toLowerCase()} where deposit supply lend`,
+      });
   for (const tab of docsTabs()) {
     items.push({ k: 'page', l: tab.label, s: 'Developer documentation', h: tab.href });
   }

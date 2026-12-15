@@ -2,11 +2,13 @@
 
 import {
   ArrowRight,
+  BookOpen,
   Building2,
   CalendarDays,
   ChartCandlestick,
   Columns3,
   Coins,
+  Compass,
   Landmark,
   LayoutDashboard,
   Layers,
@@ -14,6 +16,7 @@ import {
   Repeat,
   Search,
   ShieldAlert,
+  Star,
   Wallet,
   X,
 } from 'lucide-react';
@@ -39,6 +42,9 @@ const PAGE_ICON: Record<string, LucideIcon> = {
   '/changes': Coins,
   '/incidents': ShieldAlert,
   '/providers': Building2,
+  '/routes': Compass,
+  '/watchlist': Star,
+  '/methodology': BookOpen,
   '/equities': ChartCandlestick,
   '/equities/actions': CalendarDays,
 };
@@ -73,6 +79,7 @@ const QUICK: SearchItem[] = [
   { k: 'page', l: 'Leveraged yield', s: 'Looping a product as collateral', h: '/leveraged-yield' },
   { k: 'page', l: 'Equities', s: 'Tokenized stocks and funds by issuer', h: '/equities' },
   { k: 'page', l: 'Compare', s: 'Compare vaults side by side', h: '/compare' },
+  { k: 'page', l: 'Watchlist', s: 'Products you saved and what changed on them', h: '/watchlist' },
   { k: 'page', l: 'Changes', s: 'Recently launched products and TVL moves', h: '/changes' },
   { k: 'page', l: 'Incidents', s: 'Detected events and documented incidents', h: '/incidents' },
   { k: 'page', l: 'Providers', s: 'Who issues or runs each product', h: '/providers' },
@@ -351,11 +358,15 @@ export function CommandPalette() {
             ) : null}
             {trimmed && !results.length ? (
               <li className="px-3 py-8 text-center text-[14px] text-muted">
-                {items === null
-                  ? 'Loading the index…'
-                  : items.length
-                    ? 'No matches. Try a ticker, curator name or contract address.'
-                    : 'No matching shortcut.'}
+                {/\.eth$/i.test(trimmed)
+                  ? 'ENS names are not looked up. Paste the 0x address instead.'
+                  : /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed)
+                    ? 'Solana addresses are not supported: the address page reads EVM chains only.'
+                    : items === null
+                      ? 'Loading the index…'
+                      : items.length
+                        ? 'No matches. Try a ticker, curator name or contract address.'
+                        : 'No matching shortcut.'}
               </li>
             ) : null}
           </ul>

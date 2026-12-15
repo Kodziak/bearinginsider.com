@@ -42,10 +42,10 @@ export function AddressSkeleton() {
             <Bone className="mt-2.5 h-3 w-24" />
           </div>
           <p className="text-[13px] text-muted">
-            Covers products BearingInsider indexes: Midas, Accountable, Avant and Atoma share tokens
-            from on-chain Transfer events, plus Morpho, Lagoon and Euler vault shares and Tydro
-            supplied balances read from the chain now (balanceOf). Other holdings are not shown.
-            This is a read-only view of public chain data, not advice.
+            Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
+            from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift and
+            Nest share tokens and Tydro supplied balances read from the chain now (balanceOf). This
+            is a read-only view of public chain data, not advice.
           </p>
         </div>
       </SizedCard>
@@ -53,7 +53,7 @@ export function AddressSkeleton() {
         <Sized h={[239, 142, 126, 126]} className={HEAD}>
           <CardHeader
             title="Positions"
-            subtitle="Value = balance × the product’s USD per token (TVL ÷ circulating tokens), or price × share price for Morpho and Tydro. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. A redemption that moves shares to the issuer instead of burning them shows as sent. Net APY is the product’s own figure (hover for its measure)."
+            subtitle="Value: indexed tokens = balance × the product’s TVL ÷ circulating tokens; Morpho, Lagoon and Euler = shares × share price in USD; Upshift = share of token supply × the TVL its API states; Nest = shares × Nest’s latest daily share price; Tydro = balance × oracle price. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. APY is the product’s 30-day figure where we compute one, else the provider’s, with its method on the badge. Exit is the redemption term the vault list shows, with what it rests on."
           />
         </Sized>
         <RowBones n={2} h={[162, 126, 86, 68]} headH={45} cols={4} />

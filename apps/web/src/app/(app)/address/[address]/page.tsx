@@ -6,9 +6,21 @@ import { Suspense } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { AddressSkeleton } from '@/components/skeletons/address';
 import { Card, CardHeader } from '@/components/ui';
+import { ExposureGrid } from '@/components/wallet/exposure';
 import { PositionsTable, TransfersTable } from '@/components/wallet/positions';
-import { chainLabel, date, EXPLORER, shortAddress, usd } from '@/lib/format';
-import { getWallet, isEvmAddress } from '@/lib/wallet';
+import { asOfLabel } from '@/lib/as-of';
+import {
+  CATEGORY_LABEL,
+  chainLabel,
+  date,
+  EXPLORER,
+  PROVIDER_NAME,
+  shortAddress,
+  usd,
+  utcStamp,
+} from '@/lib/format';
+import { getWallet, isEvmAddress, type NotChecked } from '@/lib/wallet';
+import { exposure } from '@/lib/wallet-exposure';
 import { PRODUCTS } from '@bearing/registry';
 import { getUniverse, type VaultSummary } from '@/lib/data';
 
@@ -30,17 +42,48 @@ function contractOf(address: string, vaults: VaultSummary[]) {
             chainId: d.chainId,
           });
   }
-  for (const v of vaults)
-    for (const x of [v.morpho, v.lagoon, v.euler])
-      if (x && x.address.toLowerCase() === a)
-        out.set(`${v.slug}:vault:${x.chainId}`, {
+  for (const v of vaults) {
+    const own = [v.morpho, v.lagoon, v.euler, v.atoma, v.upshift].flatMap((x) =>
+      x ? [{ address: x.address, chainId: x.chainId, role: 'vault' }] : [],
+    );
+    if (v.nest)
+      own.push(
+        ...v.nest.chains.map((chainId) => ({
+          address: v.nest!.address,
+          chainId,
+          role: 'share token',
+        })),
+      );
+    for (const x of own)
+      if (x.address.toLowerCase() === a)
+        out.set(`${v.slug}:${x.role}:${x.chainId}`, {
           slug: v.slug,
           name: v.name,
-          role: 'vault',
+          role: x.role,
           chainId: x.chainId,
         });
+  }
   return [...out.values()];
 }
+
+const REASON: Record<NotChecked['reason'], string> = {
+  timeout: 'the chain’s public RPC did not answer within 5 seconds',
+  'no-rpc': 'we have no public RPC configured for this chain',
+  'non-evm': 'not an EVM chain, so a 0x address cannot hold them',
+  'call-failed': 'the balance read failed inside the multicall',
+  'token-unknown':
+    'the contract we hold does not answer as an ERC-20 share token, so the share token address is not on record',
+};
+
+const REASON_ORDER: NotChecked['reason'][] = [
+  'timeout',
+  'call-failed',
+  'token-unknown',
+  'no-rpc',
+  'non-evm',
+];
+
+const where = (n: NotChecked) => (n.chainId === null ? '' : ` on ${chainLabel(n.chainId)}`);
 
 export async function generateMetadata({
   params,
@@ -85,6 +128,11 @@ async function Wallet({
   if (!wallet) notFound();
   const { address } = wallet;
   const contracts = contractOf(address, universe.vaults);
+  const ex = exposure(wallet.positions, {
+    category: (c) => CATEGORY_LABEL[c] ?? c,
+    chain: chainLabel,
+    provider: (p) => PROVIDER_NAME[p] ?? p,
+  });
   // Explorers for every chain the address shows up on here, Ethereum when it holds nothing tracked.
   const seen = [
     ...new Set([
@@ -141,13 +189,19 @@ async function Wallet({
               {wallet.unpriced > 0
                 ? `, ${wallet.unpriced} without a USD value (not in the total)`
                 : ''}
+              {wallet.totalAsOf ? `. As of ${utcStamp(wallet.totalAsOf)}, the oldest input` : ''}
             </div>
           </div>
           <p className="text-[13px] text-muted">
-            Covers products BearingInsider indexes: Midas, Accountable, Avant and Atoma share tokens
-            from on-chain Transfer events, plus Morpho, Lagoon and Euler vault shares and Tydro
-            supplied balances read from the chain now (balanceOf). Other holdings are not shown.
-            This is a read-only view of public chain data, not advice.
+            Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
+            from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift and
+            Nest share tokens and Tydro supplied balances read from the chain now (balanceOf), on{' '}
+            {wallet.checkedChains.length
+              ? wallet.checkedChains.map(chainLabel).join(', ')
+              : 'no chain this time'}
+            . Wallet balances of plain tokens, other protocols and borrow positions are not shown.
+            ENS names and Solana addresses are not looked up. This is a read-only view of public
+            chain data, not advice.
           </p>
         </div>
         {contracts.length > 0 ? (
@@ -166,24 +220,52 @@ async function Wallet({
           </p>
         ) : null}
         {wallet.notChecked.length > 0 ? (
-          <p className="border-t border-rule px-4 py-3 text-[13px] text-stale sm:px-5 lg:px-7">
-            Not checked:{' '}
-            {wallet.notChecked.map((n) => `${n.what} on ${chainLabel(n.chainId)}`).join('; ')}. The
-            chain did not answer in time, so holdings there may be missing.
-          </p>
+          <div className="border-t border-rule px-4 py-3 text-[13px] sm:px-5 lg:px-7">
+            <p className="text-ink">Not checked, so holdings there may be missing:</p>
+            <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 text-muted">
+              {REASON_ORDER.map((reason) => {
+                const items = wallet.notChecked.filter((n) => n.reason === reason);
+                if (!items.length) return null;
+                return (
+                  <li key={reason}>
+                    <span
+                      className={
+                        reason === 'timeout' || reason === 'call-failed' ? 'text-stale' : 'text-ink'
+                      }
+                    >
+                      {items.map((n) => `${n.what}${where(n)}`).join('; ')}
+                    </span>
+                    : {REASON[reason]}.
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         ) : null}
       </Card>
+
+      {ex.total > 0 ? (
+        <Card>
+          <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
+            <CardHeader
+              title="Exposure"
+              subtitle={`The ${usd(ex.total, { compact: false })} above, grouped six ways. Each list sums to that total; positions without a USD value are left out${ex.unpriced ? ` (${ex.unpriced})` : ''}. Category, unit and curator are the product’s own, as on its page.${wallet.totalAsOf ? ` As of ${asOfLabel(wallet.totalAsOf)}.` : ''}`}
+            />
+          </div>
+          <ExposureGrid exposure={ex} />
+        </Card>
+      ) : null}
 
       <Card>
         <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title="Positions"
-            subtitle="Value = balance × the product’s USD per token (TVL ÷ circulating tokens), or price × share price for Morpho and Tydro. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. A redemption that moves shares to the issuer instead of burning them shows as sent. Net APY is the product’s own figure (hover for its measure)."
+            subtitle="Value: indexed tokens = balance × the product’s TVL ÷ circulating tokens; Morpho, Lagoon and Euler = shares × share price in USD; Upshift = share of token supply × the TVL its API states; Nest = shares × Nest’s latest daily share price; Tydro = balance × oracle price. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. APY is the product’s 30-day figure where we compute one, else the provider’s, with its method on the badge. Exit is the redemption term the vault list shows, with what it rests on."
           />
         </div>
         {wallet.positions.length > 0 ? (
           <div className="@container">
-            <PositionsTable positions={wallet.positions} />
+            <PositionsTable positions={wallet.positions} now={wallet.now} />
           </div>
         ) : (
           <p className="border-t border-rule px-4 py-8 text-[14px] text-muted sm:px-5 lg:px-7">
@@ -203,7 +285,7 @@ async function Wallet({
         <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title="Recent transfers"
-            subtitle={`${wallet.transferTotal.toLocaleString('en-US')} Transfer events of tracked share tokens to or from this address, newest first. Morpho, Lagoon, Euler and Tydro transfers are not indexed.`}
+            subtitle={`${wallet.transferTotal.toLocaleString('en-US')} Transfer events of indexed share tokens (Midas, Accountable, Avant, Atoma) to or from this address, newest first. Morpho, Lagoon, Euler, Upshift, Nest and Tydro transfers are not indexed.`}
           />
         </div>
         {wallet.touched.length > 1 || wallet.product ? (

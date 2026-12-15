@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { HoverTip } from '@/components/hover-tip';
 import { Avatar, ChainTag, Pill } from '@/components/ui';
 import {
   CHAIN_SHORT,
@@ -11,7 +12,12 @@ import {
   shortAddress,
   usd,
 } from '@/lib/format';
+import { asOfLabel, isStale } from '@/lib/as-of';
+import { NET_APY_METHOD_LABEL, NET_APY_METHOD_NOTE } from '@/lib/house-apy';
 import type { WalletPosition, WalletTransfer } from '@/lib/wallet';
+
+/** A value whose oldest input is older than this shows its date in the stale tone. */
+const STALE_MS = 2 * 86_400_000;
 
 const th = 'whitespace-nowrap px-3 py-3 font-medium';
 
@@ -31,7 +37,7 @@ const APY_SOURCE: Record<string, string> = {
 
 const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
-export function PositionsTable({ positions }: { positions: WalletPosition[] }) {
+export function PositionsTable({ positions, now }: { positions: WalletPosition[]; now: number }) {
   return (
     // No sideways scroll: columns drop by the card's width (the caller's wrapper is the @container)
     // and what they held moves into the muted lines under the product name and the value.
@@ -43,7 +49,8 @@ export function PositionsTable({ positions }: { positions: WalletPosition[] }) {
           <th className={`${th} hidden @min-[1100px]:table-cell`}>Chain</th>
           <th className={`${th} hidden text-right @min-[560px]:table-cell`}>Balance</th>
           <th className={`${th} text-right`}>Value</th>
-          <th className={`${th} hidden text-right @min-[640px]:table-cell`}>Net APY</th>
+          <th className={`${th} hidden text-right @min-[640px]:table-cell`}>APY</th>
+          <th className={`${th} hidden @min-[900px]:table-cell`}>Exit</th>
           <th className={`${th} hidden text-right @min-[900px]:table-cell`}>Share of supply</th>
           <th className={`${th} hidden @min-[1100px]:table-cell`}>First received</th>
           <th className={`${th} hidden text-right @min-[1240px]:table-cell`}>Minted</th>
@@ -79,17 +86,20 @@ export function PositionsTable({ positions }: { positions: WalletPosition[] }) {
                   {CHAIN_SHORT[p.chainId] ?? String(p.chainId)}
                 </span>
                 <span className="block text-[13px] text-muted tabular-nums @min-[900px]:hidden">
-                  {share} of supply
+                  {p.supplyShare === null ? '' : `${share} of supply · `}Exit{' '}
+                  {p.exit ? p.exit.label.toLowerCase() : 'not on record'}
                 </span>
                 <span className="block text-[13px] text-muted tabular-nums @min-[1100px]:hidden">
                   {p.firstReceived ? `First received ${date(p.firstReceived)}` : null}
                 </span>
-                <span className="block text-[12px] text-muted tabular-nums @min-[1240px]:hidden">
-                  Minted {p.minted === null ? '—' : num(p.minted, 2)} · Received{' '}
-                  {p.received === null ? '—' : num(p.received, 2)} · Burned{' '}
-                  {p.burned === null ? '—' : num(p.burned, 2)} · Sent or redeemed{' '}
-                  {p.sent === null ? '—' : num(p.sent, 2)}
-                </span>
+                {p.source === 'indexed' ? (
+                  <span className="block text-[12px] text-muted tabular-nums @min-[1240px]:hidden">
+                    Minted {p.minted === null ? '—' : num(p.minted, 2)} · Received{' '}
+                    {p.received === null ? '—' : num(p.received, 2)} · Burned{' '}
+                    {p.burned === null ? '—' : num(p.burned, 2)} · Sent or redeemed{' '}
+                    {p.sent === null ? '—' : num(p.sent, 2)}
+                  </span>
+                ) : null}
               </td>
               <td className="hidden px-3 py-3.5 align-top text-ink @min-[1100px]:table-cell">
                 {PROVIDER_NAME[p.provider] ?? p.provider}
@@ -119,23 +129,52 @@ export function PositionsTable({ positions }: { positions: WalletPosition[] }) {
                     ) : null}
                   </>
                 ) : (
-                  usd(p.usd, { compact: false })
+                  <span title={p.valueBasis ?? undefined}>{usd(p.usd, { compact: false })}</span>
                 )}
-                <span className="block font-sans text-[12px] text-muted @min-[560px]:hidden">
+                {p.valueAsOf ? (
+                  <span
+                    className={`block font-sans text-[12px] ${isStale(p.valueAsOf, now, STALE_MS) ? 'text-stale' : 'text-faint'}`}
+                  >
+                    Value as of {asOfLabel(p.valueAsOf)}
+                  </span>
+                ) : null}
+                <span className="block font-sans text-[12px] whitespace-normal text-muted @min-[560px]:hidden">
                   {bal}
                   {p.readAt ? ` · balanceOf at ${time(p.readAt).slice(11)}` : ''}
                 </span>
-                <span className="block font-sans text-[12px] text-muted @min-[640px]:hidden">
-                  {p.netApy === null ? 'No APY' : `${pct(p.netApy)} APY`}
+                <span className="block font-sans text-[12px] whitespace-normal text-muted @min-[640px]:hidden">
+                  {p.apy === null
+                    ? 'No APY'
+                    : `${pct(p.apy)} APY${p.apyMethod ? ` (${NET_APY_METHOD_LABEL[p.apyMethod]})` : ''}`}
                 </span>
               </td>
               <td
                 className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap tabular-nums @min-[640px]:table-cell"
                 title={
-                  p.apySource ? `Net APY: ${APY_SOURCE[p.apySource] ?? p.apySource}` : undefined
+                  p.apySource ? `Reported: ${APY_SOURCE[p.apySource] ?? p.apySource}` : undefined
                 }
               >
-                {p.netApy === null ? <span className="text-faint">—</span> : pct(p.netApy)}
+                {p.apy === null ? <span className="text-faint">—</span> : pct(p.apy)}
+                {p.apyMethod ? (
+                  <span className="mt-1 flex justify-end font-sans">
+                    <HoverTip
+                      align="end"
+                      ariaLabel={`${NET_APY_METHOD_LABEL[p.apyMethod]}: ${NET_APY_METHOD_NOTE[p.apyMethod]}`}
+                      trigger={<Pill tone="muted">{NET_APY_METHOD_LABEL[p.apyMethod]}</Pill>}
+                      content={NET_APY_METHOD_NOTE[p.apyMethod]}
+                    />
+                  </span>
+                ) : null}
+              </td>
+              <td className="hidden px-3 py-3.5 align-top text-ink @min-[900px]:table-cell">
+                {p.exit ? (
+                  <span title={p.exit.basis ?? undefined}>{p.exit.label}</span>
+                ) : (
+                  <span className="text-faint">Not on record</span>
+                )}
+                {p.exit?.basis ? (
+                  <span className="block min-w-[180px] text-[12px] text-muted">{p.exit.basis}</span>
+                ) : null}
               </td>
               <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap tabular-nums @min-[900px]:table-cell">
                 {share}

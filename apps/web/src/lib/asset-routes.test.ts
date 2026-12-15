@@ -1,0 +1,96 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  assetOptions,
+  fitOf,
+  parseRouteQuery,
+  routeHref,
+  routesFor,
+  type Family,
+  type Route,
+} from './asset-routes';
+
+const route = (o: Partial<Route> & { id: string }): Route => ({
+  kind: 'vault',
+  asset: 'USDC',
+  name: o.id,
+  detail: '',
+  href: `/vaults/${o.id}`,
+  logo: null,
+  chainId: 1,
+  apy: null,
+  apyLabel: null,
+  apyNote: null,
+  exit: null,
+  tvlUsd: null,
+  roomUsd: null,
+  roomLabel: null,
+  source: 'test',
+  asOf: null,
+  ...o,
+});
+
+const family = (s: string): Family =>
+  /usd/i.test(s) ? 'USD' : /eth$/i.test(s) ? 'ETH' : /btc$/i.test(s) ? 'BTC' : 'OTHER';
+
+describe('routes by asset', () => {
+  const routes = [
+    route({ id: 'a', tvlUsd: 5e6 }),
+    route({ id: 'b', tvlUsd: 9e6, chainId: 42161 }),
+    route({ id: 'c', tvlUsd: null }),
+    route({ id: 'm', kind: 'supply', tvlUsd: 2e6 }),
+    route({ id: 'w', asset: 'WETH', tvlUsd: 1e9 }),
+    route({ id: 'u', asset: 'USDT', tvlUsd: 1e6 }),
+  ];
+
+  test('groups by kind in a fixed order, largest size first, no size last', () => {
+    const g = routesFor(routes, { asset: 'USDC', chain: null, amount: null });
+    expect(g.map((x) => x.kind)).toEqual(['vault', 'supply', 'loop']);
+    expect(g[0]!.routes.map((r) => r.id)).toEqual(['b', 'a', 'c']);
+    expect(g[1]!.routes.map((r) => r.id)).toEqual(['m']);
+    expect(g[2]!.routes).toEqual([]);
+  });
+
+  test('the chain filter keeps one chain; no asset gives nothing', () => {
+    const g = routesFor(routes, { asset: 'USDC', chain: 42161, amount: null });
+    expect(g[0]!.routes.map((r) => r.id)).toEqual(['b']);
+    expect(routesFor(routes, { asset: null, chain: null, amount: null })).toEqual([]);
+  });
+
+  test('assets are grouped by family, each family biggest first', () => {
+    const o = assetOptions(routes, family);
+    expect(o.map((g) => g.family)).toEqual(['USD', 'ETH']);
+    expect(o[0]!.assets.map((a) => [a.symbol, a.routes])).toEqual([
+      ['USDC', 4],
+      ['USDT', 1],
+    ]);
+  });
+
+  test('an amount is set against size and room; missing figures stay unknown', () => {
+    expect(fitOf({ tvlUsd: 1e6, roomUsd: 5e4 }, 1e5)).toEqual({ shareOfTvl: 0.1, fits: false });
+    expect(fitOf({ tvlUsd: 1e6, roomUsd: null }, 1e5)).toEqual({ shareOfTvl: 0.1, fits: null });
+    expect(fitOf({ tvlUsd: null, roomUsd: 2e5 }, 1e5)).toEqual({ shareOfTvl: null, fits: true });
+    expect(fitOf({ tvlUsd: 1e6, roomUsd: 1 }, null)).toEqual({ shareOfTvl: null, fits: null });
+  });
+
+  test('the query keeps known assets only, case-insensitively, and drops bad numbers', () => {
+    const known = new Set(['USDC', 'WETH']);
+    expect(parseRouteQuery({ asset: 'usdc', amount: '10,000', chain: '1' }, known)).toEqual({
+      asset: 'USDC',
+      amount: 10000,
+      chain: 1,
+    });
+    expect(parseRouteQuery({ asset: 'DOGE', amount: '-5', chain: 'eth' }, known)).toEqual({
+      asset: null,
+      amount: null,
+      chain: null,
+    });
+    expect(parseRouteQuery({ asset: ['WETH', 'USDC'], amount: '1e9' }, known).amount).toBeNull();
+  });
+
+  test('links carry only the set values', () => {
+    expect(routeHref({ asset: 'USDC', amount: 5000, chain: null })).toBe(
+      '/routes?asset=USDC&amount=5000',
+    );
+    expect(routeHref({})).toBe('/routes');
+  });
+});
