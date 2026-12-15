@@ -221,13 +221,14 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
   // settlement time, not a promised period, so the exit stays unknown.
   // Upshift: instant_redeem_config is the swap path of RWA holders, and withdrawal_margin_seconds is
   // a display buffer on an on-chain lag the API does not give. Stellar vaults are instant-redeem
-  // only per Upshift's docs; an EVM vault's lag comes from a contract read (UPSHIFT_REVIEWED_LAG).
+  // per Upshift's docs, 24 hours per its app; an EVM vault's lag comes from a contract read (UPSHIFT_REVIEWED_LAG).
   if (v.upshift) {
     if (v.upshift.kind === 'stellar')
       return {
-        exit: 'instant',
+        // The app and the docs disagree, so the longer of the two is the term.
+        exit: daysTerm(1),
         exitBasis:
-          "Upshift docs: Stellar vaults redeem instantly, up to the vault's local balance; beyond it the holder waits for the operator to return capital",
+          "Upshift's app states 24 hours for the Stellar vault; its docs say Stellar vaults redeem instantly, up to the vault's local balance (checked 2026-12-15)",
       };
     const lag = v.upshift.address ? UPSHIFT_REVIEWED_LAG[v.upshift.address.toLowerCase()] : null;
     if (lag?.days !== undefined) {

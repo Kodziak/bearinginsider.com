@@ -18,7 +18,7 @@ import { getDb } from './db';
 import { launchCoverage, launchDate } from './changes-launch';
 import { APY_MOVE_MIN_TVL_USD, APY_OUTLIER_RATIO, LAUNCH_MIN_TVL_USD } from './changes-constants';
 import { TVL_FLOOR_USD } from './floor';
-import { statedApy } from './house-apy';
+import { houseApyOf, NET_APY_METHOD_LABEL, statedApy } from './house-apy';
 import { adminLabel } from '@/components/risk/format';
 import type { ProductEvent } from './events';
 import { memoized } from './request-memo';
@@ -127,7 +127,9 @@ export interface NewProduct {
   since: number;
   basis: string;
   tvlUsd: number | null;
-  netApy: number | null;
+  /** The 30-day APY, or the provider's figure with `method` naming how it is measured. */
+  apy: number | null;
+  method: string | null;
 }
 
 export interface Changes {
@@ -459,7 +461,11 @@ function launch(v: VaultSummary, first: Map<string, number>): NewProduct | null 
     since: d.since,
     basis: d.basis,
     tvlUsd: v.tvlUsd,
-    netApy: statedApy(v),
+    apy: statedApy(v),
+    method:
+      houseApyOf(v) === null && v.netApy !== null && v.netApyMethod
+        ? NET_APY_METHOD_LABEL[v.netApyMethod]
+        : null,
   };
 }
 

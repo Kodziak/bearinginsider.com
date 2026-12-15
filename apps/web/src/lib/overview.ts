@@ -7,6 +7,7 @@ import { houseApyOf } from './house-apy';
 import { CATEGORY_COLOR, CHAIN_COLOR, OTHER_COLOR, PROVIDER_COLOR, SERIES_COLORS } from './palette';
 import { PROVIDERS } from './providers';
 import { rankable } from './rankable';
+import { onHeadline } from './vault-position';
 import type { TvlHistory } from './tvl-history';
 
 export type Dimension = 'curators' | 'categories' | 'chains' | 'providers';
@@ -877,7 +878,8 @@ export const DRIVER_LABEL: Partial<Record<string, string>> = {
 export function yieldDrivers(v: VaultSummary): string[] {
   const out: string[] = [];
   if (v.earn?.tranche === 'junior') out.push('Junior tranche');
-  const y = v.yield;
+  // On the headline APY, so the share matches the one the vault page shows.
+  const y = onHeadline(v);
   if (y?.incentivesTracked && v.netApy) {
     const inc = y.incentives.filter((i) => i.inTotal).reduce((a, i) => a + (i.apy ?? 0), 0);
     if (inc > 0) {

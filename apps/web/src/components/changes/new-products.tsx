@@ -32,7 +32,7 @@ export function NewProducts({
               TVL
             </th>
             <th scope="col" className={`${TH} text-right lg:pr-7`}>
-              Net APY
+              APY
             </th>
           </tr>
         </thead>
@@ -75,7 +75,10 @@ export function NewProducts({
                 {usd(r.tvlUsd)}
               </td>
               <td className="px-3 text-right font-mono whitespace-nowrap tabular-nums lg:pr-7">
-                {pct(r.netApy)}
+                {pct(r.apy)}
+                {r.method ? (
+                  <span className="block font-sans text-[12px] text-muted">{r.method}</span>
+                ) : null}
                 <span className="block text-[12px] text-muted @min-[440px]:hidden">
                   {usd(r.tvlUsd)}
                 </span>

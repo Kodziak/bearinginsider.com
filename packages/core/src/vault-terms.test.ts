@@ -235,15 +235,15 @@ describe('Euler terms', () => {
 
 describe('exit from reviewed facts and provider rules', () => {
   const NOW2 = Date.parse('2026-12-15T12:00:00Z');
-  test('Upshift: Stellar vaults are instant, an EVM vault needs its reviewed lag', () => {
+  test('Upshift: Stellar vaults take the longer of two stated terms, an EVM vault needs its reviewed lag', () => {
     const u = (over: NonNullable<TermsInput['upshift']>): TermsInput => ({
       provider: 'upshift',
       capacityUsed: null,
       upshift: over,
     });
-    expect(deriveTerms(u({ requiresKyc: false, kind: 'stellar' }), { now: NOW2 }).exit).toBe(
-      'instant',
-    );
+    const stellar = deriveTerms(u({ requiresKyc: false, kind: 'stellar' }), { now: NOW2 });
+    expect(stellar.exit).toBe('daily');
+    expect(stellar.exitBasis).toContain('docs say');
     const evm = deriveTerms(
       u({ requiresKyc: false, kind: 'evm', address: '0x74AD2F789ED583DBD141BBDAFC673FE1F033718B' }),
       { now: NOW2 },

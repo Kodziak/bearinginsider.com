@@ -265,7 +265,7 @@ const list = (xs: string[]) =>
  * USDS or syrupUSD, but none of these is read at its own source. Drop a name when its provider
  * lands in the registry.
  */
-const NOT_YET = [
+const NOT_COVERED = [
   'Aave v3 on Ethereum',
   'SparkLend',
   'Sky sUSDS',
@@ -276,7 +276,7 @@ const NOT_YET = [
   'Centrifuge',
 ];
 
-/** What "every yield" covers today: providers from the registry, and what is not read yet. */
+/** What "every yield" covers today: providers from the registry, and what is not read. */
 function Coverage() {
   const products = Object.entries(PROVIDERS)
     .filter(([k]) => k !== 'tydro')
@@ -284,7 +284,7 @@ function Coverage() {
   return (
     <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-chrome-faint">
       Covers products from {list(products)}, and the {PROVIDERS.tydro.name} lending market on Ink.
-      Not covered yet: {list(NOT_YET)}.{' '}
+      Not covered: {list(NOT_COVERED)}.{' '}
       <Link href="/providers" className="text-chrome-muted underline-offset-2 hover:underline">
         Providers
       </Link>

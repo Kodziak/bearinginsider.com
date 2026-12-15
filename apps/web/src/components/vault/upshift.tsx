@@ -141,14 +141,14 @@ export function UpshiftExitColumn({ u }: { u: UpshiftFacts }) {
       question="How do I get out?"
       answer={
         stellar
-          ? 'Instant, up to the vault’s balance'
+          ? '24 hours in Upshift’s app, instant in its docs'
           : lag?.days !== undefined
             ? `${lag.days}-day withdrawal period`
             : 'Exit time not stated'
       }
       chip={
         stellar
-          ? { text: 'Upshift docs', tone: 'muted' }
+          ? { text: 'Two sources differ', tone: 'muted' }
           : lag
             ? { text: `Contract read, ${date(lag.checkedAt)}`, tone: 'muted' }
             : { text: 'Not in the API', tone: 'muted' }
@@ -177,7 +177,8 @@ export function UpshiftExitColumn({ u }: { u: UpshiftFacts }) {
         {stellar ? (
           <>
             Upshift’s docs: Stellar vaults redeem instantly, up to the vault’s local balance; a
-            holder whose share is larger than that waits for the operator to return capital.{' '}
+            holder whose share is larger than that waits for the operator to return capital.
+            Upshift’s app states 24 hours for this vault (checked Dec 15, 2026).{' '}
           </>
         ) : lag ? (
           <>
