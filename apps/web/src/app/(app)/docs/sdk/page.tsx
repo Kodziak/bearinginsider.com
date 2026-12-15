@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DocsBody, Code, LINK, List, Mono, P, Section, Table } from '@/components/docs/parts';
 import { PageHeader } from '@/components/page-header';
-import { LIMITS, PREMIUM_USD_MONTH } from '@/lib/api/limits';
 import { SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
 import { pageMetadata } from '@/lib/seo';
 import { SITE_URL } from '@/lib/site';
@@ -145,11 +144,7 @@ try {
 
         <Section id="limits" title="Limits">
           <List>
-            <li>Without a key: 20 requests a minute per IP, on every endpoint.</li>
-            <li>
-              Premium key, ${PREMIUM_USD_MONTH} a month: {LIMITS.standard.keyed} requests a minute,{' '}
-              {LIMITS.heavy.keyed} on heavy endpoints. Pass it as <Mono>apiKey</Mono>.
-            </li>
+            <li>20 requests a minute per IP, on every endpoint.</li>
             <li>
               Heavy endpoints are vault detail, history, returns and Aave history. Answers are
               cached for 60 or 300 seconds, so repeating a call sooner returns the same data.

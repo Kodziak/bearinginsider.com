@@ -4,10 +4,9 @@ import { notFound } from 'next/navigation';
 import { DocsBody, Code, LINK, List, Mono, P, Section, Table } from '@/components/docs/parts';
 import { MCP_PROMPTS, MCP_TOOLS } from '@/components/docs/mcp-tools';
 import { PageHeader } from '@/components/page-header';
-import { LIMITS, PREMIUM_USD_MONTH } from '@/lib/api/limits';
 import { MCP_DOCS_ON, MCP_PACKAGE, MCP_STDIO_PUBLISHED, MCP_URL } from '@/lib/docs-flags';
 import { pageMetadata } from '@/lib/seo';
-import { COMPANY, SITE_URL } from '@/lib/site';
+import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = pageMetadata({
   title: 'MCP server: tokenized yield data for AI agents',
@@ -55,9 +54,9 @@ export default function McpDocsPage() {
           <List>
             <li>Transport: Streamable HTTP. The server is stateless and read-only.</li>
             <li>
-              No sign-in. A key is optional: add <Mono>?key=YOUR_KEY</Mono> to the URL, because
-              hosted clients cannot send custom headers. A key moves the limit from your IP to the
-              key.
+              No sign-in, no key needed. If you already have a key, add <Mono>?key=YOUR_KEY</Mono>{' '}
+              to the URL, because hosted clients cannot send custom headers. A key moves the limit
+              from your IP to the key.
             </li>
             <li>
               Tools read the same data as the{' '}
@@ -173,12 +172,10 @@ export default function McpDocsPage() {
 
         <Section id="limits" title="Limits">
           <P>
-            20 requests a minute per IP, the same as the API. A premium key, ${PREMIUM_USD_MONTH} a
-            month, raises that to {LIMITS.mcp.keyed}. Hosted clients such as Claude.ai and ChatGPT
-            call from shared addresses, so many users can look like one IP. If you see{' '}
-            <Mono>429</Mono> or a rate-limit message, add a premium key to the URL. Write to{' '}
-            {COMPANY.email} for one. POST bodies are capped at 64 KB. Abusive traffic may be
-            throttled or blocked.
+            20 requests a minute per IP, the same as the API. Hosted clients such as Claude.ai and
+            ChatGPT call from shared addresses, so many users can look like one IP. If you see{' '}
+            <Mono>429</Mono> or a rate-limit message, wait a minute and try again. POST bodies are
+            capped at 64 KB. Abusive traffic may be throttled or blocked.
           </P>
         </Section>
 

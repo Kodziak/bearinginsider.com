@@ -32,15 +32,12 @@ export interface ApiEnv {
  * table only feeds the `x-ratelimit-limit` and `ratelimit-policy` headers.
  */
 export const LIMITS: Record<LimitClass, { keyless: number; keyed: number }> = {
-  // Keyless: 20 a minute on every class. Higher limits come with a premium key (PREMIUM_USD_MONTH).
+  // Keyless: 20 a minute on every class. No paid plan is offered; keys already issued keep the keyed limits.
   standard: { keyless: 20, keyed: 600 },
   heavy: { keyless: 20, keyed: 200 },
   mcp: { keyless: 20, keyed: 600 },
 };
 export const WINDOW_SECONDS = 60;
-
-/** Price of a premium key, US dollars a month. Shown in the API, MCP and SDK docs. */
-export const PREMIUM_USD_MONTH = 99;
 
 const BINDINGS = {
   standard: ['RL_STANDARD', 'RL_STANDARD_KEYED'],

@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { DocsBody, FileLink, List, Mono, P } from '@/components/docs/parts';
 import { PageHeader } from '@/components/page-header';
-import { LIMITS, PREMIUM_USD_MONTH } from '@/lib/api/limits';
 import { API_LAUNCH_DATE, MCP_DOCS_ON, SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
 import { pageMetadata } from '@/lib/seo';
 import { API_PUBLIC } from '@/lib/site';
@@ -50,19 +49,6 @@ export default function ChangelogPage() {
         </article>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
-            Premium key price
-            <time dateTime="2026-12-15" className="text-[15px] font-normal text-muted">
-              {dateLabel('2026-12-15')}
-            </time>
-          </h2>
-          <P>
-            A premium key costs ${PREMIUM_USD_MONTH} a month: {LIMITS.standard.keyed} requests a
-            minute on standard endpoints and on the MCP server, {LIMITS.heavy.keyed} on heavy ones.
-            The API stays free without a key, at {LIMITS.standard.keyless} requests a minute per IP.
-          </P>
-        </article>
-        <article className="border-b border-rule py-8">
-          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Any provider in the incident and event filters
             <time dateTime="2026-12-14" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-14')}
@@ -89,8 +75,7 @@ export default function ChangelogPage() {
           <P>
             Without a key the limit is now 20 requests a minute per IP, the same on every endpoint
             and on the MCP server (it was 60 for standard endpoints, 20 for heavy ones and 120 for
-            MCP). Higher limits come with a premium plan and its key; existing keys keep their
-            limits. No change to endpoints or responses.
+            MCP). Existing keys keep their limits. No change to endpoints or responses.
           </P>
         </article>
         <article className="py-8">
