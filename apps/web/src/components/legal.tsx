@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/page-header';
 import { Card } from '@/components/ui';
 import { COMPANY } from '@/lib/site';
 
-export const LEGAL_UPDATED = '8 December 2026';
+export const LEGAL_UPDATED = '15 December 2026';
 
 /** Contact line used in both documents. */
 export function Contact() {

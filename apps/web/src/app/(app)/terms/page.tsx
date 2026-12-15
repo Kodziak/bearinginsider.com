@@ -98,9 +98,10 @@ export default function TermsPage() {
             <>
               <p>
                 BearingInsider (the &ldquo;website&rdquo;) is operated by{' '}
-                <strong>{COMPANY.name}</strong>, a limited liability company registered in Poland,
-                NIP {COMPANY.nip} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). You can reach us at{' '}
-                <Contact />.
+                <strong>{COMPANY.name}</strong>, a company incorporated in the Republic of Panama (
+                {COMPANY.register}) with its registered office at {COMPANY.address}{' '}
+                (&ldquo;we&rdquo;, &ldquo;us&rdquo;). You can reach us at <Contact /> or by post at
+                that address.
               </p>
               <p>
                 These terms apply to everyone who uses the website (&ldquo;you&rdquo;). Using the
@@ -291,14 +292,13 @@ export default function TermsPage() {
           body: (
             <>
               <p>
-                These terms are governed by Polish law, in particular the Civil Code and the Act on
-                providing services by electronic means. If you are a consumer, this does not take
-                away the protection of the mandatory law of the country where you live.
+                These terms are governed by the law of Panama. If you are a consumer, this does not
+                take away the protection of the mandatory law of the country where you live.
               </p>
               <p>
-                Disputes with users who are not consumers go to the common court competent for our
-                registered office. Consumers may also use out-of-court routes, such as a municipal
-                or county consumer ombudsman (rzecznik konsumentów) or a consumer organisation.
+                Disputes that we cannot settle between us go to the competent court. If you are a
+                consumer, you can also use the out-of-court routes open to you in the country where
+                you live.
               </p>
               <p>
                 Read how we handle personal data in the{' '}

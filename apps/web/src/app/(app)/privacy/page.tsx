@@ -40,10 +40,13 @@ export default function PrivacyPage() {
           title: 'Controller',
           body: (
             <p>
-              The controller of your personal data is <strong>{COMPANY.name}</strong>, registered in
-              Poland, NIP {COMPANY.nip}, the operator of BearingInsider. Contact: <Contact />. We
-              have not appointed a data protection officer; write to the address above about
-              anything in this policy.
+              The controller of your personal data is <strong>{COMPANY.name}</strong>, the operator
+              of BearingInsider, a company incorporated in the Republic of Panama (
+              {COMPANY.register}) with its registered office at {COMPANY.address}. Contact:{' '}
+              <Contact />. Panama is outside the European Economic Area, and the European Commission
+              has not adopted an adequacy decision for it; we apply the GDPR as this policy
+              describes. We have not appointed a data protection officer; write to the address above
+              about anything in this policy.
             </p>
           ),
         },
@@ -161,8 +164,7 @@ export default function PrivacyPage() {
               {ANALYTICS ? (
                 <li>
                   Visit statistics with Google Analytics: your consent, Art. 6(1)(a) GDPR, and for
-                  storing or reading cookies on your device, Art. 399 of the Polish Electronic
-                  Communications Law (Prawo komunikacji elektronicznej), which implements the
+                  storing or reading cookies on your device, the national rules that implement the
                   ePrivacy Directive. You can withdraw consent at any time; this does not affect
                   what was done before.
                 </li>
@@ -246,9 +248,9 @@ export default function PrivacyPage() {
                 month; we may ask for information that lets us confirm the request is yours.
               </p>
               <p>
-                You can also complain to the supervisory authority, the President of the Personal
-                Data Protection Office (Prezes Urzędu Ochrony Danych Osobowych), ul. Stawki 2,
-                00-193 Warszawa, Poland, or to the authority in your own EU country.
+                You can also complain to the data protection authority of the country where you
+                live, or to Panama&rsquo;s National Authority for Transparency and Access to
+                Information ( Autoridad Nacional de Transparencia y Acceso a la Información, ANTAI).
               </p>
               <p>
                 We make no decisions about you based solely on automated processing, and we do not

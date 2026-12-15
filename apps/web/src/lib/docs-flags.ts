@@ -16,7 +16,7 @@ export const SDK_DOCS_ON = API_PUBLIC && SDK_DOCS_PUBLIC;
 export const API_LAUNCH_DATE = '2026-12-08';
 
 /** Legal text with the API, MCP and SDK section is dated from here (shown only when API_PUBLIC is on). */
-export const TERMS_API_UPDATED = '8 December 2026';
+export const TERMS_API_UPDATED = '15 December 2026';
 
 export const MCP_URL = `${SITE_URL}/mcp`;
 export const SDK_PACKAGE = '@bearinginsider/sdk';

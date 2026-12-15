@@ -23,8 +23,11 @@ export const SITE_DESCRIPTION =
 
 /** The operator named in the footer, the terms and the privacy policy. */
 export const COMPANY = {
-  name: 'Syncra Labs sp. z o.o.',
-  short: 'Syncra Labs',
-  nip: '5252958231',
+  name: 'Aiom Inc.',
+  country: 'Panama',
+  /** Registered office, as entered in the register. */
+  address:
+    'Oceania Business Plaza, 21st floor, Tower 1000, Isaac Hanono Missri Street, Punta Pacifica, Panama City, Republic of Panama',
+  register: 'Public Registry Office of Panama, Mercantile Section, Folio 155767352',
   email: 'contact@syncra.xyz',
 } as const;

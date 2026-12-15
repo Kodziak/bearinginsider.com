@@ -184,7 +184,7 @@ export async function Footer() {
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <span className="text-chrome-faint">
-            © {year} {COMPANY.name} · NIP {COMPANY.nip}
+            © {year} {COMPANY.name}, {COMPANY.country}
           </span>
           <Link href="/terms" className={LINK}>
             Terms of service
