@@ -5,14 +5,14 @@ import { stockHref } from '@/lib/equity-groups';
 import { getEquities, getEquityGroups } from '@/lib/equities';
 import { getUniverse } from '@/lib/data';
 import { getMorpho } from '@/lib/morpho';
-import { PROVIDERS } from '@/lib/providers';
+import { PROVIDERS, SNAPSHOT_PROVIDERS } from '@/lib/providers';
 import { docsTabs, TERMS_API_UPDATED } from '@/lib/docs-flags';
 import { API_PUBLIC, METHODOLOGY_PUBLIC, SITE_URL } from '@/lib/site';
 import { METHODOLOGY_CHANGELOG } from '@bearing/core';
 
 /** Same form as each page's canonical (the home page has no trailing slash). */
 const url = (path: string) => `${SITE_URL}${path === '/' ? '' : path}`;
-const PROVIDER_SLUGS = Object.keys(PROVIDERS);
+const PROVIDER_SLUGS = Object.keys(PROVIDERS) as (keyof typeof PROVIDERS)[];
 const EQUITY_SITEMAP_FLOOR_USD = 100_000;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -76,7 +76,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           },
         ]
       : []),
-    ...PROVIDER_SLUGS.map((s) => ({
+    // A snapshot-sourced provider has no page until its first snapshot exists.
+    ...PROVIDER_SLUGS.filter(
+      (s) =>
+        !SNAPSHOT_PROVIDERS.includes(s) ||
+        !universe ||
+        universe.vaults.some((v) => v.provider === s),
+    ).map((s) => ({
       url: url(`/providers/${s}`),
       lastModified: updated,
       changeFrequency: 'daily' as const,
