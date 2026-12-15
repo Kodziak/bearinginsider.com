@@ -21,4 +21,4 @@
 
 ## Visibility switches
 
-- `API_PUBLIC` (on) and `METHODOLOGY_PUBLIC` (off) in `apps/web/src/lib/site.ts`. While a switch is off, its pages and endpoints answer 404 and nothing links to them.
+- `API_PUBLIC` (on) and `METHODOLOGY_PUBLIC` (on) in `apps/web/src/lib/site.ts`. While a switch is off, its pages and endpoints answer 404 and nothing links to them.

@@ -2,21 +2,24 @@
 
 import {
   ArrowLeftRight,
+  BookOpen,
   Bot,
   Braces,
   Building2,
   ChartCandlestick,
+  Compass,
   Columns3,
   History,
   House,
   type LucideIcon,
   Repeat2,
   SquareStack,
+  Star,
   TriangleAlert,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { API_PUBLIC } from '@/lib/site';
+import { API_PUBLIC, METHODOLOGY_PUBLIC } from '@/lib/site';
 import { MCP_DOCS_ON } from '@/lib/docs-flags';
 
 export interface NavItem {
@@ -25,24 +28,34 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
+/** An item shown only while `when` is true, so a page behind a switch or data drops out cleanly. */
+type MaybeItem = NavItem & { when?: boolean };
+const shown = (items: MaybeItem[]): NavItem[] =>
+  items
+    .filter((i) => i.when !== false)
+    .map(({ href, label, icon }) => ({ href, label, icon }));
+
 export const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
   {
-    items: [
+    items: shown([
       { href: '/overview', label: 'Overview', icon: House },
+      { href: '/routes', label: 'By asset', icon: Compass },
       { href: '/vaults', label: 'Vaults', icon: SquareStack },
       { href: '/markets', label: 'Markets', icon: ArrowLeftRight },
       { href: '/leveraged-yield', label: 'Leveraged yield', icon: Repeat2 },
       { href: '/equities', label: 'Equities', icon: ChartCandlestick },
-    ],
+    ]),
   },
   {
     label: 'Track',
-    items: [
+    items: shown([
       { href: '/compare', label: 'Compare', icon: Columns3 },
+      { href: '/watchlist', label: 'Watchlist', icon: Star },
       { href: '/changes', label: 'Changes', icon: History },
       { href: '/incidents', label: 'Incidents', icon: TriangleAlert },
       { href: '/providers', label: 'Providers', icon: Building2 },
-    ],
+      { href: '/methodology', label: 'Methodology', icon: BookOpen, when: METHODOLOGY_PUBLIC },
+    ]),
   },
   ...(API_PUBLIC
     ? [

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { GA_ID } from '@/lib/analytics';
 import { getUniverse } from '@/lib/data';
 import { listedOf } from '@/lib/overview';
-import { API_PUBLIC, COMPANY } from '@/lib/site';
+import { API_PUBLIC, COMPANY, METHODOLOGY_PUBLIC } from '@/lib/site';
 import { Logo } from './shell/logo';
 
 const LINK = 'transition-colors duration-150 hover:text-white';
@@ -32,6 +32,7 @@ const GROUPS = [
   {
     label: 'Data',
     links: [
+      ...(METHODOLOGY_PUBLIC ? ([['/methodology', 'Methodology']] as const) : []),
       ['/vaults.csv', 'Vaults CSV'],
       ['/llms.txt', 'llms.txt'],
       ['/changes/feed.xml', 'RSS'],

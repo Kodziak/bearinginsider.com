@@ -6,7 +6,8 @@ import { getUniverse } from '@/lib/data';
 import { getMorpho } from '@/lib/morpho';
 import { PROVIDERS } from '@/lib/providers';
 import { docsTabs, TERMS_API_UPDATED } from '@/lib/docs-flags';
-import { API_PUBLIC, SITE_URL } from '@/lib/site';
+import { API_PUBLIC, METHODOLOGY_PUBLIC, SITE_URL } from '@/lib/site';
+import { METHODOLOGY_CHANGELOG } from '@bearing/core';
 
 /** Same form as each page's canonical (the home page has no trailing slash). */
 const url = (path: string) => `${SITE_URL}${path === '/' ? '' : path}`;
@@ -45,7 +46,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'hourly',
       priority: 0.7,
     },
+    { url: url('/routes'), lastModified: updated, changeFrequency: 'hourly', priority: 0.7 },
     { url: url('/changes'), lastModified: updated, changeFrequency: 'daily', priority: 0.6 },
+    ...(METHODOLOGY_PUBLIC
+      ? [
+          {
+            url: url('/methodology'),
+            lastModified: METHODOLOGY_CHANGELOG[0]!.date,
+            changeFrequency: 'monthly' as const,
+            priority: 0.5,
+          },
+        ]
+      : []),
     ...(equities?.equities.length
       ? [
           {

@@ -3,11 +3,18 @@
  * public /methodology page, so a definition here must match what the code does today. When a
  * computation changes, change the entry, bump METHODOLOGY_VERSION and add a changelog line.
  *
- * Code references (checked 2026-12-04): apps/web/src/lib/{data,overview,vault,morpho,providers}.ts,
- * packages/core/src/{accountable,morpho}.ts.
+ * Code references (checked 2026-12-15): apps/web/src/lib/{data,house-apy,as-of,overview,rankable,
+ * vault,morpho,providers,yield-sources}.ts, packages/core/src/{accountable,morpho,morpho-vaults,
+ * returns,nav-high}.ts.
  */
 
-export const METHODOLOGY_VERSION = '1.6.0';
+import { DEFAULT_TOLERANCE_DAYS } from './returns';
+import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
+
+/** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
+const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
+
+export const METHODOLOGY_VERSION = '1.7.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -18,6 +25,19 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.7.0',
+    date: '2026-12-15',
+    changes: [
+      'One APY for rankings: the 30-day APY is the realised change of a product’s own share price or NAV over 27 to 33 days, compounded to a year, after the fees taken in that price, without rewards, with the newer reading at most 7 days old. Rankings, medians, the category chart and “highest APY” use it. Products without such a series keep the figure their provider reports in a separate Reported column with a method badge (30d, spot, 7d, under 30d, out of date, as reported) and are left out of rankings and medians.',
+      'Net APY definitions corrected to what the code does: it is the base yield for every source except Accountable (whose net_apy already counts its incentives). Merkl rewards, Lagoon native yield, Euler rewards and intrinsic yield and Kamino farm rewards are added only to the total in the yield breakdown, not to net APY.',
+      'Morpho vaults: net APY is now the realised 30-day change of the share price we read on-chain (the stored daily history plus the latest read), 7 days when no 30-day reading exists; the Morpho API averages are used only for vaults not yet read on-chain.',
+      'Accountable share price is the daily convertToAssets reading of the share token where we hold one, instead of the price implied by each day’s deposits and withdrawals.',
+      'Every figure built from several inputs is dated by its oldest input, with the year.',
+      'Upshift (vaults of independent strategists, from Upshift’s API) and Nest (RWA vaults on Plume, from Nest’s API), added after 1.6.0 without a changelog entry, are now in this changelog; their definitions are under TVL, Net APY and APY, Upshift realised.',
+      'This page is public, with how products are assigned to categories and the rules and thresholds that record detected events and changes.',
+    ],
+  },
   {
     version: '1.6.0',
     date: '2026-12-07',
@@ -164,7 +184,7 @@ const defs = {
     label: 'TVL',
     definition: 'The USD value of the tokens held by depositors in one product.',
     formula:
-      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: TVL in USD as reported.\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
     unit: 'USD',
     sources: [
       {
@@ -186,7 +206,14 @@ const defs = {
       {
         kind: 'morpho-api',
         scope: 'Morpho vaults',
-        detail: 'Vault TVL in USD from the hourly vault snapshot.',
+        detail:
+          'The asset’s USD price from the Morpho API snapshot (or a CoinGecko or Chainlink price when the API has none, dated by its own time); vault TVL in USD from the API for a vault not yet read on-chain.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Morpho vaults',
+        detail:
+          'totalAssets, share price and allocations read from the vault contract by our indexer. The TVL is dated by the older of that read and the USD price.',
       },
       {
         kind: 'on-chain',
@@ -249,7 +276,7 @@ const defs = {
     definition:
       'The sum of TVL across every vault and tokenized product whose TVL we can currently measure. Lending-market supply (Tydro) is not included: see Lending market supply.',
     formula:
-      'Sum of TVL over products where TVL is known. Unknown TVL is left out, not set to zero. Avant products are counted once, as products.',
+      'Sum of TVL over products where TVL is known. Unknown TVL is left out, not set to zero. Avant products are counted once, as products. Shares one listed vault holds in another listed vault (a Nest vault holding another Nest vault) are counted once, in the vault that holds the assets.',
     unit: 'USD',
     sources: [
       {
@@ -268,7 +295,8 @@ const defs = {
       'History for Morpho, Accountable and Avant uses the current asset or share price, so past days ignore later price moves of non-USD assets. The chart’s Accountable figure is share supply × share price and can differ a little from the API TVL used in the headline.',
       'Not the size of the market. It covers the products in our registry, and only those we can measure.',
       'The Overview says how many products are not yet measured. Midas products count once their backfill completes. A Midas product whose price feed changes scale by a power of ten has no usable NAV, so it has no TVL.',
-      'The total includes products below the listing floor of $100K. Listing only affects what the tables show.',
+      'The total includes products below the listing floor of $100K. The Overview shows them as their own row, so every breakdown adds up to the total.',
+      'Dated by its oldest input: a total is only as fresh as the oldest number in it.',
     ],
   },
   'lending-supply': {
@@ -325,7 +353,7 @@ const defs = {
     label: 'Share price / NAV',
     definition: 'The value of one token or share, in the unit the product is quoted in.',
     formula:
-      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.',
+      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift and Nest: the share price each source gives (see Sources), one point per UTC day.',
     unit: 'quote unit per token',
     window: 'One point per UTC day',
     sources: [
@@ -337,30 +365,107 @@ const defs = {
       {
         kind: 'on-chain',
         scope: 'Accountable',
-        detail: 'Deposit and Withdraw events of the shares contract.',
+        detail:
+          'convertToAssets of the share token, read by our indexer every hour (the last reading of each day is kept); Deposit and Withdraw events where there is no reading.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Morpho, Atoma and Avant',
+        detail:
+          'Share price read from the vault contract (Morpho: convertToAssets; Atoma: the NAV its operator posts; Avant: convertToAssets or PriceStorage).',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Euler, Lagoon and Upshift',
+        detail:
+          'convertToAssets of one whole share, read by our indexer at the last block before 00:00 UTC each day. This series gives the 30-day APY of a vault whose provider states no 30-day window of its own.',
+      },
+      {
+        kind: 'euler-api',
+        scope: 'Euler',
+        detail:
+          'exchangeRate (assets per share), one stored snapshot per day, for the vault page chart.',
+      },
+      {
+        kind: 'upshift-api',
+        scope: 'Upshift',
+        detail: 'Share price as the Upshift API states it, for the vault page chart.',
+      },
+      {
+        kind: 'lagoon-api',
+        scope: 'Lagoon',
+        detail: 'pricePerShare, one stored snapshot per day.',
+      },
+      {
+        kind: 'kamino-api',
+        scope: 'Kamino',
+        detail: 'Tokens one share redeems for, from Kamino’s daily history.',
+      },
+      {
+        kind: 'nest-api',
+        scope: 'Nest (Plume)',
+        detail: 'Daily share price on Plume (USD per share).',
       },
     ],
     caveats: [
       'Midas NAV is the price the issuer’s feed publishes. We do not verify it against the underlying assets.',
-      'Accountable share price exists only on days with a deposit or withdrawal. Other days are gaps, not interpolated.',
+      'Where an Accountable share price comes from deposit and withdrawal events, it exists only on days with one. Other days are gaps, not interpolated.',
       'Shown only after the product’s backfill completes.',
+    ],
+  },
+  'house-apy': {
+    group: 'yield',
+    label: '30-day APY',
+    definition:
+      'What a holder earned over about the last 30 days, from the product’s own share price or NAV: the realised change, compounded to a year, after the fees taken in that price, rewards not included. One method for every product, so it is the figure rankings and medians use.',
+    formula: `APY = (price at the end ÷ price at the start) ^ (365 ÷ days between the two) − 1.\nThe window counts only when 27 to 33 days lie between the two readings and the newer one is at most 7 days old.\nThe start is the latest daily reading on or before 30 days before the end, at most ${DEFAULT_TOLERANCE_DAYS} days earlier.`,
+    unit: 'percent per year',
+    window: '27 to 33 days, ending at most 7 days ago',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Midas, Morpho, Atoma, Accountable, Euler and Upshift',
+        detail:
+          'Midas: the NAV feed (AnswerUpdated). Morpho, Atoma: the share price read from the vault. Accountable: daily convertToAssets readings. Euler and Upshift: convertToAssets read daily at 00:00 UTC, where we hold 30 days of it.',
+      },
+      {
+        kind: 'lagoon-api',
+        scope: 'Lagoon',
+        detail: 'Lagoon’s 30-day share-price performance, compounded by us.',
+      },
+      {
+        kind: 'kamino-api',
+        scope: 'Kamino',
+        detail: 'Growth of the tokens one share redeems for, from Kamino’s daily history.',
+      },
+      {
+        kind: 'nest-api',
+        scope: 'Nest (Plume)',
+        detail: 'Daily share price on Plume, compounded by us.',
+      },
+    ],
+    caveats: [
+      'A product without a share price or NAV series we can measure has no 30-day APY. Its provider’s figure is shown apart, labelled with how it is measured, and it is left out of rankings and medians.',
+      'Backward-looking: it says what holders earned, not what they will earn.',
+      'Fees charged on entry or exit, outside the share price, are not in it. Rewards and points are shown apart.',
+      `A product whose latest price is more than ${pctText(NAV_HIGH_MIN_BELOW)} below its ${NAV_HIGH_WINDOW_DAYS}-day high is left out of rankings by APY (see APY flags).`,
     ],
   },
   'net-apy': {
     group: 'yield',
     label: 'Net APY',
-    definition: 'The annualised yield a holder earns after fees, as each source defines it.',
+    definition:
+      'The annualised yield after fees as each source defines it, without rewards except where the source counts them itself (Accountable). Shown as the provider’s figure; rankings use the 30-day APY instead.',
     formula:
-      'Midas: (latest NAV ÷ NAV 30 days earlier) ^ (365 ÷ days between the two points) − 1.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realized 30-day APY after fees + live Merkl reward APR.\nAvant: the 7-day share-price APY + live Merkl token reward APR. Points are never added.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price). Points are never added.\nLagoon: (1 + 30-day performance rate)^(365 ÷ window days) − 1, plus the deposit asset’s native yield where Lagoon states one.\nEuler: current supply APY from the interest rate model, plus live lend-side token reward APR and the deposit asset’s intrinsic APY where Euler states them.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1, plus the farm and incentive reward APYs Kamino states.',
+      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
     unit: 'percent per year',
     window:
-      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days. Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7).',
+      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest: 30 days.',
     sources: [
       {
         kind: 'derived',
         scope: 'Midas',
-        detail:
-          'From on-chain NAV. The earlier point is the most recent daily NAV on or before 30 days ago.',
+        detail: `From on-chain NAV. The earlier point is the latest daily NAV on or before 30 days ago, at most ${DEFAULT_TOLERANCE_DAYS} days earlier; without one, no figure. A NAV series that was re-based (a step of more than 50% in a day) is measured from the re-base on.`,
       },
       {
         kind: 'accountable-api',
@@ -369,9 +474,15 @@ const defs = {
           'net_apy from the hourly snapshot. In our checks it is after the performance fee and after the incentives it counts.',
       },
       {
+        kind: 'on-chain',
+        scope: 'Morpho vaults',
+        detail:
+          'The vault’s share price read on-chain: the stored daily history plus the latest read. After the curator fee, which is taken in the share price.',
+      },
+      {
         kind: 'morpho-api',
         scope: 'Morpho vaults',
-        detail: 'Realized 30-day net APY of the vault, after the curator fee.',
+        detail: 'Realised 30-day net APY, for a vault our indexer has not read on-chain yet.',
       },
       {
         kind: 'on-chain',
@@ -387,7 +498,7 @@ const defs = {
         kind: 'lagoon-api',
         scope: 'Lagoon',
         detail:
-          'monthlyPerformanceRate (share-price change over 30 days, percent) from app.lagoon.finance/api/vault, compounded by us; native yields from monthlyApr.nativeYields. Lagoon’s own linearNetApr is kept as a cross-check. No APY when Lagoon disables annualization for the vault.',
+          'monthlyPerformanceRate (share-price change over 30 days, percent) from app.lagoon.finance/api/vault, compounded by us. Lagoon’s own linearNetApr is kept as a cross-check. No APY when Lagoon disables annualization for the vault.',
       },
       {
         kind: 'euler-api',
@@ -399,7 +510,7 @@ const defs = {
         kind: 'kamino-api',
         scope: 'Kamino',
         detail:
-          'Daily tokensPerShare from /kvaults/{address}/metrics/history (our own 30-day growth); apyFarmRewards and apyIncentives from /kvaults/{address}/metrics.',
+          'Daily tokensPerShare from /kvaults/{address}/metrics/history (our own 30-day growth); apy30d, apyFarmRewards and apyIncentives from /kvaults/{address}/metrics for the fallback.',
       },
       {
         kind: 'upshift-api',
@@ -413,17 +524,12 @@ const defs = {
         detail:
           'Daily share price on Plume from api.nest.credit/v1/vaults/{slug}/price-history (our own 30-day growth, compounded). Nest’s navApy and compositionApy are kept as a cross-check.',
       },
-      {
-        kind: 'merkl-api',
-        scope: 'Morpho, Midas and Avant',
-        detail: 'Live token reward APR, added on top as a simple sum.',
-      },
     ],
     caveats: [
-      'The two providers do not compute it the same way, so compare across them with care.',
-      'Midas net APY is backward-looking and compounds the 30-day change. It is not a forecast.',
-      'When the NAV points are more than 30 days apart, the exponent uses the real gap.',
-      'Midas: a figure is the base only, unless the product has a Merkl campaign, which is then added as an incentive. Morpho: the realized base APY plus the Merkl reward APR (an APR, not compounded).',
+      'Sources measure it differently (a realised window, a rate paid right now, a figure as stated), so it is not compared across sources. Tables show it as Reported, with a badge saying how it is measured; rankings and medians use the 30-day APY.',
+      'Backward-looking figures compound the change over their window. They are not a forecast.',
+      'When the two readings are not exactly 30 days apart, the exponent uses the real gap.',
+      'Rewards are never in net APY except in Accountable’s own figure; the total in the yield breakdown adds them.',
       'Midas net APY is hidden until the backfill completes.',
     ],
   },
@@ -433,13 +539,14 @@ const defs = {
     definition:
       'The middle 30-day APY (realised change of the product’s own share price or NAV over about 30 days, after fees, rewards not included) among listed products with a measured TVL and one.',
     formula:
-      'Median of the 30-day APY over products with TVL ≥ $100,000 that have one. For an even count, the mean of the two middle values.',
+      'Median of the 30-day APY over products with TVL ≥ $100,000 that have one and are not excluded from rankings. For an even count, the mean of the two middle values.\nPer category: the same median within the category, drawn only for categories with at least 3 such products; Other, a mixed group, is never drawn.',
     unit: 'percent per year',
     sources: [{ kind: 'derived', scope: 'All products', detail: 'Median over the product list.' }],
     caveats: [
       'Products with only a provider-reported figure (a spot rate, a 7-day window, as stated) are left out.',
       'Unweighted. A $200K product counts as much as a $200M one.',
-      'The Overview shows how many products went into the median.',
+      'The Overview shows how many products went into the median, and dates it by the oldest window end behind it.',
+      'The public API’s overview medianApy is still the median of net APY as each source reports it.',
     ],
   },
   'base-yield': {
@@ -447,7 +554,7 @@ const defs = {
     label: 'Base yield',
     definition: 'The part of net APY that does not come from incentives.',
     formula:
-      'Midas: the 30-day NAV change; it is the net APY unless a Merkl campaign is added on top.\nMorpho: realized 30-day APY after fees.\nAccountable: net APY − incentives counted in it, shown only when quoted rate × (1 − performance fee) + counted incentives reproduces net APY.\nWith no counted incentives, base = net APY.',
+      'Accountable: net APY − incentives counted in it, shown only when quoted rate × (1 − performance fee) + counted incentives reproduces net APY.\nEvery other source: base = net APY, which never includes rewards (Midas: the 30-day NAV change; Morpho: the realised share-price APY after fees; Avant: the 7-day share-price APY).',
     unit: 'percent per year',
     sources: [
       {
@@ -545,7 +652,7 @@ const defs = {
       'Points are an Accountable dollar estimate, not cash. A product that beats T-bills only with points is marked as relying on them.',
       'Products earning in BTC, ETH, gold, EUR or another asset are not compared: a USD rate says nothing about them.',
       'A Midas total is measured only for products with a Merkl campaign. The others are classed on base yield alone.',
-      'The T-bill rate is converted from a simple rate to an APY so both sides are compounding rates. Vault yields are used as reported, and the two providers define them differently.',
+      'The T-bill rate is converted from a simple rate to an APY so both sides are compounding rates. Vault yields are used as each source defines them, and sources define them differently.',
       'A Midas product still backfilling has no APY yet. It is listed as waiting for data, not as below.',
     ],
   },
@@ -840,7 +947,7 @@ const defs = {
   },
   'apy-7d': {
     group: 'yield',
-    label: 'APY 7d',
+    label: 'APY 7d, Accountable stated',
     definition: 'The 7-day APY as Accountable reports it.',
     formula: 'apy_7d ÷ 100.',
     unit: 'percent per year',
@@ -859,8 +966,9 @@ const defs = {
   },
   'apy-30d': {
     group: 'yield',
-    label: 'APY 30d',
-    definition: 'The 30-day APY as Accountable reports it.',
+    label: 'APY 30d, Accountable stated',
+    definition:
+      'The 30-day APY as Accountable reports it. Not our 30-day APY, which we measure from the vault’s share price.',
     formula: 'apy_30d ÷ 100.',
     unit: 'percent per year',
     window: '30 days',
@@ -873,7 +981,7 @@ const defs = {
     ],
     caveats: [
       'We do not recompute it. It can differ from net APY, which has its own window and includes incentives.',
-      'Not available for Midas products. Midas net APY is itself a 30-day figure.',
+      'Shown for Accountable vaults only.',
     ],
   },
   'total-return': {
@@ -1103,7 +1211,7 @@ const defs = {
       'Net APY = L × collateral APY − (L − 1) × borrow APY.\nL is the chosen leverage, capped at 1 ÷ (1 − max LTV), the highest borrowable LTV of the market.\nMax investment = available to borrow ÷ (L − 1).',
     unit: 'percent per year, on equity',
     window:
-      'Collateral APY: the product’s headline net APY, or its 7-day or 30-day price change annualised. Borrow APY: the higher of today’s rate and the stored average (7 days on Morpho, 30 days on Tydro), or today’s rate alone where no history is stored (Euler) or when you choose spot only.',
+      'Collateral APY: the product’s 30-day APY (its provider’s net APY where it has none), or its 7-day or 30-day price change annualised. Borrow APY: the higher of today’s rate and the stored average (7 days on Morpho, 30 days on Tydro), or today’s rate alone where no history is stored (Euler) or when you choose spot only.',
     sources: [
       {
         kind: 'derived',
@@ -1232,6 +1340,27 @@ const defs = {
     caveats: [
       'Empty when the API has no price for the loan token.',
       'Tydro uses the price the pool itself uses for liquidations, which can differ from a market price.',
+    ],
+  },
+  'apy-flags': {
+    group: 'quality',
+    label: 'APY flags',
+    definition:
+      'Marks on an APY that needs a second look. They do not change the number; one of them keeps the product out of rankings by APY.',
+    formula: `Below its high: the latest share price or NAV is more than ${pctText(NAV_HIGH_MIN_BELOW)} below the highest value of the last ${NAV_HIGH_WINDOW_DAYS} days. Shown with the size and the date of the high.\nUnusual APY: net APY below 0 or above 25%, or above 0 while the return since launch is negative.`,
+    unit: 'flag',
+    window: `${NAV_HIGH_WINDOW_DAYS} days for the high`,
+    sources: [
+      {
+        kind: 'derived',
+        scope: 'Products with a share price or NAV series',
+        detail:
+          'The product’s own daily series; Lagoon’s return since inception where Lagoon states it.',
+      },
+    ],
+    caveats: [
+      'A product below its high stays in TVL rankings and medians and is left out of rankings by APY: its trailing APY annualises a move from that high.',
+      'A flag is not a verdict on the product. It says the number is unusual, so read it with its source.',
     ],
   },
   coverage: {

@@ -284,7 +284,7 @@ export function VaultTable({
                   metric
                   className="px-3 py-3 text-right font-medium whitespace-nowrap"
                 >
-                  <MetricLabel id="net-apy" align="end">
+                  <MetricLabel id="incentives" align="end">
                     Total
                   </MetricLabel>
                 </SortTh>

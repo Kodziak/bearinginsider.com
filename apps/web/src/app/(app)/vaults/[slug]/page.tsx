@@ -1486,7 +1486,7 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
         ) : a && houseApyOf(v) !== null ? (
           // The house figure is the page's Net APY; Accountable's own figures are labelled as its.
           <>
-            <MetricLabel id="net-apy" /> {pct(houseApyOf(v))} · realised 30-day share-price change,
+            <MetricLabel id="house-apy" /> {pct(houseApyOf(v))} · realised 30-day share-price change,
             after fees. Accountable reports <MetricLabel id="apy-7d" /> {pct(a.apy7d)} ·{' '}
             <MetricLabel id="apy-30d">30d</MetricLabel> {pct(a.apy30d)}
           </>

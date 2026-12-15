@@ -1,4 +1,5 @@
 import {
+  METHODOLOGY_CHANGELOG,
   METHODOLOGY_VERSION,
   METRIC_GROUPS,
   METRICS,
@@ -7,8 +8,25 @@ import {
 } from '@bearing/core';
 import { MCP_DOCS_ON, MCP_URL, SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
 import { API_PUBLIC, METHODOLOGY_PUBLIC, SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
+import { TVL_FLOOR_USD } from '@/lib/floor';
+import {
+  EVENTS_SUMMARY,
+  HOUSE_APY_INPUTS,
+  HOUSE_APY_SUMMARY,
+  methodologyText,
+} from '@/app/(app)/methodology/content';
+import { PROVIDER_ORDER, PROVIDERS } from '@/lib/providers';
 
 const u = (path: string) => `${SITE_URL}${path}`;
+/** Every provider, in the order of the providers page; a provider missing from that order comes last. */
+const providerList = () =>
+  (Object.keys(PROVIDERS) as (keyof typeof PROVIDERS)[])
+    .toSorted(
+      (a, b) => (PROVIDER_ORDER.indexOf(a) + 1 || 99) - (PROVIDER_ORDER.indexOf(b) + 1 || 99),
+    )
+    .map((p) => `${PROVIDERS[p].name} (${PROVIDERS[p].role.toLowerCase()})`)
+    .join(', ');
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 export const TEXT_HEADERS = {
   'content-type': 'text/plain; charset=utf-8',
@@ -33,19 +51,19 @@ Rates are ratios in the CSV (0.0642 is 6.42%). TVL is in USD unless a field says
 
 ## Key facts
 
-- Coverage: Midas (issuer of mTokens with NAV feeds), Accountable (verified credit and yield vaults), Morpho (vaults of verified curators and their lending markets), Avant (avkBTC products on Ink), Kamino (Earn vaults on Solana), Upshift (vaults of independent strategists on Ethereum, Base, Monad, Flare, HyperEVM, Fluent, Citrea, Solana and Stellar), Nest (RWA vaults on Plume), Tydro (Aave v3 market on Ink). Chains: Ethereum, Arbitrum, Monad, Ink, Solana, Stellar, Base, Flare, HyperEVM, Fluent, Citrea, Plume.
-- Sources: our own indexer reads finalized on-chain data (token supply, NAV feeds, share prices, contract state); the Accountable API, Morpho Read API, Upshift API and Merkl API are snapshotted every hour, the Nest API every 6 hours; the U.S. Treasury publishes the 3-month T-bill rate and the New York Fed publishes SOFR.
-- 30-day APY (the house APY, what the site ranks by): the realised change of a product's own share price or NAV over about 30 days (27 to 33 days between the two readings, the newest within 7 days), compounded to a year, after the fees taken in that price, rewards not included. Computed from Midas NAV feeds, Morpho, Atoma, Euler and Accountable share prices read on-chain, Lagoon's and Kamino's 30-day share-price figures and Nest's daily share price. Products without such a series (Upshift, Avant, a few new or stale vaults) have none and are left out of rankings, medians and the category chart. The CSV has it as house_apy_30d with the window end, and net_apy_method saying how net_apy is measured.
+- Coverage: ${providerList()}. Chains: Ethereum, Arbitrum, Monad, Ink, Solana, Stellar, Base, Flare, HyperEVM, Fluent, Citrea, Plume.
+- Sources: our own indexer reads finalized on-chain data (token supply, NAV feeds, share prices, contract state); provider APIs and the Merkl API are snapshotted, most every hour; the U.S. Treasury publishes the 3-month T-bill rate and the New York Fed publishes SOFR. The sources of each provider are listed in ${u('/llms-full.txt')} and on its page at ${u('/providers')}/<provider>.
+- 30-day APY (the house APY, what the site ranks by): ${lowerFirst(HOUSE_APY_SUMMARY)} Measured from each product's own series (${HOUSE_APY_INPUTS.map((i) => `${PROVIDERS[i.provider].name}: ${i.from}`).join('; ')}). Products without such a series have none and are left out of rankings, medians and the category chart. The CSV has it as house_apy_30d with the window end, and net_apy_method saying how net_apy is measured.
 - Net APY (net_apy in the API and CSV) stays the figure as each source defines it: Midas is the annualised 30-day NAV change; Accountable is the APY the API reports; Morpho is the realized 30-day APY after fees, without rewards; Euler is the supply rate now (spot); Avant a 7-day share-price change; Upshift its own 7 or 30-day figure. The site shows it in a separate Reported column with a method badge, never ranked across methods. The API's overview medianApy is still the median of net APY. Incentives (Merkl rewards, points) are split from the base yield where the source allows it, and are marked as counted or not counted in the total.
-- Totals: the Overview header counts listed products (a measured TVL of $100K or more, or no TVL yet); vault TVL also includes the products under $100K, shown as their own row so every breakdown adds up to it. A provider is one with a listed product; Tydro runs a lending market and is counted apart. Each figure is dated by its oldest input (for example Morpho TVL by the date of its USD prices).
+- Totals: the Overview header counts listed products (a measured TVL of $${TVL_FLOOR_USD / 1000}K or more, or no TVL yet); vault TVL also includes the products under $${TVL_FLOOR_USD / 1000}K, shown as their own row so every breakdown adds up to it. A provider is one with a listed product; Tydro runs a lending market and is counted apart. Each figure is dated by its oldest input (for example Morpho TVL by the date of its USD prices).
 - Benchmark: the 13-week U.S. Treasury bill, coupon-equivalent yield converted to an APY. SOFR is used for returns of USD products.
-- Incidents are events found by written rules (a NAV fall of 0.25% or more in one update, a share price drop, an APY drop above a threshold, a paused loan). Documented incidents are curated by hand from public sources and only confirmed events are listed.
+- Incidents and events: ${EVENTS_SUMMARY} Categories say where a product's yield comes from, mapped from each issuer's own wording; the rules per provider are in the methodology.
 - Gating: on-chain numbers that depend on history stay hidden until the indexer has read the whole history of the product (backfilling).
 - Data may be used freely. Please credit "Data: BearingInsider" with a link to ${SITE_URL}.
 
 ## Docs
 
-${METHODOLOGY_PUBLIC ? `- [Methodology](${u('/methodology')}): how every metric is defined, sourced and gated\n` : ''}${API_PUBLIC ? `- [API documentation](${u('/docs/api')}): endpoints, parameters, response fields, limits, errors and curl examples\n- [OpenAPI 3.1 document](${u('/api/v1/openapi.json')}): machine-readable description of the API\n- [API changelog](${u('/docs/api/changelog')}): releases, deprecations and sunsets\n` : ''}${SDK_DOCS_ON ? `- [TypeScript SDK](${u('/docs/sdk')}): \`npm install ${SDK_PACKAGE}\`, a typed client for the API\n` : ''}${MCP_DOCS_ON ? `- [MCP server docs](${u('/docs/mcp')}): remote MCP server at ${MCP_URL} (Streamable HTTP, read-only, no sign-in) with tools for vaults, markets, events, incidents, overview and benchmarks\n` : ''}- [Full metric dictionary as text](${u('/llms-full.txt')}): every metric with definition, formula, sources and caveats
+${METHODOLOGY_PUBLIC ? `- [Methodology](${u('/methodology')}): how every metric is defined, sourced and gated\n` : ''}${API_PUBLIC ? `- [API documentation](${u('/docs/api')}): endpoints, parameters, response fields, limits, errors and curl examples\n- [OpenAPI 3.1 document](${u('/api/v1/openapi.json')}): machine-readable description of the API\n- [API changelog](${u('/docs/api/changelog')}): releases, deprecations and sunsets\n` : ''}${SDK_DOCS_ON ? `- [TypeScript SDK](${u('/docs/sdk')}): \`npm install ${SDK_PACKAGE}\`, a typed client for the API\n` : ''}${MCP_DOCS_ON ? `- [MCP server docs](${u('/docs/mcp')}): remote MCP server at ${MCP_URL} (Streamable HTTP, read-only, no sign-in) with tools for vaults, markets, events, incidents, overview and benchmarks\n` : ''}- [Full methodology as text](${u('/llms-full.txt')}): the 30-day APY, category rules, sources, event rules and thresholds, and every metric with definition, formula, sources and caveats
 
 ## Data
 
@@ -92,11 +110,22 @@ export function llmsFullTxt(): string {
     const ms = METRICS.filter((m) => m.group === g.id);
     return `## ${g.label}\n\n${g.blurb}\n\n${ms.map(metricText).join('\n\n')}`;
   });
-  return `# BearingInsider: metric dictionary
+  const changelog = METHODOLOGY_CHANGELOG.map(
+    (c) => `### ${c.version} (${c.date})\n\n${c.changes.map((x) => `- ${x}`).join('\n')}`,
+  ).join('\n\n');
+  return `# BearingInsider: methodology
 
-> Definitions of every metric on ${SITE_URL}, version ${METHODOLOGY_VERSION}. Each metric lists its formula and the source behind it. Overview and links: ${u('/llms.txt')}.${METHODOLOGY_PUBLIC ? ` Page version: ${u('/methodology')}.` : ''}
+> How every number on ${SITE_URL} is defined, version ${METHODOLOGY_VERSION}: the rules, the 30-day APY, categories, sources, incident and change rules, then every metric with its formula and the source behind it. Overview and links: ${u('/llms.txt')}.${METHODOLOGY_PUBLIC ? ` Page version: ${u('/methodology')}.` : ''}
+
+${methodologyText(SITE_URL)}
+
+# Metric dictionary
 
 ${groups.join('\n\n')}
+
+## Changelog
+
+${changelog}
 
 ## Tokenized equities
 

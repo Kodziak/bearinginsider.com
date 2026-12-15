@@ -39,6 +39,7 @@ const CONFIG = {
     '/incidents',
     '/providers',
     '/docs/api',
+    '/methodology',
   ],
 
   // Route patterns, first match wins. Order matters (fixed routes are matched before these).
