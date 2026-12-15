@@ -2,6 +2,7 @@ import {
   MORPHO_BLUE_ADDRESS,
   MORPHO_VAULTS_SOURCE,
   morphoVaultsSnapshotSchema,
+  type FallbackPrice,
   type MorphoVault,
   type MorphoVaultsSnapshot,
 } from '@bearing/core';
@@ -10,6 +11,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import type { Abi, ContractFunctionParameters } from 'viem';
 import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
+import { loadFallbackPrices } from './morpho-prices';
 import {
   ADAPTER_ABI,
   APY_METHOD,
@@ -87,7 +89,7 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
     if (!latest) return; // nothing to carry metadata from; the API pipeline seeds the first row
     const base = morphoVaultsSnapshotSchema.parse(latest.payload);
 
-    const snapshot = await this.collect(base);
+    const snapshot = await this.collect(base, Date.now(), await loadFallbackPrices(this.db));
     await this.db
       .insert(apiSnapshots)
       .values({ source: MORPHO_VAULTS_SOURCE, status: 200, payload: snapshot });
@@ -97,10 +99,19 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
     );
   }
 
-  /** Read every vault and overlay it on `base`. Touches no database. */
-  async collect(base: MorphoVaultsSnapshot, nowMs = Date.now()): Promise<MorphoVaultsSnapshot> {
+  /**
+   * Read every vault and overlay it on `base`. Asset USD prices are refreshed from `prices` where
+   * one is newer than the base's (see repriceAssets). Touches no database.
+   */
+  async collect(
+    base: MorphoVaultsSnapshot,
+    nowMs = Date.now(),
+    prices: ReadonlyMap<string, FallbackPrice> = new Map(),
+  ): Promise<MorphoVaultsSnapshot> {
+    const baseFetchedAt = base.baseFetchedAt ?? base.fetchedAt;
+    const repriced = repriceAssets(base.vaults, prices, baseFetchedAt);
     const byChain = new Map<number, Vault[]>();
-    for (const b of base.vaults) {
+    for (const b of repriced.vaults) {
       if (!MORPHO_BLUE_ADDRESS[b.chainId] || !this.pools.has(b.chainId)) continue;
       const list = byChain.get(b.chainId) ?? [];
       list.push({
@@ -135,7 +146,7 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
     }
 
     let refreshed = 0;
-    const vaults = base.vaults.map((b) => {
+    const vaults = repriced.vaults.map((b) => {
       const read = reads.get(`${b.chainId}:${b.address.toLowerCase()}`);
       if (!read) return b;
       refreshed++;
@@ -151,8 +162,8 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
       origin: 'onchain',
       onchainAt: new Date(nowMs).toISOString(),
       // Chain of custody: a base that is itself on-chain keeps the date of the API row it came from.
-      baseFetchedAt: base.baseFetchedAt ?? base.fetchedAt,
-      priceAsOf: base.priceAsOf ?? base.fetchedAt,
+      baseFetchedAt,
+      priceAsOf: repriced.priceAsOf,
       apyMethod: APY_METHOD,
       onchain: { refreshed, kept: base.vaults.length - refreshed },
     };
@@ -484,4 +495,35 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
     }
     return out;
   }
+}
+
+/**
+ * Asset USD prices for an on-chain row: a vault takes the fallback price of its asset when it is
+ * newer than the one it has (asset.priceAt, else the API row's time), and records source and time.
+ * priceAsOf is the oldest asset price in use. Pure.
+ */
+export function repriceAssets(
+  vaults: MorphoVault[],
+  prices: ReadonlyMap<string, FallbackPrice>,
+  baseFetchedAt: string,
+): { vaults: MorphoVault[]; priceAsOf: string } {
+  let oldest: string | null = null;
+  const out = vaults.map((v) => {
+    const at = v.asset.priceAt ?? baseFetchedAt;
+    const f = prices.get(`${v.chainId}:${v.asset.address.toLowerCase()}`);
+    const next =
+      f && Date.parse(f.at) > Date.parse(at)
+        ? {
+            ...v,
+            asset: { ...v.asset, priceUsd: f.price, priceSource: f.source, priceAt: f.at },
+            tvlUsd: v.totalAssets * f.price,
+          }
+        : v;
+    if (next.asset.priceUsd !== null) {
+      const t = next.asset.priceAt ?? baseFetchedAt;
+      if (oldest === null || Date.parse(t) < Date.parse(oldest)) oldest = t;
+    }
+    return next;
+  });
+  return { vaults: out, priceAsOf: oldest ?? baseFetchedAt };
 }

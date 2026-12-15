@@ -33,6 +33,91 @@ export const CAPPED_AT = 0.99;
 
 const DAY_S = 86_400;
 
+/**
+ * Exit facts read once by hand from a primary source, where the data we store does not carry them.
+ * Each states its source and the day it was checked. Re-check when a vault's terms change.
+ */
+export interface ReviewedExit {
+  /** Typical settlement or withdrawal period in days, as the source states it. */
+  days?: number;
+  /** A calendar rule instead of a period (Nest: monthly processing). */
+  exit?: ExitTerm;
+  basis: string;
+  source: string;
+  checkedAt: string;
+}
+
+/**
+ * Nest: `redemptionPolicy` in the page data of app.plume.org (Plume's own app for Nest vaults),
+ * by Nest slug. expectedSettlementDays is what the app shows as the typical redemption time.
+ */
+export const NEST_REVIEWED_EXIT: Record<string, ReviewedExit> = Object.fromEntries(
+  (
+    [
+      ['nest-opal-vault', 4],
+      ['nest-treasury-vault', 4],
+      ['nest-basis-vault', 4],
+      ['nest-wisdom-vault', 4],
+      ['nest-scope-vault', 4],
+      ['nbitget1', 3],
+      ['plume-factor-vault', 10],
+      ['nest-acrdx-vault', 90],
+      ['nest-goldfinch-vault', 90],
+    ] as const
+  ).map(([slug, days]) => [
+    slug,
+    {
+      days,
+      basis: `Plume app: redemptions typically settle in ${days} days`,
+      source: `https://app.plume.org/vaults/${slug}`,
+      checkedAt: '2026-12-15',
+    },
+  ]),
+);
+NEST_REVIEWED_EXIT['nest-onre-vault'] = {
+  exit: 'monthly',
+  basis: 'Plume app: redemptions process in the first week of each calendar month',
+  source: 'https://app.plume.org/vaults/nest-onre-vault',
+  checkedAt: '2026-12-15',
+};
+
+/**
+ * Upshift EVM vaults: the withdrawal period is `lagDuration()` on the vault contract (Upshift docs,
+ * docs.upshift.finance/vault-architecture/risk-controls: a request becomes claimable after it, and
+ * claimable redemptions are processed daily). Read with eth_call, by lowercased vault address.
+ */
+export const UPSHIFT_REVIEWED_LAG: Record<string, ReviewedExit> = {
+  '0x74ad2f789ed583dbd141bbdafc673fe1f033718b': {
+    days: 3,
+    basis:
+      'Vault contract lagDuration() is 3 days; Upshift processes claimable redemptions daily (Upshift docs)',
+    source:
+      'https://etherscan.io/address/0x74ad2f789ed583dbd141bbdafc673fe1f033718b#readProxyContract',
+    checkedAt: '2026-12-15',
+  },
+};
+
+/** Days to the exit bucket they fit in (same buckets as a cooldown). */
+const daysTerm = (days: number) => cooldownTerm(Math.round(days * DAY_S));
+
+/** "30% of TVL by 4 business days, all by 60": the schedule against the vault's TVL. */
+function scheduleText(
+  s: { businessDays: number | null; usd: number }[],
+  tvl: number | null,
+): string | null {
+  if (!tvl || tvl <= 0 || s.length === 0) return null;
+  const first = s[0]!;
+  const full = s.find((x) => x.usd >= tvl * 0.999);
+  const share = (x: { usd: number }) => `${Math.min(100, Math.round((x.usd / tvl) * 100))}%`;
+  const bd = (x: { businessDays: number | null }) =>
+    x.businessDays === null
+      ? 'a stated date'
+      : `${x.businessDays} business day${x.businessDays === 1 ? '' : 's'}`;
+  return full && full !== first
+    ? `Nest API schedule commits ${share(first)} of TVL by ${bd(first)}, all by ${bd(full)}`
+    : `Nest API schedule commits ${share(first)} of TVL by ${bd(first)}`;
+}
+
 /** The fields of a vault summary that terms are derived from (structural, so tests need no app types). */
 export interface TermsInput {
   provider: string;
@@ -51,8 +136,22 @@ export interface TermsInput {
   atoma?: { epochDurationSec: number | null; paused: boolean };
   /** Lagoon: flags and state as Lagoon's API states them. */
   lagoon?: { paused: boolean | null; whitelist: boolean | null; state: string | null };
-  /** Upshift: the API's requires_kyc flag. Only vaults with status active are in the snapshot. */
-  upshift?: { requiresKyc: boolean | null };
+  /**
+   * Upshift: the API's requires_kyc flag, and which chain family the vault is on. Only vaults with
+   * status active are in the snapshot.
+   */
+  upshift?: { requiresKyc: boolean | null; kind?: string; address?: string; chainId?: number };
+  /** Kamino Earn: the balance the vault holds uninvested, and the reserves it lends to. */
+  kamino?: {
+    availableUsd: number | null;
+    allocations: { ratio: number; utilization: number | null }[];
+  };
+  /** Nest: its own slug, TVL and the liquidity schedule its API states. */
+  nest?: {
+    slug: string;
+    tvlUsd: number | null;
+    liquiditySchedule: { date: string; businessDays: number | null; usd: number }[];
+  };
   /**
    * Euler: operations routed through the vault's hook contract, the assets withdrawable now (cash)
    * and the supply cap (null: none, 0: deposits closed).
@@ -121,7 +220,54 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
   // Lagoon: ERC-7540 requests are settled by the curator. The API gives an observed average
   // settlement time, not a promised period, so the exit stays unknown.
   // Upshift: instant_redeem_config is the swap path of RWA holders, and withdrawal_margin_seconds is
-  // a display buffer on an on-chain lag the API does not give, so no exit speed is stated.
+  // a display buffer on an on-chain lag the API does not give. Stellar vaults are instant-redeem
+  // only per Upshift's docs; an EVM vault's lag comes from a contract read (UPSHIFT_REVIEWED_LAG).
+  if (v.upshift) {
+    if (v.upshift.kind === 'stellar')
+      return {
+        exit: 'instant',
+        exitBasis:
+          "Upshift docs: Stellar vaults redeem instantly, up to the vault's local balance; beyond it the holder waits for the operator to return capital",
+      };
+    const lag = v.upshift.address ? UPSHIFT_REVIEWED_LAG[v.upshift.address.toLowerCase()] : null;
+    if (lag?.days !== undefined) {
+      const exit = daysTerm(lag.days);
+      return exit === 'unknown'
+        ? unknown
+        : { exit, exitBasis: `${lag.basis} (checked ${lag.checkedAt})` };
+    }
+    return unknown;
+  }
+  // Nest: the settlement time Plume's app states, with the liquidity schedule the API commits to.
+  if (v.nest) {
+    const r = NEST_REVIEWED_EXIT[v.nest.slug];
+    const sched = scheduleText(v.nest.liquiditySchedule, v.nest.tvlUsd);
+    if (r) {
+      const exit = r.exit ?? (r.days !== undefined ? daysTerm(r.days) : 'unknown');
+      if (exit !== 'unknown')
+        return {
+          exit,
+          exitBasis: `${r.basis} (checked ${r.checkedAt})${sched ? `; ${sched}` : ''}`,
+        };
+    }
+    return unknown;
+  }
+  // Kamino Earn: the kvault program pays a withdrawal from the vault's uninvested balance, then from
+  // a reserve it lends to, as far as that reserve has free liquidity (Kamino-Finance/kvault,
+  // operations/vault_operations.rs, withdraw).
+  if (v.kamino) {
+    const held = (v.kamino.availableUsd ?? 0) > 0;
+    const free = v.kamino.allocations.some(
+      (x) => x.ratio > 0 && x.utilization !== null && x.utilization < 1,
+    );
+    return held || free
+      ? {
+          exit: 'instant',
+          exitBasis:
+            'Kamino vault program: paid from the uninvested balance, then from reserves up to their free liquidity',
+        }
+      : unknown;
+  }
   // Euler: an EVK vault is ERC-4626. Withdrawals are immediate up to the cash the vault holds,
   // unless the governor routes withdraw/redeem through a hook contract (which can restrict them).
   if (v.euler) {

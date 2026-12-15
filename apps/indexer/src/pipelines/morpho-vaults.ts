@@ -3,6 +3,7 @@ import {
   MORPHO_VAULTS_SOURCE,
   MORPHO_VAULT_HISTORY_SOURCE,
   MORPHO_VAULT_CHAINS,
+  MORPHO_SEED_VAULTS,
   ZERO_ADDRESS,
   allocationShares,
   buildCuratorIndex,
@@ -200,6 +201,25 @@ class Run {
       }
     }
     if (listed.length === 0) throw new Error('morpho-vaults: vault list is empty');
+    // Reviewed vaults the list routes leave out (the V2 list is listed vaults only): read by
+    // selector, then held to the same verified-curator rule as every listed vault.
+    for (const seed of MORPHO_SEED_VAULTS) {
+      const has = listed.some(
+        (l) =>
+          l.row.chain_id === seed.chainId &&
+          l.row.vault_address.toLowerCase() === seed.address.toLowerCase(),
+      );
+      if (has) continue;
+      try {
+        listed.push({ version: seed.version, row: await this.seedRow(seed) });
+      } catch (err) {
+        if (err instanceof MorphoRateLimited) throw err;
+        this.logger.warn(
+          { vault: `${seed.chainId}:${seed.address}`, err: errMessage(err) },
+          'seed vault skipped',
+        );
+      }
+    }
 
     let unverifiedCurator = 0;
     const kept: {
@@ -236,6 +256,29 @@ class Run {
       vaults,
       skipped: { unverifiedCurator, failed: kept.length - vaults.length },
     };
+  }
+
+  /** A list row for a vault the list routes leave out, from its detail route. */
+  private async seedRow(seed: { chainId: number; address: string; version: Version }) {
+    const { data } = await this.get(
+      `/v0/vaults-${seed.version}/${seed.chainId}:${seed.address}`,
+      morphoApiVaultDetailSchema,
+    );
+    const d = data as typeof data & Record<string, unknown>;
+    const s = (v: unknown) => (typeof v === 'string' ? v : null);
+    const row: ListRow = {
+      chain_id: seed.chainId,
+      vault_address: s(d.address) ?? seed.address,
+      name: s(d.name) ?? seed.address,
+      symbol: s(d.symbol) ?? '',
+      asset_address: d.asset.address,
+      creation_timestamp: typeof d.creation_timestamp === 'number' ? d.creation_timestamp : null,
+      performance_fee_wad: s(d.performance_fee_wad),
+      management_fee_wad: s(d.management_fee_wad),
+      owner: s(d.owner),
+      curator: s(d.curator),
+    };
+    return row;
   }
 
   /** Weekly (one_year) and monthly (inception) series of one vault: two requests. */

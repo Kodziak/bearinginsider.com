@@ -8,7 +8,11 @@ import {
   supplyApyAt,
   supplyRateAt,
   wadToNumber,
+  applyFallbackPrices,
+  morphoFallbackPrices,
+  MORPHO_SEED_MARKETS,
 } from './morpho';
+import type { PegSnapshot } from './pegs';
 
 /**
  * Captured 2026-12-04 from the Morpho GraphQL API (blue-api.morpho.org, retiring 2027-01-31, so
@@ -171,4 +175,94 @@ describe('docs example', () => {
 test('unknown IRMs have no curve', () => {
   expect(isAdaptiveCurveIrm(1, '0x0000000000000000000000000000000000000000')).toBe(false);
   expect(isAdaptiveCurveIrm(42161, '0x870aC11D48B15DB9a138Cf899d20F13F79Ba00BC')).toBe(false);
+});
+
+describe('fallback prices', () => {
+  const pegs = {
+    coins: {
+      'usd-coin': {
+        id: 'usd-coin',
+        symbol: 'USDC',
+        peg: 'usd' as const,
+        fetchedAt: '2026-12-15T12:05:00.000Z',
+        stats: { price: 0.9997, at: Date.parse('2026-12-15T12:03:30Z') },
+        hourly: [],
+        daily: [],
+      },
+      'societe-generale-forge-eurcv': {
+        id: 'societe-generale-forge-eurcv',
+        symbol: 'EURCV',
+        peg: 'eur' as const,
+        fetchedAt: '2026-12-15T12:05:00.000Z',
+        stats: { price: 1, at: Date.parse('2026-12-15T12:03:30Z') },
+        hourly: [],
+        daily: [],
+      },
+    },
+  } as unknown as PegSnapshot;
+  const chainlink = {
+    EUR: { usd: 1.07, updatedAt: '2026-12-15T05:39:47.000Z' },
+    ETH: { usd: 1400, updatedAt: '2026-12-15T12:00:00.000Z' },
+  };
+
+  test('maps by address, converts EUR coins and dates each price by its own stamp', () => {
+    const f = morphoFallbackPrices(pegs, chainlink);
+    expect(f.get('1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')).toEqual({
+      price: 0.9997,
+      at: '2026-12-15T12:03:30.000Z',
+      source: 'CoinGecko USDC/USD',
+    });
+    // Monad USDC maps to the same coin.
+    expect(f.get('143:0x754704bc059f8c67012fed69bc8a327a5aafb603')?.price).toBe(0.9997);
+    const eur = f.get('1:0x5f7827fdeb7c20b443265fc2f40845b715385ff2')!;
+    expect(eur.price).toBeCloseTo(1.07);
+    expect(eur.at).toBe('2026-12-15T05:39:47.000Z'); // the older of the two stamps
+    expect(f.get('1:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2')?.price).toBe(1400);
+    // No BTC feed in the payload: WBTC gets nothing rather than a guess.
+    expect(f.has('1:0x2260fac5e5542a773aa44fbcfedf7c193bc2c599')).toBe(false);
+  });
+
+  test('applyFallbackPrices replaces older prices only and dates the snapshot by the oldest', () => {
+    const tokens = {
+      '1:0xusdc': {
+        meta: null,
+        price: { address: '0xUSDC', price: 1, timestamp: '1796428375', provider: 'defillama' },
+      },
+      '1:0xmtbill': {
+        meta: null,
+        price: { address: '0xmTBILL', price: 1.08, timestamp: '1796421164', provider: 'defillama' },
+      },
+      '1:0xnew': { meta: null, price: null },
+    };
+    const markets = [
+      { config: { chain_id: 1, loan_token: '0xUSDC', collateral_token: '0xmTBILL' } },
+      { config: { chain_id: 1, loan_token: '0xUSDC', collateral_token: '0xNEW' } },
+    ];
+    const fallback = new Map([
+      ['1:0xusdc', { price: 0.9997, at: '2026-12-15T12:03:30.000Z', source: 'CoinGecko USDC/USD' }],
+    ]);
+    const r = applyFallbackPrices(tokens, markets, fallback, '2026-12-04T23:55:28.361Z');
+    expect(r.refreshed).toBe(1);
+    expect(r.tokens['1:0xusdc']!.price!.price).toBe(0.9997);
+    expect(r.tokens['1:0xusdc']!.priceAt).toBe('2026-12-15T12:03:30.000Z');
+    expect(r.tokens['1:0xmtbill']!.priceSource).toBe('Morpho Read API (defillama)');
+    expect(r.tokens['1:0xmtbill']!.priceAt).toBe(new Date(1796421164 * 1000).toISOString());
+    expect(r.tokens['1:0xnew']!.priceAt).toBeUndefined();
+    expect(r.loanPriceAsOf).toBe('2026-12-15T12:03:30.000Z');
+    expect(r.priceAsOf).toBe(new Date(1796421164 * 1000).toISOString());
+
+    // An older fallback never replaces a newer price.
+    const stale = new Map([
+      ['1:0xusdc', { price: 0.5, at: '2026-12-01T00:00:00.000Z', source: 'CoinGecko USDC/USD' }],
+    ]);
+    expect(applyFallbackPrices(tokens, markets, stale, 'x').tokens['1:0xusdc']!.price!.price).toBe(
+      1,
+    );
+  });
+
+  test('seed markets are unique lowercase ids', () => {
+    const ids = MORPHO_SEED_MARKETS.map((m) => `${m.chainId}:${m.marketId}`);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const m of MORPHO_SEED_MARKETS) expect(m.marketId).toMatch(/^0x[0-9a-f]{64}$/);
+  });
 });

@@ -1,10 +1,24 @@
-import { MORPHO_BLUE_ADDRESS, morphoSnapshotSchema, type MorphoSnapshot } from '@bearing/core';
+import {
+  MORPHO_BLUE_ADDRESS,
+  MORPHO_SEED_MARKETS,
+  applyFallbackPrices,
+  morphoSnapshotSchema,
+  type FallbackPrice,
+  type MorphoSnapshot,
+} from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
 import { desc, eq, sql } from 'drizzle-orm';
 import type { Abi, ContractFunctionParameters } from 'viem';
 import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
-import { IRM_ABI, MORPHO_ABI, applyMarketOnchain, type MarketRead } from './morpho-onchain';
+import {
+  ERC20_ABI,
+  IRM_ABI,
+  MORPHO_ABI,
+  applyMarketOnchain,
+  type MarketRead,
+} from './morpho-onchain';
+import { loadFallbackPrices } from './morpho-prices';
 
 export const MORPHO_MARKETS_SOURCE = 'morpho';
 const BATCH = 150;
@@ -17,15 +31,26 @@ const ZERO = /^0x0+$/;
 
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 type Market = MorphoSnapshot['markets'][number];
+type Tokens = MorphoSnapshot['tokens'];
+
+export interface CollectOptions {
+  /** Fallback USD prices by `${chainId}:${address}` (loadFallbackPrices). None keeps base prices. */
+  prices?: ReadonlyMap<string, FallbackPrice>;
+  /** Reviewed market ids to add when the base does not list them (MORPHO_SEED_MARKETS). */
+  seeds?: readonly { chainId: number; marketId: string; createdAt?: number }[];
+}
 
 /** The query both Morpho market pipelines use to find the newest API-origin 'morpho' row. */
 export const apiOriginMorpho = sql`${apiSnapshots.source} = ${MORPHO_MARKETS_SOURCE} and coalesce(${apiSnapshots.payload}->>'origin', 'api') <> 'onchain'`;
 
 /**
  * Keeps the 'morpho' market snapshot fresh from chain state while the Morpho REST API is
- * unavailable. Market ids, token metadata, USD prices and reallocatable liquidity come from the
- * newest row (API or a previous on-chain one); totals, fee and rate at target are read from Morpho
- * Blue and the IRM through our RPC pool. Markets created after the API row are not listed.
+ * unavailable. Market ids, token metadata and reallocatable liquidity come from the newest row (API
+ * or a previous on-chain one); totals, fee and rate at target are read from Morpho Blue and the IRM
+ * through our RPC pool. USD prices are refreshed per token from sources we already poll where one
+ * exists (MORPHO_FALLBACK_PRICE_NOTE), else kept and dated as the API had them. Markets the base
+ * does not list are added only from the reviewed MORPHO_SEED_MARKETS (idToMarketParams and ERC-20
+ * reads); other markets created after the API row stay out.
  */
 export class MorphoMarketsOnchainPipeline extends Pipeline {
   readonly name = 'morpho-markets-onchain';
@@ -57,7 +82,10 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
     if (!latest) return;
     const base = morphoSnapshotSchema.parse(latest.payload);
 
-    const snapshot = await this.collect(base);
+    const snapshot = await this.collect(base, Date.now(), {
+      prices: await loadFallbackPrices(this.db),
+      seeds: MORPHO_SEED_MARKETS,
+    });
     await this.db
       .insert(apiSnapshots)
       .values({ source: MORPHO_MARKETS_SOURCE, status: 200, payload: snapshot });
@@ -68,17 +96,32 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
   }
 
   /** Read every market and overlay it on `base`. Touches no database. */
-  async collect(base: MorphoSnapshot, nowMs = Date.now()): Promise<MorphoSnapshot> {
+  async collect(
+    base: MorphoSnapshot,
+    nowMs = Date.now(),
+    opts: CollectOptions = {},
+  ): Promise<MorphoSnapshot> {
     const nowSec = BigInt(Math.floor(nowMs / 1000));
+    const keyOf = (m: Market) => `${m.config.chain_id}:${m.config.market_id.toLowerCase()}`;
+    const known = new Set(base.markets.map(keyOf));
+    const seeds = (opts.seeds ?? []).filter(
+      (s) =>
+        !known.has(`${s.chainId}:${s.marketId.toLowerCase()}`) &&
+        MORPHO_BLUE_ADDRESS[s.chainId] &&
+        this.pools.has(s.chainId),
+    );
+    const seeded = seeds.length
+      ? await this.seedMarkets(seeds, base.tokens)
+      : { markets: [], tokens: {} };
+
     const byChain = new Map<number, Market[]>();
-    for (const m of base.markets) {
+    for (const m of [...base.markets, ...seeded.markets]) {
       const id = m.config.chain_id;
       if (!MORPHO_BLUE_ADDRESS[id] || !this.pools.has(id)) continue;
       byChain.set(id, [...(byChain.get(id) ?? []), m]);
     }
 
     const reads = new Map<string, MarketRead>();
-    const keyOf = (m: Market) => `${m.config.chain_id}:${m.config.market_id.toLowerCase()}`;
     for (let pass = 0; pass < 2; pass++) {
       const pending = [...byChain].filter(([, ms]) => !ms.every((m) => reads.has(keyOf(m))));
       if (!pending.length) break;
@@ -102,18 +145,156 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
     });
     if (refreshed < base.markets.length * MIN_REFRESHED)
       throw new Error(`morpho markets on-chain: only ${refreshed}/${base.markets.length} read`);
+    // A seed whose state could not be read is left out: zero totals would read as an empty market.
+    const added = seeded.markets.flatMap((m) => {
+      const read = reads.get(keyOf(m));
+      return read ? [{ ...m, ...applyMarketOnchain(m, read, nowSec) }] : [];
+    });
+    const all = [...markets, ...added];
 
-    const b = base as MorphoSnapshot & { baseFetchedAt?: string; priceAsOf?: string };
+    const b = base as MorphoSnapshot & { baseFetchedAt?: string };
+    const baseFetchedAt = b.baseFetchedAt ?? base.fetchedAt;
+    const priced = applyFallbackPrices(
+      { ...base.tokens, ...seeded.tokens },
+      all,
+      opts.prices ?? new Map(),
+      baseFetchedAt,
+    );
     return morphoSnapshotSchema.parse({
       ...base,
       fetchedAt: new Date(nowMs).toISOString(),
-      markets,
+      markets: all,
+      tokens: priced.tokens,
       origin: 'onchain',
       onchainAt: new Date(nowMs).toISOString(),
-      baseFetchedAt: b.baseFetchedAt ?? base.fetchedAt,
-      priceAsOf: b.priceAsOf ?? base.fetchedAt,
-      onchain: { refreshed, kept: base.markets.length - refreshed },
+      baseFetchedAt,
+      priceAsOf: priced.priceAsOf,
+      loanPriceAsOf: priced.loanPriceAsOf,
+      onchain: {
+        refreshed,
+        kept: base.markets.length - refreshed,
+        seeded: added.length,
+        pricesRefreshed: priced.refreshed,
+      },
     });
+  }
+
+  /**
+   * Config and token metadata of reviewed markets the base lacks: idToMarketParams on Morpho Blue,
+   * then symbol, name and decimals of any token the base has no entry for. A market whose params or
+   * token decimals cannot be read is skipped. State is a placeholder until readChain fills it.
+   */
+  private async seedMarkets(
+    seeds: readonly { chainId: number; marketId: string; createdAt?: number }[],
+    known: Tokens,
+  ): Promise<{ markets: Market[]; tokens: Tokens }> {
+    const markets: Market[] = [];
+    const tokens: Tokens = {};
+    const byChain = Map.groupBy(seeds, (s) => s.chainId);
+    for (const [chainId, list] of byChain) {
+      try {
+        const morpho = MORPHO_BLUE_ADDRESS[chainId]!;
+        const params = await this.multicall(
+          chainId,
+          list.map(
+            (s) =>
+              ({
+                address: morpho,
+                abi: MORPHO_ABI as Abi,
+                functionName: 'idToMarketParams',
+                args: [s.marketId],
+              }) as ContractFunctionParameters,
+          ),
+        );
+        const configs = list.flatMap((s, i) => {
+          const r = params[i]!;
+          if (r.status !== 'success') return [];
+          const [loan, collateral, oracle, irm, lltv] = r.result as readonly [
+            string,
+            string,
+            string,
+            string,
+            bigint,
+          ];
+          // An id Morpho Blue does not know returns zeros.
+          if (/^0x0+$/.test(loan)) return [];
+          return [
+            {
+              chain_id: chainId,
+              market_id: s.marketId.toLowerCase(),
+              loan_token: loan,
+              collateral_token: collateral,
+              oracle_address: oracle,
+              irm_address: irm,
+              lltv_wad: lltv.toString(),
+              ...(s.createdAt ? { creation_timestamp: s.createdAt } : {}),
+            },
+          ];
+        });
+        const need = [
+          ...new Set(
+            configs
+              .flatMap((c) => [c.loan_token, c.collateral_token])
+              .filter((a) => !/^0x0+$/.test(a) && !known[`${chainId}:${a.toLowerCase()}`])
+              .map((a) => a.toLowerCase()),
+          ),
+        ];
+        const meta = await this.multicall(
+          chainId,
+          need.flatMap((a) =>
+            (['symbol', 'name', 'decimals'] as const).map(
+              (fn) =>
+                ({
+                  address: a,
+                  abi: ERC20_ABI as Abi,
+                  functionName: fn,
+                }) as ContractFunctionParameters,
+            ),
+          ),
+        );
+        need.forEach((a, i) => {
+          const [sym, name, dec] = [meta[3 * i], meta[3 * i + 1], meta[3 * i + 2]];
+          if (dec?.status !== 'success') return;
+          const str = (r: Res | undefined) =>
+            r?.status === 'success' && typeof r.result === 'string' ? r.result : null;
+          tokens[`${chainId}:${a}`] = {
+            meta: {
+              chain_id: chainId,
+              address: a,
+              symbol: str(sym),
+              name: str(name),
+              decimals: Number(dec.result),
+              tags: null,
+            },
+            price: null,
+          };
+        });
+        for (const c of configs) {
+          const has = (a: string) =>
+            /^0x0+$/.test(a) ||
+            !!known[`${chainId}:${a.toLowerCase()}`] ||
+            !!tokens[`${chainId}:${a.toLowerCase()}`];
+          if (!has(c.loan_token) || !has(c.collateral_token)) continue;
+          markets.push({
+            config: c,
+            state: {
+              chain_id: chainId,
+              market_id: c.market_id,
+              last_indexed_block: '0',
+              last_accrual_timestamp: 0,
+              total_supply_assets: '0',
+              total_borrow_assets: '0',
+              fee_wad: '0',
+              rate_at_target_per_second_wad: '0',
+            },
+            liquidity: null,
+          });
+        }
+      } catch (err) {
+        this.logger.warn({ chainId, err: String(err).slice(0, 200) }, 'seed markets read failed');
+      }
+    }
+    return { markets, tokens };
   }
 
   private async multicall(

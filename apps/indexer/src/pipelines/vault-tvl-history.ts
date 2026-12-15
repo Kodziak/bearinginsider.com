@@ -3,13 +3,16 @@ import {
   EULER_VAULTS_SOURCE,
   eulerSnapshotSchema,
   LAGOON_VAULTS_SOURCE,
+  UPSHIFT_VAULTS_SOURCE,
   floorToDay,
   lagoonSnapshotSchema,
   lastBlockAtOrBefore,
+  upshiftSnapshotSchema,
 } from '@bearing/core';
 import { apiSnapshots, pipelineState, vaultTvlDaily } from '@bearing/db';
 import { desc, eq, sql } from 'drizzle-orm';
 import { parseAbi, type Address, type PublicClient } from 'viem';
+import type { Logger } from '../logger';
 import { rpcPool, type RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
 
@@ -66,11 +69,126 @@ export interface TrackedVault {
 /** Vault lists per provider. Only chains the indexer covers are kept. */
 export const VAULT_SOURCES: {
   provider: string;
-  load: (db: PipelineDeps['db']) => Promise<TrackedVault[]>;
+  load: (db: PipelineDeps['db'], logger: Logger) => Promise<TrackedVault[]>;
 }[] = [
   { provider: 'lagoon', load: loadLagoonVaults },
   { provider: 'euler', load: loadEulerVaults },
+  { provider: 'upshift', load: loadUpshiftVaults },
 ];
+
+const upshiftAbi = parseAbi([
+  'function asset() view returns (address)',
+  'function totalAssets() view returns (uint256)',
+  'function decimals() view returns (uint8)',
+]);
+/** Upshift vault -> its asset, once resolved (asset() never changes); failures retried daily. */
+const upshiftAssets = new Map<string, { asset: string; decimals: number } | { failedAt: number }>();
+
+/**
+ * Upshift EVM vaults on chains we index. The snapshot names no asset, so each vault is asked once
+ * at the chain head for asset() and totalAssets(), and the asset for decimals(). Only vaults that
+ * answer both are kept: on 2026-12-15 that was 5 of 21 on Ethereum (Kelp Gain, High Growth ETH,
+ * Upshift USDC, Upshift Core USDC, Upshift Gamma USDC). The others (Sentora, NEMO, earnAUSD on
+ * Monad, …) answer asset() but not totalAssets() or decimals(): their shares are a separate token
+ * and they are not ERC-4626, so no daily row exists for them.
+ */
+async function loadUpshiftVaults(db: PipelineDeps['db'], logger: Logger): Promise<TrackedVault[]> {
+  const [row] = await db
+    .select({ payload: apiSnapshots.payload })
+    .from(apiSnapshots)
+    .where(eq(apiSnapshots.source, UPSHIFT_VAULTS_SOURCE))
+    .orderBy(desc(apiSnapshots.fetchedAt))
+    .limit(1);
+  const parsed = upshiftSnapshotSchema.safeParse(row?.payload);
+  if (!parsed.success) return [];
+  const supported = new Set<number>(CHAIN_IDS);
+  const listed = parsed.data.vaults.filter((v) => v.kind === 'evm' && supported.has(v.chainId));
+  const out: TrackedVault[] = [];
+  for (const [chainId, group] of Map.groupBy(listed, (v) => v.chainId)) {
+    const key = (a: string) => `${chainId}:${a.toLowerCase()}`;
+    const todo = group.filter((v) => {
+      const hit = upshiftAssets.get(key(v.address));
+      return !hit || ('failedAt' in hit && Date.now() - hit.failedAt > ARCHIVE_RETRY_MS);
+    });
+    if (todo.length) {
+      try {
+        await resolveUpshiftAssets(
+          pacedCall(rpcPool(chainId, logger)),
+          todo.map((v) => v.address),
+          (a, r) => upshiftAssets.set(key(a), r),
+        );
+      } catch (err) {
+        logger.warn({ chainId, err: String(err).slice(0, 200) }, 'upshift asset read failed');
+      }
+    }
+    for (const v of group) {
+      const hit = upshiftAssets.get(key(v.address));
+      if (!hit || 'failedAt' in hit) continue;
+      const start = v.startDate ? Date.parse(`${v.startDate}T00:00:00Z`) : NaN;
+      out.push({
+        provider: 'upshift',
+        chainId,
+        address: v.address.toLowerCase(),
+        asset: hit.asset,
+        assetDecimals: hit.decimals,
+        inceptionAt: Number.isFinite(start) ? Math.floor(start / 1000) : null,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * asset() and totalAssets() of each vault, then decimals() of each asset, at the head. A vault
+ * resolves when all three answer, else it is recorded as failed (now).
+ */
+export async function resolveUpshiftAssets(
+  call: Call,
+  vaults: string[],
+  set: (vault: string, r: { asset: string; decimals: number } | { failedAt: number }) => void,
+): Promise<void> {
+  const res = await call((c) =>
+    c.multicall({
+      contracts: vaults.flatMap((v) => [
+        { address: v as Address, abi: upshiftAbi, functionName: 'asset' as const },
+        { address: v as Address, abi: upshiftAbi, functionName: 'totalAssets' as const },
+      ]),
+      allowFailure: true,
+      batchSize: 1_000_000,
+    }),
+  );
+  const assets = vaults.map((_, i) => {
+    const [a, ta] = [res[2 * i]!, res[2 * i + 1]!];
+    return a.status === 'success' && ta.status === 'success'
+      ? String(a.result).toLowerCase()
+      : null;
+  });
+  const unique = [...new Set(assets.filter((a): a is string => a !== null))];
+  const dec = unique.length
+    ? await call((c) =>
+        c.multicall({
+          contracts: unique.map((a) => ({
+            address: a as Address,
+            abi: upshiftAbi,
+            functionName: 'decimals' as const,
+          })),
+          allowFailure: true,
+          batchSize: 1_000_000,
+        }),
+      )
+    : [];
+  const decOf = new Map(
+    unique.flatMap((a, i) => {
+      const r = dec[i];
+      return r?.status === 'success' ? [[a, Number(r.result)] as const] : [];
+    }),
+  );
+  vaults.forEach((v, i) => {
+    const a = assets[i];
+    const d = a ? decOf.get(a) : undefined;
+    set(v, a && d !== undefined ? { asset: a, decimals: d } : { failedAt: Date.now() });
+  });
+}
 
 /** Euler EVK vaults are ERC-4626: totalAssets() is cash plus total borrows, in asset units. */
 async function loadEulerVaults(db: PipelineDeps['db']): Promise<TrackedVault[]> {
@@ -303,7 +421,7 @@ export class VaultTvlHistoryPipeline extends Pipeline {
     const errors: string[] = [];
     let pending = false;
     for (const source of VAULT_SOURCES) {
-      const all = await source.load(this.db);
+      const all = await source.load(this.db, this.logger);
       const chains = [...new Set(all.map((v) => v.chainId))];
       // Chains run side by side; each has its own pacer, so each stays under its own limit.
       const results = await Promise.allSettled(

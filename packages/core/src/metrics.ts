@@ -429,15 +429,15 @@ const defs = {
   },
   'median-net-apy': {
     group: 'yield',
-    label: 'Median net APY',
+    label: 'Median 30-day APY',
     definition:
-      'The middle net APY among listed products that have both a measured TVL and a net APY.',
+      'The middle 30-day APY (realised change of the product’s own share price or NAV over about 30 days, after fees, rewards not included) among listed products with a measured TVL and one.',
     formula:
-      'Median of net APY over products with TVL ≥ $100,000 and a net APY. For an even count, the mean of the two middle values.',
+      'Median of the 30-day APY over products with TVL ≥ $100,000 that have one. For an even count, the mean of the two middle values.',
     unit: 'percent per year',
     sources: [{ kind: 'derived', scope: 'All products', detail: 'Median over the product list.' }],
     caveats: [
-      'Mixes Midas (30-day NAV change) and Accountable (as reported) definitions of net APY.',
+      'Products with only a provider-reported figure (a spot rate, a 7-day window, as stated) are left out.',
       'Unweighted. A $200K product counts as much as a $200M one.',
       'The Overview shows how many products went into the median.',
     ],

@@ -232,3 +232,76 @@ describe('Euler terms', () => {
     });
   });
 });
+
+describe('exit from reviewed facts and provider rules', () => {
+  const NOW2 = Date.parse('2026-12-15T12:00:00Z');
+  test('Upshift: Stellar vaults are instant, an EVM vault needs its reviewed lag', () => {
+    const u = (over: NonNullable<TermsInput['upshift']>): TermsInput => ({
+      provider: 'upshift',
+      capacityUsed: null,
+      upshift: over,
+    });
+    expect(deriveTerms(u({ requiresKyc: false, kind: 'stellar' }), { now: NOW2 }).exit).toBe(
+      'instant',
+    );
+    const evm = deriveTerms(
+      u({ requiresKyc: false, kind: 'evm', address: '0x74AD2F789ED583DBD141BBDAFC673FE1F033718B' }),
+      { now: NOW2 },
+    );
+    expect(evm.exit).toBe('weekly');
+    expect(evm.exitBasis).toContain('lagDuration');
+    expect(
+      deriveTerms(u({ requiresKyc: false, kind: 'evm', address: '0x1' }), { now: NOW2 }).exit,
+    ).toBe('unknown');
+  });
+  test('Nest: the stated settlement time, with the schedule against TVL', () => {
+    const t = deriveTerms(
+      {
+        provider: 'nest',
+        capacityUsed: null,
+        nest: {
+          slug: 'nest-opal-vault',
+          tvlUsd: 100,
+          liquiditySchedule: [
+            { date: '2026-12-16', businessDays: 1, usd: 20 },
+            { date: '2027-03-17', businessDays: 60, usd: 100 },
+          ],
+        },
+      },
+      { now: NOW2 },
+    );
+    expect(t.exit).toBe('weekly');
+    expect(t.exitBasis).toContain('20% of TVL by 1 business day, all by 60 business days');
+    expect(
+      deriveTerms(
+        {
+          provider: 'nest',
+          capacityUsed: null,
+          nest: { slug: 'nest-acrdx-vault', tvlUsd: 1, liquiditySchedule: [] },
+        },
+        { now: NOW2 },
+      ).exit,
+    ).toBe('unknown');
+    expect(
+      deriveTerms(
+        {
+          provider: 'nest',
+          capacityUsed: null,
+          nest: { slug: 'nest-onre-vault', tvlUsd: 1, liquiditySchedule: [] },
+        },
+        { now: NOW2 },
+      ).exit,
+    ).toBe('monthly');
+  });
+  test('Kamino: instant while the vault or a reserve has free liquidity', () => {
+    const k = (availableUsd: number | null, utilization: number | null): TermsInput => ({
+      provider: 'kamino',
+      capacityUsed: null,
+      kamino: { availableUsd, allocations: [{ ratio: 1, utilization }] },
+    });
+    expect(deriveTerms(k(0, 0.88), { now: NOW2 }).exit).toBe('instant');
+    expect(deriveTerms(k(5, 1), { now: NOW2 }).exit).toBe('instant');
+    expect(deriveTerms(k(0, 1), { now: NOW2 }).exit).toBe('unknown');
+    expect(deriveTerms(k(null, null), { now: NOW2 }).exit).toBe('unknown');
+  });
+});

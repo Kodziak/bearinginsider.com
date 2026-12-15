@@ -19,6 +19,11 @@ const CuratedIncident = z.object({
   verifiedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** Tracked products the source names. */
   productSlugs: z.array(z.string()),
+  /**
+   * Why the incident is listed on a product page, by product slug, in the sources' own terms,
+   * where the title does not already say so. Keys must be in productSlugs.
+   */
+  productReasons: z.record(z.string(), z.string()).optional(),
   /** Curators the source names. `match` is compared case-insensitively with the vault curator. */
   curators: z.array(
     z.object({
@@ -96,6 +101,10 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     ],
     verifiedAt: VERIFIED,
     productSlugs: ['midas-mhyper'],
+    productReasons: {
+      'midas-mhyper':
+        'Listed here because Hyperithm, which manages mHYPER, stated that Stream held about $75M of leveraged mHYPER positions, that mHYPER holders remained unaffected, and that Stream had fully unwound the position by Nov 5, 2025 (as stated by Hyperithm). No loss to mHYPER is stated.',
+    },
     curators: [
       { name: 'MEV Capital', match: ['MEV Capital'] },
       { name: 'RE7 Labs', match: ['Re7 Labs', 'RE7 Labs'] },
@@ -204,6 +213,10 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     ],
     verifiedAt: VERIFIED,
     productSlugs: ['midas-mapollo'],
+    productReasons: {
+      'midas-mapollo':
+        'Listed here because mAPOLLO held USR; Midas confirmed mAPOLLO redeemed its USR position in full (per Rekt). No loss to mAPOLLO is stated.',
+    },
     curators: [
       { name: 'Gauntlet', match: ['Gauntlet'] },
       { name: 'RE7 Labs', match: ['Re7 Labs', 'RE7 Labs'] },
@@ -419,6 +432,12 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
       'upshift-1-0xc824a08db624942c5e5f330d56530cd1598859fd',
       'upshift-1-0xe1b4d34e8754600962cd944b535180bd758e6c2e',
     ],
+    productReasons: {
+      'upshift-1-0xc824a08db624942c5e5f330d56530cd1598859fd':
+        'Listed here because Upshift paused its High Growth ETH and Kelp Gain vaults after the exploit (Galaxy Research).',
+      'upshift-1-0xe1b4d34e8754600962cd944b535180bd758e6c2e':
+        'Listed here because Upshift paused its High Growth ETH and Kelp Gain vaults after the exploit (Galaxy Research).',
+    },
     curators: [],
     morphoVaults: [],
     providers: ['midas', 'upshift', 'tydro', 'kamino'],

@@ -4,6 +4,7 @@ import { registryContracts } from '@bearing/registry';
 import { desc, eq } from 'drizzle-orm';
 import {
   MORPHO_VAULT_CHAINS,
+  NEST_VAULTS_SOURCE,
   morphoApyHistoryResponseSchema,
   morphoChainsResponseSchema,
   morphoLiquidityResponseSchema,
@@ -26,6 +27,7 @@ const BASE = 'https://api.morpho.org/v0';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const CONCURRENCY = 5;
+// Nest share tokens are not registry contracts: they come from the newest nest:vaults row.
 const TRACKED_ROLES = new Set(['midas.token', 'accountable.shares']);
 const HISTORY_SOURCE = 'morpho:history';
 
@@ -40,7 +42,8 @@ interface Parser<T> {
 }
 
 /**
- * Hourly snapshot of Morpho Blue markets where a tracked token is the collateral or the loan
+ * Hourly snapshot of Morpho Blue markets where a tracked token (registry Midas and Accountable
+ * tokens, and every Nest share token on each chain Nest names) is the collateral or the loan
  * asset (source 'morpho'), plus a daily 7-day hourly history of utilization and APY for the
  * markets that hold supply (source 'morpho:history'). Raw API fields are kept as received.
  */
@@ -102,6 +105,12 @@ export class MorphoMarketsPipeline extends Pipeline {
     for (const c of registryContracts()) {
       if (!TRACKED_ROLES.has(c.role) || !chains.some((x) => x.chain_id === c.chainId)) continue;
       tracked.set(c.chainId, [...(tracked.get(c.chainId) ?? []), c.address]);
+    }
+    for (const n of await this.nestTokens()) {
+      for (const chainId of n.chains) {
+        if (!chains.some((x) => x.chain_id === chainId)) continue;
+        tracked.set(chainId, [...(tracked.get(chainId) ?? []), n.address]);
+      }
     }
 
     const configs = new Map<string, MarketConfig>();
@@ -176,6 +185,30 @@ export class MorphoMarketsPipeline extends Pipeline {
       markets,
       tokens,
     };
+  }
+
+  /** Nest share token addresses and their chains, from the newest nest:vaults row. */
+  private async nestTokens(): Promise<{ address: string; chains: number[] }[]> {
+    const [row] = await this.db
+      .select({ payload: apiSnapshots.payload })
+      .from(apiSnapshots)
+      .where(eq(apiSnapshots.source, NEST_VAULTS_SOURCE))
+      .orderBy(desc(apiSnapshots.fetchedAt))
+      .limit(1);
+    const vaults = (row?.payload as { vaults?: unknown } | undefined)?.vaults;
+    if (!Array.isArray(vaults)) return [];
+    return vaults.flatMap((v: { address?: unknown; chains?: unknown }) =>
+      typeof v.address === 'string' &&
+      /^0x[0-9a-f]{40}$/i.test(v.address) &&
+      Array.isArray(v.chains)
+        ? [
+            {
+              address: v.address,
+              chains: v.chains.filter((c): c is number => typeof c === 'number'),
+            },
+          ]
+        : [],
+    );
   }
 
   /** Daily: 7 days of hourly utilization and APY for every market that holds supply. */

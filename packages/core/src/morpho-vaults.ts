@@ -18,6 +18,22 @@ import { z } from 'zod';
 export const MORPHO_VAULTS_SOURCE = 'morpho:vaults';
 export const MORPHO_VAULT_CHAINS = [1, 42161, 143] as const;
 
+/**
+ * Vaults read by selector although the list routes leave them out. GET /v0/vaults-v2 returns
+ * listed vaults only (docs.morpho.org/api.md), so an unlisted V2 vault never reaches the curator
+ * rule. Each entry is reviewed by hand and still has to pass that rule (a verified curator).
+ *
+ * - Aerie x Plume USDC Core (AxP-USDC Core), V2, curator 0xa58f…0f0f = RE7 Labs (verified in
+ *   GET /v0/curators, 2026-12-15). It funds the Nest loop markets (Supply events on Morpho Blue to
+ *   its adapter 0xb5bE…E975, whose parentVault() is this vault) and is the "Aerie x Plume USDC Core"
+ *   row of app.plume.org/lend (read 2026-12-15). Created at block 25,754,849.
+ */
+export const MORPHO_SEED_VAULTS: readonly {
+  chainId: number;
+  address: string;
+  version: 'v1' | 'v2';
+}[] = [{ chainId: 1, address: '0x5E2339BCb89B42782CEE454B46C7C6f88c0E4f83', version: 'v2' }];
+
 const ratio = z.number().finite().nullable();
 
 export const morphoVaultAllocationSchema = z.object({
@@ -50,6 +66,12 @@ export const morphoVaultSchema = z.object({
     decimals: z.number().int(),
     /** USD price at fetch time, null when Morpho has none. */
     priceUsd: z.number().finite().nullable(),
+    /**
+     * On-chain rows only: where priceUsd comes from when it is not the API's (see
+     * MORPHO_FALLBACK_PRICE_NOTE) and the ISO time of that price. Absent otherwise.
+     */
+    priceSource: z.string().optional(),
+    priceAt: z.string().optional(),
   }),
   curator: z.object({
     id: z.string(),
@@ -102,7 +124,10 @@ export const morphoVaultsSnapshotSchema = z.object({
    */
   onchainAt: z.string().optional(),
   baseFetchedAt: z.string().optional(),
-  /** Asset USD prices are the API snapshot's, as of this ISO time (not re-priced on-chain). */
+  /**
+   * Oldest asset USD price in use, ISO. The API snapshot's time, or later when every asset was
+   * re-priced from a fallback (asset.priceAt per vault).
+   */
   priceAsOf: z.string().optional(),
   /** How the apy windows of an 'onchain' row were computed (they are never the API's averages). */
   apyMethod: z.string().optional(),
