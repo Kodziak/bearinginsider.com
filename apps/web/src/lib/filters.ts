@@ -1,6 +1,7 @@
 import type { AccessTerm, ExitTerm, StatusTerm, Terms } from '@bearing/core';
 import type { VaultSummary } from './data';
 import { TVL_FLOOR_USD } from './floor';
+import { houseApyOf, NET_APY_METHOD_ORDER, type NetApyMethod } from './house-apy';
 import { classify } from './yield-sources';
 
 export interface VaultFilters {
@@ -17,8 +18,13 @@ export interface VaultFilters {
   all?: string;
   /** Denomination of the asset the product earns in, see DENOM_LABEL. */
   denom?: string;
-  /** Minimum net APY in percent, e.g. `5`. Products without an APY are left out. */
+  /** Minimum house APY (house-apy.ts) in percent, e.g. `5`. Products without one are left out. */
   minApy?: string;
+  /**
+   * How the APY is measured, see APY_METHOD_LABEL: `house` (a house APY), a NetApyMethod for
+   * products without one (their reported figure's method), or `none` (no APY at all).
+   */
+  method?: string;
   /** Minimum TVL in USD, replaces the floor. Products without a measured TVL are left out. */
   minTvl?: string;
   /** Against the 3-month T-bill: `above`, `below` or `na` (not comparable). Needs the T-bill APY. */
@@ -62,6 +68,7 @@ export const FILTER_KEYS = [
   'status',
   'denom',
   'minApy',
+  'method',
   'minTvl',
   'tbill',
   'all',
@@ -78,6 +85,27 @@ export const DENOM_LABEL: Record<string, string> = {
 export const MIN_APY_PRESETS = [3, 5, 8, 10] as const;
 export const TOP_APY_MIN_TVL = 2_000_000;
 export const MIN_TVL_PRESETS = [1_000_000, TOP_APY_MIN_TVL, 10_000_000, 100_000_000] as const;
+
+/** Method filter values, in menu order: the house APY first, then the reported methods. */
+export const APY_METHOD_ORDER = [...NET_APY_METHOD_ORDER, 'none'] as const satisfies readonly (
+  NetApyMethod | 'none'
+)[];
+export const APY_METHOD_LABEL: Record<(typeof APY_METHOD_ORDER)[number], string> = {
+  house: '30-day house APY',
+  spot: 'Reported, spot rate',
+  'window-7d': 'Reported, 7-day window',
+  'short-window': 'Reported, under 30 days',
+  'old-window': 'Reported, out of date',
+  reported: 'Reported as the provider states it',
+  none: 'No APY',
+};
+
+/** The method filter value of a product. */
+export function apyMethodOf(v: VaultSummary): (typeof APY_METHOD_ORDER)[number] {
+  if (houseApyOf(v) !== null) return 'house';
+  if (v.netApy === null) return 'none';
+  return v.netApyMethod && v.netApyMethod !== 'house' ? v.netApyMethod : 'reported';
+}
 
 /** Derived terms by vault slug (lib/terms.ts), plain data so it can cross to client components. */
 export type TermsBySlug = Record<string, Terms>;
@@ -134,7 +162,10 @@ export function applyFilters(
       (minTvl !== null && Number.isFinite(minTvl)
         ? v.tvlUsd !== null && v.tvlUsd >= minTvl
         : f.all === '1' || v.tvlUsd === null || v.tvlUsd >= TVL_FLOOR_USD) &&
-      (minApy === null || !Number.isFinite(minApy) || (v.netApy !== null && v.netApy >= minApy)) &&
+      (minApy === null ||
+        !Number.isFinite(minApy) ||
+        (houseApyOf(v) !== null && houseApyOf(v)! >= minApy)) &&
+      (!f.method || apyMethodOf(v) === f.method) &&
       (!f.denom || v.denomination === f.denom) &&
       (!f.category || v.category === f.category) &&
       (!f.chain || v.chains.includes(Number(f.chain))) &&

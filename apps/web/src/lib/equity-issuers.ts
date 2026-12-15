@@ -1,4 +1,5 @@
 import 'server-only';
+import { oldest } from './as-of';
 import {
   COINBASE_CATALOG_SOURCE,
   EQUITY_ISSUERS,
@@ -83,23 +84,34 @@ interface IssuerSnapshots {
   robinhood: IssuerToken[];
   coinbase: IssuerToken[];
   supply: EquitySupplySnapshot | null;
+  /** Fetch time of the oldest of the three snapshots (null when none was found). */
+  oldestAt: string | null;
 }
 
 async function loadSnapshots(): Promise<IssuerSnapshots> {
   const rows = (await getDb().execute(sql`
-    select distinct on (source) source, payload from api_snapshots
+    select distinct on (source) source, payload, fetched_at from api_snapshots
     where source in (${ROBINHOOD_CATALOG_SOURCE}, ${COINBASE_CATALOG_SOURCE}, ${EQUITY_SUPPLY_SOURCE})
-    order by source, fetched_at desc`)) as unknown as { source: string; payload: unknown }[];
+    order by source, fetched_at desc`)) as unknown as {
+    source: string;
+    payload: unknown;
+    fetched_at: Date | string;
+  }[];
   const get = (s: string) => rows.find((r) => r.source === s)?.payload;
   const catalog = (s: string) => {
-    const p = issuerCatalogSnapshotSchema.safeParse(get(s));
-    return p.success ? p.data.tokens : [];
+    const raw = get(s);
+    if (raw === undefined) return [];
+    const p = issuerCatalogSnapshotSchema.safeParse(raw);
+    // A stored list that no longer parses is a failed read, not an issuer with no tokens.
+    if (!p.success) throw new Error(`${s} snapshot does not parse`);
+    return p.data.tokens;
   };
   const sup = supplyLite.safeParse(get(EQUITY_SUPPLY_SOURCE));
   return {
     robinhood: catalog(ROBINHOOD_CATALOG_SOURCE),
     coinbase: catalog(COINBASE_CATALOG_SOURCE),
     supply: sup.success ? (sup.data as EquitySupplySnapshot) : null,
+    oldestAt: oldest(...rows.map((r) => r.fetched_at)),
   };
 }
 
@@ -185,17 +197,28 @@ function rowFrom(
 /**
  * Every Robinhood, Coinbase and Ondo token as an Equity row. `xstocks` gives the logo to reuse by
  * underlying ISIN (no issuer logo is fetched or hosted for these). Never throws: a missing source
- * leaves that issuer out (Ondo needs no source, only its on-chain supply).
+ * leaves that issuer out (Ondo needs no source, only its on-chain supply), and `complete` is false
+ * so callers neither cache the short list nor answer 404 for a token it left out.
  */
 export async function loadIssuerEquities(xstocks: readonly LogoSource[]): Promise<{
   equities: Equity[];
   readBlocks: Record<string, { block: number; blockTime: string }>;
+  complete: boolean;
+  /** Fetch time of the oldest Robinhood, Coinbase or supply snapshot behind the rows. */
+  oldestAt: string | null;
 }> {
-  let snaps: IssuerSnapshots = { robinhood: [], coinbase: [], supply: null };
+  let snaps: IssuerSnapshots = { robinhood: [], coinbase: [], supply: null, oldestAt: null };
+  let complete = true;
   try {
     snaps = await loadSnapshots();
   } catch {
-    // Leave Robinhood and Coinbase out; Ondo still lists from the committed token list.
+    // One retry: a read that times out under load must not drop two issuers from the site.
+    try {
+      snaps = await loadSnapshots();
+    } catch {
+      // Leave Robinhood and Coinbase out; Ondo still lists from the committed token list.
+      complete = false;
+    }
   }
   const logos = { byIsin: new Map<string, string>(), byTicker: new Map<string, string>() };
   for (const e of xstocks) {
@@ -208,7 +231,7 @@ export async function loadIssuerEquities(xstocks: readonly LogoSource[]): Promis
     ...snaps.coinbase.map((t) => rowFrom('coinbase', t, snaps.supply, logos)),
     ...ondoTokens().map((t) => rowFrom('ondo', t, snaps.supply, logos)),
   ];
-  return { equities, readBlocks: snaps.supply?.chains ?? {} };
+  return { equities, readBlocks: snaps.supply?.chains ?? {}, complete, oldestAt: snaps.oldestAt };
 }
 
 export interface IssuerHistoryPoint {
@@ -279,12 +302,19 @@ let memo: { at: number; value: Equity[] } | null = null;
 
 /**
  * Robinhood, Coinbase and Ondo rows on their own, without the xStocks list (asset pages). Memoised
- * per isolate for 60 s like getEquities(); only a settled value is kept.
+ * per isolate for 60 s like getEquities(); only a settled, complete value is kept. Throws when the
+ * issuer snapshots could not be read: a token missing from a partial list is not a missing page,
+ * and answering 404 for it would tell crawlers it is gone.
  */
 export async function getIssuerEquities(): Promise<Equity[]> {
   if (memo && Date.now() - memo.at < 60_000) return memo.value;
   const sources = await xstockLogoSources().catch(() => [] as LogoSource[]);
-  const { equities } = await loadIssuerEquities(sources);
+  const { equities, complete } = await loadIssuerEquities(sources);
+  if (!complete) {
+    // The last complete list, however old, beats a false 404; with none there is nothing to say.
+    if (memo) return memo.value;
+    throw new Error('Robinhood and Coinbase token lists could not be read');
+  }
   memo = { at: Date.now(), value: equities };
   return equities;
 }

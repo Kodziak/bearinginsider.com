@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react';
+import { date } from '@/lib/format';
 import { explorerUrl } from './format';
 
 /** "read on-chain at block N" with an explorer link to the contract the fact is about. */
@@ -8,12 +9,15 @@ export function FactSource({
   block,
   checkedAt,
   label = 'Read on-chain',
+  showTime = false,
 }: {
   chainId: number;
   address: string;
   block: number;
   checkedAt: string;
   label?: string;
+  /** Print the read time next to the block, where a later event can supersede the read. */
+  showTime?: boolean;
 }) {
   const url = explorerUrl(chainId, address);
   return (
@@ -22,6 +26,7 @@ export function FactSource({
       title={`Checked ${checkedAt.slice(0, 16).replace('T', ' ')} UTC`}
     >
       {label} at block {block.toLocaleString('en-US')}
+      {showTime ? `, ${date(checkedAt)} ${checkedAt.slice(11, 16)} UTC` : ''}
       {url ? (
         <a
           href={url}

@@ -17,10 +17,18 @@ import {
   PROVIDER_NAME,
   usd,
 } from '@/lib/format';
+import { asOfLabel } from '@/lib/as-of';
+import {
+  houseApyOf,
+  NET_APY_METHOD_LABEL,
+  NET_APY_METHOD_NOTE,
+  type NetApyMethod,
+} from '@/lib/house-apy';
 import { productLogo } from '@/lib/logos';
-import { groupVaults, type VaultEntry } from '@/lib/vault-groups';
+import { groupVaults, weightedMean, type VaultEntry } from '@/lib/vault-groups';
 import { classify, type Classified } from '@/lib/yield-sources';
 import { Sparkline } from './charts';
+import { HoverTip } from './hover-tip';
 import { MetricLabel } from './metric-label';
 import { YieldBar } from './yield-breakdown';
 import { SortLabel, SortTh, useSort, type SortValue } from './sortable';
@@ -34,6 +42,7 @@ type Col =
   | 'category'
   | 'chain'
   | 'apy'
+  | 'reported'
   | 'spark'
   | 'tvl'
   | 'capacity'
@@ -103,7 +112,7 @@ export function VaultTable({
     const noData = group ? vaults.filter((v) => v.excluded === 'no-data') : [];
     const rest = group ? vaults.filter((v) => v.excluded !== 'no-data') : vaults;
     return {
-      entries: groupVaults(rest, tbillApy, group),
+      entries: groupVaults(rest, tbillApy, group).map(withGroupHouse),
       noData: noData.toSorted((a, b) => a.name.localeCompare(b.name)),
     };
   }, [vaults, tbillApy, group]);
@@ -116,7 +125,8 @@ export function VaultTable({
         e.agg.chains[0] === undefined
           ? null
           : (CHAIN_SHORT[e.agg.chains[0]] ?? String(e.agg.chains[0])),
-      apy: (e) => e.agg.netApy,
+      apy: (e) => houseApyOf(e.agg),
+      reported: (e) => e.agg.netApy,
       spark: (e) => sparkChange(e.agg),
       tvl: (e) => e.agg.tvlUsd,
       capacity: (e) => e.agg.capacityUsed,
@@ -149,6 +159,7 @@ export function VaultTable({
           'category',
           'chain',
           'apy',
+          'reported',
           'spark',
           'tvl',
           'capacity',
@@ -289,9 +300,20 @@ export function VaultTable({
                   metric
                   className="px-3 py-3 text-right font-medium"
                 >
-                  <MetricLabel id="net-apy" align="end">
-                    Net APY
-                  </MetricLabel>
+                  <HeadTip label="30-day APY" align="end">
+                    {HOUSE_HEAD}
+                  </HeadTip>
+                </SortTh>
+                <SortTh
+                  sort={sort}
+                  k="reported"
+                  align="end"
+                  metric
+                  className="hidden px-3 py-3 text-right font-medium @min-[1100px]:table-cell"
+                >
+                  <HeadTip label="Reported" align="end">
+                    {REPORTED_HEAD}
+                  </HeadTip>
                 </SortTh>
                 <SortTh
                   sort={sort}
@@ -299,7 +321,7 @@ export function VaultTable({
                   metric
                   className="hidden px-3 py-3 font-medium @min-[900px]:table-cell"
                 >
-                  <MetricLabel id="share-price">30d</MetricLabel>
+                  <HeadTip label="30d">{SPARK_HEAD}</HeadTip>
                 </SortTh>
                 <SortTh
                   sort={sort}
@@ -324,9 +346,10 @@ export function VaultTable({
                     <SortTh
                       sort={sort}
                       k="status"
+                      metric
                       className="hidden px-3 py-3 font-medium @min-[760px]:table-cell"
                     >
-                      Status
+                      <HeadTip label="Status">{STATUS_HEAD}</HeadTip>
                     </SortTh>
                   </>
                 ) : (
@@ -427,10 +450,10 @@ type RowCtx = {
   notes?: RowNotes;
 };
 
-/** Net APY on a fixed 0–16% track (the scale every yield plot uses), with the 3M T-bill as a tick. */
+/** House APY on a fixed 0–16% track (the scale every yield plot uses), with the 3M T-bill as a tick. */
 function ApyTrack({ v, tbillApy }: { v: VaultSummary; tbillApy: number | null }) {
-  const apy = v.netApy ?? v.yield?.total ?? v.yield?.base ?? null;
-  if (apy === null || !v.yield) return <YieldBar y={v.yield} />;
+  const apy = houseApyOf(v);
+  if (apy === null || !v.yield) return null;
   const w = Math.max(0.02, Math.min(1, apy / SCALE_MAX));
   const tick = tbillApy !== null && tbillApy < SCALE_MAX ? tbillApy / SCALE_MAX : null;
   return (
@@ -693,7 +716,19 @@ function VaultRow({
                 <span className="font-sans text-[13px] text-muted">not measured</span>
               )}
             </span>
-            {waiting || group ? null : <ApyWindows v={v} info />}
+            {waiting || group ? null : v.netApyMethod && v.netApyMethod !== 'house' ? (
+              <>
+                <span className="mt-1 hidden justify-end @min-[520px]:flex">
+                  <MethodBadge method={v.netApyMethod} />
+                </span>
+                {/* Phones: the badge as plain text that may wrap, so the cell keeps its width. */}
+                <span className="block font-sans text-[12px] whitespace-normal text-muted @min-[520px]:hidden">
+                  {NET_APY_METHOD_LABEL[v.netApyMethod]}
+                </span>
+              </>
+            ) : (
+              <ApyWindows v={v} info />
+            )}
             <span className="block font-sans text-[12px] text-muted @min-[520px]:hidden">
               {waiting ? `${pct(v.coverage.progress, 0)} synced` : `Base ${pct(y?.base ?? null)}`}
             </span>
@@ -737,19 +772,30 @@ function VaultRow({
           <td className="px-3">
             <span className="flex flex-col items-end gap-1.5">
               <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                {v.apyOutlier ? <OutlierFlag /> : null}
-                {v.belowHigh ? <BelowHighFlag b={v.belowHigh} /> : null}
-                {pct(v.netApy)}
+                {houseOutlier(v) ? <OutlierFlag /> : null}
+                {v.belowHigh && houseApyOf(v) !== null ? <BelowHighFlag b={v.belowHigh} /> : null}
+                {houseApyOf(v) === null ? (
+                  <span className="font-sans text-[13px] text-faint">No 30-day</span>
+                ) : (
+                  pct(houseApyOf(v))
+                )}
               </span>
-              {group ? null : <ApyWindows v={v} info />}
+              {group || v.netApyMethod !== 'house' ? null : <ApyWindows v={v} info />}
               {group ? null : <ApyTrack v={v} tbillApy={tbillApy} />}
+              {/* The Reported column folds in here below 1100px. */}
+              <span className="@min-[1100px]:hidden">
+                <Reported v={v} fold />
+              </span>
               <span className="font-mono text-[12px] text-muted tabular-nums @min-[640px]:hidden">
                 {usd(v.tvlUsd)}
               </span>
             </span>
           </td>
+          <td className="hidden px-3 text-right @min-[1100px]:table-cell">
+            <Reported v={v} />
+          </td>
           <td className="hidden px-3 @min-[900px]:table-cell">
-            {group ? null : <Sparkline values={v.spark} change />}
+            <Spark v={v} group={!!group} />
           </td>
           <td
             data-metric="tvl"
@@ -783,11 +829,11 @@ function VaultRow({
                 {!group && v.capacityUsed !== null ? (
                   <span
                     className="mt-1 flex items-center gap-2"
-                    title="Share of the stated capacity in use"
+                    title="TVL as a share of the deposit cap the vault states"
                   >
                     <Progress value={v.capacityUsed} tone="accent" />
-                    <span className="font-mono text-[12px] text-muted">
-                      {pct(v.capacityUsed, 0)}
+                    <span className="text-[12px] whitespace-nowrap text-muted">
+                      <span className="font-mono">{pct(v.capacityUsed, 0)}</span> of cap
                     </span>
                   </span>
                 ) : null}
@@ -902,4 +948,139 @@ function DataStatus({ vault }: { vault: VaultSummary }) {
   ) : (
     <Pill tone="stale">Backfilling {pct(vault.coverage.progress, 0)}</Pill>
   );
+}
+
+const HOUSE_HEAD =
+  'Realised change of the product’s own share price or NAV over about 30 days, compounded to a year, after the fees taken in that price, rewards not included. One method for every product, so this column ranks and sorts. A product without such a price series shows no figure here; its provider’s own figure is under Reported.';
+const REPORTED_HEAD =
+  'The net APY the provider reports, with how it is measured: spot rate, a 7-day window, under 30 days, out of date, or as the provider states it. Not comparable across badges, so it never ranks. Blank where the reported figure is the 30-day APY itself.';
+const SPARK_HEAD =
+  'Daily share price or NAV over the last 30 days, from the product’s own series (on-chain reads, or the provider’s daily price history). A dash says why there is none.';
+const STATUS_HEAD =
+  'Whether the product takes deposits now: open, capped, paused or closed, from the provider’s data. The percentage under it is the share of the deposit cap in use: TVL divided by the cap the vault states (Euler supply cap, Accountable capacity, Atoma maximum assets).';
+
+/** A column title with its definition in a popover (hover, focus or tap). */
+function HeadTip({
+  label,
+  children,
+  align = 'start',
+}: {
+  label: string;
+  children: string;
+  align?: 'start' | 'end';
+}) {
+  return (
+    <HoverTip
+      align={align}
+      wide
+      isolate
+      buttonClassName="underline decoration-s3 decoration-dotted underline-offset-4 transition-colors duration-150 hover:decoration-faint"
+      trigger={label}
+      content={children}
+    />
+  );
+}
+
+/** How a reported figure is measured, as a short badge with its meaning on hover, focus or tap. */
+function MethodBadge({ method }: { method: NetApyMethod }) {
+  return (
+    <HoverTip
+      align="end"
+      isolate
+      ariaLabel={`${NET_APY_METHOD_LABEL[method]}: ${NET_APY_METHOD_NOTE[method]}`}
+      trigger={<Pill tone="muted">{NET_APY_METHOD_LABEL[method]}</Pill>}
+      content={NET_APY_METHOD_NOTE[method]}
+    />
+  );
+}
+
+/**
+ * The provider-reported figure and its method badge. Blank (with a note for readers of the markup)
+ * when it is the 30-day APY itself. `fold`: the narrow form inside the APY cell.
+ */
+function Reported({ v, fold = false }: { v: VaultSummary; fold?: boolean }) {
+  if (v.netApy === null || !v.netApyMethod || v.netApyMethod === 'house')
+    return fold ? null : (
+      <span className="text-[13px] text-faint">
+        {v.netApy === null ? '—' : <span className="sr-only">Same as the 30-day APY</span>}
+      </span>
+    );
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      {v.apyOutlier ? <OutlierFlag /> : null}
+      <span className={`font-mono tabular-nums ${fold ? 'text-[12px] text-muted' : ''}`}>
+        {fold ? 'Reported ' : ''}
+        {pct(v.netApy)}
+      </span>
+      <MethodBadge method={v.netApyMethod} />
+    </span>
+  );
+}
+
+/** The house APY is outside 0 to 25%, or the product's reported figure is flagged and is the house one. */
+const houseOutlier = (v: VaultSummary) => {
+  const h = houseApyOf(v);
+  if (h === null) return false;
+  return h < 0 || h > 0.25 || (v.netApyMethod === 'house' && !!v.apyOutlier);
+};
+
+/** Why a product has no 30-day sparkline, in a few words. */
+function noSparkReason(v: VaultSummary): string {
+  if (v.provider === 'upshift')
+    return 'Upshift’s API gives no daily price history and we do not read its share price yet.';
+  if (v.provider === 'avant')
+    return 'Avant has two share-price reads 7 days apart, not a daily series.';
+  if (!v.coverage.complete) return 'History is still being indexed.';
+  if (v.provider === 'midas') return 'No NAV update on record in the last 30 days.';
+  return 'No daily share price stored for this product in the last 30 days.';
+}
+
+/** The 30d sparkline. A multi-chain row draws its largest deployment; no series is a dash that says why. */
+function Spark({ v, group }: { v: VaultSummary; group: boolean }) {
+  if (v.spark.length > 1)
+    return (
+      <span
+        className="block"
+        title={group ? 'Largest deployment, last 30 days' : undefined}
+        aria-label={v.houseApy ? `Share price, 30 days to ${asOfLabel(v.houseApy.toT)}` : undefined}
+      >
+        <Sparkline values={v.spark} change />
+      </span>
+    );
+  return (
+    <HoverTip
+      isolate
+      ariaLabel={`No 30-day series: ${noSparkReason(v)}`}
+      trigger={<span className="text-faint">—</span>}
+      content={noSparkReason(v)}
+    />
+  );
+}
+
+/**
+ * A multi-chain row's house APY: the TVL-weighted mean over the deployments that have one, dated by
+ * the oldest window among them (groupVaults weights netApy only). Its method badge only when every
+ * deployment measures its reported figure the same way.
+ */
+function withGroupHouse(e: VaultEntry): VaultEntry {
+  if (e.members.length < 2) return e;
+  const have = e.members.flatMap((m) => (m.houseApy ? [m.houseApy] : []));
+  const apy = weightedMean(e.members, (m) => m.houseApy?.apy ?? null);
+  const first = e.members[0]!.netApyMethod;
+  return {
+    ...e,
+    agg: {
+      ...e.agg,
+      houseApy:
+        apy === null || have.length === 0
+          ? null
+          : {
+              apy,
+              days: Math.min(...have.map((h) => h.days)),
+              fromT: Math.min(...have.map((h) => h.fromT)),
+              toT: Math.min(...have.map((h) => h.toT)),
+            },
+      netApyMethod: e.members.every((m) => m.netApyMethod === first) ? first : 'reported',
+    },
+  };
 }

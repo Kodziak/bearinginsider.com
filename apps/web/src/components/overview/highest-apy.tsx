@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { APY_METHOD_GENERAL, ApyInfo, ApyWindows } from '@/components/apy-windows';
-import { MetricLabel } from '@/components/metric-label';
+import { HoverTip } from '@/components/hover-tip';
 import { Avatar, Card, CardHeader, Pill } from '@/components/ui';
 import type { Universe } from '@/lib/data';
 import { getEvents } from '@/lib/events';
 import { date, pct, usd } from '@/lib/format';
 import { productLogo } from '@/lib/logos';
 import { EXIT_LABEL, TOP_APY_MIN_TVL as MIN_TVL } from '@/lib/filters';
+import { asOfLabel, oldest } from '@/lib/as-of';
+import { houseApyOf } from '@/lib/house-apy';
 import { isMeasured, yieldDrivers } from '@/lib/overview';
 import { getTerms } from '@/lib/terms';
 import { apyRankable } from '@/lib/rankable';
@@ -38,7 +40,7 @@ async function navDrops(now: number): Promise<Map<string, number>> {
 const ROWS = 10;
 
 /**
- * Top net APYs among products not below their NAV high with at least $2M of measured TVL. Each row
+ * Top 30-day house APYs (house-apy.ts), one method for every row, among products not below their NAV high with at least $2M of measured TVL. Each row
  * says where the yield comes from (yieldDrivers) and how it exits, so a high number reads with its
  * kind of risk next to it.
  */
@@ -46,23 +48,28 @@ export async function HighestApy({ u }: { u: Universe }) {
   const [drops, terms] = await Promise.all([navDrops(u.now), getTerms(u).catch(() => null)]);
   const rows = u.vaults
     .filter(isMeasured)
-    .filter((v) => v.tvlUsd >= MIN_TVL && v.netApy !== null && apyRankable(v))
-    .toSorted((a, b) => b.netApy! - a.netApy!)
+    .filter((v) => v.tvlUsd >= MIN_TVL && houseApyOf(v) !== null && apyRankable(v))
+    .toSorted((a, b) => houseApyOf(b)! - houseApyOf(a)!)
     .slice(0, ROWS);
+  const asOf = oldest(...rows.map((v) => v.houseApy!.toT));
   return (
     <Card className="flex min-w-0 flex-col p-4 sm:p-5 lg:p-6">
       <CardHeader
         title={
           <span className="inline-flex items-center gap-1.5">
-            <MetricLabel id="net-apy">Highest net APY</MetricLabel>
+            <HoverTip
+              buttonClassName="underline decoration-s3 decoration-dotted underline-offset-4 transition-colors duration-150 hover:decoration-faint"
+              trigger="Highest 30-day APY"
+              content="The realised change of each product’s own share price or NAV over about 30 days, compounded to a year, after fees, rewards not included. Products with only a provider-reported figure (a spot rate, a 7-day window, or as stated) are not ranked here."
+            />
             <ApyInfo lines={APY_METHOD_GENERAL} align="start" />
           </span>
         }
-        subtitle={`Products above ${usd(MIN_TVL)} TVL, with what drives the yield and how it exits`}
+        subtitle={`Products above ${usd(MIN_TVL)} TVL, with what drives the yield and how it exits${asOf ? `. As of ${asOfLabel(asOf)}, the oldest window end` : ''}`}
       />
       {rows.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">
-          No product above {usd(MIN_TVL)} reports an APY.
+          No product above {usd(MIN_TVL)} has a 30-day APY.
         </p>
       ) : (
         <ul className="mt-3">
@@ -104,12 +111,10 @@ export async function HighestApy({ u }: { u: Universe }) {
                   </span>
                   <span className="flex shrink-0 flex-col items-end">
                     <span className="font-mono text-[15px] text-ink tabular-nums">
-                      {v.apyWindows && v.apyWindows.d30 !== null ? (
-                        <span className="mr-1.5 font-sans text-[12px] text-faint">30d</span>
-                      ) : null}
-                      {pct(v.netApy)}
+                      <span className="mr-1.5 font-sans text-[12px] text-faint">30d</span>
+                      {pct(houseApyOf(v))}
                     </span>
-                    <ApyWindows v={v} />
+                    {v.netApyMethod === 'house' ? <ApyWindows v={v} /> : null}
                     {exit && exit !== 'unknown' ? (
                       <span className="text-[12px] text-muted">
                         Exit: {EXIT_LABEL[exit].toLowerCase()}

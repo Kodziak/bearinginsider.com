@@ -1,23 +1,8 @@
 import Link from 'next/link';
 import { Avatar, Card, CardHeader } from '@/components/ui';
-import type { VaultSummary } from '@/lib/data';
+import type { FlowRow } from '@/lib/changes-flows';
 import { initials, PROVIDER_NAME, signedUsd } from '@/lib/format';
 import { productLogo } from '@/lib/logos';
-
-export interface FlowRow {
-  v: VaultSummary;
-  flows: number;
-}
-
-/** Largest inflows and outflows, `n` of each, biggest inflow first and biggest outflow last. */
-export function netFlowRows(vaults: VaultSummary[], n = 5): FlowRow[] {
-  const rows = vaults
-    .filter((v) => v.netFlows30dUsd !== null && v.netFlows30dUsd !== 0)
-    .map((v) => ({ v, flows: v.netFlows30dUsd! }));
-  const ins = rows.filter((r) => r.flows > 0).toSorted((a, b) => b.flows - a.flows);
-  const outs = rows.filter((r) => r.flows < 0).toSorted((a, b) => a.flows - b.flows);
-  return [...ins.slice(0, n), ...outs.slice(0, n).toReversed()];
-}
 
 /** Round axis step for a span, e.g. 223M → 50M. */
 function step(span: number): number {
@@ -30,7 +15,7 @@ function step(span: number): number {
  * Diverging bars: net minted minus redeemed over 30 days, per product, around a zero line. Inflows
  * in pine to the right, outflows in red to the left, each bar labelled with its amount.
  */
-export function NetFlows({ rows, covered }: { rows: FlowRow[]; covered: number }) {
+export function NetFlows({ rows, subtitle }: { rows: FlowRow[]; subtitle: string }) {
   if (!rows.length) return null;
   const maxIn = Math.max(0, ...rows.map((r) => r.flows));
   const maxOut = Math.max(0, ...rows.map((r) => -r.flows));
@@ -46,10 +31,7 @@ export function NetFlows({ rows, covered }: { rows: FlowRow[]; covered: number }
   return (
     <Card>
       <div className="px-4 pt-5 pb-5 sm:px-5 lg:px-7 lg:pt-6">
-        <CardHeader
-          title="Net flows, 30 days"
-          subtitle={`Tokens minted minus tokens redeemed, at the latest price. The ${rows.filter((r) => r.flows > 0).length} largest inflows and ${rows.filter((r) => r.flows < 0).length} largest outflows of ${covered} products with flow data.`}
-        />
+        <CardHeader title="Net flows, 30 days" subtitle={subtitle} />
         <div className="@container mt-5">
           <div className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-3 @min-[560px]:grid-cols-[minmax(0,13rem)_1fr] @min-[560px]:gap-x-5">
             {rows.map(({ v, flows }, ri) => {

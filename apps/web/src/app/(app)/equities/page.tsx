@@ -7,7 +7,13 @@ import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
 import { TableCardSkeleton } from '@/components/skeletons/parts';
 import { Card } from '@/components/ui';
 import { getEquities, getEquityGroups } from '@/lib/equities';
-import { EQUITY_ISSUERS, hasSupply, packEquities, type EquityRow } from '@/lib/equities-list';
+import {
+  EQUITY_ISSUERS,
+  countStocksWithSupply,
+  hasSupply,
+  packEquities,
+  type EquityRow,
+} from '@/lib/equities-list';
 import { chainLogo, equityLogo, providerLogo } from '@/lib/logos';
 import { XSTOCK_NETWORKS, xstockNetwork } from '@bearing/core';
 
@@ -23,7 +29,8 @@ import { usd, utcStamp } from '@/lib/format';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 import { AsOf } from '@/components/as-of';
 import { MethodNote } from '@/components/method-note';
-import { Kpi, LEAN_GRID } from '@/components/overview/kpi-strip';
+import { LEAN_GRID } from '@/components/overview/kpi-strip';
+import { oldest } from '@/lib/as-of';
 
 const DESCRIPTION =
   'Tokenized stocks and ETFs from xStocks, Robinhood, Coinbase and Ondo. Every listed token with supply by chain from our on-chain reads, TVL where the issuer gives a price, and the same share compared across issuers, with source and date.';
@@ -130,34 +137,59 @@ async function Body() {
     )
     .map(({ order: _o, ...f }) => f);
   const multi = g.groups.filter((x) => x.tokens.length > 1).length;
+  // The table lists a stock when at least one of its tokens has supply (see queryEquities).
+  const stocksWithSupply = countStocksWithSupply(g.groups, rows);
+  // TVL multiplies supply by a quote: it is as old as the older of the two reads.
+  const tvlAt = oldest(
+    d.fetchedAt.supply,
+    d.fetchedAt.market,
+    d.fetchedAt.quotes,
+    d.fetchedAt.issuers,
+  );
   const tvlBy = (id: string) => tvlAssets.filter((e) => e.issuer === id).length;
   return (
     <>
       <Card className="p-4 sm:p-5 lg:p-7">
-        <div className={LEAN_GRID}>
-          <Kpi
+        {/* A description list, so a text reader keeps each figure with its label. */}
+        <dl className={LEAN_GRID}>
+          <Stat
             label="Stocks and funds"
-            value={g.groups.length.toLocaleString('en-US')}
-            note={`${multi.toLocaleString('en-US')} from two or more issuers`}
+            value={n(g.groups.length)}
+            note={`${n(multi)} from two or more issuers`}
           />
-          <Kpi
+          <Stat
             label="Tokens listed"
-            value={d.equities.length.toLocaleString('en-US')}
-            note={`${withSupply.length.toLocaleString('en-US')} with supply, from ${issuers.size} issuers`}
+            value={n(d.equities.length)}
+            note={`${n(withSupply.length)} with supply, from ${issuers.size} issuers`}
           />
-          <Kpi
+          <Stat
             label="TVL, where priced"
             value={usd(tvl)}
-            note={`${tvlAssets.length.toLocaleString('en-US')} tokens: supply × the issuer's price`}
+            note={`${n(tvlAssets.length)} tokens: supply × the issuer's price. No Ondo tokens`}
           />
-          <Kpi
+          <Stat
             label="Chains"
             value={String(d.networks.length)}
             note={`${readIds} EVM chains read on-chain by us`}
           />
-        </div>
+        </dl>
+        <p className="mt-5 text-[13px] leading-relaxed text-muted">
+          {n(g.groups.length)} stocks and funds trade as {n(d.equities.length)} tokens: a stock that
+          several issuers tokenize has one token from each. {n(withSupply.length)} of the tokens
+          have supply and {n(d.equities.length - withSupply.length)} have none. The table lists the{' '}
+          {n(stocksWithSupply)} stocks and funds with at least one token with supply; the other{' '}
+          {n(g.groups.length - stocksWithSupply)} have only tokens with no supply and are hidden
+          until you ask for them.
+        </p>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted">
+          The TVL leaves Ondo out: Ondo gives no price without an API key, so its tokens show supply
+          but no value. xStocks supply held outside Backed&apos;s wallets is an upper bound: it is
+          on-chain total supply minus only the system wallets Backed lists, while Backed&apos;s own
+          circulating figure leaves out more than those. The xStocks TVL uses Backed&apos;s
+          circulating figure.
+        </p>
         <MethodNote
-          summary="Each issuer counts supply and price its own way; Ondo has no price, so no Ondo value is in the TVL."
+          summary="Each issuer counts supply and price its own way."
           title="How supply and TVL are counted"
           items={[
             {
@@ -189,14 +221,33 @@ async function Body() {
         <AsOf
           className="mt-2"
           source="issuer APIs and token lists, plus our on-chain supply reads"
-          at={d.fetchedAt.supply ?? d.fetchedAt.market ?? d.fetchedAt.catalog}
+          at={tvlAt ?? d.fetchedAt.catalog}
         >
-          Quotes as of {d.fetchedAt.quotes ? utcStamp(d.fetchedAt.quotes) : 'unknown'}.
+          {tvlAt ? 'That is the oldest input behind the TVL: ' : ''}xStocks supply read{' '}
+          {d.fetchedAt.supply ? utcStamp(d.fetchedAt.supply) : 'at an unknown time'}, xStocks quotes
+          of {d.fetchedAt.quotes ? utcStamp(d.fetchedAt.quotes) : 'an unknown time'}, Robinhood and
+          Coinbase lists and supply from{' '}
+          {d.fetchedAt.issuers ? utcStamp(d.fetchedAt.issuers) : 'an unknown time'} or later.
         </AsOf>
       </Card>
       <Card>
         <EquityExplorer packed={packed} issuers={issuerFacets} chains={chainFacets} />
       </Card>
     </>
+  );
+}
+
+const n = (v: number) => v.toLocaleString('en-US');
+
+/** One figure of the summary: label, value and note, kept together as dt and dd. */
+function Stat({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <dt className="text-[14px] text-muted xl:min-h-[42px]">{label}</dt>
+      <dd className="mt-2 text-[28px] leading-none font-medium tracking-[-0.02em] text-ink tabular-nums sm:text-[30px] lg:text-[32px]">
+        {value}
+      </dd>
+      <dd className="mt-2.5 text-[13px] leading-snug text-muted">{note}</dd>
+    </div>
   );
 }

@@ -96,6 +96,7 @@ export function TvlMoves({ rows, days }: { rows: TvlRow[]; days: 7 | 30 }) {
     // No sideways scroll: the percent change folds under the dollar change, TVL under the name.
     <div className="@container">
       <table className="w-full text-[14px]">
+        <caption className="sr-only">{`Largest TVL moves, ${days} days`}</caption>
         <thead>
           <tr className={HEAD}>
             <SortTh sort={sort} k="product" className={`${TH} pr-3 pl-4 sm:pl-5 lg:pl-7`}>
@@ -185,6 +186,7 @@ export function ApyMoves({ rows: all }: { rows: ApyRow[] }) {
     // No sideways scroll: Basis and 30d APY fold into the name cell's muted lines.
     <div className="@container">
       <table className="w-full text-[14px]">
+        <caption className="sr-only">Largest gaps between 7-day and 30-day APY</caption>
         <thead>
           <tr className={HEAD}>
             <SortTh sort={sort} k="product" className={`${TH} pr-3 pl-4 sm:pl-5 lg:pl-7`}>
@@ -280,6 +282,7 @@ export function NetApyMoves({ rows, days }: { rows: NetApyRow[]; days: 7 | 30 })
     // No sideways scroll: TVL and the earlier APY fold under the name below the container widths.
     <div className="@container">
       <table className="w-full text-[14px]">
+        <caption className="sr-only">{`Net APY changes, ${days} days`}</caption>
         <thead>
           <tr className={HEAD}>
             <SortTh sort={sort} k="product" className={`${TH} pr-3 pl-4 sm:pl-5 lg:pl-7`}>

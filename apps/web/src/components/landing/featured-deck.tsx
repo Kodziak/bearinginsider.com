@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { DECK_ROW, DECK_RULE, DECK_RULE_CLASS } from './deck-rule';
 
 export interface DeckItem {
   key: string;
@@ -95,7 +96,7 @@ export function FeaturedDeck({ items, cards }: { items: DeckItem[]; cards: React
             </div>
           );
         })}
-        <div className="relative grid">
+        <div className="relative grid grid-cols-[minmax(0,1fr)]">
           {cards.map((card, i) => {
             const on = i === at;
             return (
@@ -119,12 +120,10 @@ export function FeaturedDeck({ items, cards }: { items: DeckItem[]; cards: React
           })}
         </div>
       </div>
-      <div className="mt-4 flex h-6 items-center justify-between gap-4">
-        <p className="min-w-0 truncate text-[12px] text-chrome-faint">
-          One product per category above the T-bill
-        </p>
+      <div className={DECK_ROW}>
+        <p className={DECK_RULE_CLASS}>{DECK_RULE}</p>
         {n > 1 ? (
-          <div className="-mr-1.5 flex shrink-0 items-center">
+          <div className="-mr-1.5 flex h-6 shrink-0 items-center">
             {items.map((it, i) => (
               <button
                 key={it.key}

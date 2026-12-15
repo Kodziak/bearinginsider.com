@@ -123,12 +123,16 @@ export async function getReturns(slug: string, loaded?: VaultDetail): Promise<Re
   // since-inception rows compare the same span.
   const startT = fullIndex.findLast((p) => p.t <= points[0]!.t)?.t ?? fullIndex[0]?.t ?? 0;
   const index = fullIndex.filter((p) => p.t >= startT);
+  // SOFR is published the next business day, so its newest rate is often a few days behind the
+  // product's last observation (4 days after a weekend), past the 3-day end tolerance: every SOFR
+  // cell came out empty. Its windows end on its own newest rate instead, and the card says so.
+  const benchEnd = index.length ? Math.min(asOf, index.at(-1)!.t) : asOf;
   const benchmark =
     sofr && index.length > 1
       ? {
           label: 'SOFR',
-          periodic: periodicReturns(index, asOf),
-          monthly: monthlyReturns(index, asOf),
+          periodic: periodicReturns(index, benchEnd),
+          monthly: monthlyReturns(index, benchEnd),
           asOf: index.at(-1)!.t,
           fetchedAt: sofr.fetchedAt,
         }

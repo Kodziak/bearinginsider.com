@@ -83,8 +83,18 @@ import {
 import { sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { connection } from 'next/server';
+import { oldest } from './as-of';
 import { getDb } from './db';
 import { TVL_FLOOR_USD } from './floor';
+import {
+  houseFromSeries,
+  houseFromSpan,
+  houseFromStated,
+  HOUSE_MAX_AGE_MS,
+  HOUSE_MIN_DAYS,
+  type HouseApy,
+  type NetApyMethod,
+} from './house-apy';
 import { NYSA_PRIME } from './nysa';
 import { isPublicLoan, isPublicProduct } from './public-products';
 import { memoized } from './request-memo';
@@ -123,6 +133,15 @@ export interface VaultSummary {
   /** Net APY as a ratio (0.0642). Midas: annualised 30d NAV change. Accountable: net_apy as reported. */
   netApy: number | null;
   apySource: ApySource | null;
+  /**
+   * The house APY (see house-apy.ts): realised ~30-day change of the product's own share price or
+   * NAV, compounded, after fees, base yield only. The one figure rankings, medians and the tables'
+   * APY column use. Null when we hold no such series for the product; netApy then stays the
+   * provider-reported figure, shown apart with its method (netApyMethod).
+   */
+  houseApy?: HouseApy | null;
+  /** How netApy is measured, for the method badge. Absent when netApy is null. */
+  netApyMethod?: NetApyMethod;
   /**
    * Trailing APY over 1, 7 and 30 days from the same share price or NAV as netApy, where the
    * product has them. The headline stays netApy; these show what a shorter window says. Absent for
@@ -197,7 +216,8 @@ export interface VaultSummary {
   curators?: string[];
   /**
    * Time of the read behind tvlUsd and netApy: the provider snapshot's fetch time, or for
-   * on-chain products the oldest indexer head among its chains. Absent when unknown.
+   * on-chain products the oldest indexer head among its chains. Morpho: the older of the on-chain
+   * read and the snapshot's USD prices (priceAsOf). Absent when unknown.
    */
   asOf?: string;
 }
@@ -1468,16 +1488,24 @@ function summaryAsOf(
   v: VaultSummary,
   heads: Record<number, { at: string }>,
   morphoFetchedAt: string | null,
+  /** Morpho snapshot: time of the asset USD prices behind tvlUsd (not re-priced on-chain). */
+  morphoPriceAsOf?: string,
+  /** Time of the Chainlink USD prices that value non-USD Midas products. */
+  usdPriceAt?: string | null,
 ): string | null {
   const facts =
     v.nest ?? v.kamino ?? v.lagoon ?? v.euler ?? v.upshift ?? v.accountable ?? v.atoma ?? v.earn;
   if (facts) return isoOrNull(facts.fetchedAt);
-  if (v.morpho) return isoOrNull(v.morpho.onchainAt ?? morphoFetchedAt);
+  // TVL is on-chain amounts times the API's USD price: as old as the older of the two.
+  if (v.morpho) return oldest(v.morpho.onchainAt ?? morphoFetchedAt, morphoPriceAsOf);
   const ts = v.chains
     .map((c) => heads[c]?.at)
     .filter((t): t is string => !!t)
     .toSorted();
-  return isoOrNull(ts[0]);
+  // Midas TVL in BTC, ETH, XAU or EUR is priced with the Chainlink snapshot: as old as that too.
+  return v.denomination !== 'USD' && v.tvlUsd !== null
+    ? oldest(ts[0], usdPriceAt)
+    : isoOrNull(ts[0]);
 }
 
 /** A product's daily NAV or share-price series. `fromLaunch`: its first point is the product's first. */
@@ -1506,16 +1534,25 @@ export function hasScaleShift(values: number[], minSide = 5): boolean {
   return runs.some((n, i) => i > 0 && n >= minSide && runs[i - 1]! >= minSide);
 }
 
+/** Chain and address of a vault whose daily share price the indexer reads into vault_tvl_daily. */
+function dailyPriceKey(v: VaultSummary): string | null {
+  const f = v.lagoon ?? v.euler ?? v.upshift;
+  return f ? `${f.chainId}:${f.address.toLowerCase()}` : null;
+}
+
 /**
- * Daily share price of each Lagoon vault over the last 100 days (vault_tvl_daily.share_price).
- * One query. A missing column or table gives no series, so no NAV facts, rather than an error.
+ * Daily share price of every vault the indexer reads into vault_tvl_daily (Lagoon and Euler today,
+ * any provider whose rows appear later, such as Upshift) over the last 100 days, by slug. Keyed by
+ * chain and address, never by provider, so a new provider's rows are picked up without a change
+ * here. One query. A missing column or table gives no series rather than an error.
  */
-async function loadLagoonSharePrices(lagoon: VaultSummary[]): Promise<Map<string, NavSample[]>> {
+async function loadDailySharePrices(vaults: VaultSummary[]): Promise<Map<string, NavSample[]>> {
   const out = new Map<string, NavSample[]>();
   const wanted = new Map(
-    lagoon.flatMap((v) =>
-      v.lagoon ? [[`${v.lagoon.chainId}:${v.lagoon.address.toLowerCase()}`, v.slug] as const] : [],
-    ),
+    vaults.flatMap((v) => {
+      const k = dailyPriceKey(v);
+      return k ? [[k, v.slug] as const] : [];
+    }),
   );
   if (wanted.size === 0) return out;
   try {
@@ -1544,6 +1581,106 @@ async function loadLagoonSharePrices(lagoon: VaultSummary[]): Promise<Map<string
     out.clear();
   }
   return out;
+}
+
+/**
+ * Daily share price of each Accountable vault over the last 100 days: the last convertToAssets
+ * sample of each UTC day (state_samples, read on-chain by the indexer), in asset units. ERC-4626
+ * shares carry the asset's decimals. One query; an error gives no series.
+ */
+async function loadAccountableSharePrices(
+  vaults: VaultSummary[],
+): Promise<Map<string, NavSample[]>> {
+  const out = new Map<string, NavSample[]>();
+  const wanted = new Map<string, { slug: string; decimals: number }>();
+  for (const v of vaults) {
+    if (!v.accountable) continue;
+    const p = PRODUCTS.find((x) => x.slug === v.slug);
+    const c = p?.deployments
+      .flatMap((d) => d.contracts.map((x) => ({ chainId: d.chainId, ...x })))
+      .find((x) => x.role === 'accountable.shares');
+    if (c)
+      wanted.set(`${c.chainId}:${c.address.toLowerCase()}`, {
+        slug: v.slug,
+        decimals: v.accountable.assetDecimals,
+      });
+  }
+  if (wanted.size === 0) return out;
+  try {
+    const found = await rows<{ chain_id: number; address: string; day: Date; sp: string }>(sql`
+      select chain_id, address, date_trunc('day', hour) as day,
+        (array_agg(share_price order by hour desc))[1]::text as sp
+      from state_samples
+      where share_price is not null and hour >= current_date - 100
+        and address in ${sql.raw(inList([...new Set([...wanted.keys()].map((k) => k.split(':')[1]!))]))}
+      group by 1, 2, 3 order by 3`);
+    for (const r of found) {
+      const w = wanted.get(`${r.chain_id}:${r.address.toLowerCase()}`);
+      const v = w ? Number(r.sp) / 10 ** w.decimals : Number.NaN;
+      if (!w || !Number.isFinite(v) || v <= 0) continue;
+      const list = out.get(w.slug) ?? [];
+      list.push({ t: new Date(r.day).getTime(), v });
+      out.set(w.slug, list);
+    }
+  } catch {
+    out.clear();
+  }
+  return out;
+}
+
+/** Sources whose netApy is itself a realised ~30-day share-price or NAV window we can check. */
+const SPAN_SOURCES = new Set<ApySource>([
+  'nav-30d',
+  'share-price-30d',
+  'nest-api',
+  'morpho-onchain',
+]);
+
+/**
+ * The house APY of a summary (see house-apy.ts). `series`: the daily share price we read for a
+ * product whose netApy is not a realised window (Euler, Accountable, and Upshift once the indexer
+ * stores its prices).
+ */
+function houseApyFor(v: VaultSummary, now: number, series?: NavSample[]): HouseApy | null {
+  if (v.apySource && SPAN_SOURCES.has(v.apySource))
+    return houseFromSpan(v.apyWindows?.spans?.d30, now);
+  if (v.apySource === 'lagoon-api' && v.lagoon)
+    return houseFromStated(v.netApy, v.lagoon.window30dDays, Date.parse(v.lagoon.fetchedAt), now);
+  if (v.kamino?.apyBasis === 'share-price' && v.kamino.realised)
+    return houseFromStated(
+      v.kamino.realised.apy,
+      v.kamino.realised.days,
+      Date.parse(v.kamino.fetchedAt),
+      now,
+    );
+  // Only where netApy is not itself a share-price window: a Lagoon vault without one (too young,
+  // or annualisation turned off by the issuer) gets none from our series either.
+  if (v.lagoon) return null;
+  if (series && series.length > 1)
+    return houseFromSeries(
+      series.map((p) => ({ t: p.t, nav: p.v })),
+      now,
+    );
+  return null;
+}
+
+/** How netApy is measured, for the badge beside a provider-reported figure. */
+function netApyMethodOf(v: VaultSummary, now: number): NetApyMethod | undefined {
+  if (v.netApy === null) return undefined;
+  const sameSource =
+    (v.apySource !== null && SPAN_SOURCES.has(v.apySource)) ||
+    v.apySource === 'lagoon-api' ||
+    v.kamino?.apyBasis === 'share-price';
+  if (sameSource && v.houseApy && v.houseApy.apy === v.netApy) return 'house';
+  const d30 = v.apyWindows?.spans?.d30;
+  if (sameSource && d30 && d30.apy === v.netApy && now - d30.toT > HOUSE_MAX_AGE_MS)
+    return 'old-window';
+  if (v.apySource === 'euler-api') return 'spot';
+  if (v.apySource === 'share-price-7d') return 'window-7d';
+  if (v.morpho && v.apyWindows?.d30 === null) return 'window-7d';
+  if (v.apySource === 'lagoon-api' && (v.lagoon?.window30dDays ?? 30) < HOUSE_MIN_DAYS)
+    return 'short-window';
+  return 'reported';
 }
 
 const key = (chainId: number, address: string) => `${chainId}:${address}`;
@@ -1618,8 +1755,8 @@ async function loadUniverse(): Promise<Universe> {
     }>(sql`
         select payload, fetched_at from api_snapshots where source = 'accountable'
         order by fetched_at desc limit 1`),
-    rows<{ payload: Record<string, { usd: number }> }>(sql`
-        select payload from api_snapshots where source = 'chainlink' order by fetched_at desc limit 1`),
+    rows<{ payload: Record<string, { usd: number }>; fetched_at: Date }>(sql`
+        select payload, fetched_at from api_snapshots where source = 'chainlink' order by fetched_at desc limit 1`),
     loadMerklSnapshot(),
     loadAaveSnapshot(),
     loadSnapshot(ATOMA_VAULTS_SOURCE, atomaSnapshotSchema, 'ATOMA_VAULTS_FIXTURE'),
@@ -1951,13 +2088,34 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
-  // Lagoon share prices (assets per share, read on-chain daily) for the same NAV facts.
-  const lagoonPrices = await loadLagoonSharePrices(vaults.filter((v) => v.lagoon));
-  for (const [slug, points] of lagoonPrices) navSeriesOf.set(slug, { points, fromLaunch: false });
+  // Daily share prices read on-chain (Lagoon, Euler and any provider the indexer adds to
+  // vault_tvl_daily; Accountable from state_samples): NAV facts, the 30d sparkline where the
+  // provider gives none, and the house APY where netApy is not a realised window.
+  const [dailyPrices, accountablePrices] = await Promise.all([
+    loadDailySharePrices(vaults),
+    loadAccountableSharePrices(vaults),
+  ]);
+  const sharePrices = new Map([...dailyPrices, ...accountablePrices]);
+  for (const [slug, points] of sharePrices) navSeriesOf.set(slug, { points, fromLaunch: false });
 
   for (const v of vaults) {
+    const series = sharePrices.get(v.slug);
+    if (series && v.spark.length === 0)
+      v.spark = series
+        .filter((p) => p.t > now - 31 * DAY)
+        .slice(-30)
+        .map((p) => p.v);
+    v.houseApy = houseApyFor(v, now, series);
+    const method = netApyMethodOf(v, now);
+    if (method) v.netApyMethod = method;
     annotate(v, navSeriesOf.get(v.slug));
-    const at = summaryAsOf(v, heads, morphoSnap?.fetchedAt ?? null);
+    const at = summaryAsOf(
+      v,
+      heads,
+      morphoSnap?.fetchedAt ?? null,
+      morphoSnap?.snapshot.priceAsOf,
+      priceRows[0] ? new Date(priceRows[0].fetched_at).toISOString() : null,
+    );
     if (at) v.asOf = at;
   }
 

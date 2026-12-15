@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Plus, Search, X } from 'lucide-react';
+import { Check, Link2, Plus, Search, X } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
@@ -67,9 +67,15 @@ export function ComparePicker({
 
   const go = (next: string[]) => {
     writeCompare(next);
+    // The chart ranges and start stay as they are; only the selection changes.
+    const view = new URLSearchParams(window.location.search);
+    view.delete('slugs');
+    const rest = view.toString() ? `&${view.toString().replace(/%2C/gi, ',')}` : '';
     start(() =>
       router.replace(
-        next.length ? `/compare?slugs=${next.map(encodeURIComponent).join(',')}` : '/compare',
+        next.length
+          ? `/compare?slugs=${next.map(encodeURIComponent).join(',')}${rest}`
+          : '/compare',
         { scroll: false },
       ),
     );
@@ -98,9 +104,12 @@ export function ComparePicker({
           <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
             {selected.length ? 'Vaults in this comparison' : 'Pick vaults to compare'}
           </h2>
-          <span className="text-[13px] text-muted tabular-nums">
-            {selected.length} of {max}
-            {selected.length === 1 ? ' · add one more' : ''}
+          <span className="flex items-center gap-3 text-[13px] text-muted tabular-nums">
+            <span>
+              {selected.length} of {max}
+              {selected.length === 1 ? ' · add one more' : ''}
+            </span>
+            {selected.length ? <CopyLink /> : null}
           </span>
         </div>
 
@@ -248,5 +257,28 @@ function Logo({ src, name, size }: { src: string | null; name: string; size: num
     >
       {name.slice(0, 2)}
     </span>
+  );
+}
+
+/**
+ * Copies the page address: the URL holds the selection and the chart ranges, so the link opens
+ * this same comparison.
+ */
+function CopyLink() {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard?.writeText(window.location.href).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        });
+      }}
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-[13px] text-ink transition-[color,translate,scale] duration-150 hover:underline hover:decoration-s3 hover:underline-offset-2 active:scale-[0.96] sm:min-h-0"
+    >
+      {done ? <Check size={13} aria-hidden /> : <Link2 size={13} aria-hidden />}
+      <span aria-live="polite">{done ? 'Link copied' : 'Copy link'}</span>
+    </button>
   );
 }

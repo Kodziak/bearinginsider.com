@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Card, CardHeader, Pill } from '@/components/ui';
 import { factKey, marketKey, type FactRow, type MarketOracle } from '@/lib/facts';
 import { date, num, pct } from '@/lib/format';
+import type { FeedUpdate as IndexedUpdate } from '@/lib/vault';
 import { AddressLink, FactSource, Unreadable } from './fact-source';
 import { isUnknown, ORACLE_LABEL, span } from './format';
 
@@ -51,8 +52,40 @@ function FeedAnswer({ f }: { f: FeedFacts }) {
   return <span className="font-mono">{num(f.answerDecimal, f.answerDecimal < 10 ? 6 : 2)}</span>;
 }
 
+const NO_UPDATES: IndexedUpdate[] = [];
+
+const utc = (iso: string) => `${date(iso)}, ${iso.slice(11, 16)} UTC`;
+
+/**
+ * An update the indexer saw after our contract read: the read is periodic, the event log is
+ * followed to the chain head, so a feed can post a new round between the two. Null when the read
+ * already has the newest round.
+ */
+function newerThanRead(f: FeedFacts, u: IndexedUpdate | undefined): IndexedUpdate | null {
+  if (!u || f.updatedAt === null || isUnknown(f, 'updatedAt')) return null;
+  return Date.parse(u.at) > f.updatedAt * 1000 + 1000 ? u : null;
+}
+
+function NewerUpdate({ u }: { u: IndexedUpdate }) {
+  return (
+    <p className="mt-1.5 text-[13px] text-muted">
+      Newer update since this read: <span className="font-mono text-ink">{num(u.nav, 6)}</span> at{' '}
+      {utc(u.at)}
+      {u.round ? `, round ${u.round}` : ''} (AnswerUpdated event, indexed). The page’s NAV uses this
+      one.
+    </p>
+  );
+}
+
 /** Midas: the NAV feed(s) of the product. */
-export function MidasFeedsCard({ feeds }: { feeds: FactRow<FeedFacts>[] }) {
+export function MidasFeedsCard({
+  feeds,
+  updates = NO_UPDATES,
+}: {
+  feeds: FactRow<FeedFacts>[];
+  /** Newest AnswerUpdated per feed, from the indexer. */
+  updates?: IndexedUpdate[];
+}) {
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
@@ -82,12 +115,19 @@ export function MidasFeedsCard({ feeds }: { feeds: FactRow<FeedFacts>[] }) {
             </thead>
             <tbody>
               {feeds.map((r) => {
+                const newer = newerThanRead(
+                  r.facts,
+                  updates.find(
+                    (u) => u.chainId === r.chainId && u.address === r.address.toLowerCase(),
+                  ),
+                );
                 const source = (
                   <FactSource
                     chainId={r.chainId}
                     address={r.address}
                     block={r.blockNumber}
                     checkedAt={r.checkedAt}
+                    showTime
                   />
                 );
                 return (
@@ -111,6 +151,7 @@ export function MidasFeedsCard({ feeds }: { feeds: FactRow<FeedFacts>[] }) {
                         </span>
                       </div>
                       <div className="mt-1 @min-[760px]:hidden">{source}</div>
+                      {newer ? <NewerUpdate u={newer} /> : null}
                     </td>
                     <td className="hidden px-3 py-3 text-right @min-[480px]:table-cell">
                       <FeedAnswer f={r.facts} />
@@ -127,9 +168,10 @@ export function MidasFeedsCard({ feeds }: { feeds: FactRow<FeedFacts>[] }) {
         </div>
       )}
       <p className="mt-3 text-[12px] text-faint">
-        Source: latestRoundData() and description() of the feed contract. The heartbeat is not
-        on-chain, so we do not say whether an update is late; an update more than {FEED_OLD_DAYS}{' '}
-        days before the read is marked as old.
+        Source: latestRoundData() and description() of the feed contract, read at the block and time
+        shown; a round posted after that read is shown from the feed’s AnswerUpdated events. The
+        heartbeat is not on-chain, so we do not say whether an update is late; an update more than{' '}
+        {FEED_OLD_DAYS} days before the read is marked as old.
       </p>
     </Card>
   );

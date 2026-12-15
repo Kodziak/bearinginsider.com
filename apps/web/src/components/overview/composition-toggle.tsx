@@ -4,13 +4,19 @@ import { LazyMotion, domMax, m, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { pct, usd } from '@/lib/format';
-import type { Slice } from '@/lib/overview';
+import type { Part } from '@/lib/overview';
 
 interface View {
   key: string;
   label: string;
-  parts: (Slice & { href?: string })[];
+  /** Groups behind the rows (before the smallest are rolled into one). */
+  groups: number;
+  /** What the rows add up to: vault TVL, every tracked product, and the listed ones. */
+  total: { tvl: number; products: number; listed: number };
+  parts: (Part & { href?: string })[];
 }
+
+const count = (n: number) => `${n} ${n === 1 ? 'product' : 'products'}`;
 
 /** "Measured TVL by provider, chain or category": one stacked bar and rows, switchable between provider, chain and category. */
 export function CompositionToggle({ views }: { views: View[] }) {
@@ -69,25 +75,45 @@ export function CompositionToggle({ views }: { views: View[] }) {
           {view.parts.map((p) => (
             <li
               key={p.key}
-              className="flex h-11 items-center gap-2.5 border-b border-rule text-[14px] last:border-0"
+              className="flex min-h-11 items-center gap-2.5 border-b border-rule py-1.5 text-[14px] last:border-0"
             >
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
-              {p.href ? (
-                <Link
-                  href={p.href}
-                  className="min-w-0 flex-1 truncate text-ink decoration-s3 underline-offset-2 hover:underline"
-                >
-                  {p.label}
-                </Link>
-              ) : (
-                <span className="min-w-0 flex-1 truncate text-ink">{p.label}</span>
-              )}
+              <span className="min-w-0 flex-1">
+                {p.href ? (
+                  <Link
+                    href={p.href}
+                    className="block truncate text-ink decoration-s3 underline-offset-2 hover:underline"
+                  >
+                    {p.label}
+                  </Link>
+                ) : (
+                  <span className="block truncate text-ink" title={p.holds?.join(', ')}>
+                    {p.label}
+                  </span>
+                )}
+                <span className="block text-[12px] text-muted">
+                  {count(p.products)}
+                  {p.unmeasured ? `, ${p.unmeasured} not measured` : ''}
+                  {p.holds ? `: ${p.holds.join(', ')}` : ''}
+                </span>
+              </span>
               <span className="font-mono text-ink tabular-nums">{usd(p.tvl)}</span>
               <span className="w-11 text-right font-mono text-muted tabular-nums">
                 {pct(p.share, 0)}
               </span>
             </li>
           ))}
+          <li className="flex min-h-11 items-center gap-2.5 border-t border-rule py-1.5 text-[14px]">
+            <span className="size-2.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-ink">Total</span>
+              <span className="block text-[12px] text-muted">
+                {count(view.total.products)}, {view.total.listed} listed
+              </span>
+            </span>
+            <span className="font-mono text-ink tabular-nums">{usd(view.total.tvl)}</span>
+            <span className="w-11 text-right font-mono text-muted tabular-nums">100%</span>
+          </li>
         </ul>
       </div>
     </LazyMotion>

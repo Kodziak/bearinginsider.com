@@ -12,7 +12,8 @@ import {
 } from '@/components/changes/move-tables';
 import { DetectedEvents } from '@/components/changes/detected-events';
 import { NewProducts } from '@/components/changes/new-products';
-import { NetFlows, netFlowRows } from '@/components/changes/net-flows';
+import { NetFlows } from '@/components/changes/net-flows';
+import { netFlowRows, netFlowsSubtitle } from '@/lib/changes-flows';
 import { LargeTransfers, LargeTransfersSkeleton } from '@/components/changes/large-transfers';
 import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
 import { ChangesSkeleton } from '@/components/skeletons/changes';
@@ -141,7 +142,13 @@ async function Body() {
     tracking && Date.parse(tracking) > u.now - 30 * 86_400_000
       ? `since we started recording on ${date(tracking)}`
       : 'in the last 30 days';
+  const flowRows = netFlowRows(u.vaults);
   const launches = c.newProducts.length ? c.newProducts : c.latestLaunches;
+  const unknownLaunch = c.launchCoverage
+    .filter((r) => r.known < r.total)
+    .toSorted((a, b) => b.total - b.known - (a.total - a.known))
+    .map((r) => `${PROVIDER_NAME[r.provider] ?? r.provider} ${r.total - r.known}`)
+    .join(', ');
 
   return (
     <>
@@ -164,22 +171,21 @@ async function Body() {
           </p>
         )}
         <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
-          Dates are launch dates: the first token mint seen on-chain, or the vault creation time the
-          Morpho API reports. They are not the date BearingInsider added the product
+          Dates are launch dates as their source states them, named in each row: vault creation per
+          the Morpho, Euler or Kamino API, the start date per the Upshift API, the inception date
+          per the Lagoon API, or the first token mint seen on-chain (Midas, Accountable, Avant and
+          Atoma). They are not the date BearingInsider added the product
           {tracking ? `, because API snapshots only began on ${date(tracking)}` : ''}.
           {c.launchesHidden > 0
             ? ` Launches with TVL under ${usd(LAUNCH_MIN_TVL_USD)}, or no TVL yet, are not listed: ${c.launchesHidden} hidden.`
             : ''}
-          {c.launchUnknown > 0
-            ? ` ${c.launchUnknown} products have no launch date yet (history still backfilling, or no date from the source).`
+          {unknownLaunch
+            ? ` ${c.launchUnknown} ${c.launchUnknown === 1 ? 'product has' : 'products have'} no launch date (${unknownLaunch}): the source states none, or the on-chain history is still backfilling.`
             : ''}
         </p>
       </Card>
 
-      <NetFlows
-        rows={netFlowRows(u.vaults)}
-        covered={u.vaults.filter((v) => v.netFlows30dUsd !== null).length}
-      />
+      <NetFlows rows={flowRows} subtitle={netFlowsSubtitle(flowRows, u.vaults)} />
 
       <Suspense fallback={<LargeTransfersSkeleton />}>
         <LargeTransfers />

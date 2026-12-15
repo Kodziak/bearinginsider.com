@@ -46,7 +46,8 @@ export function PeriodicReturnsCard({
 }: {
   measure?: 'NAV' | 'share price';
   periodic: PeriodicReturns;
-  benchmark: { label: string; periodic: PeriodicReturns } | null;
+  /** asOf: the benchmark's newest observation; its windows end there when it is behind the product. */
+  benchmark: { label: string; periodic: PeriodicReturns; asOf?: number } | null;
   apy7: Apy | null;
   apy30: Apy | null;
 }) {
@@ -55,6 +56,11 @@ export function PeriodicReturnsCard({
     product: periodic[r.key]?.ret ?? null,
     bench: benchmark?.periodic[r.key]?.ret ?? null,
   }));
+  // The benchmark's windows end on its own newest observation; say so where it differs.
+  const lastT = periodic.sinceInception?.toT ?? periodic.asOf;
+  const benchBehind =
+    benchmark?.asOf !== undefined &&
+    Math.floor(benchmark.asOf / 86_400_000) < Math.floor(lastT / 86_400_000);
   const values = bars.flatMap((b) => [b.product, b.bench]).filter((v): v is number => v !== null);
   const lo = Math.min(0, ...values);
   const hi = Math.max(0, ...values, 0.0001);
@@ -115,6 +121,11 @@ export function PeriodicReturnsCard({
                   <>
                     <th scope="col" className="py-2 pr-3 text-right font-normal whitespace-nowrap">
                       {benchmark.label}
+                      {benchBehind ? (
+                        <span className="block text-[11px] text-faint">
+                          to {date(benchmark.asOf!, { year: undefined })}
+                        </span>
+                      ) : null}
                     </th>
                     <th scope="col" className="py-2 text-right font-normal whitespace-nowrap">
                       Difference
@@ -235,7 +246,7 @@ export function PeriodicReturnsCard({
             ? [
                 {
                   label: 'SOFR',
-                  text: 'Compounded daily on act/360 from the published overnight rate.',
+                  text: `Compounded daily on act/360 from the published overnight rate. SOFR is published the next business day, so its windows end on its newest rate${benchBehind ? ` (${date(benchmark.asOf!)})` : ''} and run the same calendar length; the difference compares windows that can end a few days apart.`,
                 },
               ]
             : []),

@@ -128,6 +128,8 @@ function FeedRow({
         title={`${e.at.slice(0, 16).replace('T', ' ')} UTC`}
         className="shrink-0 font-mono text-[12px] text-faint tabular-nums sm:pt-0.5"
       >
+        {/* The day heading carries the date on screen; a row read alone still has it. */}
+        <span className="sr-only">{date(e.at)}, </span>
         {e.at.slice(11, 16)} UTC
       </time>
     </li>

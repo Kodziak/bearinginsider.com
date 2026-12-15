@@ -4,6 +4,7 @@ import { AddressRef } from '@/components/vault/address-ref';
 import { MetricLabel } from '@/components/metric-label';
 import { RollNumber } from '@/components/roll-number';
 import { Card, CardHeader, ChainMark, Marked, Pill } from '@/components/ui';
+import { UPSHIFT_REVIEWED_LAG } from '@bearing/core';
 import type { UpshiftFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 
@@ -132,12 +133,26 @@ export function UpshiftExposureColumn({ u }: { u: UpshiftFacts }) {
 
 export function UpshiftExitColumn({ u }: { u: UpshiftFacts }) {
   const ir = u.instantRedeem;
+  const stellar = u.kind === 'stellar';
+  const lag = UPSHIFT_REVIEWED_LAG[u.address.toLowerCase()];
   return (
     <Column
       n={3}
       question="How do I get out?"
-      answer="Exit time not stated"
-      chip={{ text: 'Not in the API', tone: 'muted' }}
+      answer={
+        stellar
+          ? 'Instant, up to the vault’s balance'
+          : lag?.days !== undefined
+            ? `${lag.days}-day withdrawal period`
+            : 'Exit time not stated'
+      }
+      chip={
+        stellar
+          ? { text: 'Upshift docs', tone: 'muted' }
+          : lag
+            ? { text: `Contract read, ${date(lag.checkedAt)}`, tone: 'muted' }
+            : { text: 'Not in the API', tone: 'muted' }
+      }
       rows={[
         {
           label: 'Display buffer on the withdrawal period',
@@ -159,9 +174,20 @@ export function UpshiftExitColumn({ u }: { u: UpshiftFacts }) {
       ]}
     >
       <p className="text-[13px] text-muted">
-        Upshift’s docs describe a redemption as a request that becomes claimable after the vault’s
-        withdrawal period, which is set on-chain per vault. The API does not give that period; its
-        buffer field is only a margin added to it for display
+        {stellar ? (
+          <>
+            Upshift’s docs: Stellar vaults redeem instantly, up to the vault’s local balance; a
+            holder whose share is larger than that waits for the operator to return capital.{' '}
+          </>
+        ) : lag ? (
+          <>
+            The vault contract’s lagDuration() read {lag.days} days on {date(lag.checkedAt)};
+            Upshift processes claimable redemptions daily.{' '}
+          </>
+        ) : null}
+        Upshift’s docs describe an EVM vault redemption as a request that becomes claimable after
+        the vault’s withdrawal period, which is set on-chain per vault. The API does not give that
+        period; its buffer field is only a margin added to it for display
         {ir
           ? `, and the instant redeem it lists swaps ${ir.redeemableAssets.length ? ir.redeemableAssets.join(', ') : 'RWA tokens'} into ${ir.outputAsset ?? 'its output asset'} for RWA holders, which is not a depositor exit`
           : ''}

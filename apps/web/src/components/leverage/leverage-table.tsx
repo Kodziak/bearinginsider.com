@@ -15,11 +15,16 @@ import { Controls, DEFAULT_PARAMS, LEVERAGE_VALUES, type LeverageParams } from '
 import {
   figures,
   fmtX,
+  groupOf,
+  NO_LIQUIDITY_USD,
+  parseAmount,
+  sizeFit,
   stepLeverage,
   unusableReason,
   USABLE_LIQUIDITY_USD,
   type BorrowMode,
   type Figures,
+  type Group,
 } from './figures';
 import { PairMark } from './pair-mark';
 
@@ -27,6 +32,7 @@ import { PairMark } from './pair-mark';
 interface Shown extends LeverageRow {
   f: Figures;
   reason: string | null;
+  group: Group;
 }
 
 type Col =
@@ -74,6 +80,7 @@ function readParams(sp: URLSearchParams): LeverageParams {
     protocol: get('protocol'),
     chain: get('chain'),
     q: get('q'),
+    amt: parseAmount(get('amt')) === null ? '' : String(parseAmount(get('amt'))),
   };
 }
 
@@ -110,7 +117,7 @@ export function LeverageTable({
         )
         .map((r): Shown => {
           const f = figures(r, globalChoice, params.basis, mode);
-          return Object.assign({}, r, { f, reason: unusableReason(r, f) });
+          return Object.assign({}, r, { f, reason: unusableReason(r, f), group: groupOf(r, f) });
         }),
     [rows, params, globalChoice, mode],
   );
@@ -121,14 +128,18 @@ export function LeverageTable({
   // Under an APY ordering, collateral whose NAV is below its 90-day high goes after the rest.
   const byApy = sort.key === 'net' || sort.key === 'collateral';
   const usable = sort.rows
-    .filter((r) => r.reason === null)
+    .filter((r) => r.group === 'usable')
     .toSorted((a, b) =>
       byApy
         ? Number(a.collateral.belowHigh !== undefined) -
           Number(b.collateral.belowHigh !== undefined)
         : 0,
     );
-  const unusable = sort.rows.filter((r) => r.reason !== null);
+  const unusable = sort.rows.filter((r) => r.group === 'thin');
+  const noApy = sort.rows.filter((r) => r.group === 'no-apy');
+  const noLiquidity = sort.rows.filter((r) => r.group === 'no-liquidity');
+  const [showEmpty, setShowEmpty] = useState(false);
+  const amount = params.amt ? Number(params.amt) : null;
 
   // Per-row leverage, kept only for the global choice it was made under.
   const [own, setOwn] = useState<{ lev: string; map: Record<string, number> }>({
@@ -368,24 +379,20 @@ export function LeverageTable({
                   r={r}
                   basis={params.basis}
                   mode={mode}
+                  amount={amount}
                   choice={overrides[r.id] ?? globalChoice}
                   own={overrides[r.id] !== undefined}
                   onLeverage={(v) => setRowLeverage(r.id, v)}
                 />
               ))}
               {unusable.length > 0 ? (
-                <tr className="border-y border-rule bg-wash">
-                  <td
-                    colSpan={12}
-                    className="py-3 pr-3 pl-4 text-[13px] text-muted sm:pl-5 lg:pl-7"
-                  >
-                    <span className="font-mono text-ink tabular-nums">{unusable.length}</span>{' '}
-                    {unusable.length === 1 ? 'market' : 'markets'} below, each under{' '}
-                    {usd(USABLE_LIQUIDITY_USD)} available to borrow or with a net APY that is not
-                    positive at {params.lev === 'max' ? 'max' : fmtX(Number(params.lev))} leverage.
-                    Shown for completeness.
-                  </td>
-                </tr>
+                <GroupHead>
+                  <span className="font-mono text-ink tabular-nums">{unusable.length}</span>{' '}
+                  {unusable.length === 1 ? 'market' : 'markets'} below, each under{' '}
+                  {usd(USABLE_LIQUIDITY_USD)} available to borrow or with a net APY that is not
+                  positive at {params.lev === 'max' ? 'max' : fmtX(Number(params.lev))} leverage.
+                  Shown for completeness.
+                </GroupHead>
               ) : null}
               {unusable.map((r) => (
                 <Row
@@ -393,11 +400,70 @@ export function LeverageTable({
                   r={r}
                   basis={params.basis}
                   mode={mode}
+                  amount={amount}
                   choice={overrides[r.id] ?? globalChoice}
                   own={overrides[r.id] !== undefined}
                   onLeverage={(v) => setRowLeverage(r.id, v)}
                 />
               ))}
+              {noApy.length > 0 ? (
+                <GroupHead>
+                  <span className="text-ink">No collateral APY</span>:{' '}
+                  <span className="font-mono text-ink tabular-nums">{noApy.length}</span>{' '}
+                  {noApy.length === 1 ? 'market' : 'markets'} whose collateral has no{' '}
+                  {params.basis === '7d'
+                    ? '7-day price change'
+                    : params.basis === '30d'
+                      ? '30-day price change'
+                      : 'headline APY'}{' '}
+                  we can state, so there is no net APY to show or rank. The borrow side is shown;
+                  each row says why the APY is missing.
+                </GroupHead>
+              ) : null}
+              {noApy.map((r) => (
+                <Row
+                  key={r.id}
+                  r={r}
+                  basis={params.basis}
+                  mode={mode}
+                  amount={amount}
+                  choice={overrides[r.id] ?? globalChoice}
+                  own={overrides[r.id] !== undefined}
+                  onLeverage={(v) => setRowLeverage(r.id, v)}
+                />
+              ))}
+              {noLiquidity.length > 0 ? (
+                <GroupHead>
+                  <span className="text-ink">No liquidity to borrow now</span>:{' '}
+                  <span className="font-mono text-ink tabular-nums">{noLiquidity.length}</span>{' '}
+                  {noLiquidity.length === 1 ? 'market has' : 'markets have'} under{' '}
+                  {usd(NO_LIQUIDITY_USD)} available to borrow, so nobody can enter the loop there at
+                  the snapshot. Not ranked.{' '}
+                  <button
+                    type="button"
+                    aria-expanded={showEmpty}
+                    onClick={() => setShowEmpty((v) => !v)}
+                    className="-my-2 inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline md:min-h-0"
+                  >
+                    {showEmpty ? 'Hide them' : 'Show them'}
+                  </button>
+                </GroupHead>
+              ) : null}
+              {showEmpty
+                ? noLiquidity.map((r) => (
+                    <Row
+                      key={r.id}
+                      r={r}
+                      basis={params.basis}
+                      mode={mode}
+                      amount={amount}
+                      muted
+                      choice={overrides[r.id] ?? globalChoice}
+                      own={overrides[r.id] !== undefined}
+                      onLeverage={(v) => setRowLeverage(r.id, v)}
+                    />
+                  ))
+                : null}
             </tbody>
           </table>
         </div>
@@ -411,6 +477,17 @@ export function LeverageTable({
         within hours.
       </p>
     </>
+  );
+}
+
+/** A full-width row that names the group of rows under it. */
+function GroupHead({ children }: { children: ReactNode }) {
+  return (
+    <tr className="border-y border-rule bg-wash">
+      <td colSpan={12} className="py-3 pr-3 pl-4 text-[13px] text-muted sm:pl-5 lg:pl-7">
+        {children}
+      </td>
+    </tr>
   );
 }
 
@@ -492,6 +569,8 @@ function Row({
   r,
   basis,
   mode,
+  amount,
+  muted = false,
   choice,
   own,
   onLeverage,
@@ -499,11 +578,16 @@ function Row({
   r: Shown;
   basis: string;
   mode: BorrowMode;
+  /** Your own money, from the amount box; null when none is typed. */
+  amount: number | null;
+  /** Greyed: a row nobody can enter now. */
+  muted?: boolean;
   choice: number | 'max';
   own: boolean;
   onLeverage: (v: number | null) => void;
 }) {
   const f = figures(r, choice, basis, mode);
+  const fit = sizeFit(amount, f, r.availableUsd);
   const num = 'px-3 text-right font-mono tabular-nums align-top py-3.5';
   const cellSub = 'mt-0.5 block text-[12px] text-faint';
   const stamp = `As of ${utc(r.asOf)}. Source: ${r.source}.`;
@@ -582,7 +666,9 @@ function Row({
     },
   ];
   return (
-    <tr className="group relative border-b border-rule last:border-0 hover:bg-wash">
+    <tr
+      className={`group relative border-b border-rule last:border-0 hover:bg-wash ${muted ? 'text-muted opacity-70' : ''}`}
+    >
       <td className="py-3.5 pr-3 pl-4 align-top sm:pl-5 lg:pl-7">
         <div className="flex min-w-0 items-start gap-3">
           <PairMark
@@ -606,6 +692,17 @@ function Row({
               {r.collateral.productName}
             </Link>
             {r.reason ? <span className="block text-[13px] text-stale">{r.reason}</span> : null}
+            {fit ? (
+              <span
+                className={`block text-[13px] tabular-nums ${fit.fits ? 'text-muted' : 'text-stale'}`}
+              >
+                {f.leverage <= 1
+                  ? `${usd(fit.amount)} at 1× needs no borrow`
+                  : fit.fits
+                    ? `${usd(fit.amount)} at ${fmtX(f.leverage)}: borrows ${usd(fit.borrow)} of ${usd(r.availableUsd)} available`
+                    : `Does not fit: ${usd(fit.amount)} at ${fmtX(f.leverage)} needs ${usd(fit.borrow)} borrowed, ${usd(r.availableUsd)} available`}
+              </span>
+            ) : null}
             {r.eMode ? (
               <span className="block text-[13px] text-muted">E-mode: {r.eMode}</span>
             ) : null}
@@ -764,7 +861,7 @@ function Row({
       </td>
       <td
         className={`${num} hidden @min-[1320px]:table-cell`}
-        title={`Supplied minus borrowed, in USD. ${stamp}`}
+        title={`Supplied minus borrowed, in USD. Market state as of ${utc(r.asOf)}${r.usdAsOf && r.usdAsOf !== r.asOf ? `, USD price of ${r.loan.symbol} as of ${utc(r.usdAsOf)}` : ''}. Source: ${r.source}.`}
       >
         <span className="flex items-center justify-end gap-2.5">
           {r.utilization !== null ? <UtilizationRing value={r.utilization} /> : null}

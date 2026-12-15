@@ -1,1 +1,1 @@
-BearingInsider: every yield, with its source. Tokenized yield dashboard with tracked TVL, median net APY and the 3-month T-bill.
+BearingInsider: tokenized yield, with the facts beside the number. Net APY, TVL, curators, sources and as-of dates.

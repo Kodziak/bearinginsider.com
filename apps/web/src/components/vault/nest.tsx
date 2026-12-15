@@ -1,7 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { nestAppUrl, nestVaultSlug, PLUME_CHAIN_ID } from '@bearing/core';
+import { NEST_REVIEWED_EXIT, nestAppUrl, nestVaultSlug, PLUME_CHAIN_ID } from '@bearing/core';
 import { AddressRef } from '@/components/vault/address-ref';
 import { MetricLabel } from '@/components/metric-label';
 import { RollNumber } from '@/components/roll-number';
@@ -155,11 +155,20 @@ export function NestExposureColumn({
 
 export function NestExitColumn({ n }: { n: NestFacts }) {
   const s = n.liquiditySchedule;
+  const stated = NEST_REVIEWED_EXIT[n.slug];
   return (
     <Column
       n={3}
       question="How do I get out?"
-      answer={s.length ? 'Instant or queued redemption' : 'Exit time not stated'}
+      answer={
+        stated?.days !== undefined
+          ? `Typically ${stated.days} days`
+          : stated
+            ? 'Monthly redemptions'
+            : s.length
+              ? 'Instant or queued redemption'
+              : 'Exit time not stated'
+      }
       chip={{
         text: s.length ? 'Liquidity schedule stated' : 'No schedule in the API',
         tone: 'muted',
@@ -170,6 +179,15 @@ export function NestExitColumn({ n }: { n: NestFacts }) {
       }))}
     >
       <p className="text-[13px] text-muted">
+        {stated ? (
+          <>
+            {stated.basis} (
+            <a href={stated.source} target="_blank" rel="noreferrer" className="hover:underline">
+              checked {date(stated.checkedAt)}
+            </a>
+            ).{' '}
+          </>
+        ) : null}
         Nest’s docs describe two exits: instant redemption from on-chain liquidity where there is
         enough, else a queued request filled as assets are sold, with a waiting period per
         redemption window.{' '}

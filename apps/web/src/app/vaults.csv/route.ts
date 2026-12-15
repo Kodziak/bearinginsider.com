@@ -35,6 +35,14 @@ export async function GET() {
     'status',
     'status_basis',
     'generated_at',
+    // Added 2026-12-15, at the end so existing column positions hold. The house APY: realised
+    // ~30-day change of the product's own share price or NAV, after fees, base yield only.
+    'house_apy_30d',
+    'house_apy_days',
+    'house_apy_window_end',
+    // How net_apy is measured: house, spot, window-7d, short-window, old-window or reported.
+    'net_apy_method',
+    'as_of',
   ];
   const lines = u.vaults.map((v) =>
     [
@@ -60,6 +68,11 @@ export async function GET() {
       terms[v.slug]?.status,
       terms[v.slug]?.statusBasis,
       u.updatedAt,
+      v.houseApy?.apy.toFixed(6),
+      v.houseApy?.days.toFixed(1),
+      v.houseApy ? new Date(v.houseApy.toT).toISOString() : null,
+      v.netApyMethod,
+      v.asOf,
     ]
       .map(esc)
       .join(','),

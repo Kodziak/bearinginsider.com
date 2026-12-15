@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { Card } from '@/components/ui';
 import type { Universe } from '@/lib/data';
+import { TVL_FLOOR_USD } from '@/lib/floor';
+import { usd } from '@/lib/format';
 import {
-  groupsBy,
+  listedGroupsBy,
+  listedOf,
   MIN_CATEGORY_PRODUCTS,
   totals,
   type Dimension,
@@ -21,12 +24,12 @@ export const LEAGUE_TABS: { dim: Dimension; label: string; noun: string }[] = [
 export const isDimension = (s: string | undefined): s is Dimension =>
   LEAGUE_TABS.some((t) => t.dim === s);
 
-const vaults = (k: string, v: string) => `/vaults?${k}=${encodeURIComponent(v)}&all=1`;
+const vaults = (k: string, v: string) => `/vaults?${k}=${encodeURIComponent(v)}`;
 
 /**
  * A row's destination. Providers and issuers (products without a curator) open their provider
- * page; curators, categories and chains open the vault list filtered to that group, floor off so
- * the count matches. The Tydro lending rows open Tydro, which has no products to list.
+ * page; curators, categories and chains open the vault list filtered to that group, with the
+ * floor on like the rows, so the count matches. The Tydro lending rows open Tydro, which has no products to list.
  */
 function hrefFor(dim: Dimension, g: Group): string | undefined {
   if (dim === 'providers' || (dim === 'curators' && g.logoKind === 'provider'))
@@ -37,14 +40,23 @@ function hrefFor(dim: Dimension, g: Group): string | undefined {
 }
 
 export function League({ u, tab }: { u: Universe; tab: Dimension }) {
-  const groups = groupsBy(u, tab, { lending: false }).map((g) => ({
+  // Listed products, like the header; the products under the floor are one line below the rows.
+  const groups = listedGroupsBy(u, tab).map((g) => ({
     ...g,
-    // Same minimum sample as the category ruler: a median of one or two products is not shown.
-    medianApy: (g.apyCount ?? 0) >= MIN_CATEGORY_PRODUCTS ? g.medianApy : null,
+    // The 30-day house APY, with the same minimum sample as the category card: a median of one
+    // or two products is not shown.
+    medianApy: (g.houseApyCount ?? 0) >= MIN_CATEGORY_PRODUCTS ? (g.houseMedianApy ?? null) : null,
+    apyCount: g.houseApyCount ?? 0,
     href: hrefFor(tab, g),
   }));
   // Vault TVL on every tab: the Tydro lending market is shown on its own, not as a row.
-  const total = totals(u).tvl;
+  const t = totals(u);
+  const total = t.tvl;
+  const listed = listedOf(u);
+  const under = {
+    products: t.products - listed.length,
+    tvl: total - groups.reduce((a, g) => a + g.tvl, 0),
+  };
   const noun = LEAGUE_TABS.find((t) => t.dim === tab)!.noun;
   return (
     <Card>
@@ -78,6 +90,11 @@ export function League({ u, tab }: { u: Universe; tab: Dimension }) {
         noun={noun}
         minSample={MIN_CATEGORY_PRODUCTS}
       />
+      <p className="border-t border-rule px-4 py-3 text-[12px] text-muted sm:px-5 lg:px-7">
+        Rows hold the {listed.length} listed products. {under.products} more products have a
+        measured TVL under {usd(TVL_FLOOR_USD)}, {usd(under.tvl)} together, so shares are of the{' '}
+        {usd(total)} vault TVL and the rows add up to {usd(total - under.tvl)}.
+      </p>
     </Card>
   );
 }

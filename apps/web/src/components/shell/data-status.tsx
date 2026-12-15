@@ -1,6 +1,6 @@
 import { getTbill, tbillIsStale } from '@/lib/benchmarks';
 import { getUniverse } from '@/lib/data';
-import { chainLabel } from '@/lib/format';
+import { chainLabel, utcStamp } from '@/lib/format';
 import { DataStatusPanel, type SourceRow } from './data-status-panel';
 
 const MIN = 60_000;
@@ -19,11 +19,7 @@ export function DataStatusFallback() {
   return <div className="h-[96px] rounded-xl border border-chrome-rule" aria-hidden />;
 }
 
-const stamp = (iso: string | number) => {
-  const d = new Date(iso);
-  const month = d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
-  return `${month} ${d.getUTCDate()}, ${d.toISOString().slice(11, 16)} UTC`;
-};
+const stamp = (iso: string | number) => utcStamp(iso);
 
 function age(ms: number): string {
   const min = Math.round(ms / MIN);
@@ -114,8 +110,9 @@ export async function DataStatus() {
       headline={headline}
       tone={tone}
       updated={freshest ? `Updated ${stamp(freshest)}` : 'No updates yet'}
-      chains={chains.map(chainLabel).join(' · ')}
-      chainsTitle={chains.map(chainLabel).join(', ')}
+      // Site-wide: every chain with a tracked product or market, not the chains of the page shown.
+      chains={`All tracked: ${chains.map(chainLabel).join(' · ')}`}
+      chainsTitle={`Chains tracked across the site: ${chains.map(chainLabel).join(', ')}`}
       delayed={delayed}
       rows={[...heads, ...apis, ...tbillRow]}
     />

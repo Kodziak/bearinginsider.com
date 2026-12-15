@@ -100,9 +100,8 @@ async function load(p: ActionsParams): Promise<ActionsPage> {
   const upcoming = p.view === 'upcoming';
   const type = p.type ?? null;
   const offset = (p.page - 1) * ACTION_PAGE_SIZE;
-  let raw: Raw | undefined;
-  try {
-    const r = (await getDb().execute(sql`
+  // A failed read throws: caught here it read as "not indexed yet", with no date, and was memoised.
+  const r = (await getDb().execute(sql`
       with s as (
         select payload, fetched_at from api_snapshots where source = ${XSTOCKS_ACTIONS_SOURCE}
         order by fetched_at desc limit 1
@@ -151,10 +150,7 @@ async function load(p: ActionsParams): Promise<ActionsPage> {
            from g
            order by o limit ${ACTION_PAGE_SIZE} offset ${offset}
          ) y) as rows`)) as unknown as Raw[];
-    raw = r[0];
-  } catch {
-    raw = undefined;
-  }
+  const raw: Raw | undefined = r[0];
   const total = raw?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / ACTION_PAGE_SIZE));
   return {

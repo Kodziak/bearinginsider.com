@@ -96,10 +96,10 @@ async function List() {
                   : 'listed of tracked',
             },
             {
-              label: 'Median net APY',
+              label: 'Median 30-day APY',
               metric: 'median-net-apy',
-              value: pct(s.medianApy),
-              hint: 'listed products',
+              value: pct(s.houseMedianApy),
+              hint: `${s.houseApyCount} of ${s.listed} listed products`,
             },
             {
               label: 'Curators',

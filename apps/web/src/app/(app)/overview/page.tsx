@@ -17,9 +17,11 @@ import { Card } from '@/components/ui';
 import { CategoryYield } from '@/components/overview/category-yield';
 import { getTbill, type Tbill } from '@/lib/benchmarks';
 import { getChanges } from '@/lib/changes';
-import { date } from '@/lib/format';
+import { asOfLabel, oldest } from '@/lib/as-of';
+import { CATEGORY_LABEL, usd } from '@/lib/format';
 import { getUniverse, type Universe } from '@/lib/data';
-import { categoryHistory, categoryStats, listedOf, trackedTvl } from '@/lib/overview';
+import { TVL_FLOOR_USD } from '@/lib/floor';
+import { categoryHistory, categoryStats, listedOf, MIN_CATEGORY_PRODUCTS } from '@/lib/overview';
 import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
 import { PROVIDER_ORDER } from '@/lib/providers';
 
@@ -52,21 +54,17 @@ function HeaderSkeleton() {
 
 async function Header() {
   const u = await getUniverse();
-  // Tydro has no products of its own but its supply is in the tracked total.
-  const providers = PROVIDER_ORDER.filter(
-    (p) => u.vaults.some((v) => v.provider === p) || (p === 'tydro' && trackedTvl(u).tydro > 0),
-  );
-  const chains = [
-    ...new Set([
-      ...u.vaults.flatMap((v) => v.chains),
-      ...(u.aave?.snapshot.markets.map((m) => m.chainId) ?? []),
-    ]),
-  ].toSorted((a, b) => a - b);
+  // One population for the header and the breakdowns: listed products. A provider is one with a
+  // listed product; Tydro runs a lending market, not products, so it is not counted.
+  const listed = listedOf(u);
+  const providers = PROVIDER_ORDER.filter((p) => listed.some((v) => v.provider === p));
+  const chains = new Set(listed.flatMap((v) => v.chains));
+  const under = u.vaults.length - listed.length;
   return (
     <PageHeader
       title="Overview"
       exports={false}
-      subtitle={`${listedOf(u).length} products from ${providers.length} providers on ${chains.length} chains`}
+      subtitle={`${listed.length} products listed from ${providers.length} providers on ${chains.size} chains, plus ${under} under ${usd(TVL_FLOOR_USD)}`}
     />
   );
 }
@@ -86,7 +84,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['se
         <KpiStrip
           u={u}
           tbillApy={tbill?.apy ?? null}
-          tbillDate={tbill ? date(tbill.date, { year: undefined }) : null}
+          tbillDate={tbill ? asOfLabel(tbill.date) : null}
           animate
           lean
         />
@@ -155,7 +153,19 @@ async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
       color: color(h.key),
       points: h.points,
     }));
-  const asOf = date(u.now, { year: undefined });
+  // Dated by the oldest window end behind the drawn medians, not by the time of the page.
+  const drawn = new Set(scale.stats.map((st) => st.key));
+  const asOf = asOfLabel(
+    oldest(
+      ...u.vaults
+        .filter(
+          (v) =>
+            drawn.has(v.category) && v.houseApy && v.tvlUsd !== null && v.tvlUsd >= TVL_FLOOR_USD,
+        )
+        .map((v) => v.houseApy!.toT),
+    ),
+  );
+  const notDrawn = scale.skipped.reduce((a, st) => a + st.count, 0);
   return (
     <Card className="flex min-w-0 flex-col p-4 sm:p-5 lg:p-6 xl:col-span-2">
       <CategoryYield
@@ -163,7 +173,9 @@ async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
         lines={lines}
         weeks={c?.weeks ?? []}
         tbill={tbill.apy}
-        note={`Reported net APY of ${scale.products} products above $100K, as of ${asOf}. 3M T-bill: US Treasury, ${date(tbill.date, { year: undefined })}.`}
+        skipped={scale.skipped.map((st) => ({ ...st, label: CATEGORY_LABEL[st.key] ?? st.label }))}
+        minProducts={MIN_CATEGORY_PRODUCTS}
+        note={`Median 30-day APY of ${scale.products} of the ${scale.aboveFloor} products above ${usd(TVL_FLOOR_USD)}${notDrawn ? `; ${notDrawn} more with a 30-day APY are in categories not drawn` : ''}, ${scale.aboveFloor - scale.withApy} have none. As of ${asOf}, the oldest window end. 3M T-bill: US Treasury, ${asOfLabel(tbill.date)}.`}
       />
     </Card>
   );

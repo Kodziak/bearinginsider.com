@@ -13,9 +13,22 @@ export interface CategoryRow {
   min: number;
   max: number;
   count: number;
+  /** Products above the floor in the category, with or without a 30-day APY. */
+  products?: number;
   tvl: number;
   top: { slug: string; name: string };
   color: string;
+}
+
+/** A category with products but no median drawn, and why. */
+export interface SkippedRow {
+  key: string;
+  label: string;
+  /** Products with a 30-day APY. */
+  count: number;
+  products: number;
+  tvl: number;
+  reason: 'mixed' | 'few';
 }
 
 export interface CategoryLine {
@@ -29,6 +42,8 @@ export interface CategoryLine {
 }
 
 type View = 'today' | 'time';
+
+const NONE: SkippedRow[] = [];
 
 /** Tick steps in percent: 1, 2, 2.5 and 5 times a power of ten. */
 const STEPS = [1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
@@ -48,7 +63,7 @@ function axis(values: number[]): { max: number; ticks: number[] } {
 }
 
 /**
- * Net APY by category. Today: one row per category, highest median first, each with the range of
+ * 30-day house APY by category. Today: one row per category, highest median first, each with the range of
  * its products, the product count and TVL, against the 3M T-bill as a benchmark line. Over time:
  * the weekly median of each category's trailing 30-day APY as lines.
  */
@@ -58,7 +73,13 @@ export function CategoryYield({
   weeks,
   tbill,
   note,
+  skipped = NONE,
+  minProducts = 3,
 }: {
+  /** Categories with products but no median: listed under the rows with the reason. */
+  skipped?: SkippedRow[];
+  /** Fewest products with a 30-day APY a median needs. */
+  minProducts?: number;
   rows: CategoryRow[];
   lines: CategoryLine[];
   weeks: number[];
@@ -76,7 +97,7 @@ export function CategoryYield({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
-            Net APY by category
+            30-day APY by category
           </h2>
           {view === 'today' || !canTime ? (
             <p className="mt-1 text-[13px] text-muted">{note}</p>
@@ -116,7 +137,10 @@ export function CategoryYield({
         ) : null}
       </div>
       {view === 'today' || !canTime ? (
-        <Rows rows={rows} tbill={tbill} />
+        <>
+          <Rows rows={rows} tbill={tbill} />
+          <Skipped rows={skipped} min={minProducts} />
+        </>
       ) : (
         <Lines lines={lines} weeks={weeks} tbill={tbill} />
       )}
@@ -166,7 +190,10 @@ function Rows({ rows, tbill }: { rows: CategoryRow[]; tbill: number }) {
                     <span className="truncate group-hover:underline">{r.label}</span>
                   </span>
                   <span className="mt-0.5 pl-[18px] text-[12px] text-muted tabular-nums">
-                    {r.count} products · {usd(r.tvl)}
+                    {r.products !== undefined && r.products !== r.count
+                      ? `${r.count} of ${r.products} products`
+                      : `${r.count} products`}{' '}
+                    · {usd(r.tvl)}
                   </span>
                 </span>
                 {/* Track: range of the category's products, median dot, T-bill line */}
@@ -236,6 +263,37 @@ function Rows({ rows, tbill }: { rows: CategoryRow[]; tbill: number }) {
           3M T-bill {pct(tbill)}
         </span>
       </p>
+    </div>
+  );
+}
+
+/** Categories the rows leave out, with their size and the reason, so none vanishes silently. */
+function Skipped({ rows, min }: { rows: SkippedRow[]; min: number }) {
+  if (!rows.length) return null;
+  return (
+    <div className="mt-4 border-t border-rule pt-3">
+      <p className="text-[13px] text-muted">Not drawn</p>
+      <ul>
+        {rows.map((r) => (
+          <li
+            key={r.key}
+            className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 border-b border-rule py-1.5 text-[13px] last:border-0"
+          >
+            <Link
+              href={`/vaults?category=${encodeURIComponent(r.key)}`}
+              className="inline-flex min-h-8 items-center text-ink decoration-s3 underline-offset-2 hover:underline"
+            >
+              {r.label}
+            </Link>
+            <span className="text-muted tabular-nums">
+              {r.products} products · {usd(r.tvl)} ·{' '}
+              {r.reason === 'mixed'
+                ? 'mixes kinds of yield, so a median would describe none'
+                : `${r.count} with a 30-day APY, ${min} needed for a median`}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

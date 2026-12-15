@@ -31,7 +31,16 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     s.spreadPp === null
       ? undefined
       : `${signed(s.spreadPp, 2, ' pp')} ${s.spreadPp >= 0 ? 'over' : 'under'} 3M T-bill`;
-  const source = SOURCE_LABEL[v.dataSource];
+  // A house APY from our own daily share-price reads (Euler, Accountable, Upshift) names those
+  // reads; the date is the end of the APY window, never newer than the figure.
+  const house = v.houseApy ?? null;
+  const source =
+    house && (v.euler || v.accountable || v.upshift)
+      ? 'Own on-chain share-price reads'
+      : SOURCE_LABEL[v.dataSource];
+  const asOf = house
+    ? new Date(Math.min(house.toT, Date.parse(s.updatedAt))).toISOString()
+    : s.updatedAt;
   const rows = [
     { k: 'TVL', v: s.tvl ?? '—' },
     exit && exit !== 'unknown' ? { k: 'Exit', v: EXIT_LABEL[exit] } : null,
@@ -48,6 +57,6 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     },
     spark: v.spark,
     rows: rows.slice(0, 3),
-    source: `${source} · as of ${ogAsOf(s.updatedAt)}`,
+    source: `${source} · as of ${ogAsOf(asOf)}`,
   });
 }

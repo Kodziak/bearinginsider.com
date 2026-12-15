@@ -125,6 +125,8 @@ export interface EquitiesData {
     quotes: string | null;
     supply: string | null;
     actions: string | null;
+    /** Robinhood, Coinbase and their supply read: fetch time of the oldest of those snapshots. */
+    issuers?: string | null;
   };
   /** Chains the supply reader covers: id -> block and block time of the newest run. */
   readBlocks: Record<string, { block: number; blockTime: string }>;
@@ -493,15 +495,17 @@ export async function getEquities(): Promise<EquitiesData> {
   return oncePerRequest('getEquities', async () => {
     const x = usesFixtures() ? await loadEquities() : await loadEquitiesSql();
     const others = usesFixtures()
-      ? { equities: [], readBlocks: {} }
+      ? { equities: [], readBlocks: {}, complete: true, oldestAt: null }
       : await loadIssuerEquities(x.equities);
     const value: EquitiesData = {
       ...x,
+      fetchedAt: { ...x.fetchedAt, issuers: others.oldestAt },
       equities: [...x.equities, ...others.equities],
       readBlocks: { ...others.readBlocks, ...x.readBlocks },
       networks: [...new Set([...x.networks, ...others.equities.flatMap((e) => e.networks)])],
     };
-    if (x.equities.length) cached = { at: Date.now(), value };
+    // A list missing Robinhood and Coinbase after a failed read is shown once, not cached.
+    if (x.equities.length && others.complete) cached = { at: Date.now(), value };
     return value;
   });
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId } from 'react';
 import { chainLabel, pct, usd } from '@/lib/format';
 import { SortTh, useSort, type SortValue } from '../sortable';
 import { TokenMark } from '../token-mark';
@@ -80,9 +80,11 @@ const dash = <span className="text-faint">—</span>;
 
 export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
   const sort = useSort(rows, ACCESSORS, { key: 'supplied' as Col });
-  // Narrow cards show the first 20 rows and a "Show more" button; wide cards show every row.
-  const [shownCount, setShownCount] = useState(PAGE);
-  const left = Math.max(0, sort.rows.length - shownCount);
+  // Narrow cards show the first 20 rows and a "Show all" toggle; wide cards show every row. The
+  // toggle is a checkbox the rows read through :has(), so it works without JS.
+  const pagerId = useId();
+  const total = sort.rows.length;
+  const paged = total > PAGE;
   const apy = (m: UnifiedMarket, v: number | null, what: string, note: string | null) => (
     <td
       className={`${TD} pr-3! @min-[600px]:pr-2!`}
@@ -96,7 +98,7 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
   );
   return (
     // No sideways scroll: columns drop by the card's width and fold into the name's muted line.
-    <div className="@container">
+    <div className="group/pager @container">
       <table className="w-full text-[14px]">
         <thead>
           <tr className="border-y border-rule bg-wash text-left align-bottom text-[13px] text-muted">
@@ -161,7 +163,7 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
           {sort.rows.map((m, i) => (
             <tr
               key={m.key}
-              className={`group relative border-b border-rule last:border-0 hover:bg-wash ${i >= shownCount ? 'hidden @min-[1060px]:table-row' : ''}`}
+              className={`group relative border-b border-rule last:border-0 hover:bg-wash ${i >= PAGE ? 'hidden group-has-[[data-pager]:checked]/pager:table-row @min-[1060px]:table-row' : ''}`}
             >
               <td className="w-full max-w-0 py-3 pr-2 pl-4 sm:pl-5 lg:pl-7">
                 <Link
@@ -298,18 +300,28 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
           ))}
         </tbody>
       </table>
-      {left > 0 ? (
-        <div className={`border-t border-rule px-4 py-2 sm:px-5 @min-[1060px]:hidden`}>
-          <button
-            type="button"
-            onClick={() => setShownCount((n) => n + PAGE)}
-            className="inline-flex min-h-11 items-center text-[14px] text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
+      {paged ? (
+        <div className="border-t border-rule px-4 py-2 sm:px-5 @min-[1060px]:hidden">
+          <input
+            id={pagerId}
+            type="checkbox"
+            data-pager
+            aria-label={`Show all ${total} markets`}
+            className="peer sr-only"
+          />
+          {/* The words state no count shown, so the served text stays true at every width. */}
+          <label
+            htmlFor={pagerId}
+            aria-hidden
+            className="inline-flex min-h-11 cursor-pointer items-center text-[14px] text-ink underline decoration-s3 underline-offset-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent hover:decoration-ink"
           >
-            Show {Math.min(PAGE, left)} more
-          </button>
-          <span className="ml-3 text-[13px] text-muted tabular-nums">
-            {Math.min(shownCount, sort.rows.length)} of {sort.rows.length} shown
-          </span>
+            <span className="group-has-[[data-pager]:checked]/pager:hidden">
+              Show all {total} markets
+            </span>
+            <span className="hidden group-has-[[data-pager]:checked]/pager:inline">
+              Show the first {PAGE} only
+            </span>
+          </label>
         </div>
       ) : null}
     </div>

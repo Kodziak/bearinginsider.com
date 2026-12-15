@@ -78,6 +78,28 @@ export interface VaultDetail {
   liveSince: string | null;
   contracts: ContractStatus[];
   config: ConfigFact[];
+  /** Midas: the newest AnswerUpdated of each NAV feed, as indexed. Empty for other providers. */
+  feedUpdates: FeedUpdate[];
+  /** Midas: fees charged on redemptions, measured from the redemption vault's events. */
+  midasFees: MidasFees | null;
+}
+
+export interface FeedUpdate {
+  chainId: number;
+  address: string;
+  /** Block time of the update, ISO. */
+  at: string;
+  nav: number;
+  round: string | null;
+}
+
+/**
+ * Redemption fees as the redemption vault's events record them (feeAmount of each redemption, in
+ * product tokens). `rate` is the most common fee ÷ amount among redemptions that paid one.
+ */
+export interface MidasFees {
+  instant: { count: number; withFee: number; rate: number | null; rates: number };
+  request: { count: number; withFee: number };
 }
 
 type Row = Record<string, unknown>;
@@ -143,41 +165,52 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
     product?.deployments.flatMap((d) => d.contracts.map((c) => c.address.toLowerCase())) ?? [];
   const usd = universe.prices[summary.denomination] ?? 0;
 
-  const [priceRows, supplyRows, balanceRows, sourceRows, configRows, flowRows, withdrawRows] =
-    await Promise.all([
-      isAtoma
-        ? // navPerShare is USDC per share scaled by 1e12 (12-decimal shares over 6-decimal USDC);
-          // newTotal is the vault's total assets in USDC (6 decimals), same post.
-          rows<{ day: Date; v: string; total: string | null }>(sql`
+  const redemptionVaults = product ? addrs(product, 'midas.redemption_vault') : [];
+  const [
+    priceRows,
+    supplyRows,
+    balanceRows,
+    sourceRows,
+    configRows,
+    flowRows,
+    withdrawRows,
+    feedRows,
+    feeRows,
+  ] = await Promise.all([
+    isAtoma
+      ? // navPerShare is USDC per share scaled by 1e12 (12-decimal shares over 6-decimal USDC);
+        // newTotal is the vault's total assets in USDC (6 decimals), same post.
+        rows<{ day: Date; v: string; total: string | null }>(sql`
           select date_trunc('day', block_time) as day,
             (array_agg((args->>'newTotal')::numeric order by block_number desc, log_index desc))[1] / 1e6 as total,
             (array_agg((args->>'navPerShare')::numeric order by block_number desc, log_index desc))[1] / 1e12 as v
           from raw_logs where event = 'TotalAssetsUpdated' and address in ${sql.raw(inList(holderTokens))}
           group by 1 order by 1`)
-        : isAvant && priceStorage.length > 0
-          ? rows<{ day: Date; v: string }>(sql`
+      : isAvant && priceStorage.length > 0
+        ? rows<{ day: Date; v: string }>(sql`
           select date_trunc('day', block_time) as day,
             (array_agg((args->>'price')::numeric order by block_number desc, log_index desc))[1] / 1e18 as v
           from raw_logs where event = 'PriceSet' and address in ${sql.raw(inList(priceStorage))}
           group by 1 order by 1`)
-          : isMidas
-            ? rows<{ day: Date; v: string }>(sql`
+        : isMidas
+          ? // Feeds on several chains: block numbers do not compare across chains, block time does.
+            rows<{ day: Date; v: string }>(sql`
           select date_trunc('day', block_time) as day,
-            (array_agg((args->>'data')::numeric order by block_number desc, log_index desc))[1] / 1e8 as v
+            (array_agg((args->>'data')::numeric order by block_time desc, block_number desc, log_index desc))[1] / 1e8 as v
           from raw_logs where event = 'AnswerUpdated' and address in ${sql.raw(inList(feeds))}
           group by 1 order by 1`)
-            : rows<{ day: Date; v: string }>(sql`
+          : rows<{ day: Date; v: string }>(sql`
           select date_trunc('day', block_time) as day,
             sum((args->>'assets')::numeric) / nullif(sum((args->>'shares')::numeric), 0) as v
           from raw_logs where event in ('Deposit', 'Withdraw') and address in ${sql.raw(inList(holderTokens))}
           group by 1 order by 1`),
-      rows<{ day: Date; net: string }>(sql`
+    rows<{ day: Date; net: string }>(sql`
       select date_trunc('day', block_time) as day,
         sum(case when lower(args->>'from') = ${ZERO} then (args->>'value')::numeric else 0 end)
         - sum(case when lower(args->>'to') = ${ZERO} then (args->>'value')::numeric else 0 end) as net
       from raw_logs where event = 'Transfer' and address in ${sql.raw(inList(holderTokens))}
       group by 1 order by 1`),
-      rows<{ balance: string }>(sql`
+    rows<{ balance: string }>(sql`
       with moves as (
         select lower(args->>'to') as holder, (args->>'value')::numeric as amount
           from raw_logs where event = 'Transfer' and address in ${sql.raw(inList(holderTokens))}
@@ -187,45 +220,75 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
       )
       select sum(amount) as balance from moves where holder <> ${ZERO}
       group by holder having sum(amount) > 0 order by 1 desc`),
-      getDb()
-        .select()
-        .from(sources)
-        .where(sql`${sources.address} in ${sql.raw(inList(all))}`),
-      rows<{
-        chain_id: number;
-        address: string;
-        event: string;
-        args: Record<string, string>;
-        block_time: Date;
-        tx_hash: string;
-      }>(sql`
+    getDb()
+      .select()
+      .from(sources)
+      .where(sql`${sources.address} in ${sql.raw(inList(all))}`),
+    rows<{
+      chain_id: number;
+      address: string;
+      event: string;
+      args: Record<string, string>;
+      block_time: Date;
+      tx_hash: string;
+    }>(sql`
       select distinct on (address, event) chain_id, address, event, args, block_time, tx_hash
       from raw_logs
       where address in ${sql.raw(inList(vaults))}
         and event in ('SetMinAmount', 'SetInstantFee', 'SetInstantDailyLimit')
       order by address, event, block_number desc, log_index desc`),
-      isMidas || isAvant
-        ? Promise.resolve([] as { day: Date; v: string }[])
-        : isAtoma
-          ? // USDC in (Deposit) minus USDC claimed out (WithdrawalClaimed), 6 decimals.
-            rows<{ day: Date; v: string }>(sql`
+    isMidas || isAvant
+      ? Promise.resolve([] as { day: Date; v: string }[])
+      : isAtoma
+        ? // USDC in (Deposit) minus USDC claimed out (WithdrawalClaimed), 6 decimals.
+          rows<{ day: Date; v: string }>(sql`
           select date_trunc('day', block_time) as day,
             sum(case when event = 'Deposit' then (args->>'assets')::numeric else -(args->>'assets')::numeric end) as v
           from raw_logs where event in ('Deposit', 'WithdrawalClaimed') and address in ${sql.raw(inList(holderTokens))}
             and block_time > now() - interval '30 days'
           group by 1 order by 1`)
-          : rows<{ day: Date; v: string }>(sql`
+        : rows<{ day: Date; v: string }>(sql`
           select date_trunc('day', block_time) as day,
             sum(case when event = 'Deposit' then (args->>'assets')::numeric else -(args->>'assets')::numeric end) as v
           from raw_logs where event in ('Deposit', 'Withdraw') and address in ${sql.raw(inList(holderTokens))}
             and block_time > now() - interval '30 days'
           group by 1 order by 1`),
-      isMidas || (isAvant && priceStorage.length > 0)
-        ? Promise.resolve([] as { n: string; last: Date | null }[])
-        : rows<{ n: string; last: Date | null }>(sql`
+    isMidas || (isAvant && priceStorage.length > 0)
+      ? Promise.resolve([] as { n: string; last: Date | null }[])
+      : rows<{ n: string; last: Date | null }>(sql`
           select count(*) as n, max(block_time) as last
           from raw_logs where event = ${isAtoma ? 'WithdrawalClaimed' : 'Withdraw'} and address in ${sql.raw(inList(holderTokens))}`),
-    ]);
+    isMidas && feeds.length
+      ? rows<{
+          chain_id: number;
+          address: string;
+          block_time: Date;
+          data: string;
+          round: string | null;
+        }>(sql`
+          select distinct on (address) chain_id, address, block_time, args->>'data' as data,
+            args->>'roundId' as round
+          from raw_logs where event = 'AnswerUpdated' and address in ${sql.raw(inList(feeds))}
+          order by address, block_number desc, log_index desc`)
+      : Promise.resolve([]),
+    isMidas && redemptionVaults.length
+      ? // Instant redemptions log amount, requests amountMTokenIn; both log feeAmount.
+        rows<{ kind: string; n: string; with_fee: string; rate: string | null; rates: string }>(sql`
+          with r as (
+            select case when event like 'RedeemInstant%' then 'instant' else 'request' end as kind,
+              (args->>'feeAmount')::numeric as fee,
+              coalesce(args->>'amount', args->>'amountMTokenIn')::numeric as amount
+            from raw_logs
+            where address in ${sql.raw(inList(redemptionVaults))}
+              and event in ('RedeemInstant', 'RedeemInstantWithCustomRecipient', 'RedeemRequest',
+                            'RedeemRequestWithCustomRecipient')
+          )
+          select kind, count(*) as n, count(*) filter (where fee > 0) as with_fee,
+            mode() within group (order by round(fee / amount, 6)) filter (where fee > 0 and amount > 0) as rate,
+            count(distinct round(fee / amount, 6)) filter (where fee > 0 and amount > 0) as rates
+          from r group by kind`)
+      : Promise.resolve([]),
+  ]);
 
   const decimals = isMidas || isAvant ? 18 : isAtoma ? 12 : 0;
   // Accountable: the daily convertToAssets sample (state_samples) is a share price for every
@@ -373,6 +436,31 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
     liveSince: complete && firstMint ? new Date(firstMint.day).toISOString() : null,
     contracts,
     config: complete ? config : [],
+    feedUpdates: feedRows.map((r) => ({
+      chainId: Number(r.chain_id),
+      address: r.address.toLowerCase(),
+      at: new Date(r.block_time).toISOString(),
+      nav: Number(r.data) / 1e8,
+      round: r.round,
+    })),
+    midasFees: complete && feeRows.length ? midasFeesOf(feeRows) : null,
+  };
+}
+
+function midasFeesOf(
+  r: { kind: string; n: string; with_fee: string; rate: string | null; rates: string }[],
+): MidasFees {
+  const of = (kind: string) => r.find((x) => x.kind === kind);
+  const i = of('instant');
+  const q = of('request');
+  return {
+    instant: {
+      count: Number(i?.n ?? 0),
+      withFee: Number(i?.with_fee ?? 0),
+      rate: i?.rate == null ? null : Number(i.rate),
+      rates: Number(i?.rates ?? 0),
+    },
+    request: { count: Number(q?.n ?? 0), withFee: Number(q?.with_fee ?? 0) },
   };
 }
 
@@ -473,6 +561,8 @@ async function morphoDetail(
       },
     ],
     config: [],
+    feedUpdates: [],
+    midasFees: null,
   };
 }
 
@@ -539,6 +629,8 @@ async function lagoonDetail(
       },
     ],
     config: [],
+    feedUpdates: [],
+    midasFees: null,
   };
 }
 
@@ -607,6 +699,8 @@ async function eulerDetail(
       ...(e.hooks.target ? [contract('euler.hook', e.hooks.target)] : []),
     ],
     config: [],
+    feedUpdates: [],
+    midasFees: null,
   };
 }
 
@@ -650,6 +744,8 @@ async function kaminoDetail(
     liveSince: k.createdAt,
     contracts: [],
     config: [],
+    feedUpdates: [],
+    midasFees: null,
   };
 }
 
@@ -685,6 +781,8 @@ function upshiftDetail(
     liveSince: u.startDate,
     contracts: [],
     config: [],
+    feedUpdates: [],
+    midasFees: null,
   };
 }
 
@@ -722,6 +820,8 @@ function nestDetail(
     liveSince: null,
     contracts: [],
     config: [],
+    feedUpdates: [],
+    midasFees: null,
   };
 }
 
@@ -786,7 +886,7 @@ export async function getFlowsYear(d: VaultDetail): Promise<FlowsYear | null> {
   const scale = 10 ** decimals;
   return {
     unit,
-    basis: `Share tokens minted and burned, at the latest ${v.provider === 'midas' ? 'NAV' : 'share price'} of ${price.toFixed(4)} ${unit} per token`,
+    basis: `Share tokens minted and burned, at the latest ${v.provider === 'midas' ? 'NAV' : 'share price'} of ${price.toFixed(v.provider === 'midas' ? 6 : 4)} ${unit} per token`,
     months: r.map((x) => ({
       month: new Date(x.m).getTime(),
       minted: (Number(x.minted) / scale) * price,

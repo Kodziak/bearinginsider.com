@@ -5,6 +5,7 @@ import { connection } from 'next/server';
 import {
   borrowApyAt,
   curveSamples,
+  morphoPriceAt,
   isAdaptiveCurveIrm,
   morphoHistorySnapshotSchema,
   morphoSnapshotSchema,
@@ -15,6 +16,7 @@ import {
 } from '@bearing/core';
 import { MARKET_FLOOR_USD } from '@/components/markets/format';
 import { getUniverse, type Denomination, type VaultSummary } from './data';
+import { statedApy } from './house-apy';
 import { getDb } from './db';
 import { isPublicProduct } from './public-products';
 import { oncePerRequest } from './request-memo';
@@ -27,8 +29,14 @@ export interface MorphoToken {
   address: string;
   symbol: string;
   decimals: number;
-  /** USD price from the Read API (DefiLlama). Null when the API has none. */
+  /**
+   * USD price: the Read API's (DefiLlama), or on an on-chain row a fallback from CoinGecko or
+   * Chainlink where the snapshot records one (priceSource). Null when there is none.
+   */
   priceUsd: number | null;
+  /** ISO time of that price, and where it comes from. Null when unpriced or not recorded. */
+  priceAt: string | null;
+  priceSource: string | null;
   /** Unit the token is quoted in, from the Read API's tags. Null when not recognisable. */
   denomination: Denomination | null;
   /** Our product, when the token is one we track. */
@@ -75,6 +83,8 @@ export interface MorphoMarket {
   borrowUsd: number | null;
   /** Supply minus borrow, USD. */
   liquidityUsd: number | null;
+  /** ISO time of the loan-token price behind every USD amount of this market. */
+  usdAt: string | null;
   /** APYs derived from rate at target with the verified curve, null without a verified IRM. */
   borrowApy: number | null;
   supplyApy: number | null;
@@ -99,9 +109,15 @@ export interface MorphoData {
   snapshotAt: string;
   /**
    * Set when market state was read on-chain (Morpho Blue and the IRM) on top of an older API row:
-   * the date of that row, which still supplies token names, USD prices and reallocatable liquidity.
+   * the oldest loan-token USD price, the date every USD amount is as old as (older rows without
+   * per-token dates: the API row's date).
    */
   apiAt: string | null;
+  /**
+   * On-chain rows: date of the API row that still supplies token names and reallocatable liquidity
+   * (baseFetchedAt). Null on API rows.
+   */
+  liquidityAt: string | null;
   chainsServed: { chainId: number; name: string }[];
   /** Hourly samples per market id; null while no history snapshot exists. */
   history: {
@@ -173,22 +189,38 @@ async function load(): Promise<MorphoData | null> {
   ]);
   if (!snapRow[0]) return null;
   const snap = morphoSnapshotSchema.parse(snapRow[0].payload);
+  // A price without its own time is as old as the API row it came with.
+  const priceFallbackAt = String(snap.baseFetchedAt ?? snap.fetchedAt);
   const hist = histRow[0] ? morphoHistorySnapshotSchema.safeParse(histRow[0].payload) : null;
 
   const universe = await getUniverse();
   const bySlug = new Map(universe.vaults.map((v) => [v.slug, v]));
+  // Nest share tokens: one address on every chain Nest names (not registry contracts).
+  const nestByToken = new Map<string, VaultSummary>(
+    universe.vaults.flatMap((v) =>
+      v.nest
+        ? v.nest.chains.map((c): [string, VaultSummary] => [
+            `${c}:${v.nest!.address.toLowerCase()}`,
+            v,
+          ])
+        : [],
+    ),
+  );
 
   const token = (chainId: number, address: string): MorphoToken => {
     const key = `${chainId}:${address.toLowerCase()}`;
     const t = snap.tokens[key];
     const slug = productSlugByToken.get(key);
+    const priced = t?.price?.price ?? null;
     return {
       address,
       symbol: t?.meta?.symbol ?? `${address.slice(0, 6)}…`,
       decimals: t?.meta?.decimals ?? 18,
-      priceUsd: t?.price?.price ?? null,
+      priceUsd: priced,
+      priceAt: priced === null ? null : (morphoPriceAt(t, priceFallbackAt) ?? null),
+      priceSource: priced === null ? null : (t?.priceSource ?? null),
       denomination: denominationFromTags(t?.meta?.tags ?? []),
-      product: slug ? (bySlug.get(slug) ?? null) : null,
+      product: slug ? (bySlug.get(slug) ?? null) : (nestByToken.get(key) ?? null),
     };
   };
 
@@ -231,6 +263,7 @@ async function load(): Promise<MorphoData | null> {
       supplyUsd: usdOf(supplyAssets),
       borrowUsd: usdOf(borrowAssets),
       liquidityUsd: usdOf(Math.max(0, supplyAssets - borrowAssets)),
+      usdAt: loan.priceAt,
       borrowApy,
       supplyApy: curve && utilization !== null ? supplyApyAt(utilization, rateAtTarget, fee) : null,
       borrowApyAtTarget: curve ? borrowApyAt(TARGET_UTILIZATION, rateAtTarget) : null,
@@ -269,8 +302,9 @@ async function load(): Promise<MorphoData | null> {
     snapshotAt: snap.fetchedAt,
     apiAt:
       snap.origin === 'onchain'
-        ? String(snap.priceAsOf ?? snap.baseFetchedAt ?? snap.fetchedAt)
+        ? String(snap.loanPriceAsOf ?? snap.priceAsOf ?? snap.baseFetchedAt ?? snap.fetchedAt)
         : null,
+    liquidityAt: snap.origin === 'onchain' ? String(snap.baseFetchedAt ?? snap.fetchedAt) : null,
     chainsServed: snap.chains.map((c) => ({ chainId: c.chain_id, name: c.name })),
     history: hist?.success
       ? {
@@ -313,14 +347,15 @@ function leveragedYield(
   const maxLeverage = lltv < 1 ? 1 / (1 - lltv) : Number.POSITIVE_INFINITY;
   const none = (reason: string): LeveragedYield => ({
     maxLeverage,
-    collateralYield: collateral.product?.netApy ?? null,
+    collateralYield: collateral.product ? statedApy(collateral.product) : null,
     netApyAtMax: null,
     reason,
   });
   const p = collateral.product;
   if (!p) return none('The collateral is not a token we track, so we have no yield for it.');
   if (loan.product) return none('The loan asset is also one of our products.');
-  if (p.netApy === null) return none(`No net APY for ${p.name} yet.`);
+  const yieldApy = statedApy(p);
+  if (yieldApy === null) return none(`No net APY for ${p.name} yet.`);
   if (borrowApy === null) return none('No verified rate model or no supply in this market.');
   if (!loan.denomination || loan.denomination !== p.denomination) {
     return none(
@@ -330,8 +365,8 @@ function leveragedYield(
   if (!Number.isFinite(maxLeverage)) return none('LLTV is 100%.');
   return {
     maxLeverage,
-    collateralYield: p.netApy,
-    netApyAtMax: maxLeverage * p.netApy - (maxLeverage - 1) * borrowApy,
+    collateralYield: yieldApy,
+    netApyAtMax: maxLeverage * yieldApy - (maxLeverage - 1) * borrowApy,
     reason: null,
   };
 }

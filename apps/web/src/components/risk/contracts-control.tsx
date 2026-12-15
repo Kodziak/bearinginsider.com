@@ -213,7 +213,8 @@ function roleRows(row: ContractRow, admins: Admins, lookup?: ProductLookup) {
 function Paused({ f }: { f: VaultFacts | TokenFacts }) {
   if (isUnknown(f, 'paused')) return <Unreadable />;
   if (f.paused === null) return <span>No paused() function</span>;
-  return <span>{f.paused ? 'Paused' : 'Not paused'}</span>;
+  // A state at the read block, not an event: the pause history is in Incidents and changes.
+  return <span>{f.paused ? 'Paused at the read' : 'Not paused at the read'}</span>;
 }
 
 const matchLabel = (m: string) =>

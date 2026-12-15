@@ -71,9 +71,15 @@ export function YieldCard({
   usdProduct = false,
   block = null,
   headline = null,
+  house = null,
 }: {
   /** The page's one APY (the big number), so the Net APY row can never differ from it. */
   headline?: number | null;
+  /**
+   * Set when `y` is restated on the house APY and the provider reports another figure (stated once,
+   * in the headline facts): the base row and the source then describe our own share-price reads.
+   */
+  house?: { days: number } | null;
   y: VaultYield | null;
   /** NAV more than 1% below its 90-day high: stated as a fact under the basis. */
   belowHigh?: VaultSummary['belowHigh'];
@@ -95,6 +101,9 @@ export function YieldCard({
     );
   }
   const tracked = y.incentivesTracked;
+  // The page's net APY is the base; a total above it gets its own name, not a second "Net APY".
+  const withIncentives =
+    tracked && y.base !== null && y.total !== null && y.total - y.base >= 0.00005;
   const cmp = tbill && usdProduct ? compareToBenchmark(y, tbill.apy, true) : null;
   // Facts about where the figures sit against the benchmark, no verdict wording.
   const cmpLabel = !cmp
@@ -111,8 +120,9 @@ export function YieldCard({
               ? 'Total is below the 3M T-bill, split unknown'
               : null;
   const morpho = y.source === 'morpho-api' || y.source === 'morpho-onchain';
-  const source =
-    y.source === 'morpho-api'
+  const source = house
+    ? `Own daily share-price reads, ${Math.round(house.days)}d`
+    : y.source === 'morpho-api'
       ? `Morpho API`
       : y.source === 'morpho-onchain'
         ? `Own indexer · Morpho share price read on-chain, 30d`
@@ -146,27 +156,29 @@ export function YieldCard({
       </div>
       <dl className="mt-5 divide-y divide-rule border-y border-rule text-[14px]">
         <Row
-          label={y.source === 'share-price-30d' ? 'Base APY (net revenue)' : 'Base yield'}
+          label={y.source === 'share-price-30d' && !house ? 'Base APY (net revenue)' : 'Base yield'}
           detail={
             y.base === null
               ? 'Cannot be separated from incentives for this vault'
-              : morpho
-                ? 'Realized 30d, after fees'
-                : y.source === 'share-price-7d'
-                  ? '7d share-price change, annualised'
-                  : y.source === 'share-price-30d'
-                    ? '30d on-chain share-price change, annualised'
-                    : y.source === 'lagoon-api'
-                      ? '30d performance rate Lagoon reports, annualised'
-                      : y.source === 'euler-api'
-                        ? 'Supply rate now, from the interest rate model, after the interest fee'
-                        : y.source === 'upshift-api'
-                          ? 'Realised APY Upshift states over its default window'
-                          : y.source === 'nest-api'
-                            ? '30d share-price change, annualised, after fees'
-                            : tracked
-                              ? 'Quoted rate after performance fee'
-                              : '30d NAV change, annualised'
+              : house
+                ? `Realised ${Math.round(house.days)}d share-price change, annualised, after fees`
+                : morpho
+                  ? 'Realized 30d, after fees'
+                  : y.source === 'share-price-7d'
+                    ? '7d share-price change, annualised'
+                    : y.source === 'share-price-30d'
+                      ? '30d on-chain share-price change, annualised'
+                      : y.source === 'lagoon-api'
+                        ? '30d performance rate Lagoon reports, annualised'
+                        : y.source === 'euler-api'
+                          ? 'Supply rate now, from the interest rate model, after the interest fee'
+                          : y.source === 'upshift-api'
+                            ? 'Realised APY Upshift states over its default window'
+                            : y.source === 'nest-api'
+                              ? '30d share-price change, annualised, after fees'
+                              : tracked
+                                ? 'Quoted rate after performance fee'
+                                : '30d NAV change, annualised'
           }
           value={y.base === null ? '—' : pct(y.base)}
         />
@@ -221,21 +233,23 @@ export function YieldCard({
           />
         )}
         <Row
-          label="Net APY"
+          label={withIncentives ? 'APY with incentives' : 'Net APY'}
           detail={
             !tracked
               ? 'Incentives are not tracked here, so the figure is the base yield'
-              : y.source === 'share-price-7d'
-                ? 'Base plus any reward APR; points not included'
-                : y.source === 'share-price-30d'
-                  ? 'Base only; venue points are not included'
-                  : y.source === 'lagoon-api'
-                    ? 'Base plus native yield of the deposit asset; airdrops and incentives not included'
-                    : y.source === 'euler-api'
-                      ? 'Supply rate plus live reward APR and the deposit asset’s own yield; points not included'
-                      : y.source === 'upshift-api'
-                        ? 'Base only; campaign APY and rewards Upshift lists are not included'
-                        : 'As reported, after incentives that count'
+              : house
+                ? 'Base plus the incentives that count, a simple sum'
+                : y.source === 'share-price-7d'
+                  ? 'Base plus any reward APR; points not included'
+                  : y.source === 'share-price-30d'
+                    ? 'Base only; venue points are not included'
+                    : y.source === 'lagoon-api'
+                      ? 'Base plus native yield of the deposit asset; airdrops and incentives not included'
+                      : y.source === 'euler-api'
+                        ? 'Supply rate plus live reward APR and the deposit asset’s own yield; points not included'
+                        : y.source === 'upshift-api'
+                          ? 'Base only; campaign APY and rewards Upshift lists are not included'
+                          : 'As reported, after incentives that count'
           }
           value={tracked ? (y.total === null ? '—' : pct(y.total)) : pct(headline ?? y.base)}
           suffix={tracked ? undefined : 'Base only, total not measured'}
@@ -276,7 +290,7 @@ export function YieldCard({
           )}
         />
       ) : null}
-      <p className="mt-4 text-[13px] text-muted">{y.basis}</p>
+      {house ? null : <p className="mt-4 text-[13px] text-muted">{y.basis}</p>}
       {belowHigh ? (
         <p className="mt-1 text-[13px] text-muted">{belowHighLong(belowHigh)}.</p>
       ) : null}

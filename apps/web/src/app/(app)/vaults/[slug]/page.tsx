@@ -1,4 +1,8 @@
 import { YieldHeadline } from '@/components/vault/yield-headline';
+import { AsOf } from '@/components/vault/source-line';
+import { IncidentReasons } from '@/components/vault/incident-reasons';
+import { AuditsCard } from '@/components/vault/audits-card';
+import { ProfileCard } from '@/components/vault/profile-card';
 import { RollNumber } from '@/components/roll-number';
 import { ArrowUpRight, ChevronRight, ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -100,7 +104,8 @@ import {
 import { FlowsYearCard } from '@/components/vault/flows-year-card';
 import { SegmentedPanels } from '@/components/segmented-panels';
 import type { FlowsYear } from '@/lib/vault';
-import { midasNoApy, positionOf } from '@/lib/vault-position';
+import { houseApyOf } from '@/lib/house-apy';
+import { midasNoApy, onHeadline, positionOf, reportedApy } from '@/lib/vault-position';
 import {
   ATOMA_VAULTS,
   atomaVenueLabel,
@@ -201,19 +206,13 @@ const capText = (c: number) =>
   c >= 1e6 ? `${num(c / 1e6, 1)}M` : c >= 1e3 ? `${num(c / 1e3, 1)}K` : num(c, 2);
 
 /**
- * The window behind a Midas headline Net APY: newest NAV against the last NAV on or before 30 days
- * before it (lib/data.ts), the same window Returns by period uses. Exact for one-feed products.
+ * The window behind a Midas headline Net APY: the two NAV observations lib/data.ts used (the same
+ * window Returns by period shows), with the days actually between them.
  */
 function navWindowText(d: VaultDetail): string {
-  const feeds =
-    d.product?.deployments.flatMap((x) => x.contracts.filter((c) => c.role === 'midas.feed')) ?? [];
-  const latest = d.priceSeries.at(-1);
-  const past = latest
-    ? d.priceSeries.findLast((p) => p.day <= latest.day - 30 * 86_400_000)
-    : undefined;
-  if (feeds.length !== 1 || !latest || !past) return '30d NAV change to the newest NAV, annualised';
-  const days = Math.round((latest.day - past.day) / 86_400_000);
-  return `${days} days, ${date(past.day)} – ${date(latest.day)}, annualised`;
+  const w = d.summary.apyWindows?.spans?.d30;
+  if (!w) return '30d NAV change to the newest NAV, annualised';
+  return `${num(w.actualDays, 1)} days, ${date(w.fromT)} – ${date(w.toT)}, annualised`;
 }
 
 /** Midas deposit and redemption settings read from contract events. */
@@ -392,6 +391,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     morphoFetchedAt: universe.morphoFetchedAt,
     lastPriceDay: d.priceSeries.at(-1)?.day ?? null,
     now: d.now,
+    navMedianGapHours: cadence ? medianGapHours(cadence) : null,
   });
   const earn = v.earn;
   const structure = m
@@ -608,23 +608,27 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               v={v}
               pos={pos}
               tbillApy={pos.usd && tbill ? tbill.apy : null}
-              y={y}
               source={src}
+              now={d.now}
+              reported={
+                reportedApy(v) === null ? null : { provider: provider.name, apy: reportedApy(v)! }
+              }
             />
           </div>
           {pos.showRuler ? (
             <div className="mt-6">
               <PositionRuler
                 pos={pos}
-                base={y?.base ?? null}
-                total={y?.base ?? null}
+                base={pos.headline}
+                total={pos.headline}
                 incentives={incentives}
                 tracked={y?.incentivesTracked ?? true}
               />
               {pos.reason ? <p className="mt-1 text-[13px] text-muted">{pos.reason}</p> : null}
               <p className="mt-2 text-[12px] text-faint">
-                Each grey dot is another {pos.unit} product above $100K TVL, plotted at its net APY
-                without incentives, the number every list shows.
+                Each grey dot is another {pos.unit} product above $100K TVL with a realised 30-day
+                share-price or NAV APY, plotted at that figure without incentives. Products without
+                one are left out.
                 {pos.tbill !== null ? ' The shaded zone is above the 3-month T-bill.' : ''}
               </p>
             </div>
@@ -632,17 +636,17 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
             <p className="mt-4 text-[14px] text-muted">
               {pos.reason ?? 'Fewer than three comparable products, so there is no scale to draw.'}
               {pos.reason && pos.peers.length < 3
-                ? ` Only ${pos.peers.length} other ${pos.unit} ${pos.peers.length === 1 ? 'product has' : 'products have'} a yield, too few for a scale.`
+                ? ` Only ${pos.peers.length} other ${pos.unit} ${pos.peers.length === 1 ? 'product has' : 'products have'} a realised 30-day APY, too few for a scale.`
                 : ''}
             </p>
           )}
         </div>
 
         <div className="grid grid-cols-1 border-t border-rule lg:grid-cols-3">
-          <ColumnFrame source={src}>
+          <ColumnFrame source={src} now={d.now}>
             <EarnColumn v={v} tbill={tbill} />
           </ColumnFrame>
-          <ColumnFrame source={columnSource(v, 'exposure', src)}>
+          <ColumnFrame source={columnSource(v, 'exposure', src)} now={d.now}>
             {m ? (
               <MorphoExposureColumn m={m} tokens={marketTokens} />
             ) : earn ? (
@@ -667,7 +671,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <ExposureColumn d={d} />
             )}
           </ColumnFrame>
-          <ColumnFrame source={columnSource(v, 'exit', src)}>
+          <ColumnFrame source={columnSource(v, 'exit', src)} now={d.now}>
             {m ? (
               <MorphoExitColumn m={m} />
             ) : earn ? (
@@ -695,7 +699,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
           className="grid scroll-mt-32 grid-cols-1 gap-8 border-t border-rule px-4 py-6 max-sm:scroll-mt-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 lg:px-8 lg:py-8"
         >
           <PerformanceChart d={d} tbillIndex={tbillIndex} usd={pos.usd} events={events} />
-          <NearestPeers v={v} all={universe.vaults} />
+          <NearestPeers v={v} all={universe.vaults} headline={pos.headline} />
         </div>
       </Card>
 
@@ -704,8 +708,9 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
         className="grid scroll-mt-32 grid-cols-1 gap-6 max-sm:scroll-mt-20 lg:grid-cols-2"
       >
         <YieldCard
-          y={v.yield}
+          y={onHeadline(v)}
           headline={pos.headline}
+          house={reportedApy(v) === null ? null : { days: v.houseApy!.days }}
           belowHigh={v.belowHigh}
           block={earn?.block ?? v.atoma?.block ?? null}
           tbill={tbill}
@@ -714,6 +719,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
         <ProviderFactsCard d={d} extra={accountableExtra} />
       </div>
       <div id="activity" className="flex scroll-mt-32 flex-col gap-6 max-sm:scroll-mt-20">
+        <ProfileCard slug={v.slug} />
+        <IncidentReasons slug={v.slug} />
         {v.accountable ? <AccountableLoans data={accountableLoan} /> : null}
         {v.atoma ? (
           <>
@@ -830,18 +837,19 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
             The contracts, feeds and issuer figures behind this page, to check at the source.
           </p>
         </div>
-        <VaultTvlCard result={tvl} now={d.now} />
+        <VaultTvlCard result={tvl} now={d.now} tvlUsd={v.tvlUsd} />
         {v.atoma ? <VenueExposureCard a={v.atoma} /> : null}
         {peg ? <PegCard series={peg} /> : null}
         <ContractsControlCard
           facts={facts}
           lookup={{ index: productIndex(universe.vaults), self: v.slug }}
         />
+        <AuditsCard provider={v.provider} name={provider.name} />
         {m && oracles ? (
           <MorphoOraclesCard rows={oracleRows} oracles={oracles} />
         ) : v.provider === 'midas' ? (
           <>
-            <MidasFeedsCard feeds={facts.contracts.filter(isFeedRow)} />
+            <MidasFeedsCard feeds={facts.contracts.filter(isFeedRow)} updates={d.feedUpdates} />
             <NavCadence data={cadence} />
           </>
         ) : null}
@@ -870,12 +878,28 @@ const SOON: Row['value'] = 'Soon';
 const NOT_READ: Row['value'] = 'Not read yet';
 
 /** One of the three question columns with its source and as-of at the foot, next to the numbers. */
-function ColumnFrame({ source, children }: { source: FigureSource; children: ReactNode }) {
+/** Median gap between NAV updates over the cadence window, of the busiest feed. */
+function medianGapHours(c: NonNullable<Awaited<ReturnType<typeof getNavCadence>>>): number | null {
+  const f = c.feeds
+    .filter((x) => x.complete && x.last90d?.medianIntervalHours != null)
+    .toSorted((a, b) => (b.last90d?.updates ?? 0) - (a.last90d?.updates ?? 0))[0];
+  return f?.last90d?.medianIntervalHours ?? null;
+}
+
+function ColumnFrame({
+  source,
+  now,
+  children,
+}: {
+  source: FigureSource;
+  now: number;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col border-t border-rule first:border-t-0 lg:border-t-0 lg:border-l lg:first:border-l-0">
       {children}
       <p className="px-4 pb-5 text-[12px] leading-snug text-faint sm:px-6 lg:px-8 lg:pb-7">
-        Source: {source.label}, as of {source.asOf === null ? 'unknown' : date(source.asOf)}.
+        Source: {source.label}, <AsOf source={source} now={now} />.
       </p>
     </div>
   );
@@ -946,7 +970,7 @@ function Column({
 }
 
 function EarnColumn({ v, tbill }: { v: VaultSummary; tbill: Tbill | null }) {
-  const y = v.yield;
+  const y = onHeadline(v);
   if (!y) {
     return (
       <Column
@@ -1083,7 +1107,15 @@ function ExposureColumn({ d }: { d: VaultDetail }) {
           : { text: v.coverage.complete ? 'No holders yet' : 'Backfilling', tone: 'muted' }
       }
       rows={rows}
-    />
+    >
+      {h ? (
+        <p className="text-[13px] text-muted">
+          Holders are addresses with a balance of the share token now, on{' '}
+          {v.chains.map(chainLabel).join(' and ')}. Addresses that ever deposited and have since
+          left are not counted.
+        </p>
+      ) : null}
+    </Column>
   );
 }
 
@@ -1131,12 +1163,45 @@ function ExitColumn({ d }: { d: VaultDetail }) {
     );
   }
   const { minAmount, fee, limit } = midasConfig(d);
+  const paid = d.midasFees;
   const rows: Row[] = [
     {
       label: 'Instant redemption fee',
-      value: fee ? pct(Number(fee.value) / 10_000) : NOT_READ,
-      tone: fee ? undefined : 'faint',
+      value: fee ? (
+        pct(Number(fee.value) / 10_000)
+      ) : paid && paid.instant.count > 0 ? (
+        <>
+          {paid.instant.withFee === 0
+            ? 'None charged'
+            : paid.instant.rates === 1 && paid.instant.rate !== null
+              ? pct(paid.instant.rate)
+              : 'Varies'}
+          <span className="block font-sans text-[12px] text-faint">
+            {paid.instant.withFee === 0
+              ? `on ${num(paid.instant.count)} instant redemptions`
+              : `charged on ${num(paid.instant.withFee)} of ${num(paid.instant.count)} instant redemptions`}
+          </span>
+        </>
+      ) : (
+        NOT_READ
+      ),
+      tone: fee || paid ? undefined : 'faint',
     },
+    ...(paid && paid.request.count > 0
+      ? [
+          {
+            label: 'Fee on redemption requests',
+            value: (
+              <>
+                {paid.request.withFee === 0 ? 'None charged' : `On ${num(paid.request.withFee)}`}
+                <span className="block font-sans text-[12px] text-faint">
+                  of {num(paid.request.count)} requests
+                </span>
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       label: 'Instant daily limit',
       value: limit ? `${num(Number(limit.value) / 1e18)} ${v.name}` : NOT_READ,
@@ -1153,10 +1218,17 @@ function ExitColumn({ d }: { d: VaultDetail }) {
     <Column
       n={3}
       question="How do I get out?"
-      answer={fee ? 'Instant redemption' : 'Redemption terms'}
+      answer={fee || paid?.instant.count ? 'Instant or requested redemption' : 'Redemption terms'}
       chip={fee ? { text: 'Set in contract', tone: 'accent' } : undefined}
       rows={rows}
-    />
+    >
+      {paid ? (
+        <p className="text-[13px] text-muted">
+          Fees as the redemption vault’s events record them: the fee each redemption paid, divided
+          by the tokens it redeemed.
+        </p>
+      ) : null}
+    </Column>
   );
 }
 
@@ -1247,21 +1319,32 @@ function PerformanceChart({
   );
 }
 
-function NearestPeers({ v, all }: { v: VaultSummary; all: VaultSummary[] }) {
-  const mine = v.netApy;
+function NearestPeers({
+  v,
+  all,
+  headline,
+}: {
+  v: VaultSummary;
+  all: VaultSummary[];
+  /** This product's headline APY: it is always listed, at that figure. */
+  headline: number | null;
+}) {
+  // Peers are ranked by the house APY only, the one figure measured the same way for all.
+  const apyOf = (p: VaultSummary) => (p.slug === v.slug ? headline : houseApyOf(p));
+  const mine = headline;
   const others = all
     .filter(
       (p) =>
         p.slug !== v.slug &&
         p.category === v.category &&
         p.denomination === v.denomination &&
-        p.netApy !== null &&
+        houseApyOf(p) !== null &&
         apyRankable(p) &&
         (p.tvlUsd === null || p.tvlUsd >= 100_000),
     )
-    .toSorted((a, b) => Math.abs(a.netApy! - (mine ?? 0)) - Math.abs(b.netApy! - (mine ?? 0)))
+    .toSorted((a, b) => Math.abs(apyOf(a)! - (mine ?? 0)) - Math.abs(apyOf(b)! - (mine ?? 0)))
     .slice(0, mine === null ? 4 : 3);
-  const rows = [...others, ...(mine === null ? [] : [v])].toSorted((a, b) => b.netApy! - a.netApy!);
+  const rows = [...others, v].toSorted((a, b) => (apyOf(b) ?? -1) - (apyOf(a) ?? -1));
   const label = `${v.denomination === 'OTHER' ? (v.accountable?.assetSymbol ?? v.morpho?.asset.symbol ?? 'other') : v.denomination} ${(CATEGORY_LABEL[v.category] ?? v.category).toLowerCase()}`;
   return (
     <div>
@@ -1283,7 +1366,6 @@ function NearestPeers({ v, all }: { v: VaultSummary; all: VaultSummary[] }) {
         <ul className="mt-3">
           {rows.map((p) => {
             const self = p.slug === v.slug;
-            const base = p.yield?.base ?? null;
             const body = (
               <>
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -1298,11 +1380,8 @@ function NearestPeers({ v, all }: { v: VaultSummary; all: VaultSummary[] }) {
                   </span>
                 </span>
                 <span className="flex shrink-0 items-baseline gap-3 font-mono">
-                  <span className="text-[12px] text-muted">
-                    {base === null ? '' : `base ${(base * 100).toFixed(2)}`}
-                  </span>
                   <span className="w-14 text-right text-[14px] font-medium text-ink">
-                    {pct(p.netApy)}
+                    {pct(apyOf(p))}
                   </span>
                 </span>
               </>
@@ -1330,7 +1409,8 @@ function NearestPeers({ v, all }: { v: VaultSummary; all: VaultSummary[] }) {
         </ul>
       )}
       <p className="mt-3 text-[12px] text-muted">
-        Same category and denomination. Closest by net APY, listed by net APY.
+        Same category and denomination, products with a realised 30-day share-price or NAV APY only.
+        Closest by that APY, listed by it; this product at its headline.
       </p>
     </div>
   );
@@ -1349,7 +1429,7 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
       </div>
       <div className="mt-2 flex items-center gap-3">
         <span className="font-mono text-[26px] leading-none font-medium sm:text-[32px]">
-          <RollNumber value={latest ? latest.v.toFixed(5) : '—'} />
+          <RollNumber value={latest ? latest.v.toFixed(v.provider === 'midas' ? 6 : 5) : '—'} />
         </span>
         {change !== null ? (
           <Pill tone={change >= 0 ? 'up' : 'down'}>
@@ -1365,6 +1445,13 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
           <>
             <MetricLabel id="net-apy" /> {pct(v.netApy)} ({navWindowText(d)}) · derived from
             on-chain NAV, net of fees
+          </>
+        ) : a && houseApyOf(v) !== null ? (
+          // The house figure is the page's Net APY; Accountable's own figures are labelled as its.
+          <>
+            <MetricLabel id="net-apy" /> {pct(houseApyOf(v))} · realised 30-day share-price change,
+            after fees. Accountable reports <MetricLabel id="apy-7d" /> {pct(a.apy7d)} ·{' '}
+            <MetricLabel id="apy-30d">30d</MetricLabel> {pct(a.apy30d)}
           </>
         ) : a ? (
           <>
@@ -1389,18 +1476,26 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
         ) : (
           <Fact label="Supply" value={d.supply ? num(d.supply) : '—'} />
         )}
-        <Fact
-          label={<MetricLabel id="performance-fee" />}
-          value={
-            a?.performanceFee !== null && a?.performanceFee !== undefined
-              ? pct(a.performanceFee, 0)
-              : '—'
-          }
-        />
-        <Fact
-          label={<MetricLabel id="total-return" />}
-          value={a?.totalReturn !== undefined ? pct(a.totalReturn) : '—'}
-        />
+        {/* Performance fee and total return are Accountable API fields: no row for Midas. */}
+        {a ? (
+          <>
+            <Fact
+              label={<MetricLabel id="performance-fee" />}
+              value={
+                a.performanceFee !== null && a.performanceFee !== undefined
+                  ? pct(a.performanceFee, 0)
+                  : '—'
+              }
+            />
+            <Fact
+              label={<MetricLabel id="total-return" />}
+              value={a.totalReturn !== undefined ? pct(a.totalReturn) : '—'}
+            />
+          </>
+        ) : null}
+        {latest && v.provider === 'midas' ? (
+          <Fact label="Latest NAV update" value={date(latest.day)} />
+        ) : null}
         <Fact
           label="Live since"
           value={d.liveSince ? date(d.liveSince, { day: undefined }) : '—'}
@@ -1889,7 +1984,7 @@ function FlowsCard({ d, year }: { d: VaultDetail; year: FlowsYear | null }) {
         : `${x >= 0 ? '+' : '−'}${num(Math.abs(x))} ${unit}`;
   const thirty = (
     <>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="font-mono text-[26px] leading-none sm:text-[32px]">
           <RollNumber value={d.flows.length ? fmt(total) : '—'} />
         </span>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type PointerEvent } from 'react';
+import { DEFAULT_RANGE, RANGES, type Align, type Range } from './history-range';
 
 export interface HistorySeries {
   slug: string;
@@ -12,8 +13,19 @@ export interface HistorySeries {
 }
 
 const DAY = 86_400_000;
-const RANGES = { '30D': 30, '90D': 90, '1Y': 365, All: Infinity } as const;
-type Range = keyof typeof RANGES;
+
+/**
+ * Write one chart setting into the address bar without a navigation, so a copied link restores
+ * the view. A default value is removed instead of written, which keeps links short.
+ */
+function writeParam(key: string, value: string | null) {
+  const url = new URL(window.location.href);
+  if (value === null) url.searchParams.delete(key);
+  else url.searchParams.set(key, value);
+  // Commas between slugs stay readable in a pasted link.
+  const search = url.search.replace(/%2C/gi, ',');
+  window.history.replaceState(null, '', url.pathname + search + url.hash);
+}
 
 const W = 1000;
 const H = 260;
@@ -37,6 +49,9 @@ export function HistoryChart({
   mode,
   now,
   label,
+  param,
+  initialRange,
+  initialAlign,
 }: {
   series: HistorySeries[];
   mode: 'index' | 'apy';
@@ -44,11 +59,18 @@ export function HistoryChart({
   now: number;
   /** Accessible name of the chart. */
   label: string;
+  /** URL key that keeps this chart's range (the alignment uses "start"), so a link restores it. */
+  param: string;
+  /** Range from the URL, read on the server. */
+  initialRange?: Range | null;
+  /** Alignment from the URL ("own" or "common"), read on the server. */
+  initialAlign?: Align | null;
 }) {
-  const [range, setRange] = useState<Range>('90D');
+  const [range, setRange] = useState<Range>(initialRange ?? DEFAULT_RANGE);
   // Common start rebases every line at the youngest vault's first day. When that leaves only a few
   // days of a much longer history, start on each line's own first day instead.
   const [align, setAlign] = useState<'common' | 'own'>(() => {
+    if (initialAlign) return initialAlign;
     const live = series.filter((q) => q.points.length >= 2);
     if (live.length < 2) return 'common';
     const common =
@@ -136,6 +158,7 @@ export function HistoryChart({
               aria-pressed={align === k}
               onClick={() => {
                 setAlign(k);
+                writeParam('start', k);
                 setHover(null);
               }}
               className={`min-h-11 rounded-full px-3.5 py-1 transition-[color,background-color,border-color,translate,scale] duration-150 active:scale-[0.96] lg:min-h-0 lg:px-3 ${
@@ -156,6 +179,7 @@ export function HistoryChart({
             onClick={() => {
               setRange(r);
               setHover(null);
+              writeParam(param, r === DEFAULT_RANGE ? null : r.toLowerCase());
             }}
             className={`min-h-11 rounded-full px-3.5 py-1 transition-[color,background-color,border-color,translate,scale] duration-150 active:scale-[0.96] lg:min-h-0 lg:px-3 ${
               r === range ? 'border border-rule bg-surface text-ink' : 'text-muted hover:text-ink'

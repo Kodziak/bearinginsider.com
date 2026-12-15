@@ -21,7 +21,7 @@ function Summary({ label, w }: { label: string; w: DepositWindow }) {
     <div className="min-w-0">
       <h3 className="text-[13px] font-medium text-muted">{label}</h3>
       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[14px] tabular-nums">
-        <dt className="text-muted">Depositors</dt>
+        <dt className="text-muted">Addresses that deposited</dt>
         <dd className="text-right">{int(w.depositors)}</dd>
         <dt className="text-muted">Deposits</dt>
         <dd className="text-right">{int(w.deposits)}</dd>
@@ -34,7 +34,10 @@ function Summary({ label, w }: { label: string; w: DepositWindow }) {
         <dt className="text-muted">With a fee</dt>
         <dd className="text-right">{int(w.withFee)}</dd>
         <dt className="text-muted">Fees in USDC, USDT, DAI</dt>
-        <dd className="text-right">{w.feeUsdStable === null ? '—' : usd(w.feeUsdStable)}</dd>
+        <dd className="text-right">
+          {/* No deposit paid a fee: a measured zero, not a missing value. */}
+          {w.feeUsdStable !== null ? usd(w.feeUsdStable) : w.withFee === 0 ? usd(0) : '—'}
+        </dd>
       </dl>
     </div>
   );
@@ -116,9 +119,11 @@ export function MidasDeposits({
       </ScrollTable>
       <FactsFooter>
         Method: DepositInstant, DepositRequest and their custom-recipient variants on this
-        product&apos;s deposit vault; depositors are distinct msg.sender addresses; amounts and fees
-        are in units of the token deposited (the fee is charged in that token). Dollar totals add
-        only USDC, USDT and DAI at one dollar per unit.
+        product&apos;s deposit vault; addresses that deposited are distinct msg.sender addresses
+        over the window, including ones that have since redeemed everything, so the all-time count
+        is larger than the holder count, which is addresses with a balance now; amounts and fees are
+        in units of the token deposited (the fee is charged in that token). Dollar totals add only
+        USDC, USDT and DAI at one dollar per unit.
         {all.tokens.length > 12 ? ` Showing 12 of ${all.tokens.length} tokens.` : ''}
       </FactsFooter>
     </FactsCard>

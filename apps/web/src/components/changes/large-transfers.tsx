@@ -1,16 +1,7 @@
 import { Card, CardHeader } from '@/components/ui';
+import { utcStamp } from '@/lib/format';
 import { getLargeTransfers } from '@/lib/transfers';
 import { LargeTransfersTable } from './large-transfers-table';
-
-const asOf = (t: number) =>
-  `${new Date(t).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  })} UTC`;
 
 /**
  * Largest mints and redemptions of the products BearingInsider indexes, by USD, in size tabs. Wrap in
@@ -28,7 +19,7 @@ export async function LargeTransfers({ days = 7 }: { days?: 7 | 30 }) {
       </div>
       <LargeTransfersTable rows={data.rows} days={days} />
       <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
-        On-chain Transfer events · as of {asOf(data.asOf)}. A mint is a transfer from the zero
+        On-chain Transfer events · as of {utcStamp(data.asOf)}. A mint is a transfer from the zero
         address, a redemption a transfer to it. Dollar values use the product’s current TVL per
         token, across {data.products} indexed products. Products without a TVL, or still
         backfilling, are left out. Only Midas, Accountable, Avant and Atoma share tokens are

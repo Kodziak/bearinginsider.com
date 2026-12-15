@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { HoverTip } from '@/components/hover-tip';
 import { MetricLabel } from '@/components/metric-label';
 import { SortLabel, useSort, type SortValue } from '@/components/sortable';
 import { Avatar } from '@/components/ui';
@@ -60,8 +61,9 @@ export function LeagueTable({
     <>
       <Grid groups={main} total={total} noun={noun} offset={0} />
       <p className="border-t border-rule px-4 py-3 text-[12px] text-muted sm:px-5 lg:px-7">
-        Median APY needs at least {minSample} products above {usd(TVL_FLOOR_USD)} with a net APY,
-        the same rule as the category ruler. Rows with fewer show a dash.
+        Median 30-day APY needs at least {minSample} products above {usd(TVL_FLOOR_USD)} with a
+        30-day APY, the same rule as the category card. Rows with fewer show a dash. Under each
+        median: products with a 30-day APY, of the row’s products.
       </p>
       {small.length ? (
         <details className="border-t border-rule">
@@ -125,10 +127,17 @@ function Grid({
         </span>
         <span className="text-right">
           <SortLabel sort={sort} k="apy" align="end" metric>
-            <MetricLabel id="median-net-apy" align="end">
-              <span className="sm:hidden">APY</span>
-              <span className="hidden sm:inline">Median APY</span>
-            </MetricLabel>
+            <HoverTip
+              align="end"
+              buttonClassName="underline decoration-s3 decoration-dotted underline-offset-4 transition-colors duration-150 hover:decoration-faint"
+              trigger={
+                <>
+                  <span className="sm:hidden">APY</span>
+                  <span className="hidden sm:inline">Median 30-day APY</span>
+                </>
+              }
+              content="The middle 30-day APY of the row’s listed products that have one: the realised change of each product’s own share price or NAV over about 30 days, after fees, rewards not included. The count under it is the products behind the median."
+            />
           </SortLabel>
         </span>
       </div>
@@ -185,7 +194,14 @@ function Grid({
                 {total && g.tvl ? shareOf(g.tvl / total) : '—'}
               </span>
             </span>
-            <span className="text-right font-mono tabular-nums">{pct(g.medianApy)}</span>
+            <span className="text-right">
+              <span className="font-mono tabular-nums">{pct(g.medianApy)}</span>
+              {g.apyCount !== undefined ? (
+                <span className="block text-[12px] text-muted tabular-nums">
+                  {g.apyCount} of {g.products}
+                </span>
+              ) : null}
+            </span>
           </li>
         ))}
       </ul>

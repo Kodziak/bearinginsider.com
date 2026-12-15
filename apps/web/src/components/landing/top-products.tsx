@@ -15,8 +15,11 @@ export interface TopRow {
   logo: string | null;
   category: string;
   tvl: string;
+  /** The 30-day APY, else the provider-reported figure. */
   apy: string;
-  /** Spread over the T-bill in pp, null when there is no APY. */
+  /** Method label of a provider-reported apy ("Spot", "7d"); null for a 30-day APY. */
+  method: string | null;
+  /** Spread of the 30-day APY over the T-bill in pp, null without one. */
   spread: number | null;
   flows: string | null;
   spark: number[];
@@ -85,7 +88,7 @@ export function TopProducts({ tabs, total }: { tabs: TopTab[]; total: number }) 
                   Category
                 </th>
                 <th className="px-3 py-3 text-right font-normal whitespace-nowrap">TVL</th>
-                <th className="px-3 py-3 text-right font-normal whitespace-nowrap">Net APY</th>
+                <th className="px-3 py-3 text-right font-normal whitespace-nowrap">APY</th>
                 <th className="hidden px-3 py-3 text-right font-normal whitespace-nowrap @min-[680px]:table-cell">
                   Over T-bill
                 </th>
@@ -121,6 +124,9 @@ export function TopProducts({ tabs, total }: { tabs: TopTab[]; total: number }) 
                   </td>
                   <td className="px-3 text-right font-mono whitespace-nowrap text-ink tabular-nums">
                     {r.apy}
+                    {r.method ? (
+                      <span className="block font-sans text-[12px] text-muted">{r.method}</span>
+                    ) : null}
                     {r.spread === null ? null : (
                       <span
                         className={`block text-[12px] @min-[680px]:hidden ${
@@ -190,7 +196,7 @@ export function TopProductsSkeleton({ labels, rows = 6 }: { labels: string[]; ro
                 Category
               </th>
               <th className="px-3 py-3 text-right font-normal whitespace-nowrap">TVL</th>
-              <th className="px-3 py-3 text-right font-normal whitespace-nowrap">Net APY</th>
+              <th className="px-3 py-3 text-right font-normal whitespace-nowrap">APY</th>
               <th className="hidden px-3 py-3 text-right font-normal whitespace-nowrap @min-[680px]:table-cell">
                 Over T-bill
               </th>

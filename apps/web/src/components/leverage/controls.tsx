@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { FilterMenus, type Menu } from '../filter-menus';
+import { parseAmount } from './figures';
 import { chainLogo, providerLogo } from '@/lib/logos';
 
 export interface LeverageParams {
@@ -14,6 +15,8 @@ export interface LeverageParams {
   protocol: string;
   chain: string;
   q: string;
+  /** Your own money in dollars, whole number as text; '' when not set. */
+  amt: string;
 }
 
 export const LEVERAGE_VALUES = ['1.5', '2', '3', '4', '5', 'max'];
@@ -25,6 +28,7 @@ export const DEFAULT_PARAMS: LeverageParams = {
   protocol: '',
   chain: '',
   q: '',
+  amt: '',
 };
 
 const LEVERAGE: [string, string][] = [
@@ -78,6 +82,27 @@ export function Controls({
     setSeen(params.q);
     setText(params.q);
   }
+
+  // The amount works the same way: typed freely, stored in the URL as whole dollars.
+  const [amount, setAmount] = useState(params.amt);
+  const [seenAmt, setSeenAmt] = useState(params.amt);
+  if (seenAmt !== params.amt) {
+    setSeenAmt(params.amt);
+    // Only when the URL says something else than the box (reset, back button): never rewrite
+    // what is being typed ("1.5" while "1.5m" is on its way).
+    if (String(parseAmount(amount) ?? '') !== params.amt) setAmount(params.amt);
+  }
+  const parsed = parseAmount(amount);
+  const amountBad = amount.trim() !== '' && parsed === null;
+  useEffect(() => {
+    const next = parsed === null ? '' : String(parsed);
+    if (amountBad || next === params.amt) return;
+    const t = setTimeout(
+      () => router.replace(toHref(path, { ...params, amt: next }), { scroll: false }),
+      400,
+    );
+    return () => clearTimeout(t);
+  }, [parsed, amountBad, params, path, router]);
 
   // Typing updates the URL after a short pause, so a link to the page keeps the search.
   useEffect(() => {
@@ -147,7 +172,9 @@ export function Controls({
 
   const active = Object.keys(DEFAULT_PARAMS).some(
     (k) =>
-      k !== 'q' && params[k as keyof LeverageParams] !== DEFAULT_PARAMS[k as keyof LeverageParams],
+      k !== 'q' &&
+      k !== 'amt' &&
+      params[k as keyof LeverageParams] !== DEFAULT_PARAMS[k as keyof LeverageParams],
   );
   const [basisMenu, borrowMenu, protocolMenu, chainMenu] = menus;
   const cell = 'px-4 py-3 sm:px-5 lg:px-7';
@@ -173,7 +200,7 @@ export function Controls({
         <FilterMenus
           menus={[protocolMenu!, chainMenu!]}
           selected={{ protocol: params.protocol, chain: params.chain }}
-          reset={active ? href({ ...DEFAULT_PARAMS, q: params.q }) : null}
+          reset={active ? href({ ...DEFAULT_PARAMS, q: params.q, amt: params.amt }) : null}
         />
       </div>
       {/* How net APY is worked out: the loop's inputs. */}
@@ -208,6 +235,33 @@ export function Controls({
           selected={{ basis: params.basis, borrow: params.borrow }}
           reset={null}
         />
+        <label className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 md:w-auto">
+          <span className="text-[13px] text-muted">Your amount</span>
+          <span className="relative">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[16px] text-faint md:text-[13px]"
+            >
+              $
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="e.g. 250k"
+              aria-invalid={amountBad || undefined}
+              aria-describedby="leverage-amount-help"
+              className={`h-11 w-36 rounded-full border bg-surface pr-4 pl-7 text-[16px] text-ink tabular-nums outline-none placeholder:text-faint focus:border-s3 md:h-8 md:w-32 md:text-[13px] ${amountBad ? 'border-stale' : 'border-rule'}`}
+            />
+          </span>
+          <span id="leverage-amount-help" className="text-[12px] text-faint">
+            {amountBad
+              ? 'Type dollars, like 250000 or 250k.'
+              : 'Each row then shows the borrow it needs.'}
+          </span>
+        </label>
       </div>
     </>
   );

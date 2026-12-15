@@ -20,7 +20,10 @@ export async function coreStats(): Promise<{ stats: OgStat[]; source: string }> 
     stats: [
       { label: 'Vault TVL', value: usd(t.tvl) },
       { label: 'Vaults & products listed', value: String(t.listed) },
-      { label: 'Median net APY', value: t.medianApy === null ? '—' : pct(t.medianApy) },
+      {
+        label: 'Median 30-day APY',
+        value: t.houseMedianApy === null ? '—' : pct(t.houseMedianApy),
+      },
       ...(tbill ? [{ label: '3M T-bill', value: pct(tbill.apy) }] : []),
     ],
     source: `On-chain and provider APIs · as of ${ogAsOf(u.updatedAt)}`,
@@ -68,7 +71,7 @@ export const vaultsOg = () =>
   safe(() =>
     withCore('Vaults', {
       subtitle: 'Every tracked product, sorted by TVL',
-      pick: ['Vaults & products listed', 'Vault TVL', 'Median net APY'],
+      pick: ['Vaults & products listed', 'Vault TVL', 'Median 30-day APY'],
     }),
   );
 
@@ -157,13 +160,13 @@ export const providerOg = (slug: string) =>
       kicker: p.role,
       name: p.name,
       headline: backfilling
-        ? { label: 'Median net APY', value: dash(s.medianApy), note: 'listed products' }
+        ? { label: 'Median 30-day APY', value: dash(s.houseMedianApy), note: 'listed products' }
         : { label: 'Vault TVL', value: usd(s.tvl), note: 'products with known TVL' },
       rows: [
         { k: 'Vaults & products listed', v: `${s.listed} of ${s.products}` },
         backfilling
           ? { k: 'TVL backfill', v: pct(s.backfill, 0) }
-          : { k: 'Median net APY', v: dash(s.medianApy) },
+          : { k: 'Median 30-day APY', v: dash(s.houseMedianApy) },
         slug !== 'midas' && s.curators.length
           ? { k: 'Curators', v: String(s.curators.length) }
           : { k: 'Chains', v: chains },

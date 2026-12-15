@@ -1,6 +1,7 @@
 import type { Provider } from '@bearing/registry';
 import type { Universe, VaultSummary } from './data';
 import { TVL_FLOOR_USD, countedTvl } from './data';
+import { houseApyOf } from './house-apy';
 
 export const PROVIDERS: Record<
   Provider,
@@ -170,7 +171,11 @@ export interface ProviderStats {
   listed: number;
   tvl: number;
   chains: number[];
+  /** Median of net APY as each source defines it (the API's figure). */
   medianApy: number | null;
+  /** Median of the comparable 30-day APY (houseApy), the one pages show, and the products behind it. */
+  houseMedianApy: number | null;
+  houseApyCount: number;
   curators: { name: string; tvl: number; products: number }[];
   /** Mean backfill progress of on-chain-sourced products; 1 when complete. */
   backfill: number;
@@ -181,6 +186,10 @@ export function providerStats(u: Universe, provider: Provider): ProviderStats {
   const listed = vs.filter((v) => (v.tvlUsd ?? 0) >= TVL_FLOOR_USD);
   const apys = listed
     .map((v) => v.netApy)
+    .filter((a): a is number => a !== null)
+    .toSorted((a, b) => a - b);
+  const house = listed
+    .map(houseApyOf)
     .filter((a): a is number => a !== null)
     .toSorted((a, b) => a - b);
   const byCurator = new Map<string, { tvl: number; products: number }>();
@@ -202,6 +211,8 @@ export function providerStats(u: Universe, provider: Provider): ProviderStats {
     tvl: vs.reduce((a, v) => a + (countedTvl(v) ?? 0), 0),
     chains: [...new Set(vs.flatMap((v) => v.chains))].toSorted((a, b) => a - b),
     medianApy: median(apys),
+    houseMedianApy: median(house),
+    houseApyCount: house.length,
     curators: [...byCurator.entries()]
       .map(([name, c]) => ({ name, tvl: c.tvl, products: c.products }))
       .toSorted((a, b) => b.tvl - a.tvl),

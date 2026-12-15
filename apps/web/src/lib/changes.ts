@@ -15,8 +15,10 @@ import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { connection } from 'next/server';
 import { morphoSeries, type Universe, type VaultSummary } from './data';
 import { getDb } from './db';
+import { launchCoverage, launchDate } from './changes-launch';
 import { APY_MOVE_MIN_TVL_USD, APY_OUTLIER_RATIO, LAUNCH_MIN_TVL_USD } from './changes-constants';
 import { TVL_FLOOR_USD } from './floor';
+import { statedApy } from './house-apy';
 import { adminLabel } from '@/components/risk/format';
 import type { ProductEvent } from './events';
 import { memoized } from './request-memo';
@@ -121,7 +123,7 @@ export interface NewProduct {
   slug: string;
   name: string;
   provider: VaultSummary['provider'];
-  /** Epoch ms of the first mint (on-chain products) or of vault creation (Morpho). */
+  /** Epoch ms of the launch date its source states (see `launchDate`). */
   since: number;
   basis: string;
   tvlUsd: number | null;
@@ -137,6 +139,8 @@ export interface Changes {
   latestLaunches: NewProduct[];
   /** Products whose launch date is not known yet (history still backfilling). */
   launchUnknown: number;
+  /** Per provider: products with a launch date from a stated source, and all listed products. */
+  launchCoverage: ReturnType<typeof launchCoverage>;
   tvl: TvlMove[];
   /** Gaps between the 7d and 30d APY, products at or above the APY floor only. */
   apy: ApyMove[];
@@ -190,6 +194,8 @@ const TOKEN_ROLE: Partial<Record<VaultSummary['provider'], string>> = {
   midas: 'midas.token',
   accountable: 'accountable.shares',
   avant: 'avant.shares',
+  // First mint only (launch date): the indexer reads Atoma's shares from the proxy deployment block.
+  atoma: 'atoma.shares',
 };
 
 interface Built {
@@ -444,22 +450,16 @@ function sumByDay(series: TimePoint[][]): TimePoint[] {
 }
 
 function launch(v: VaultSummary, first: Map<string, number>): NewProduct | null {
-  const t = v.morpho
-    ? v.morpho.createdAt === null
-      ? null
-      : v.morpho.createdAt > 1e12
-        ? v.morpho.createdAt
-        : v.morpho.createdAt * 1000
-    : (first.get(v.slug) ?? null);
-  if (t === null) return null;
+  const d = launchDate(v, first.get(v.slug) ?? null);
+  if (d === null) return null;
   return {
     slug: v.slug,
     name: v.name,
     provider: v.provider,
-    since: t,
-    basis: v.morpho ? 'Vault created, per the Morpho API' : 'First token mint, on-chain',
+    since: d.since,
+    basis: d.basis,
     tvlUsd: v.tvlUsd,
-    netApy: v.netApy,
+    netApy: statedApy(v),
   };
 }
 
@@ -554,7 +554,8 @@ async function compute(u: Universe): Promise<Changes> {
     return [];
   });
 
-  const allLaunches = u.vaults.flatMap((v) => launch(v, built.first) ?? []);
+  const launchOf = u.vaults.map((v) => launch(v, built.first));
+  const allLaunches = launchOf.flatMap((l) => l ?? []);
   const launches = allLaunches.filter((p) => p.tvlUsd !== null && p.tvlUsd >= LAUNCH_MIN_TVL_USD);
 
   const apyChanges = listed.filter(apyRankable).flatMap((v): NetApyMove[] => {
@@ -595,6 +596,7 @@ async function compute(u: Universe): Promise<Changes> {
     newWindowDays: NEW_WINDOW_DAYS,
     latestLaunches: newProducts.length ? [] : byNewest.slice(0, 5),
     launchUnknown: u.vaults.length - allLaunches.length,
+    launchCoverage: launchCoverage(u.vaults, (i) => launchOf[i] !== null),
     launchesHidden: allLaunches.length - launches.length,
     tvl,
     apy: rankByMagnitude(apy, (r) => r.change, TOP_N * 2),

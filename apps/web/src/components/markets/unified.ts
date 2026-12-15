@@ -65,6 +65,29 @@ export interface UnifiedMarket {
   source: string;
 }
 
+/**
+ * Supplied and borrowed sums of the listed rows, and how many rows have no USD price (left out of
+ * the sum, never counted as 0). Chains are the ones with a row, most supplied first.
+ */
+export function marketTotals(
+  rows: readonly Pick<UnifiedMarket, 'chainId' | 'suppliedUsd' | 'borrowedUsd'>[],
+) {
+  let supplied = 0;
+  let borrowed = 0;
+  let unpricedSupply = 0;
+  let unpricedBorrow = 0;
+  const byChain = new Map<number, number>();
+  for (const m of rows) {
+    if (m.suppliedUsd === null) unpricedSupply++;
+    else supplied += m.suppliedUsd;
+    if (m.borrowedUsd === null) unpricedBorrow++;
+    else borrowed += m.borrowedUsd;
+    byChain.set(m.chainId, (byChain.get(m.chainId) ?? 0) + (m.suppliedUsd ?? 0));
+  }
+  const chainIds = [...byChain.entries()].toSorted((a, b) => b[1] - a[1]).map(([id]) => id);
+  return { supplied, borrowed, unpricedSupply, unpricedBorrow, chainIds };
+}
+
 const stamp = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
 export function fromMorpho(

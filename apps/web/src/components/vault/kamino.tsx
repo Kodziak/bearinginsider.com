@@ -135,7 +135,15 @@ export function KaminoExitColumn({ k }: { k: KaminoFacts }) {
     <Column
       n={3}
       question="How do I get out?"
-      answer={k.availableUsd === null ? 'Held balance unknown' : `${usd(k.availableUsd)} held`}
+      answer={
+        k.availableUsd === null
+          ? 'Held balance unknown'
+          : k.availableUsd >= 1
+            ? `Instant, ${usd(k.availableUsd)} held`
+            : k.allocations.some((a) => a.ratio > 0 && a.utilization !== null && a.utilization < 1)
+              ? 'Instant, from reserve liquidity'
+              : `${usd(k.availableUsd)} held`
+      }
       chip={{ text: 'Held in the vault now', tone: 'muted' }}
       rows={[
         {
@@ -158,9 +166,9 @@ export function KaminoExitColumn({ k }: { k: KaminoFacts }) {
       ]}
     >
       <p className="text-[13px] text-muted">
-        Shares redeem for {k.asset.symbol}. What the vault holds is available at once; the rest is
-        lent to Kamino Lend reserves and can be returned only as far as each reserve has free
-        liquidity.
+        Shares redeem for {k.asset.symbol}. The Kamino vault program pays a withdrawal from what the
+        vault holds first, then from a reserve it lends to, as far as that reserve has free
+        liquidity (a reserve below 100% in use has some).
       </p>
     </Column>
   );

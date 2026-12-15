@@ -6,7 +6,7 @@ import { pct, signed } from '@/lib/format';
 export interface ScaleCategory {
   key: string;
   label: string;
-  /** Median net APY, ratio (0.0719). */
+  /** Median 30-day house APY, ratio (0.0719). */
   median: number;
   count: number;
   tvl: number;

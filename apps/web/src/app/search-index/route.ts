@@ -1,4 +1,5 @@
 import { getAave } from '@/lib/aave';
+import { statedApy } from '@/lib/house-apy';
 import { getUniverse } from '@/lib/data';
 import { docsTabs } from '@/lib/docs-flags';
 import { getEquityGroups } from '@/lib/equities';
@@ -83,7 +84,7 @@ export async function GET() {
         v.curator,
         v.chains.map(chainLabel).join(', '),
         v.tvlUsd !== null ? usd(v.tvlUsd) : null,
-        v.netApy !== null ? `${pct(v.netApy)} APY` : null,
+        statedApy(v) !== null ? `${pct(statedApy(v))} APY` : null,
       ]
         .filter(Boolean)
         .join(' · '),

@@ -220,7 +220,7 @@ export function YieldScatter({
           viewBox={`0 0 ${W} ${H}`}
           className="absolute inset-0 size-full"
           role="img"
-          aria-label={`Net APY against TVL for ${dots.length} products${split !== null ? `, split at the T-bill yield of ${pct(split)}` : ''} and at ${usdRound(SIZE_SPLIT)}`}
+          aria-label={`30-day APY against TVL for ${dots.length} products${split !== null ? `, split at the T-bill yield of ${pct(split)}` : ''} and at ${usdRound(SIZE_SPLIT)}`}
           onPointerDown={(e) => {
             if (e.target === e.currentTarget) setHover(null);
           }}
@@ -422,7 +422,7 @@ export function YieldScatter({
             <div className="font-medium text-ink">{h.name}</div>
             <div className="text-muted">{CATEGORY_LABEL[h.category] ?? h.category}</div>
             <div className="mt-1 font-mono text-ink tabular-nums">
-              {pct(h.apy)} net APY · {usd(h.tvl)}
+              {pct(h.apy)} 30-day APY · {usd(h.tvl)}
             </div>
           </div>
         ) : null}

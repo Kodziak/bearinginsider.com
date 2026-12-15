@@ -4,7 +4,9 @@ import { Avatar, Chip } from '@/components/ui';
 import { CATEGORY_LABEL, chainLabel, initials, pct, usd } from '@/lib/format';
 import { Ph } from '@/components/landing/placeholder';
 import { RollNumber } from '@/components/roll-number';
+import { DECK_ROW, DECK_RULE, DECK_RULE_CLASS } from './deck-rule';
 import type { VaultSummary } from '@/lib/data';
+import { houseApyOf } from '@/lib/house-apy';
 import { PROVIDERS } from '@/lib/providers';
 
 /** The product's own 30-day share-price line, in pine: it is the product's series. */
@@ -57,6 +59,7 @@ export function FeaturedCard({
   exit,
   source,
   asOf,
+  stale = false,
 }: {
   v: VaultSummary;
   logo: string | null;
@@ -64,9 +67,14 @@ export function FeaturedCard({
   holders: number | null;
   exit: string | null;
   source: string;
+  /** "Dec 11, 2026": the oldest reading behind the card's figures. */
   asOf: string;
+  /** asOf is older than the site's stale age: shown in the stale tone. */
+  stale?: boolean;
 }) {
-  const spread = (v.netApy! - tbill) * 100;
+  // The deck only holds products with a house APY (featuredDeck), the one comparable method.
+  const apy = houseApyOf(v)!;
+  const spread = (apy - tbill) * 100;
   return (
     <Link
       href={`/vaults/${v.slug}`}
@@ -84,10 +92,10 @@ export function FeaturedCard({
         <Chip>{CATEGORY_LABEL[v.category] ?? v.category}</Chip>
       </div>
       <div className="mt-5 flex items-end justify-between gap-3">
-        <span className="text-[13px] text-muted">Net APY, 30d</span>
+        <span className="text-[13px] text-muted">30-day APY</span>
         <span className="text-right">
           <span className="block text-[32px] leading-none font-medium tracking-[-0.02em] tabular-nums">
-            <RollNumber value={pct(v.netApy)} delay={150} />
+            <RollNumber value={pct(apy)} delay={150} />
           </span>
           <span className="mt-1.5 block font-mono text-[12px] text-accent tabular-nums">
             +{spread.toFixed(2)} pp over 3M T-bill
@@ -101,7 +109,10 @@ export function FeaturedCard({
         <Row k="TVL" v={<RollNumber value={usd(v.tvlUsd)} delay={250} />} />
         <Row k="Holders" v={holders === null ? '—' : String(holders)} />
         <Row k="Exit" v={exit ?? '—'} />
-        <Row k="Source" v={`${source} · ${asOf}`} />
+        <Row
+          k="Source"
+          v={<span className={stale ? 'text-stale' : undefined}>{`${source} · ${asOf}`}</span>}
+        />
       </dl>
     </Link>
   );
@@ -142,7 +153,7 @@ export function FeaturedCardSkeleton() {
         </Chip>
       </div>
       <div className="mt-5 flex items-end justify-between gap-3">
-        <span className="text-[13px] text-muted">Net APY, 30d</span>
+        <span className="text-[13px] text-muted">30-day APY</span>
         <span className="text-right">
           <span className="block text-[32px] leading-none font-medium tracking-[-0.02em] tabular-nums">
             <Ph>0.00%</Ph>
@@ -159,7 +170,7 @@ export function FeaturedCardSkeleton() {
         <PhRow k="TVL" v="$000.0M" />
         <PhRow k="Holders" v="000" />
         <PhRow k="Exit" v="Instant" />
-        <PhRow k="Source" v="On-chain · Dec 00" />
+        <PhRow k="Source" v="On-chain · Dec 00, 0000" />
       </dl>
     </div>
   );
@@ -170,7 +181,10 @@ export function FeaturedDeckSkeleton() {
   return (
     <div className="pt-[52px]">
       <FeaturedCardSkeleton />
-      <div className="mt-4 h-6" />
+      <div className={DECK_ROW}>
+        <p className={DECK_RULE_CLASS}>{DECK_RULE}</p>
+        <span className="h-6 w-[76px] shrink-0" />
+      </div>
     </div>
   );
 }

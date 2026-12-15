@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 import { Ph } from '@/components/landing/placeholder';
+import { HoverTip } from '@/components/hover-tip';
 import { MetricLabel } from '@/components/metric-label';
 import { RollNumber } from '@/components/roll-number';
+import { asOfLabel, isStale, oldest } from '@/lib/as-of';
 import type { Universe } from '@/lib/data';
 import { TVL_FLOOR_USD } from '@/lib/data';
-import { date, pct, signedUsd, usd } from '@/lib/format';
+import { pct, signedUsd, usd } from '@/lib/format';
+import { HOUSE_STALE_MS } from '@/lib/house-apy';
 import { netFlows, totals, trackedTvl, unmeasuredReasons } from '@/lib/overview';
 
 const list = (xs: string[]) =>
@@ -73,7 +76,12 @@ export function KpiStripSkeleton() {
         value="00"
         note="of 00 tracked, $100K floor"
       />
-      <Kpi ph label={<MetricLabel id="median-net-apy" />} value="0.00%" note="TVL-weighted 0.00%" />
+      <Kpi
+        ph
+        label={<HouseMedianLabel />}
+        value="0.00%"
+        note="TVL-weighted 0.00% · 000 of 000 products, as of Dec 00, 0000"
+      />
       <Kpi
         ph
         label={<MetricLabel id="tbill-3m">3M T-bill</MetricLabel>}
@@ -89,6 +97,20 @@ export function KpiStripSkeleton() {
     </div>
   );
 }
+
+/** "Median 30-day APY" with its definition, styled like a MetricLabel. */
+export function HouseMedianLabel() {
+  return (
+    <HoverTip
+      buttonClassName="underline decoration-s3 decoration-dotted underline-offset-4 transition-colors duration-150 hover:decoration-faint"
+      trigger="Median 30-day APY"
+      content="The middle 30-day APY among listed products with a measured TVL and a 30-day APY: the realised change of each product’s own share price or NAV over about 30 days, after fees, rewards not included. Products with only a provider-reported figure are left out."
+    />
+  );
+}
+
+/** Past this age an as-of date shows in the stale tone. */
+const STALE_MS = 24 * 3_600_000;
 
 /** What each headline figure includes. Shared with the loading state so the card height holds. */
 export const KPI_FOOTNOTE =
@@ -114,7 +136,13 @@ export function KpiStrip({
   const t = totals(u);
   const tracked = trackedTvl(u);
   const flows = netFlows(u);
-  const lendingAsOf = u.aave?.fetchedAt ? date(u.aave.fetchedAt, { year: undefined }) : null;
+  const lendingAsOf = u.aave?.fetchedAt ? asOfLabel(u.aave.fetchedAt) : null;
+  // A figure is as old as its oldest input: the oldest read behind any measured product's TVL
+  // (Morpho TVL uses the snapshot's USD prices, which can be older than its on-chain amounts).
+  const tvlAsOf = oldest(...u.vaults.filter((v) => v.tvlUsd !== null).map((v) => v.asOf));
+  const tvlStale = isStale(tvlAsOf, u.now, STALE_MS);
+  const houseStale = isStale(t.houseAsOf, u.now, HOUSE_STALE_MS);
+  const under = t.products - t.listed;
   return (
     <>
       <div className={lean ? LEAN_GRID : GRID}>
@@ -122,12 +150,13 @@ export function KpiStrip({
           label={<MetricLabel id="tvl">Vault TVL</MetricLabel>}
           value={usd(tracked.products)}
           roll={roll(0)}
-          note={`${t.products - t.unmeasured} of ${t.products} products measured`}
-          title={`TVL of vaults and tokenized products, without lending-market supply.${
+          note={`${t.products - t.unmeasured} of ${t.products} products measured${tvlAsOf ? `, as of ${asOfLabel(tvlAsOf)}` : ''}`}
+          tone={tvlStale ? 'stale' : 'plain'}
+          title={`TVL of every tracked product with a measured TVL, ${under} under ${usd(TVL_FLOOR_USD)} included, without lending-market supply.${
             t.unmeasured
               ? ` ${t.unmeasured} of ${t.products} products have no TVL (${unmeasuredReasons(t.unmeasuredBy)}).`
               : ''
-          }`}
+          }${tvlAsOf ? ` Dated by its oldest input, ${asOfLabel(tvlAsOf)}${tvlStale ? ': older than a day, not refreshed since' : ''}.` : ''}`}
         />
         {lean ? null : (
           <Kpi
@@ -142,15 +171,16 @@ export function KpiStrip({
           label={<MetricLabel id="listed-products">Vaults & products listed</MetricLabel>}
           value={String(t.listed)}
           roll={roll(2)}
-          note={`of ${t.products} tracked, ${usd(TVL_FLOOR_USD)} floor`}
-          title={`Listings need ${usd(TVL_FLOOR_USD)} TVL`}
+          note={`of ${t.products} tracked; ${under} under ${usd(TVL_FLOOR_USD)} are not listed`}
+          title={`${t.listed} listed = ${t.aboveFloor} with a measured TVL of ${usd(TVL_FLOOR_USD)} or more${t.listed - t.aboveFloor ? ` + ${t.listed - t.aboveFloor} not measured yet` : ''}. ${under} more have a measured TVL under ${usd(TVL_FLOOR_USD)}.`}
         />
         <Kpi
-          label={<MetricLabel id="median-net-apy" />}
-          value={pct(t.medianApy)}
+          label={<HouseMedianLabel />}
+          value={pct(t.houseMedianApy)}
           roll={roll(3)}
-          note={`TVL-weighted ${pct(t.weightedApy)} · ${t.apyCount} of ${t.aboveFloor} products`}
-          title={`Median of the ${t.apyCount} ranked products with a measured TVL of at least ${usd(TVL_FLOOR_USD)} and a net APY; the weighted figure weights the same products by TVL, so large products count more. Net APY is not one definition: 30-day realised for Midas and Morpho, API-reported for Accountable, spot for Euler, 7-day for Avant. Products with no TVL, no APY or an excluded listing are not in either.`}
+          tone={houseStale ? 'stale' : 'plain'}
+          note={`TVL-weighted ${pct(t.houseWeightedApy)} · ${t.houseApyCount} of ${t.aboveFloor} products${t.houseAsOf ? `, as of ${asOfLabel(t.houseAsOf)}` : ''}`}
+          title={`Median of the ${t.houseApyCount} products with a measured TVL of at least ${usd(TVL_FLOOR_USD)} and a 30-day APY: the realised change of the product’s own share price or NAV over about 30 days, after fees, rewards not included. One method for every product. The other ${t.aboveFloor - t.houseApyCount} of the ${t.aboveFloor} have no such series or only a figure their provider reports (a spot rate, a 7-day window, or as stated), which is not comparable, so they are left out. The weighted figure weights the same products by TVL. Dated by the oldest window end behind it.`}
         />
         <Kpi
           label={<MetricLabel id="tbill-3m">3M T-bill</MetricLabel>}

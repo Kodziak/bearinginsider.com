@@ -5,6 +5,8 @@ import { Suspense, type ReactNode } from 'react';
 import { AsOf } from '@/components/as-of';
 import { ComparePicker, type PickItem } from '@/components/compare-picker';
 import { HistoryChart, type HistorySeries } from '@/components/compare/history-chart';
+import { readAlign, readRange } from '@/components/compare/history-range';
+import { RemoveLink } from '@/components/compare/remove-link';
 import { SERIES_COLORS } from '@/lib/palette';
 import { PageHeader } from '@/components/page-header';
 import { CompareSkeleton } from '@/components/skeletons/compare';
@@ -32,6 +34,7 @@ import {
   usd,
 } from '@/lib/format';
 import { getTerms } from '@/lib/terms';
+import { statedApy } from '@/lib/house-apy';
 import { productLogo } from '@/lib/logos';
 import { listedOf } from '@/lib/overview';
 import { getReturns, type ReturnsReady } from '@/lib/returns';
@@ -197,7 +200,6 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
   }));
   const apyLines: HistorySeries[] = priceLines.map((s) => ({ ...s, points: rollingApy(s.points) }));
   const units = [...new Set(cols.map((c) => c.v.denomination))];
-  const href = (slugs: string[]) => `/compare?slugs=${slugs.join(',')}`;
 
   return (
     <>
@@ -241,12 +243,10 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
                       />
                       <span className="min-w-0">{c.v.name}</span>
                     </Link>
-                    <Link
-                      href={href(vaults.filter((x) => x.slug !== c.v.slug).map((x) => x.slug))}
+                    <RemoveLink
+                      slugs={vaults.filter((x) => x.slug !== c.v.slug).map((x) => x.slug)}
                       className="mt-1 inline-flex min-h-11 items-center text-[13px] font-normal text-muted hover:text-ink sm:min-h-0"
-                    >
-                      Remove from comparison
-                    </Link>
+                    />
                   </th>
                 ))}
               </tr>
@@ -299,6 +299,9 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
             series={priceLines}
             mode="index"
             now={u.now}
+            param="range"
+            initialRange={readRange(sp.range)}
+            initialAlign={readAlign(sp.start)}
             label="Share price or NAV of the selected vaults, indexed to 100"
           />
         </div>
@@ -323,14 +326,16 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
             series={apyLines}
             mode="apy"
             now={u.now}
+            param="apyRange"
+            initialRange={readRange(sp.apyRange)}
             label="Rolling 30-day annualised APY of the selected vaults"
           />
         </div>
         <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
-          Computed from the same price series, so it is our own measure and can differ from the net
-          APY in the table, which each provider states by its own method. A point needs a price
-          about 30 days earlier; vaults with a shorter or sparser history start later. Rewards are
-          not included.
+          The same measure as the 30-day APY in the table, at every date in the price series. The
+          net APY as reported can differ, because each provider states it by its own method. A point
+          needs a price about 30 days earlier; vaults with a shorter or sparser history start later.
+          Rewards are not included.
         </p>
       </Card>
     </>
@@ -405,7 +410,24 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
         ))}
       </span>
     )),
-    row('Net APY', (c) =>
+    row('30-day APY', (c) => {
+      const h = c.v.houseApy;
+      return h ? (
+        <>
+          <Val>{pct(h.apy)}</Val>
+          <Sub>
+            Realised change over {Math.round(h.days)} days to {date(h.toT)}, after fees, no rewards.
+            The same method for every vault
+          </Sub>
+        </>
+      ) : (
+        <>
+          <Dash />
+          <Sub>No price change over 27 to 33 days ending in the last week</Sub>
+        </>
+      );
+    }),
+    row('Net APY, as reported', (c) =>
       c.v.netApy === null ? (
         <Dash />
       ) : (
@@ -435,30 +457,6 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
         <>
           <Val>{pct(x)}</Val>
           <Sub>{v.accountable ? 'Accountable API' : 'Lagoon linear net APR'}</Sub>
-        </>
-      );
-    }),
-    row('APY, 30 days', (c) => {
-      const v = c.v;
-      const x =
-        v.accountable?.apy30d ??
-        (v.morpho ? v.apyWindows?.d30 : null) ??
-        v.lagoon?.apy30d ??
-        (v.apySource === 'nav-30d' || v.apySource === 'share-price-30d' ? v.netApy : null);
-      return x === null ? (
-        <Dash />
-      ) : (
-        <>
-          <Val>{pct(x)}</Val>
-          <Sub>
-            {v.accountable
-              ? 'Accountable API'
-              : v.morpho
-                ? 'Morpho API, realized'
-                : v.lagoon
-                  ? 'Lagoon, compounded'
-                  : 'Annualised change over 30 days'}
-          </Sub>
         </>
       );
     }),
@@ -738,7 +736,7 @@ function pickItems(u: Universe, selected: VaultSummary[]): PickItem[] {
         haystack: [v.name, provider, v.curator ?? '', ...chains, category, v.slug]
           .join(' ')
           .toLowerCase(),
-        apy: pct(v.netApy),
+        apy: pct(statedApy(v)),
         tvl: usd(v.tvlUsd),
         logo: productLogo(v),
       };

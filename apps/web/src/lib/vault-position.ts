@@ -1,5 +1,6 @@
 import { TVL_FLOOR_USD } from './floor';
 import type { VaultSummary, VaultYield } from './data';
+import { houseApyOf, statedApy } from './house-apy';
 import { earnsIn } from './yield-sources';
 
 export interface PeerDot {
@@ -24,8 +25,8 @@ export interface Position {
   showRuler: boolean;
   /**
    * The one APY this page shows: the big number, the pp gap to the T-bill, the sentence, the ruler
-   * dot and the Net APY row. Always the base (net APY without incentives), the value the vault
-   * list, compare, the API and leverage show; incentives are stated apart on the page.
+   * dot and the Net APY row. The house 30-day APY where we hold one, else the provider's net APY
+   * (base, without incentives); incentives are stated apart on the page.
    */
   headline: number | null;
   /** headline minus the T-bill (ratio). Null without a headline or a USD T-bill. */
@@ -39,13 +40,43 @@ export interface Position {
 }
 
 /**
- * What a product plots on the ruler: the base, like every list. Incentives are paid in reward
- * tokens and can stop, so they are never folded into the number products are compared on.
+ * The one APY a vault page, its OG card and its meta description state: the house 30-day APY,
+ * else what the provider reports, else the base.
  */
-export const plotValue = (y: VaultYield): number | null => y.base;
+export const headlineApy = (v: VaultSummary): number | null =>
+  statedApy(v) ?? v.yield?.base ?? null;
 
-/** The one APY a vault page, its OG card and its meta description state (= the list's net APY). */
-export const headlineApy = (v: VaultSummary): number | null => v.netApy ?? v.yield?.base ?? null;
+/**
+ * The provider's own net APY when the page headline is the house figure and the two differ, so the
+ * page can state it once, labelled as the provider's. Null when they agree or there is no house
+ * figure.
+ */
+export function reportedApy(v: VaultSummary): number | null {
+  const house = houseApyOf(v);
+  if (house === null || v.netApy === null) return null;
+  return Math.abs(house - v.netApy) >= 0.00005 ? v.netApy : null;
+}
+
+/**
+ * A product's yield restated on its house APY, so the column, the bar, the T-bill spreads and the
+ * incentives line use the headline: the base is the house figure, and counted incentives sit on
+ * top of it (the provider's total less its base, or, where the provider gives no split, the
+ * counted incentives; the house figure is a share-price change, so rewards are not in it). Without
+ * a house figure the provider's yield is the headline already and is returned as it is.
+ */
+export function onHeadline(v: VaultSummary): VaultYield | null {
+  const y = v.yield;
+  const house = houseApyOf(v);
+  if (!y || house === null || house === y.base) return y;
+  const counted = y.incentives.filter((i) => i.inTotal && (i.apy ?? 0) > 0);
+  const add =
+    y.base !== null && y.total !== null
+      ? y.total - y.base
+      : y.incentivesTracked
+        ? counted.reduce((a, i) => a + (i.apy ?? 0), 0)
+        : null;
+  return { ...y, base: house, total: add === null ? null : house + add };
+}
 
 function median(xs: number[]): number | null {
   if (xs.length === 0) return null;
@@ -70,6 +101,10 @@ export function midasNoApy(v: VaultSummary): string | null {
 
 /** The window the headline APY covers, in plain words. */
 export function windowOf(v: VaultSummary): string {
+  if (houseApyOf(v) !== null)
+    return v.provider === 'midas'
+      ? 'realised 30d NAV APY, after fees'
+      : 'realised 30d share-price APY, after fees';
   switch (v.apySource) {
     case 'nav-30d':
       return '30d NAV change, annualised';
@@ -108,16 +143,17 @@ export function positionOf(
 ): Position {
   const usd = v.denomination === 'USD';
   const unit = v.denomination === 'OTHER' ? earnsIn(v) : v.denomination;
+  // Peers are products with a house APY only, the one figure measured the same way for all; a
+  // provider-reported rate (a spot rate, a 7-day window) would not compare.
   const peers: PeerDot[] = all
     .filter(
       (p) =>
         p.slug !== v.slug &&
         p.denomination === v.denomination &&
         (p.tvlUsd === null || p.tvlUsd >= TVL_FLOOR_USD) &&
-        p.yield !== null &&
-        Number.isFinite(plotValue(p.yield) ?? NaN),
+        Number.isFinite(houseApyOf(p) ?? NaN),
     )
-    .map((p) => ({ slug: p.slug, name: p.name, value: plotValue(p.yield!)! }));
+    .map((p) => ({ slug: p.slug, name: p.name, value: houseApyOf(p)! }));
   // A median of one or two products says little, so it is shown from three peers up.
   const med = peers.length >= 3 ? median(peers.map((p) => p.value)) : null;
   const tbill = usd ? tbillApy : null;
@@ -129,16 +165,12 @@ export function positionOf(
   const p90 = values.length
     ? values[Math.min(values.length - 1, Math.floor(values.length * 0.9))]!
     : 0;
-  const top = Math.max(
-    Math.min(values.at(-1) ?? 0, p90 * 1.25),
-    v.yield ? (plotValue(v.yield) ?? 0) : 0,
-    tbill ?? 0,
-  );
+  const top = Math.max(Math.min(values.at(-1) ?? 0, p90 * 1.25), headlineApy(v) ?? 0, tbill ?? 0);
   const even = Math.ceil((top * 100) / 2) * 2;
   const maxPct = Math.max(usd ? 12 : 4, even);
   const beyond = peers.filter((p) => p.value * 100 > maxPct).length;
 
-  // The ruler plots the base for every product, so the gaps use the same figure.
+  // This product's dot, the gaps and the sentence use the headline.
   const self = headlineApy(v);
   const parts: string[] = [];
   if (self !== null) {

@@ -162,6 +162,18 @@ export function equitiesHref(p: EquityParams, next: Partial<EquityParams> = {}):
 export const hasSupply = (e: EquityRow) => (e.circulating ?? e.maxChainSupply ?? 0) > 0;
 
 /**
+ * Stocks the default list shows: those with at least one token with supply (queryEquities hides
+ * the rest). A token missing from `rows` counts as having no supply.
+ */
+export function countStocksWithSupply(
+  groups: readonly { tokens: readonly string[] }[],
+  rows: readonly EquityRow[],
+): number {
+  const supplied = new Set(rows.filter(hasSupply).map((r) => r.slug));
+  return groups.filter((g) => g.tokens.some((t) => supplied.has(t))).length;
+}
+
+/**
  * A stock as the list shows it. The issuer, chain and status filters pick which stocks are listed
  * (a stock is in when one of its tokens matches); the row then shows every token on it with supply,
  * so filtering on Ondo lists Ondo's stocks and still shows who else issues them.

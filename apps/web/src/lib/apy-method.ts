@@ -1,6 +1,7 @@
 import type { VaultSummary } from './data';
 
-type V = Pick<VaultSummary, 'apySource' | 'apyWindows' | 'provider'>;
+type V = Pick<VaultSummary, 'apySource' | 'apyWindows' | 'provider'> &
+  Partial<Pick<VaultSummary, 'netApyMethod'>>;
 
 const RULE =
   'Compounded to a year: (end ÷ start) ^ (365 ÷ days) − 1, over the days actually between the two readings. The start is the latest reading on or before the window start, at most 3 days earlier; without one, no figure.';
@@ -45,6 +46,10 @@ export function apyMethod(v: V): string[] {
   if (v.apyWindows && (v.apyWindows.d7 !== null || v.apyWindows.d1 !== null))
     lines.push(
       'The 7d and 1d figures use the same readings over shorter windows. They show in amber when 30d and 7d differ by 3 pp or more: the 30 days then include days the last week did not, such as a short period of very high or low rates.',
+    );
+  if (v.netApyMethod && v.netApyMethod !== 'house')
+    lines.push(
+      'This is the figure the provider reports, not our 30-day APY. Rankings, medians and the tables’ APY column use the 30-day APY from the product’s own share price or NAV, where we hold one.',
     );
   if (v.apySource !== 'euler-api')
     lines.push(

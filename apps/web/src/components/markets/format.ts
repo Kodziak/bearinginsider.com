@@ -82,10 +82,10 @@ export function pointsLabel(points: MerklPoints[] | undefined): string {
 export const POINTS_NOTE =
   'Live Merkl points campaign: the daily amount is shared by everyone eligible. Points have no market price, so no APR, and are not in the APY.';
 
-/** "Dec 4, 23:55 UTC" from an ISO time or ms. */
+/** "Dec 4, 2026, 23:55 UTC" from an ISO time or ms. */
 export function utcStamp(at: string | number): string {
   const d = new Date(at);
-  return `${d.toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${d.toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })} UTC`;
+  return `${d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}, ${d.toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })} UTC`;
 }
 
 /** "4 days ago", "3 hours ago", "just now": how old a source time is against a reference time. */

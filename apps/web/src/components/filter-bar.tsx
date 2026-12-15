@@ -1,6 +1,9 @@
 import type { VaultSummary } from '@/lib/data';
 import {
   accessLabel,
+  APY_METHOD_LABEL,
+  APY_METHOD_ORDER,
+  apyMethodOf,
   applyFilters,
   DENOM_LABEL,
   EXIT_LABEL,
@@ -210,8 +213,22 @@ export function FilterBar({
         })),
     },
     {
+      key: 'method',
+      label: 'APY method',
+      allLabel: 'Any method',
+      clear: href({ method: undefined }),
+      options: APY_METHOD_ORDER.filter(
+        (m) => m === filters.method || vaults.some((v) => apyMethodOf(v) === m),
+      ).map((value) => ({
+        value,
+        label: APY_METHOD_LABEL[value],
+        href: href({ method: value }),
+        count: count({ method: value }),
+      })),
+    },
+    {
       key: 'minApy',
-      label: 'Net APY',
+      label: '30-day APY',
       allLabel: 'Any APY',
       clear: href({ minApy: undefined }),
       options: MIN_APY_PRESETS.map((n) => ({
@@ -277,6 +294,7 @@ export function FilterBar({
     filters.status ||
     filters.denom ||
     filters.minApy ||
+    filters.method ||
     filters.minTvl ||
     filters.tbill ||
     filters.all,
@@ -294,6 +312,7 @@ export function FilterBar({
         status: filters.status ?? '',
         denom: filters.denom ?? '',
         minApy: filters.minApy ?? '',
+        method: filters.method ?? '',
         tbill: filters.tbill ?? '',
         all: filters.minTvl ? `min${filters.minTvl}` : (filters.all ?? ''),
       }}

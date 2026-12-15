@@ -66,6 +66,8 @@ async function Content() {
   const stale = sources.filter((x) => isOld(x.at, d.now));
   // Only the "7-day average" borrow basis uses it, so it gets its own line, not the net APY warning.
   const oldAvg = d.morphoHistoryAt && isOld(d.morphoHistoryAt, d.now) ? d.morphoHistoryAt : null;
+  // USD amounts only (available to borrow, max investment); net APY does not use prices.
+  const oldPrices = d.morphoPricesAt && isOld(d.morphoPricesAt, d.now) ? d.morphoPricesAt : null;
   const hiddenTotal = h.floor + h.borrowUnknown + h.unit + h.loanTracked + h.disabled;
 
   return (
@@ -76,7 +78,7 @@ async function Content() {
             rows={d.rows}
             venues={venues.map((v) => `${v.label} ${v.count}`).join(', ')}
             notice={
-              stale.length || oldAvg ? (
+              stale.length || oldAvg || oldPrices ? (
                 <span className="text-stale">
                   {stale.length
                     ? `${stale.map((x) => `${x.name} as of ${utcStamp(x.at)}`).join('; ')}, not refreshed since. Net APY is as old as its oldest input.`
@@ -84,6 +86,10 @@ async function Content() {
                   {stale.length && oldAvg ? ' ' : null}
                   {oldAvg
                     ? `Morpho 7-day borrow averages are as of ${utcStamp(oldAvg)}, not refreshed since.`
+                    : null}
+                  {(stale.length || oldAvg) && oldPrices ? ' ' : null}
+                  {oldPrices
+                    ? `Some Morpho USD amounts use token prices as of ${utcStamp(oldPrices)}; each row’s available-to-borrow tooltip gives its own price date.`
                     : null}
                 </span>
               ) : !d.morphoAsOf ? (
@@ -100,6 +106,9 @@ async function Content() {
               {x.name} {utcStamp(x.at)} ({ageText(x.at, d.now)})
             </span>
           ))}
+          {d.morphoPricesAt
+            ? ` · Morpho USD prices, oldest in use, ${utcStamp(d.morphoPricesAt)}`
+            : null}
           .
         </p>
         {d.tydroAsOf && !d.rows.some((r) => r.protocol === 'tydro') ? (
@@ -181,14 +190,35 @@ async function Content() {
             Ignored: swap and entry costs, rate changes, oracle and depeg risk, liquidation
             penalties, gas. Collateral and borrowed asset must be in the same unit; other pairings
             are counted above and not listed. Rows under $50K available to borrow, or whose net APY
-            is not positive at the page leverage, are listed below the rest with the reason. Order
-            inside each group follows the column you sort by and the page leverage, so a row does
-            not move when you step its own leverage.
+            is not positive at the page leverage, are listed below the rest with the reason. Rows
+            whose collateral has no APY for the chosen basis have no net APY and sit in their own
+            group. Markets with under $1,000 available to borrow sit in a collapsed group at the
+            end, not ranked: nobody can enter the loop there at the snapshot. Order inside each
+            group follows the column you sort by and the page leverage, so a row does not move when
+            you step its own leverage.
+          </li>
+          <li>
+            Your amount: type the money you would put in, and each row shows the borrow it needs at
+            the leverage shown, (L − 1) × your amount, against what is available to borrow. A row
+            where it does not fit says so. The amount is kept in the address (amt=). It ignores
+            borrow caps per user and price impact on entry.
           </li>
           <li>
             Exit terms come from contract reads (Avant cooldown, Midas instant redemption fee) or
-            the issuer&apos;s API (Accountable term). Eligibility and KYC are not verified for any
-            product yet, so there is no permissionless filter.
+            the issuer&apos;s API (Accountable term). Nest products show none: Nest&apos;s API
+            states a redemption liquidity schedule, not exit terms. Eligibility and KYC are not
+            verified for any product yet, so there is no permissionless filter.
+          </li>
+          <li>
+            Nest (Plume) loops: the Morpho markets on Ethereum that take Nest tokens as collateral
+            against USDC are listed like any other market, with the Nest product&apos;s own share
+            price history behind collateral APY and drawdown. Max leverage here is 1 ÷ (1 − LLTV),
+            7.14× at 86%; Plume&apos;s Loop page caps leverage lower (6.7× at 86%, 4.2× at 77%),
+            uses Nest&apos;s own 30-day APY where we compute ours from the daily share price, and
+            shows a &ldquo;live spread&rdquo; of that APY minus the borrow APY, so its figures
+            differ from ours by method, not by market data. The same pairs on the Plume chain
+            (98866) are not listed: Plume&apos;s page marks them position-only and winding down, and
+            Morpho&apos;s API does not serve that chain (app.plume.org/loop, read Dec 15, 2026).
           </li>
         </ul>
       </section>

@@ -8,7 +8,13 @@ import {
   rowMatches,
   type FacetRow,
 } from '@/components/markets/market-filters';
-import { fromEuler, fromMorpho, fromTydro, type UnifiedMarket } from '@/components/markets/unified';
+import {
+  fromEuler,
+  fromMorpho,
+  fromTydro,
+  marketTotals,
+  type UnifiedMarket,
+} from '@/components/markets/unified';
 import { UnifiedTable } from '@/components/markets/unified-table';
 import { RememberListQuery } from '@/components/list-return';
 import { PageHeader } from '@/components/page-header';
@@ -18,9 +24,10 @@ import { ageText, isOld, utcStamp } from '@/components/markets/format';
 import { getAave } from '@/lib/aave';
 import { getTbill } from '@/lib/benchmarks';
 import { MarketOverview } from '@/components/markets/market-overview';
+import { asOfLabel, oldest } from '@/lib/as-of';
 import { getUniverse } from '@/lib/data';
 import { getEulerMarkets } from '@/lib/markets';
-import { usd } from '@/lib/format';
+import { chainLabel, usd } from '@/lib/format';
 import { tokenLogo } from '@/lib/logos';
 import { MARKET_FLOOR_USD, getMorpho } from '@/lib/morpho';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
@@ -102,8 +109,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
   const live = scoped.filter((m) => !m.small && !m.empty);
   const small = scoped.filter((m) => m.small && !m.empty);
   const empty = scoped.filter((m) => m.empty);
-  const totalSupplied = live.reduce((s, m) => s + (m.suppliedUsd ?? 0), 0);
-  const unpriced = live.filter((m) => m.suppliedUsd === null).length;
+  const totals = marketTotals(live);
+  // Only chains that have a row here: the sidebar's chain list is site-wide.
+  const chains = totals.chainIds.map(chainLabel);
   const filtered = Boolean(query.venue || query.chain || query.asset || query.q);
   const missing = [
     !morpho && (query.venue === null || query.venue === 'morpho') ? 'Morpho' : null,
@@ -129,6 +137,19 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
       : null,
     shown('euler') && euler ? { name: 'Euler', at: euler.snapshotAt, note: 'vault data' } : null,
   ].filter((x) => x !== null);
+  // The totals add rows from every platform listed, so they are as old as the oldest input behind
+  // them: on Morpho rows the USD prices, which are read on their own, slower schedule.
+  const has = (v: 'morpho' | 'tydro' | 'euler') => live.some((m) => m.platform === v);
+  const totalsInputs = [
+    has('morpho') && morpho ? { name: 'Morpho market totals', at: morpho.snapshotAt } : null,
+    has('morpho') && morpho?.apiAt ? { name: 'Morpho USD prices', at: morpho.apiAt } : null,
+    has('tydro') && tydroAt ? { name: 'Tydro', at: tydroAt } : null,
+    has('euler') && euler ? { name: 'Euler', at: euler.snapshotAt } : null,
+  ].filter((x) => x !== null);
+  const totalsAt = oldest(...totalsInputs.map((x) => x.at));
+  const totalsFrom =
+    totalsInputs.find((x) => totalsAt && Date.parse(x.at) === Date.parse(totalsAt)) ?? null;
+  const totalsOld = totalsAt !== null && isOld(totalsAt, now);
   return (
     <>
       <RememberListQuery base="/markets" />
@@ -142,24 +163,41 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
       </Card>
       <MarketOverview
         rows={live}
-        tbill={
-          tbill
-            ? { apy: tbill.apy, asOf: utcStamp(`${tbill.date}T00:00:00Z`).split(',')[0]! }
-            : null
-        }
+        suppliedAsOf={totalsAt ? { label: asOfLabel(totalsAt), stale: totalsOld } : null}
+        tbill={tbill ? { apy: tbill.apy, asOf: asOfLabel(`${tbill.date}T00:00:00Z`) } : null}
       />
       <Card>
-        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-1 px-4 py-4 text-[14px] text-muted sm:px-5 lg:px-7">
-          <span>
-            <span className="font-mono text-ink tabular-nums">{live.length}</span> markets
-            {filtered ? ' in this filter' : ''}
-          </span>
-          <span>
-            <span className="font-mono text-ink tabular-nums">{usd(totalSupplied)}</span> supplied
-            in them
-            {unpriced ? ` (${unpriced} without a USD price not counted)` : ''}
-          </span>
-          {missing.length ? <span>No {missing.join(' or ')} snapshot yet</span> : null}
+        <div className="flex flex-col gap-1 px-4 py-4 text-[14px] text-muted sm:px-5 lg:px-7">
+          <p className="flex flex-wrap items-baseline gap-x-8 gap-y-1">
+            <span>
+              <span className="font-mono text-ink tabular-nums">{live.length}</span> markets
+              {filtered ? ' in this filter' : ''}
+              {chains.length ? ` on ${listJoin(chains)}` : ''}
+            </span>
+            <span>
+              <span className="font-mono text-ink tabular-nums">{usd(totals.supplied)}</span>{' '}
+              supplied in them
+              {totals.unpricedSupply
+                ? ` (${totals.unpricedSupply} without a USD price not counted)`
+                : ''}
+            </span>
+            <span>
+              <span className="font-mono text-ink tabular-nums">{usd(totals.borrowed)}</span>{' '}
+              borrowed from them
+              {totals.unpricedBorrow
+                ? ` (${totals.unpricedBorrow} without a USD price not counted)`
+                : ''}
+            </span>
+            {missing.length ? <span>No {missing.join(' or ')} snapshot yet</span> : null}
+          </p>
+          {totalsAt ? (
+            <p className={`text-[13px] ${totalsOld ? 'text-stale' : ''}`}>
+              Supplied and borrowed totals as of {utcStamp(totalsAt)}
+              {totalsOld && totalsFrom
+                ? ` (${totalsFrom.name}, the oldest input, ${ageText(totalsAt, now)}). Not refreshed since, so these sums miss any move after it.`
+                : ', the oldest input behind them.'}
+            </p>
+          ) : null}
         </div>
         {asOf.length ? (
           <p className="border-t border-rule px-4 py-3 text-[13px] leading-relaxed text-muted sm:px-5 lg:px-7">
@@ -308,3 +346,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     </>
   );
 }
+
+/** "Ink, Ethereum and Monad". */
+const listJoin = (xs: string[]) =>
+  xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;

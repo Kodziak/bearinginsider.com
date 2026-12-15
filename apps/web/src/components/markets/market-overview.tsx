@@ -30,9 +30,12 @@ const TIGHT = 0.95;
  */
 export function MarketOverview({
   rows,
+  suppliedAsOf,
   tbill,
 }: {
   rows: UnifiedMarket[];
+  /** Oldest input behind the USD sums, already formatted, and whether it is past its refresh age. */
+  suppliedAsOf: { label: string; stale: boolean } | null;
   /** asOf: the quote day, already formatted. */
   tbill: { apy: number; asOf: string } | null;
 }) {
@@ -127,7 +130,12 @@ export function MarketOverview({
           {tbill
             ? `Dashed line: 3M T-bill ${pct(tbill.apy)}, U.S. Treasury, as of ${tbill.asOf}. Drawn on the USD row only.`
             : 'No T-bill rate stored yet.'}{' '}
-          Markets under {usd(10_000)} supplied are left out.
+          Markets under {usd(10_000)} supplied are left out.{' '}
+          {suppliedAsOf ? (
+            <span className={suppliedAsOf.stale ? 'text-stale' : undefined}>
+              USD supplied as of {suppliedAsOf.label}, its oldest input.
+            </span>
+          ) : null}
         </p>
       </Card>
 

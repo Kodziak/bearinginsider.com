@@ -7,8 +7,9 @@ import { getDb } from './db';
 import type { TermsBySlug } from './filters';
 
 /**
- * Midas products with an instant redemption fee on record (SetInstantFee on the redemption vault),
- * limited to products whose history is fully indexed, like the vault page. One indexed query.
+ * Midas products that redeem instantly: an instant fee was set on the redemption vault
+ * (SetInstantFee), or an instant redemption went through it (a fee set at deployment emits no
+ * event). Limited to products whose history is fully indexed, like the vault page.
  */
 async function midasInstant(u: Universe): Promise<Set<string>> {
   const vaultsOf = new Map<string, string[]>();
@@ -25,7 +26,10 @@ async function midasInstant(u: Universe): Promise<Set<string>> {
   const all = [...vaultsOf.values()].flat().filter((a) => /^0x[0-9a-f]+$/.test(a));
   if (all.length === 0) return new Set();
   const found = (await getDb().execute(
-    sql`select distinct address from raw_logs where event = 'SetInstantFee' and address in ${sql.raw(`(${all.map((a) => `'${a}'`).join(',')})`)}`,
+    sql`select a.address from (values ${sql.raw(all.map((a) => `('${a}')`).join(','))}) as a(address)
+      where exists (
+        select 1 from raw_logs l where l.address = a.address
+          and l.event in ('SetInstantFee', 'RedeemInstant', 'RedeemInstantWithCustomRecipient'))`,
   )) as unknown as { address: string }[];
   const have = new Set(found.map((r) => r.address.toLowerCase()));
   return new Set(

@@ -1,7 +1,9 @@
 import { INK_CHAIN_ID } from '@bearing/core';
 import type { Universe, VaultSummary } from './data';
 import { TVL_FLOOR_USD, countedTvl } from './data';
+import { oldest } from './as-of';
 import { CATEGORY_LABEL, chainLabel } from './format';
+import { houseApyOf } from './house-apy';
 import { CATEGORY_COLOR, CHAIN_COLOR, OTHER_COLOR, PROVIDER_COLOR, SERIES_COLORS } from './palette';
 import { PROVIDERS } from './providers';
 import { rankable } from './rankable';
@@ -21,6 +23,10 @@ export interface Group {
   medianApy: number | null;
   /** Products behind `medianApy`: above the floor, with a rankable net APY. */
   apyCount?: number;
+  /** Median house APY (house-apy.ts) of the group's products above the floor. What the UI shows. */
+  houseMedianApy?: number | null;
+  /** Products behind `houseMedianApy`. */
+  houseApyCount?: number;
   logoKind: 'curator' | 'provider' | 'chain' | 'none';
   logoKey: string;
   /** USD supplied to the Tydro lending market counted in `tvl` (it is not a product). */
@@ -55,6 +61,15 @@ export interface Totals {
   /** Net APY weighted by TVL over the same products as the median. */
   weightedApy: number | null;
   apyCount: number;
+  /**
+   * The same three over the house APY (house-apy.ts), the figures the Overview shows. medianApy,
+   * weightedApy and apyCount stay on the provider-reported netApy for the public API.
+   */
+  houseMedianApy: number | null;
+  houseWeightedApy: number | null;
+  houseApyCount: number;
+  /** Oldest end reading behind the house median (ISO), null when there is none. */
+  houseAsOf: string | null;
   /** Measured products at or above the floor; apyCount of them report a net APY. */
   aboveFloor: number;
   curators: number;
@@ -68,6 +83,8 @@ export function totals(u: Universe): Totals {
   const apys = ranked.map((v) => v.netApy).filter((a): a is number => a !== null);
   const withApy = ranked.filter((v) => v.netApy !== null);
   const weight = withApy.reduce((a, v) => a + v.tvlUsd, 0);
+  const withHouse = ranked.filter((v) => houseApyOf(v) !== null);
+  const houseWeight = withHouse.reduce((a, v) => a + v.tvlUsd, 0);
   return {
     // Shares one listed vault holds of another (nALPHA in nOPAL) are counted once: countedTvl.
     tvl: measured.reduce((a, v) => a + countedTvl(v)!, 0),
@@ -83,6 +100,13 @@ export function totals(u: Universe): Totals {
     medianApy: median(apys),
     weightedApy: weight > 0 ? withApy.reduce((a, v) => a + v.tvlUsd * v.netApy!, 0) / weight : null,
     apyCount: apys.length,
+    houseMedianApy: median(withHouse.map(houseApyOf)),
+    houseWeightedApy:
+      houseWeight > 0
+        ? withHouse.reduce((a, v) => a + v.tvlUsd * houseApyOf(v)!, 0) / houseWeight
+        : null,
+    houseApyCount: withHouse.length,
+    houseAsOf: oldest(...withHouse.map((v) => v.houseApy!.toT)),
     aboveFloor: ranked.length,
     curators: new Set(u.vaults.map((v) => v.curator).filter(Boolean)).size,
     chains: [...new Set(u.vaults.flatMap((v) => v.chains))].toSorted((a, b) => a - b),
@@ -115,6 +139,12 @@ function build(
       apyCount: vs.filter(
         (v) => (v.tvlUsd ?? 0) >= TVL_FLOOR_USD && rankable(v) && v.netApy !== null,
       ).length,
+      houseMedianApy: median(
+        vs.filter((v) => (v.tvlUsd ?? 0) >= TVL_FLOOR_USD && rankable(v)).map(houseApyOf),
+      ),
+      houseApyCount: vs.filter(
+        (v) => (v.tvlUsd ?? 0) >= TVL_FLOOR_USD && rankable(v) && houseApyOf(v) !== null,
+      ).length,
     }))
     .toSorted((a, b) => b.tvl - a.tvl || b.products - a.products);
 }
@@ -126,7 +156,7 @@ function build(
  * no Tydro row: nobody curates the market.
  */
 export function groupsBy(u: Universe, dim: Dimension, opts: { lending?: boolean } = {}): Group[] {
-  const groups = productGroupsBy(u, dim);
+  const groups = productGroupsBy(u.vaults, dim);
   const tydro = trackedTvl(u).tydro;
   if (opts.lending === false || dim === 'curators' || tydro <= 0) return groups;
   const ink = dim === 'chains' ? groups.find((g) => g.key === String(INK_CHAIN_ID)) : undefined;
@@ -159,9 +189,16 @@ export function groupsBy(u: Universe, dim: Dimension, opts: { lending?: boolean 
   return groups.toSorted((a, b) => b.tvl - a.tvl || b.products - a.products);
 }
 
+/**
+ * Groups of listed products only (listedOf), the population of the Overview header. Rows then add
+ * up to the listed count; products under the floor are reported beside them (see breakdown).
+ */
+export function listedGroupsBy(u: Universe, dim: Dimension): Group[] {
+  return productGroupsBy(listedOf(u), dim);
+}
+
 /** Product groups only. Midas rows without a curator are grouped under Midas. */
-function productGroupsBy(u: Universe, dim: Dimension): Group[] {
-  const vs = u.vaults;
+function productGroupsBy(vs: VaultSummary[], dim: Dimension): Group[] {
   if (dim === 'categories')
     return build(
       vs,
@@ -257,6 +294,105 @@ export function slices(groups: Group[], max = 6): Slice[] {
   return out;
 }
 
+/**
+ * The Overview's breakdown by provider, chain or category, built so its rows add up to the header:
+ * `groups` hold the listed products (listedOf: unknown TVL, or measured TVL at or above the floor),
+ * and `floor` the measured products under it, so groups plus floor give every tracked product and
+ * the whole vault TVL (totals().tvl). The Tydro lending market is not a product and is never a row.
+ */
+export interface Breakdown {
+  groups: Group[];
+  /** Measured products under the $100K floor: not listed, but in vault TVL. */
+  floor: { products: number; tvl: number };
+  /** Listed products, and of them the ones with no measured TVL. */
+  listed: number;
+  unmeasured: number;
+  /** Every tracked product and the vault TVL: groups plus floor. */
+  products: number;
+  tvl: number;
+}
+
+export function breakdown(u: Universe, dim: Exclude<Dimension, 'curators'>): Breakdown {
+  const listed = listedOf(u);
+  const under = u.vaults.filter((v) => v.tvlUsd !== null && v.tvlUsd < TVL_FLOOR_USD);
+  const groups = productGroupsBy(listed, dim);
+  const floorTvl = under.reduce((a, v) => a + countedTvl(v)!, 0);
+  return {
+    groups,
+    floor: { products: under.length, tvl: floorTvl },
+    listed: listed.length,
+    unmeasured: listed.filter((v) => v.tvlUsd === null).length,
+    products: listed.length + under.length,
+    tvl: groups.reduce((a, g) => a + g.tvl, 0) + floorTvl,
+  };
+}
+
+/** A breakdown row on the Overview: a group, the rollup of the smallest groups, or the floor. */
+export interface Part {
+  key: string;
+  label: string;
+  color: string;
+  tvl: number;
+  /** Of the whole vault TVL. */
+  share: number;
+  products: number;
+  /** Products in the row with no measured TVL. */
+  unmeasured: number;
+  /** For the rollup row: the groups it holds. */
+  holds?: string[];
+}
+
+/** Rollup key; 'other' is a real category. */
+export const REST_KEY = '__rest';
+export const FLOOR_KEY = '__floor';
+
+/**
+ * The rows the composition card draws: the `max - 1` largest groups, the rest rolled into one row
+ * that names what it holds, then the products under the floor. TVL and products add up to the
+ * breakdown's totals, so to the header.
+ */
+export function breakdownParts(b: Breakdown, max = 6): Part[] {
+  const sorted = b.groups.toSorted((a, c) => c.tvl - a.tvl || c.products - a.products);
+  const head = sorted.length > max ? sorted.slice(0, max - 1) : sorted;
+  const rest = sorted.slice(head.length);
+  const part = (g: Group): Part => ({
+    key: g.key,
+    label: g.label,
+    color: g.color,
+    tvl: g.tvl,
+    share: b.tvl ? g.tvl / b.tvl : 0,
+    products: g.products,
+    unmeasured: g.unmeasured,
+  });
+  const out = head.map(part);
+  if (rest.length) {
+    const tvl = rest.reduce((a, g) => a + g.tvl, 0);
+    out.push({
+      key: REST_KEY,
+      label: `${rest.length} smaller`,
+      color: OTHER_COLOR,
+      tvl,
+      share: b.tvl ? tvl / b.tvl : 0,
+      products: rest.reduce((a, g) => a + g.products, 0),
+      unmeasured: rest.reduce((a, g) => a + g.unmeasured, 0),
+      holds: rest.map((g) => g.label),
+    });
+  }
+  if (b.floor.products)
+    out.push({
+      key: FLOOR_KEY,
+      label: `Under ${usdShort(TVL_FLOOR_USD)}, not listed`,
+      color: OTHER_COLOR,
+      tvl: b.floor.tvl,
+      share: b.tvl ? b.floor.tvl / b.tvl : 0,
+      products: b.floor.products,
+      unmeasured: 0,
+    });
+  return out;
+}
+
+const usdShort = (v: number) => `$${v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`}`;
+
 export interface Dot {
   slug: string;
   name: string;
@@ -265,7 +401,7 @@ export interface Dot {
   apy: number;
 }
 
-/** Products with measured TVL above the floor and a net APY. */
+/** Products with measured TVL above the floor and a house APY (house-apy.ts). */
 export function scatterDots(u: Universe): {
   dots: Dot[];
   missingApy: number;
@@ -274,13 +410,13 @@ export function scatterDots(u: Universe): {
 } {
   const above = u.vaults.filter(isMeasured).filter((v) => v.tvlUsd >= TVL_FLOOR_USD && rankable(v));
   const dots = above
-    .filter((v) => v.netApy !== null)
+    .filter((v) => houseApyOf(v) !== null)
     .map((v) => ({
       slug: v.slug,
       name: v.name,
       category: v.category,
       tvl: v.tvlUsd,
-      apy: v.netApy!,
+      apy: houseApyOf(v)!,
     }));
   return {
     dots,
@@ -530,71 +666,105 @@ export function trackedTvl(u: Universe): { total: number; products: number; tydr
 export interface CategoryStat {
   key: string;
   label: string;
-  /** Median net APY (ratio) of the category's products above the TVL floor that report one. */
+  /** Median house APY (ratio, house-apy.ts) of the category's products above the TVL floor that have one. */
   median: number;
   /** Products behind the median. */
   count: number;
   /** Measured TVL of the category's products above the floor. */
   tvl: number;
-  /** Lowest and highest net APY behind the median (ratios). */
+  /** Lowest and highest house APY behind the median (ratios). */
   min: number;
   max: number;
-  /** The product with the highest net APY. */
+  /** The product with the highest house APY. */
   top: { slug: string; name: string };
+  /** Ranked products above the floor in the category, with or without a house APY. */
+  products: number;
+}
+
+/** A category the medians leave out, and why. */
+export interface SkippedCategory {
+  key: string;
+  label: string;
+  /** Products with a house APY. */
+  count: number;
+  /** Ranked products above the floor in the category. */
+  products: number;
+  tvl: number;
+  /** 'mixed': Other mixes kinds of yield; 'few': fewer than MIN_CATEGORY_PRODUCTS with a house APY. */
+  reason: 'mixed' | 'few';
 }
 
 /** Fewest products with an APY a category needs before its median is drawn. */
 export const MIN_CATEGORY_PRODUCTS = 3;
 
 /**
- * Median net APY per category, with the same filters as the Overview "median net APY": measured TVL
- * at or above the floor and a net APY. Categories with fewer than MIN_CATEGORY_PRODUCTS such
- * products come back in `skipped` instead. Ordered by median, lowest first.
+ * Median house APY per category, with the same filters as the Overview median: measured TVL at or
+ * above the floor, rankable, and a house APY. Other (a mixed bucket) and categories with fewer than
+ * MIN_CATEGORY_PRODUCTS such products come back in `skipped` with the reason, never dropped
+ * silently. Ordered by median, lowest first.
  */
 /** Short names where the full category label won't fit beside a pin. */
 const SCALE_LABEL: Record<string, string> = { basis: 'Basis' };
 
 export function categoryStats(u: Universe): {
   stats: CategoryStat[];
-  skipped: { label: string; count: number }[];
+  skipped: SkippedCategory[];
   /** Products behind all the medians together. */
   products: number;
+  /** Ranked products above the floor with a house APY, drawn or not: products plus the skipped counts. */
+  withApy: number;
+  /** Ranked products above the floor, with or without a house APY. */
+  aboveFloor: number;
 } {
   const above = u.vaults.filter(isMeasured).filter((v) => v.tvlUsd >= TVL_FLOOR_USD && rankable(v));
   const by = new Map<string, typeof above>();
   for (const v of above) by.set(v.category, [...(by.get(v.category) ?? []), v]);
   const stats: CategoryStat[] = [];
-  const skipped: { label: string; count: number }[] = [];
+  const skipped: SkippedCategory[] = [];
   for (const [key, vs] of by) {
-    const apys = vs.map((v) => v.netApy).filter((a): a is number => a !== null);
+    const apys = vs.map(houseApyOf).filter((a): a is number => a !== null);
     const label = SCALE_LABEL[key] ?? CATEGORY_LABEL[key] ?? key;
+    const tvl = vs.reduce((a, v) => a + countedTvl(v)!, 0);
     // "Other" is a mixed bucket: its median describes no kind of yield, so it is not drawn.
     if (key === 'other' || apys.length < MIN_CATEGORY_PRODUCTS) {
-      if (apys.length)
-        skipped.push({ label: key === 'other' ? 'Other, mixed' : label, count: apys.length });
+      skipped.push({
+        key,
+        // The landing prints `label (count)`: Other keeps the word that says why.
+        label: key === 'other' ? 'Other, mixed' : label,
+        count: apys.length,
+        products: vs.length,
+        tvl,
+        reason: key === 'other' ? 'mixed' : 'few',
+      });
       continue;
     }
-    const withApy = vs.filter((v) => v.netApy !== null).toSorted((a, b) => b.netApy! - a.netApy!);
+    const withApy = vs
+      .filter((v) => houseApyOf(v) !== null)
+      .toSorted((a, b) => houseApyOf(b)! - houseApyOf(a)!);
     stats.push({
       key,
       label,
       median: median(apys)!,
       count: apys.length,
-      tvl: vs.reduce((a, v) => a + countedTvl(v)!, 0),
+      tvl,
       min: Math.min(...apys),
       max: Math.max(...apys),
       top: { slug: withApy[0]!.slug, name: withApy[0]!.name },
+      products: vs.length,
     });
   }
+  const products = stats.reduce((a, s) => a + s.count, 0);
   return {
     stats: stats.toSorted((a, b) => a.median - b.median),
-    skipped,
-    products: stats.reduce((a, s) => a + s.count, 0),
+    skipped: skipped.toSorted((a, b) => b.tvl - a.tvl),
+    products,
+    withApy: products + skipped.reduce((a, s) => a + s.count, 0),
+    aboveFloor: above.length,
   };
 }
 
 /**
- * Landing factsheet product: the largest-TVL product above the floor whose net APY is above the
+ * Landing factsheet product: the largest-TVL product above the floor whose house APY is above the
  * T-bill and that has a full 30-day share-price series. Null when none qualifies.
  */
 export function featuredProduct(u: Universe, tbillApy: number): VaultSummary | null {
@@ -605,8 +775,8 @@ export function featuredProduct(u: Universe, tbillApy: number): VaultSummary | n
         (v) =>
           v.tvlUsd >= TVL_FLOOR_USD &&
           rankable(v) &&
-          v.netApy !== null &&
-          v.netApy > tbillApy &&
+          houseApyOf(v) !== null &&
+          houseApyOf(v)! > tbillApy &&
           v.spark.length >= 25,
       )
       .toSorted((a, b) => b.tvlUsd - a.tvlUsd)[0] ?? null
@@ -627,8 +797,8 @@ export function featuredDeck(u: Universe, tbillApy: number, limit = 5): VaultSum
       (v) =>
         v.tvlUsd >= TVL_FLOOR_USD &&
         rankable(v) &&
-        v.netApy !== null &&
-        v.netApy > tbillApy &&
+        houseApyOf(v) !== null &&
+        houseApyOf(v)! > tbillApy &&
         v.category !== 'other' &&
         v.spark.length >= 7,
     )
@@ -643,7 +813,7 @@ export function featuredDeck(u: Universe, tbillApy: number, limit = 5): VaultSum
 
 export type TopKind = 'largest' | 'apy' | 'inflows';
 
-/** Top listed products by TVL, net APY or 30-day net flows (positive flows only). */
+/** Top listed products by TVL, house APY (house-apy.ts) or 30-day net flows (positive flows only). */
 export function topProducts(u: Universe, kind: TopKind, limit = 6): VaultSummary[] {
   const listed = u.vaults
     .filter(isMeasured)
@@ -651,8 +821,8 @@ export function topProducts(u: Universe, kind: TopKind, limit = 6): VaultSummary
   if (kind === 'largest') return listed.toSorted((a, b) => b.tvlUsd - a.tvlUsd).slice(0, limit);
   if (kind === 'apy')
     return listed
-      .filter((v) => v.netApy !== null)
-      .toSorted((a, b) => b.netApy! - a.netApy!)
+      .filter((v) => houseApyOf(v) !== null)
+      .toSorted((a, b) => houseApyOf(b)! - houseApyOf(a)!)
       .slice(0, limit);
   return listed
     .filter((v) => (v.netFlows30dUsd ?? 0) > 0)
@@ -711,8 +881,10 @@ export function yieldDrivers(v: VaultSummary): string[] {
   if (y?.incentivesTracked && v.netApy) {
     const inc = y.incentives.filter((i) => i.inTotal).reduce((a, i) => a + (i.apy ?? 0), 0);
     if (inc > 0) {
-      const share = inc / v.netApy;
-      out.push(share >= 0.5 ? 'Mostly incentives' : `${Math.round(share * 100)}% from incentives`);
+      // Share of the whole yield: net APY is the base alone at most sources.
+      const share = inc / (y.total && y.total > 0 ? y.total : v.netApy);
+      if (share >= 0.5) out.push('Mostly incentives');
+      else if (share >= 0.005) out.push(`${Math.round(share * 100)}% from incentives`);
     }
   }
   const kind = DRIVER_LABEL[v.category];

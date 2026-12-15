@@ -20,7 +20,8 @@ import { getTbill } from '@/lib/benchmarks';
 import { applyFilters, filtersHref, pickFilters, type VaultFilters } from '@/lib/filters';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 import { getTerms } from '@/lib/terms';
-import { pct, signed, usd } from '@/lib/format';
+import { asOfLabel, isStale, oldest } from '@/lib/as-of';
+import { CATEGORY_LABEL, pct, PROVIDER_NAME, signed, usd } from '@/lib/format';
 import { TVL_FLOOR_USD } from '@/lib/floor';
 import { tableRow } from '@/lib/table-rows';
 
@@ -116,7 +117,23 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
       ];
     }),
   );
-  const cats = categoryStats(u).stats.toSorted((a, b) => b.tvl - a.tvl);
+  // Every category with listed products gets a chip; one without a median shows none.
+  const scale = categoryStats(u);
+  const cats: Cat[] = [
+    ...scale.stats,
+    ...scale.skipped.map((c) => ({ ...c, label: CATEGORY_LABEL[c.key] ?? c.label, median: null })),
+  ].toSorted((a, b) => b.tvl - a.tvl);
+  // The as-of under the table is the oldest read behind the rows shown, never the page time.
+  const oldestRow = vaults
+    .filter((v) => v.asOf)
+    .toSorted((a, b) => Date.parse(a.asOf!) - Date.parse(b.asOf!))[0];
+  const tableAsOf = oldest(...vaults.map((v) => v.asOf));
+  const priceLag =
+    oldestRow?.morpho && oldestRow.asOf !== oldest(oldestRow.morpho.onchainAt ?? null)
+      ? 'Morpho’s asset USD prices'
+      : oldestRow
+        ? `${PROVIDER_NAME[oldestRow.provider] ?? oldestRow.provider} data`
+        : null;
   const floorOn = !params.all && !params.minTvl;
   // Products the floor hides, given the other active filters.
   const hiddenByFloor = floorOn
@@ -283,9 +300,15 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
       </Card>
       <AsOf
         source="provider APIs and on-chain reads (see each product for its own)"
-        at={u.updatedAt}
+        at={tableAsOf ?? u.updatedAt}
         className="px-1"
       >
+        {tableAsOf && priceLag ? (
+          <span className={isStale(tableAsOf, u.now, STALE_MS) ? 'text-stale' : undefined}>
+            That is the oldest input behind the rows shown, {priceLag} of {asOfLabel(tableAsOf)}
+            {isStale(tableAsOf, u.now, STALE_MS) ? ', not refreshed since' : ''}.{' '}
+          </span>
+        ) : null}
         {vaults.length} of {u.vaults.length} tracked products are shown
         {floorOn ? `; ${hiddenByFloor} under ${usd(TVL_FLOOR_USD)} TVL are hidden` : ''}. Products
         on several chains share one row, so the table counts fewer rows than products. The CSV
@@ -314,12 +337,26 @@ function Chip({ href, label, remove }: { href: string; label: string; remove: st
   );
 }
 
+/** Past this age the table's as-of shows in the stale tone. */
+const STALE_MS = 24 * 3_600_000;
+
+/** A category chip: its median house APY, or null when the category has no median. */
+type Cat = {
+  key: string;
+  label: string;
+  median: number | null;
+  count: number;
+  tvl: number;
+  min?: number;
+  max?: number;
+};
+
 /** An APY move this large over 7 days gets a pill in the row (ratio points). */
 const ROW_MOVE_MIN = 0.02;
 
 /** One-click views: the query keys each sets on the current list. */
 const QUICK: { label: string; set: Record<string, string> }[] = [
-  { label: 'Highest net APY', set: { sort: 'apy', dir: 'desc' } },
+  { label: 'Highest 30-day APY', set: { sort: 'apy', dir: 'desc' } },
   { label: 'Above the T-bill', set: { tbill: 'above' } },
   { label: 'Instant exit', set: { exit: 'instant' } },
   { label: 'USD products', set: { denom: 'USD' } },
@@ -336,7 +373,7 @@ function QuickViews({
   tbillApy,
 }: {
   params: VaultFilters;
-  cats: ReturnType<typeof categoryStats>['stats'];
+  cats: Cat[];
   tbillApy: number | null;
 }) {
   const chip =
@@ -369,7 +406,11 @@ function QuickViews({
                     : filtersHref('/vaults', params, { category: c.key })
                 }
                 aria-current={on ? 'true' : undefined}
-                title={`Median net APY of ${c.count} products above $100K TVL, range ${pct(c.min)} to ${pct(c.max)}`}
+                title={
+                  c.median === null
+                    ? `${c.count} products above $100K TVL with a 30-day APY, too few for a median, or a mixed category`
+                    : `Median 30-day APY of ${c.count} products above $100K TVL, range ${pct(c.min)} to ${pct(c.max)}`
+                }
                 className={`${chip} ${on ? 'border-ink bg-tile text-ink' : 'border-transparent bg-tile text-muted hover:text-ink'}`}
               >
                 <span
@@ -378,7 +419,9 @@ function QuickViews({
                   style={{ background: CATEGORY_COLOR[c.key] ?? OTHER_COLOR }}
                 />
                 {c.label}
-                <span className="font-mono text-ink tabular-nums">{pct(c.median)}</span>
+                {c.median === null ? null : (
+                  <span className="font-mono text-ink tabular-nums">{pct(c.median)}</span>
+                )}
                 {on ? <X size={13} aria-hidden /> : null}
               </Link>
             );

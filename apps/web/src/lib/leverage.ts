@@ -5,10 +5,13 @@ import { MARKET_FLOOR_USD } from '@/components/markets/format';
 import { aaveEModePairs, getAave, getReserveHistory, type AaveReserveRow } from './aave';
 import { denominationOfAsset, getUniverse, type Denomination, type VaultSummary } from './data';
 import { CATEGORY_LABEL, pct } from './format';
+import { statedApy } from './house-apy';
 import { productLogo, tokenLogo } from './logos';
 import { getMorpho, type MorphoMarket, type MorphoData } from './morpho';
 import { memoized } from './request-memo';
 import { getVaultDetail, type VaultDetail } from './vault';
+import { oldest } from './as-of';
+import { midasNoApy } from './vault-position';
 
 export { MARKET_FLOOR_USD };
 
@@ -37,6 +40,8 @@ export interface LeverageRow {
   collateralApy: { headline: number | null; d7: number | null; d30: number | null };
   /** What the headline figure is, for the tooltip. */
   headlineWindow: string;
+  /** Why the product has no headline APY, in a few words; null when it has one. */
+  collateralApyMissing: string | null;
   /** Spot borrow APY, today's rate. */
   borrowApy: number;
   /** Average borrow APY over stored history, where the venue has any. Null means spot only. */
@@ -55,6 +60,8 @@ export interface LeverageRow {
   historyDays: number | null;
   /** ISO time of the snapshot the market numbers come from. */
   asOf: string;
+  /** ISO time the USD amounts (available, supplied) are as old as: the state or the loan price. */
+  usdAsOf: string;
   source: string;
 }
 
@@ -103,6 +110,8 @@ export interface LeverageData {
   /** One entry per left-out pairing; its length equals hidden.untracked. */
   untracked: UntrackedCollateral[];
   morphoAsOf: string | null;
+  /** Oldest loan-token USD price behind Morpho USD amounts, on on-chain rows; null on API rows. */
+  morphoPricesAt: string | null;
   /** Date of the Morpho hourly history behind the 7-day borrow averages. */
   morphoHistoryAt: string | null;
   tydroAsOf: string | null;
@@ -125,7 +134,7 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
   'nest-api': 'realised 30d APY from the daily share price in the Nest API',
 };
 
-/** Product behind a token address, across the registry, Avant on Ink and Morpho vault shares. */
+/** Product behind a token address: the registry, Avant on Ink, Morpho vault and Nest shares. */
 function productIndex(vaults: VaultSummary[]) {
   const bySlug = new Map(vaults.map((v) => [v.slug, v]));
   const map = new Map<string, VaultSummary>();
@@ -143,6 +152,8 @@ function productIndex(vaults: VaultSummary[]) {
   for (const v of vaults) {
     if (v.earn) map.set(`${v.chains[0]}:${v.earn.address.toLowerCase()}`, v);
     if (v.morpho) map.set(`${v.morpho.chainId}:${v.morpho.address.toLowerCase()}`, v);
+    // Nest share tokens have one address on every chain Nest names.
+    if (v.nest) for (const c of v.nest.chains) map.set(`${c}:${v.nest.address.toLowerCase()}`, v);
   }
   return (chainId: number, address: string) =>
     map.get(`${chainId}:${address.toLowerCase()}`) ?? null;
@@ -210,6 +221,7 @@ interface Candidate {
   totalSuppliedUsd: number | null;
   utilization: number | null;
   asOf: string;
+  usdAsOf?: string;
   source: string;
 }
 
@@ -265,7 +277,6 @@ async function reserveBorrowAvg(chainId: number, asset: string): Promise<BorrowA
 
 function morphoCandidates(morpho: MorphoData, { productAt, hidden, untracked }: Ctx): Candidate[] {
   const out: Candidate[] = [];
-  const asOf = morpho.snapshotAt;
   for (const m of morpho.markets) {
     const product = m.collateral.product ?? productAt(m.chainId, m.collateral.address);
     if (!product) {
@@ -315,7 +326,9 @@ function morphoCandidates(morpho: MorphoData, { productAt, hidden, untracked }: 
       availableUsd: m.liquidityUsd,
       totalSuppliedUsd: m.supplyUsd,
       utilization: m.utilization,
-      asOf,
+      asOf: morpho.snapshotAt,
+      // The USD amounts are as old as the loan token's price when that is older than the state.
+      usdAsOf: oldest(morpho.snapshotAt, m.usdAt) ?? morpho.snapshotAt,
       source: morpho.apiAt
         ? 'Morpho Blue market state, read on-chain'
         : 'Morpho Read API market state',
@@ -584,10 +597,13 @@ async function loadLeverageData(): Promise<LeverageData> {
       },
       loan: { symbol: f.loanSymbol, logo: tokenLogo(f.chainId, f.loanAddress) },
       exit: exitTerms(f.product, details.get(f.product.slug) ?? null),
-      collateralApy: { headline: f.product.netApy, d7: h.d7, d30: h.d30 },
-      headlineWindow: f.product.apySource
-        ? HEADLINE_WINDOW[f.product.apySource]
-        : 'no net APY for this product yet',
+      collateralApy: { headline: statedApy(f.product), d7: h.d7, d30: h.d30 },
+      headlineWindow: f.product.houseApy
+        ? 'realised 30-day change of the share price or NAV, annualised, after fees, no rewards'
+        : f.product.apySource
+          ? HEADLINE_WINDOW[f.product.apySource]
+          : 'no net APY for this product yet',
+      collateralApyMissing: statedApy(f.product) === null ? midasNoApy(f.product) : null,
       borrowApy: f.borrowApy,
       borrowAvg: f.borrowAvg,
       eMode: f.eMode,
@@ -599,6 +615,7 @@ async function loadLeverageData(): Promise<LeverageData> {
       drawdown: h.drawdown,
       historyDays: h.days,
       asOf: f.asOf,
+      usdAsOf: f.usdAsOf ?? f.asOf,
       source: f.source,
     };
   });
@@ -608,6 +625,7 @@ async function loadLeverageData(): Promise<LeverageData> {
     hidden,
     untracked: ctx.untracked,
     morphoAsOf: morpho?.snapshotAt ?? null,
+    morphoPricesAt: morpho?.apiAt ?? null,
     morphoHistoryAt: morpho?.history?.at ?? null,
     tydroAsOf: aave?.snapshotAt ?? null,
     tydroBlock: aave?.market.blockNumber ?? null,

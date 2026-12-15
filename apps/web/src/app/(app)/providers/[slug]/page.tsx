@@ -42,7 +42,7 @@ export async function generateMetadata({
 const METRIC_OF: Record<string, MetricId | undefined> = {
   'Tracked TVL': 'tracked-tvl',
   Products: 'listed-products',
-  'Median net APY': 'median-net-apy',
+  'Median 30-day APY': 'median-net-apy',
 };
 
 export default function ProviderPage({ params }: PageProps<'/providers/[slug]'>) {
@@ -128,27 +128,11 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                     : 'Above the $100K TVL floor',
                 ],
                 [
-                  'Median net APY',
-                  pct(s.medianApy),
-                  slug === 'midas'
-                    ? 'Annualised 30d NAV change'
-                    : slug === 'morpho'
-                      ? 'Realized 30d, after fees, no rewards'
-                      : slug === 'avant'
-                        ? 'On-chain 7d share price, not a total'
-                        : slug === 'atoma'
-                          ? 'On-chain 30d share price, after fees'
-                          : slug === 'lagoon'
-                            ? 'Lagoon 30d performance, compounded'
-                            : slug === 'euler'
-                              ? 'Current supply rate, no rewards'
-                              : slug === 'kamino'
-                                ? 'Realized 30d, after fees, no rewards'
-                                : slug === 'upshift'
-                                  ? 'Upshift realised APY, 7 or 30 days, no rewards'
-                                  : slug === 'nest'
-                                    ? 'Realized 30d share price on Plume, after fees'
-                                    : 'Net APY as reported',
+                  'Median 30-day APY',
+                  pct(s.houseMedianApy),
+                  s.houseApyCount > 0
+                    ? `Realised, after fees, no rewards. ${s.houseApyCount} of ${s.listed} products have one`
+                    : 'No product has a comparable 30-day figure; each row shows what its source reports',
                 ],
                 slug === 'midas' ||
                 slug === 'avant' ||

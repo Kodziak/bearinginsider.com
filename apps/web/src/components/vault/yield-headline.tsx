@@ -1,8 +1,10 @@
 import { APY_WINDOW_GAP, ApyInfo, apyWindowGap } from '@/components/apy-windows';
-import type { VaultSummary, VaultYield } from '@/lib/data';
-import { date, pct } from '@/lib/format';
-import type { Position } from '@/lib/vault-position';
+import type { VaultSummary } from '@/lib/data';
+import { date, num, pct } from '@/lib/format';
+import { onHeadline, type Position } from '@/lib/vault-position';
 import { pp } from '@/lib/yield-sources';
+import type { FigureSource } from './figure-source';
+import { AsOf } from './source-line';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -14,19 +16,34 @@ export function YieldHeadline({
   v,
   pos,
   tbillApy,
-  y,
   source,
+  now,
+  reported = null,
 }: {
   v: VaultSummary;
   pos: Position;
   tbillApy: number | null;
-  y: VaultYield | null;
-  source: { label: string; asOf: string | number | null };
+  source: FigureSource;
+  /** Time of the read the page renders (universe), for the stale badge. */
+  now: number;
+  /** The provider's own net APY where it differs from the house headline, stated once. */
+  reported?: { provider: string; apy: number } | null;
 }) {
   const w = v.apyWindows;
   const shorter = w && w.d30 !== null ? w : null;
   const gap = apyWindowGap(v);
   const wide = gap !== null && Math.abs(gap) >= APY_WINDOW_GAP;
+  // The observations the headline window actually spans, when we computed it ourselves: a "30d"
+  // figure can run over 31 or 32 days when the feed did not update on the exact day.
+  const house = v.houseApy ?? null;
+  const span =
+    pos.headline === null
+      ? null
+      : house && pos.headline === house.apy
+        ? { actualDays: house.days, fromT: house.fromT, toT: house.toT }
+        : pos.headline === w?.d30
+          ? (w?.spans?.d30 ?? null)
+          : null;
   const medianGap = pos.headline !== null && pos.median !== null ? pos.headline - pos.median : null;
 
   const facts: { label: string; value: string; tone?: 'up' | 'stale' }[] = [];
@@ -42,14 +59,14 @@ export function YieldHeadline({
     });
   if (medianGap !== null && pos.median !== null)
     facts.push({ label: `vs median peer, ${pct(pos.median)}`, value: pp(medianGap) });
+  if (reported)
+    facts.push({ label: `Net APY, as reported by ${reported.provider}`, value: pct(reported.apy) });
 
+  // Counted incentives sit on top of the headline, so "with them" adds them to the same number.
+  const on = onHeadline(v);
   const incentives =
-    y &&
-    y.incentivesTracked &&
-    y.base !== null &&
-    y.total !== null &&
-    Math.abs(y.total - y.base) > 0.00005
-      ? { add: y.total - y.base, total: y.total }
+    on && on.base !== null && on.total !== null && on.total - on.base > 0.00005
+      ? { add: on.total - on.base, total: on.total }
       : null;
 
   return (
@@ -60,6 +77,12 @@ export function YieldHeadline({
       </div>
       <p className="mt-2 text-[15px] text-muted">
         {pos.headline === null ? pos.sentence : capitalise(pos.window)}
+        {span ? (
+          <span className="block text-[13px] text-faint">
+            Measured over {num(span.actualDays, 1)} days, {date(span.fromT)} – {date(span.toT)},
+            between the two readings used.
+          </span>
+        ) : null}
       </p>
 
       {pos.headline !== null && facts.length ? (
@@ -92,8 +115,19 @@ export function YieldHeadline({
         </p>
       ) : null}
       <p className="mt-3 text-[12px] text-faint">
-        Source: {source.label}, as of {source.asOf === null ? 'unknown' : date(source.asOf)}.{' '}
-        <ApyInfo v={v} align="start" />
+        Source: {source.label}, <AsOf source={source} now={now} />.{' '}
+        <ApyInfo
+          v={v}
+          align="start"
+          lines={
+            reported && span
+              ? [
+                  `The realised change of the share price over ${num(span.actualDays, 1)} days, ${date(span.fromT)} – ${date(span.toT)}, compounded to a year. Fees taken in the share price are in it; rewards are not.`,
+                  `We use the last on-chain share-price reading of each day. ${reported.provider}’s own figure, ${pct(reported.apy)}, is stated beside it as reported, not used here.`,
+                ]
+              : undefined
+          }
+        />
       </p>
     </div>
   );
