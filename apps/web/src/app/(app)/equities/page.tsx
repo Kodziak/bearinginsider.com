@@ -7,6 +7,9 @@ import { BUTTON_SECONDARY, PageHeader } from '@/components/page-header';
 import { TableCardSkeleton } from '@/components/skeletons/parts';
 import { Card } from '@/components/ui';
 import { getEquities, getEquityGroups } from '@/lib/equities';
+import { getPriceIndex } from '@/lib/equity-prices';
+import { getDefiIndex } from '@/lib/equity-usage';
+import { DEX_RULE } from '@bearing/core';
 import {
   EQUITY_ISSUERS,
   countStocksWithSupply,
@@ -79,7 +82,12 @@ export default function EquitiesPage() {
 }
 
 async function Body() {
-  const [d, g] = await Promise.all([getEquities(), getEquityGroups()]);
+  const [d, g, prices, defi] = await Promise.all([
+    getEquities(),
+    getEquityGroups(),
+    getPriceIndex().catch(() => null),
+    getDefiIndex().catch(() => null),
+  ]);
   if (!d.equities.length) {
     return (
       <Card className="p-4 sm:p-5 lg:p-7">
@@ -119,7 +127,18 @@ async function Body() {
     outsideTotal: e.outsideTotal,
     chainsDeployed: e.chainsDeployed,
     ...(e.maxChainSupply !== undefined ? { maxChainSupply: e.maxChainSupply } : {}),
+    refPrice: prices?.bySlug.get(e.slug)?.ref?.value ?? null,
+    dexPrice: prices?.bySlug.get(e.slug)?.dex?.value ?? null,
+    dexDepth: prices?.bySlug.get(e.slug)?.dex?.quoteBalance ?? null,
+    premium: prices?.bySlug.get(e.slug)?.premium.value ?? null,
+    defi: defi?.bySlug.get(e.slug)?.length ?? 0,
   }));
+  const usedInDefi = rows.filter((r) => (r.defi ?? 0) > 0).length;
+  const columns = {
+    dex: (prices?.traded ?? 0) > 0,
+    premium: (prices?.withPremium ?? 0) > 0,
+    defi: usedInDefi > 0,
+  };
   const packed = packEquities(rows, (r) => logoOf.get(r.slug) ?? null, g.groups);
   const issuerFacets: Facet[] = [...issuers].map((id) => ({
     value: id,
@@ -188,6 +207,19 @@ async function Body() {
           circulating figure leaves out more than those. The xStocks TVL uses Backed&apos;s
           circulating figure.
         </p>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted">
+          Price per token is the issuer&apos;s reference price (Backed&apos;s quote,
+          Robinhood&apos;s bid/ask midpoint, Coinbase&apos;s NAV), which is not a trade.
+          {columns.dex
+            ? ` Where a Uniswap v3 pool passes our liquidity rule, the row shows the price the token trades at there instead: ${n(prices!.traded)} tokens, pools read on-chain by us${prices!.dexAt ? ` as of ${utcStamp(prices!.dexAt)}` : ''}.`
+            : ''}
+          {columns.premium
+            ? ` ${n(prices!.withPremium)} have a premium or discount to the reference, computed only when both prices are within 30 minutes of each other during the underlying's regular session.`
+            : ''}
+          {columns.defi
+            ? ` ${n(usedInDefi)} tokens are taken by a lending market or vault we track, matched by contract address.`
+            : ''}
+        </p>
         <MethodNote
           summary="Each issuer counts supply and price its own way."
           title="How supply and TVL are counted"
@@ -214,6 +246,7 @@ async function Body() {
             },
           ]}
           notes={[
+            ...(columns.dex ? [`Trading price: ${DEX_RULE}`] : []),
             "Stocks are matched on the underlying ticker, and the ISIN from xStocks, Robinhood and Coinbase. Ondo's published ISINs are not used, as some point at another company.",
             'Tokens with no supply are hidden unless you ask for them.',
           ]}
@@ -231,7 +264,12 @@ async function Body() {
         </AsOf>
       </Card>
       <Card>
-        <EquityExplorer packed={packed} issuers={issuerFacets} chains={chainFacets} />
+        <EquityExplorer
+          packed={packed}
+          issuers={issuerFacets}
+          chains={chainFacets}
+          columns={columns}
+        />
       </Card>
     </>
   );

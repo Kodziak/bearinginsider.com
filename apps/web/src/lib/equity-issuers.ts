@@ -180,6 +180,7 @@ function rowFrom(
     chainsRead: read.length,
     outsideTotal: null,
     quotesAt: t.price?.at ?? null,
+    refAt: t.price?.at ?? null,
     // Ondo's published ISINs are not reliable (see lib/equity-groups.ts): match it on the ticker.
     logoSlug:
       (issuer === 'ondo'

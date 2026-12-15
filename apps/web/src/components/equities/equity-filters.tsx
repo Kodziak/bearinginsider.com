@@ -25,6 +25,7 @@ export function EquityFilters({
   rows,
   issuers,
   chains,
+  defi = false,
   onNavigate,
 }: {
   p: EquityParams;
@@ -32,6 +33,8 @@ export function EquityFilters({
   issuers: Facet[];
   /** Chains in display order. */
   chains: Facet[];
+  /** Offer the "Used in DeFi" filter (some token is used in a tracked market or vault). */
+  defi?: boolean;
   onNavigate?: NavigateHandler;
 }) {
   const href = (patch: Partial<EquityParams>) => equitiesHref(p, { ...patch, page: 1 });
@@ -101,9 +104,27 @@ export function EquityFilters({
         count: count({ status: value }),
       })),
     },
+    ...(defi || p.defi
+      ? [
+          {
+            key: 'defi',
+            label: 'DeFi use',
+            allLabel: 'Any',
+            clear: href({ defi: undefined }),
+            options: [
+              {
+                value: '1',
+                label: 'Used in DeFi',
+                href: href({ defi: true }),
+                count: count({ defi: true }),
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
-  const active = Boolean(p.issuer || p.chain || p.exchange || p.status);
+  const active = Boolean(p.issuer || p.chain || p.exchange || p.status || p.defi);
   return (
     <FilterMenus
       menus={menus}
@@ -113,6 +134,7 @@ export function EquityFilters({
         chain: p.chain ?? '',
         exchange: p.exchange ?? '',
         status: p.status ?? '',
+        defi: p.defi ? '1' : '',
       }}
       reset={
         active
@@ -121,6 +143,7 @@ export function EquityFilters({
               chain: undefined,
               exchange: undefined,
               status: undefined,
+              defi: undefined,
               page: 1,
             })
           : null

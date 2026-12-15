@@ -12,6 +12,11 @@ import { tokens } from '@/lib/equities-list';
 import { TableCardSkeleton } from '@/components/skeletons/parts';
 import { Avatar, Chip, ProviderMark } from '@/components/ui';
 import { getEquities, getEquityGroups, type Equity } from '@/lib/equities';
+import { WhereUsed } from '@/components/equities/where-used';
+import { getPriceIndex, type TokenPrices } from '@/lib/equity-prices';
+import { premiumText, priceText as tradePriceText } from '@/lib/equity-price-rule';
+import { getDefiIndex, type EquityUse } from '@/lib/equity-usage';
+import { chainLabel } from '@/lib/format';
 import { issuerName } from '@/lib/equity-issuers';
 import { stockHref, type EquityGroup } from '@/lib/equity-groups';
 import { initials, usd } from '@/lib/format';
@@ -129,6 +134,16 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
     .at(-1);
   // Ondo-only stocks carry no dated quote or block: fall back to when the token lists were read.
   const listsAt = asOf ? null : (await getEquities()).fetchedAt.supply;
+  const [priceIdx, defiIdx] = await Promise.all([
+    getPriceIndex().catch(() => null),
+    getDefiIndex().catch(() => null),
+  ]);
+  const prices = new Map(rows.map((e) => [e.slug, priceIdx?.bySlug.get(e.slug)] as const));
+  const uses: EquityUse[] = rows
+    .flatMap((e) =>
+      (defiIdx?.bySlug.get(e.slug) ?? []).map((u) => ({ ...u, name: `${e.symbol}: ${u.name}` })),
+    )
+    .toSorted((a, b) => (b.suppliedUsd ?? -1) - (a.suppliedUsd ?? -1));
 
   return (
     <div className="flex flex-col gap-6">
@@ -200,7 +215,7 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
         title="Tokens by issuer"
         subtitle="Supply, price and TVL as each issuer gives them. Open a token for its chains and history."
       >
-        <TokenTable rows={rows} group={group} pricedTotal={pricedTotal} />
+        <TokenTable rows={rows} group={group} pricedTotal={pricedTotal} prices={prices} />
         <MethodNote
           summary="Each issuer counts supply and price its own way, so tokens are not added up."
           title="How each issuer's figures are read"
@@ -226,7 +241,10 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
               text: 'A separate contract on each chain, so supply is never added up and the largest single chain is shown. Ondo gives no price we read.',
             },
           ]}
-          notes={['Where a multiplier is not 1, one token is not one share.']}
+          notes={[
+            'Where a multiplier is not 1, one token is not one share.',
+            'The price column is the issuer’s reference price. Under it, where a Uniswap v3 pool passes our liquidity rule, the price the token trades at and the premium or discount when both prices are close in time during the regular session. Open a token for the rule and the pools.',
+          ]}
         />
         <p className="mt-2 text-[13px] text-muted">
           Issuer figures are not audited by us.
@@ -239,6 +257,11 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
         </p>
       </Section>
 
+      <WhereUsed
+        usage={{ rows: uses.slice(0, 12), more: Math.max(0, uses.length - 12) }}
+        subtitle="Lending markets and vaults we track that take one of these tokens, matched by chain and contract address"
+      />
+
       <Suspense fallback={null}>
         <StockNews group={group} />
       </Suspense>
@@ -250,10 +273,12 @@ function TokenTable({
   rows,
   group,
   pricedTotal,
+  prices,
 }: {
   rows: Equity[];
   group: EquityGroup;
   pricedTotal: number;
+  prices: ReadonlyMap<string, TokenPrices | undefined>;
 }) {
   return (
     <div className="@container -mx-4 sm:-mx-5 lg:-mx-7">
@@ -300,6 +325,7 @@ function TokenTable({
             const mult = multText(e);
             const note = priceNote(e);
             const chainText = chainLabels(e).join(', ');
+            const trade = tradeText(prices.get(e.slug));
             return (
               <tr
                 key={e.slug}
@@ -352,6 +378,7 @@ function TokenTable({
                   <span className="block font-sans text-[12px] text-muted @min-[700px]:hidden">
                     Price {priceText(e)}
                     {note ? ` (${note})` : ''}
+                    {trade ? `; ${trade}` : ''}
                   </span>
                   <span className="block font-sans text-[12px] text-muted @min-[560px]:hidden">
                     TVL {usd(e.tvl)}
@@ -371,6 +398,9 @@ function TokenTable({
                     <span className="block font-sans text-[12px] whitespace-nowrap text-muted">
                       {mult}
                     </span>
+                  ) : null}
+                  {trade ? (
+                    <span className="block font-sans text-[12px] text-muted">{trade}</span>
                   ) : null}
                 </td>
                 <td className="hidden py-3 pr-4 pl-3 text-right font-mono tabular-nums sm:pr-5 lg:pr-7 @min-[560px]:table-cell">
@@ -400,4 +430,11 @@ function TokenTable({
       </table>
     </div>
   );
+}
+
+/** "On a DEX $375.82 (X Layer), +0.12%" for a token with a pool that passes the rule. */
+function tradeText(p: TokenPrices | undefined): string | null {
+  if (!p?.dex) return null;
+  const prem = p.premium.value === null ? '' : `, ${premiumText(p.premium.value)}`;
+  return `On a DEX ${tradePriceText(p.dex.value)} (${chainLabel(p.dex.chainId)})${prem}`;
 }

@@ -32,6 +32,8 @@ import {
 import { tokens } from '@/lib/equities-list';
 import { getEquityUsage } from '@/lib/equity-usage';
 import { WhereUsed } from '@/components/equities/where-used';
+import { TokenPrice } from '@/components/equities/token-price';
+import { getTokenPrices } from '@/lib/equity-prices';
 import { getIssuerSupplyHistory, issuerName } from '@/lib/equity-issuers';
 import { equityChainColor } from '@/lib/equities-palette';
 import { date, initials, usd } from '@/lib/format';
@@ -144,18 +146,29 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
   if (!e) notFound();
   const { group, peers } = await getEquityPeers(e);
   if (e.issuer !== 'xstocks') {
-    const [history, usage] = await Promise.all([
+    const [history, usage, prices] = await Promise.all([
       getIssuerSupplyHistory(e),
-      getEquityUsage(e.chains),
+      getEquityUsage(e.slug),
+      getTokenPrices(e),
     ]);
-    return <IssuerAsset e={e} history={history} peers={peers} group={group} usage={usage} />;
+    return (
+      <IssuerAsset
+        e={e}
+        history={history}
+        peers={peers}
+        group={group}
+        usage={usage}
+        priceSection={<TokenPrice symbol={e.symbol} prices={prices} />}
+      />
+    );
   }
-  const [actions, history, reserveHistory, feeds, usage] = await Promise.all([
+  const [actions, history, reserveHistory, feeds, usage, prices] = await Promise.all([
     getEquityActions(e.symbol),
     getEquitySupplyHistory(e.symbol),
     getEquityReserveHistory(e.symbol),
     getEquityFeeds(e.symbol),
-    getEquityUsage(e.chains),
+    getEquityUsage(e.slug),
+    getTokenPrices(e),
   ]);
   const reserveRatio =
     e.sharesHeld !== null && e.circulating !== null && e.circulating > 0
@@ -327,7 +340,11 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
                 ? '—'
                 : `$${e.quote.toLocaleString('en-US', { maximumFractionDigits: 4 })}`
             }
-            hint={e.quotesAt ? `Per token, as of ${stamp(e.quotesAt)}` : 'Per token'}
+            hint={
+              (e.refAt ?? e.quotesAt)
+                ? `Per token, as of ${stamp(e.refAt ?? e.quotesAt)}`
+                : 'Per token'
+            }
           />
           <Tile
             label="Circulating supply"
@@ -388,6 +405,8 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
           )}
         </div>
       </Section>
+
+      <TokenPrice symbol={e.symbol} prices={prices} />
 
       <Section
         title="Supply by chain"

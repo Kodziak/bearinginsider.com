@@ -136,12 +136,24 @@ export const xstocksApiAssetSchema = z.object({
     .nullable(),
   isTradingHalted: z.boolean(),
   allowedOperations: z.array(z.string()),
-  trading: z.object({ tradingHoursMode: z.string().nullable() }).nullable().optional(),
+  trading: z
+    .object({
+      tradingHoursMode: z.string().nullable(),
+      /** Session of the underlying's exchange when the list was served: market, extended, ... */
+      currentPeriod: z.string().nullish(),
+      nextChangeAt: z.string().nullish(),
+    })
+    .nullable()
+    .optional(),
   deployments: z.array(
     z.object({
       network: z.string(),
       chainId: z.number().nullable().optional(),
       address: z.string(),
+      /** ERC-4626 wrapper for DeFi (docs.xstocks.fi/developers/wrapped-xstocks), current one. */
+      wrapperAddressV2: z.string().nullish(),
+      /** Legacy wrapper, still listed on some assets. */
+      wrapperAddress: z.string().nullish(),
     }),
   ),
 });
@@ -225,7 +237,17 @@ export const xstockAssetSchema = z.object({
   allowedOperations: z.array(z.string()),
   tradingHoursMode: z.string().nullable(),
   /** EVM address -> networks it is deployed on (normally one address for every EVM chain). */
-  evm: z.array(z.object({ address: z.string(), networks: z.array(z.string()) })),
+  evm: z.array(
+    z.object({
+      address: z.string(),
+      networks: z.array(z.string()),
+      /**
+       * Wrapped xStock contracts Backed lists for this address (`wrapperAddressV2`, then the legacy
+       * `wrapperAddress`), lower-cased. Absent on catalogs stored before this field.
+       */
+      wrappers: z.array(z.string()).optional(),
+    }),
+  ),
   /** Non-EVM network name -> address. */
   other: z.record(z.string(), z.string()),
 });
@@ -240,6 +262,7 @@ export type XstocksCatalogSnapshot = z.infer<typeof xstocksCatalogSnapshotSchema
 /** Trim one API asset to what we store. */
 export function trimXstockAsset(a: XstocksApiAsset): XstockAsset {
   const evm = new Map<string, string[]>();
+  const wrappers = new Map<string, Set<string>>();
   const other: Record<string, string> = {};
   for (const d of a.deployments) {
     const net = xstockNetwork(d.network);
@@ -247,6 +270,13 @@ export function trimXstockAsset(a: XstocksApiAsset): XstockAsset {
     if (isEvm) {
       const addr = d.address.toLowerCase();
       evm.set(addr, [...(evm.get(addr) ?? []), d.network]);
+      for (const w of [d.wrapperAddressV2, d.wrapperAddress]) {
+        if (w && /^0x[0-9a-fA-F]{40}$/.test(w)) {
+          const set = wrappers.get(addr) ?? new Set<string>();
+          set.add(w.toLowerCase());
+          wrappers.set(addr, set);
+        }
+      }
     } else {
       other[d.network] = d.address;
     }
@@ -267,7 +297,10 @@ export function trimXstockAsset(a: XstocksApiAsset): XstockAsset {
     halted: a.isTradingHalted,
     allowedOperations: a.allowedOperations,
     tradingHoursMode: a.trading?.tradingHoursMode ?? null,
-    evm: [...evm].map(([address, networks]) => ({ address, networks })),
+    evm: [...evm].map(([address, networks]) => {
+      const w = wrappers.get(address);
+      return w?.size ? { address, networks, wrappers: [...w] } : { address, networks };
+    }),
     other,
   };
 }
@@ -283,6 +316,16 @@ export const xstockMarketRowSchema = z.object({
   porAt: z.string().nullable(),
   /** Backed's indicative quote in USD per token; null when not fetched or not given. */
   quote: z.number().nullable(),
+  /** When we fetched this asset's quote (Backed gives no time with it). Absent on older rows. */
+  quoteAt: z.string().nullable().optional(),
+  /**
+   * Session of the underlying's exchange as Backed's asset list gave it (`trading.currentPeriod`:
+   * market, extended, overnight, closed), read at `periodAt` and valid until `periodEndsAt`
+   * (`trading.nextChangeAt`). Absent on older rows or when the list could not be read.
+   */
+  period: z.string().nullable().optional(),
+  periodAt: z.string().nullable().optional(),
+  periodEndsAt: z.string().nullable().optional(),
 });
 export type XstockMarketRow = z.infer<typeof xstockMarketRowSchema>;
 

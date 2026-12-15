@@ -24,6 +24,16 @@ export type EquityRow = Pick<
   | 'chainsDeployed'
 > & {
   maxChainSupply?: number;
+  /** Issuer's reference price per token (quote, bid/ask mid or NAV); null when none. */
+  refPrice?: number | null;
+  /** Our DEX trading price per token, deepest pool; null when no pool passes the rule. */
+  dexPrice?: number | null;
+  /** Quote-side balance of that pool, what "deepest" is measured by. */
+  dexDepth?: number | null;
+  /** Trading price ÷ reference − 1, only where the rule allows one (lib/equity-price-rule.ts). */
+  premium?: number | null;
+  /** Tracked markets and vaults that take the token (lib/equity-usage.ts). */
+  defi?: number;
   /** Resolved logo URL, or null for initials. */
   logo?: string | null;
   /** Slug of the stock or fund the token tracks (lib/equity-groups.ts). */
@@ -74,7 +84,7 @@ const hay = (st: StockRow) => {
 };
 
 /** URL params of /equities, and the server-side search, sort and paging they drive. */
-export const EQUITY_SORTS = ['name', 'exchange', 'tvl', 'issuers', 'chains'] as const;
+export const EQUITY_SORTS = ['name', 'exchange', 'tvl', 'issuers', 'chains', 'defi'] as const;
 export type EquitySort = (typeof EQUITY_SORTS)[number];
 export const PAGE_SIZE = 50;
 
@@ -92,6 +102,8 @@ export interface EquityParams {
   /** Exchange name of the underlying. */
   exchange?: string;
   status?: EquityStatus;
+  /** Only stocks with a token used in a tracked market or vault. */
+  defi?: boolean;
 }
 
 /** Issuer display names by id; the menu is built from the data. */
@@ -132,6 +144,7 @@ export function pickEquityParams(sp: Record<string, string | string[] | undefine
     chain: text(sp.chain),
     exchange: text(sp.exchange),
     status: EQUITY_STATUSES.find((x) => x === one(sp.status)),
+    defi: one(sp.defi) === '1' || undefined,
   };
 }
 
@@ -144,6 +157,7 @@ export function equitiesHref(p: EquityParams, next: Partial<EquityParams> = {}):
   if (m.chain) q.set('chain', m.chain);
   if (m.exchange) q.set('exchange', m.exchange);
   if (m.status) q.set('status', m.status);
+  if (m.defi) q.set('defi', '1');
   const textSort = m.sort === 'name' || m.sort === 'exchange';
   if (m.sort !== 'tvl' || m.dir !== 'desc') {
     q.set('sort', m.sort);
@@ -185,12 +199,32 @@ export interface StockView {
   tvl: number | null;
   issuers: string[];
   networks: string[];
+  /** Markets and vaults that take any shown token. */
+  defi: number;
+  /**
+   * The token whose price the row shows: the one with the deepest pool that passes the liquidity
+   * rule, else the one with the largest TVL that has a reference price. Null when none has a price.
+   */
+  lead: EquityRow | null;
 }
 
 const tokenPasses = (t: EquityRow, p: EquityParams) =>
   (!p.issuer || t.issuer === p.issuer) &&
   (!p.chain || t.networks.includes(p.chain)) &&
-  (!p.status || equityStatus(t) === p.status);
+  (!p.status || equityStatus(t) === p.status) &&
+  (!p.defi || (t.defi ?? 0) > 0);
+
+/** See StockView.lead. */
+export function leadToken(list: readonly EquityRow[]): EquityRow | null {
+  const traded = list
+    .filter((t) => t.dexPrice != null)
+    .toSorted((a, b) => (b.dexDepth ?? 0) - (a.dexDepth ?? 0));
+  if (traded[0]) return traded[0];
+  const ref = list
+    .filter((t) => t.refPrice != null)
+    .toSorted((a, b) => (b.tvl ?? -1) - (a.tvl ?? -1));
+  return ref[0] ?? null;
+}
 
 function view(stock: StockRow, tokens: EquityRow[]): StockView {
   const priced = tokens.filter((t) => t.tvl !== null);
@@ -200,6 +234,8 @@ function view(stock: StockRow, tokens: EquityRow[]): StockView {
     tvl: priced.length ? priced.reduce((s, t) => s + (t.tvl ?? 0), 0) : null,
     issuers: [...new Set(tokens.map((t) => t.issuer))],
     networks: [...new Set(tokens.flatMap((t) => t.networks))],
+    defi: tokens.reduce((n, t) => n + (t.defi ?? 0), 0),
+    lead: leadToken(tokens),
   };
 }
 
@@ -235,6 +271,8 @@ const sortValue = (v: StockView, s: EquitySort): number | string | null => {
       return v.issuers.length;
     case 'chains':
       return v.networks.length;
+    case 'defi':
+      return v.defi || null;
   }
 };
 
@@ -357,6 +395,11 @@ export function packEquities(
       e.maxChainSupply === undefined ? null : round(e.maxChainSupply, 2),
       logo === null ? 0 : logo === e.slug ? 1 : logo,
       groupOf.get(e.slug) ?? -1,
+      round(e.refPrice, 4),
+      round(e.dexPrice, 4),
+      round(e.dexDepth, 0),
+      round(e.premium, 6),
+      e.defi ?? 0,
     ];
   });
   return {
@@ -418,6 +461,11 @@ function unpackTokens(p: PackedEquities): { row: EquityRow; groupIndex: number }
       maxSup,
       logo,
       grp,
+      refPrice,
+      dexPrice,
+      dexDepth,
+      premium,
+      defi,
     ] = r;
     const row: EquityRow = {
       slug: slug as string,
@@ -442,6 +490,11 @@ function unpackTokens(p: PackedEquities): { row: EquityRow; groupIndex: number }
       outsideTotal: out as number | null,
       chainsDeployed: chains as number,
       logo: logo === 0 ? null : `/logos/equities/${logo === 1 ? slug : logo}.webp`,
+      refPrice: (refPrice as number | null | undefined) ?? null,
+      dexPrice: (dexPrice as number | null | undefined) ?? null,
+      dexDepth: (dexDepth as number | null | undefined) ?? null,
+      premium: (premium as number | null | undefined) ?? null,
+      defi: (defi as number | undefined) ?? 0,
     };
     if (maxSup !== null && maxSup !== undefined) row.maxChainSupply = maxSup as number;
     const groupIndex = typeof grp === 'number' ? grp : -1;

@@ -103,6 +103,34 @@ describe('market', () => {
     expect(r.snapshot.quotesAt).not.toBeNull();
   });
 
+  test('each quote is stamped, and the exchange session from the asset list is kept', async () => {
+    const quote = marketHandler(() => json({ quote: 2 }));
+    const { ctx } = mkCtx((u) => {
+      if (!u.pathname.endsWith('/assets')) return quote(u);
+      return json({
+        nodes: [
+          {
+            ...asset(0),
+            symbol: 'AAx',
+            trading: {
+              tradingHoursMode: 'Regular',
+              currentPeriod: 'market',
+              nextChangeAt: '2026-12-15T21:00:00.000Z',
+            },
+          },
+        ],
+        page: { currentPage: 0, hasNextPage: false },
+      });
+    });
+    const r = await collectXstocksMarket(ctx);
+    const a = r.snapshot.assets.AAx!;
+    expect(a.period).toBe('market');
+    expect(a.periodEndsAt).toBe('2026-12-15T21:00:00.000Z');
+    expect(typeof a.periodAt).toBe('string');
+    expect(typeof a.quoteAt).toBe('string');
+    expect(r.snapshot.assets.DDx!.period).toBeUndefined();
+  });
+
   test('a failed quote is null and the run continues', async () => {
     const { ctx } = mkCtx(
       marketHandler((s) => (s === 'DDx' ? json({}, {}, 500) : json({ quote: 3 }))),

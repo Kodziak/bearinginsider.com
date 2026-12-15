@@ -336,3 +336,181 @@ export function issuerTokenSlug(issuer: EquityIssuerId, symbol: string): string 
   const s = symbol.toLowerCase();
   return issuer === 'robinhood' ? `${s}-robinhood` : s;
 }
+
+// ---------------------------------------------------------------- DEX trading prices (ours)
+
+/**
+ * Prices at which tokenized equities actually trade, read by us on-chain from Uniswap v3 pools
+ * (indexer pipeline `equity-dex-prices`). Nothing here comes from a third-party price API.
+ *
+ * Rule, stated on the pages:
+ * - Pools: only those the official UniswapV3Factory of the chain returns for `getPool(token, quote,
+ *   fee)`, fee tiers 0.01, 0.05, 0.3 and 1 percent, quote tokens below (USD stablecoins taken at
+ *   $1, shown by name).
+ * - A pool counts when its in-range liquidity is above zero and each side holds at least
+ *   DEX_LIQUIDITY_FLOOR_USD (quote side at face value, token side at the pool price). The deepest
+ *   pool (largest quote-side balance) of a token on a chain is kept.
+ * - Price = the pool's current price (slot0), per token. A wrapped xStock pool is converted back to
+ *   one xStock with the wrapper's own convertToAssets() read at the same block.
+ */
+export const EQUITY_DEX_SOURCE = 'equities:dex-prices';
+export const DEX_LIQUIDITY_FLOOR_USD = 10_000;
+export const DEX_FEE_TIERS = [100, 500, 3000, 10000] as const;
+
+export const DEX_RULE =
+  'Uniswap v3 pools found through the official factory on each chain, against USD stablecoins taken at $1. A pool counts when it has in-range liquidity and at least $10,000 on each side; the deepest one per token and chain is kept. The price is the pool price at one block, per token; a wrapped xStock is converted back to one xStock with the wrapper’s own rate at that block.';
+
+/** UniswapV3Factory per chain, from developers.uniswap.org/deployments.json (read 2026-12-15). */
+export const UNISWAP_V3_FACTORIES: Record<number, string> = {
+  1: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
+  10: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
+  56: '0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7',
+  143: '0x204FAca1764B154221e35c0d20aBb3c525710498',
+  196: '0x4B2ab38DBF28D31D467aA8993f6c2585981D6804',
+  999: '0xf0db7b58379503491d857dB50AC9ece64c653918',
+  4663: '0x1f7d7550B1b028f7571E69A784071F0205FD2EfA',
+  5000: '0x0d922Fb1Bc191F64970ac40376643808b4B74Df9',
+  8453: '0x33128a8fC17869897dcE68Ed026d694621f6FDfD',
+  42161: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
+  57073: '0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424',
+};
+export const UNISWAP_DEPLOYMENTS_URL = 'https://developers.uniswap.org/deployments.json';
+
+export interface DexQuoteToken {
+  symbol: string;
+  address: string;
+  /** Where the address was read (fetched 2026-12-15); decimals are read on-chain. */
+  source: string;
+}
+
+const CIRCLE = 'https://developers.circle.com/stablecoins/usdc-contract-addresses';
+const BACKED = 'https://api.xstocks.fi/api/v2/public/assets (deployments[].stablecoins)';
+
+/** USD stablecoins pools are searched against, per chain. */
+export const DEX_QUOTE_TOKENS: Record<number, DexQuoteToken[]> = {
+  1: [
+    { symbol: 'USDC', address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', source: CIRCLE },
+    { symbol: 'USDT', address: '0xdac17f958d2ee523a2206206994597c13d831ec7', source: BACKED },
+  ],
+  10: [{ symbol: 'USDC', address: '0x0b2c639c533813f4aa9d7837caf62653d097ff85', source: CIRCLE }],
+  56: [{ symbol: 'USDC', address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', source: BACKED }],
+  143: [{ symbol: 'USDC', address: '0x754704bc059f8c67012fed69bc8a327a5aafb603', source: CIRCLE }],
+  196: [{ symbol: 'USDC', address: '0xb6ceceab302e2e4948951ee7843fc24e92933061', source: CIRCLE }],
+  999: [{ symbol: 'USDC', address: '0xb88339cb7199b77e23db6e890353e22632ba630f', source: CIRCLE }],
+  4663: [
+    {
+      symbol: 'USDG',
+      address: '0x5fc5360d0400a0fd4f2af552add042d716f1d168',
+      source: 'https://docs.robinhood.com/chain/contracts/',
+    },
+  ],
+  5000: [{ symbol: 'USDC', address: '0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9', source: BACKED }],
+  8453: [{ symbol: 'USDC', address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', source: CIRCLE }],
+  42161: [
+    { symbol: 'USDC', address: '0xaf88d065e77c8cc2239327c5edb3a432268e5831', source: CIRCLE },
+  ],
+  57073: [
+    { symbol: 'USDC', address: '0x2d270e6886d130d724215a266106e6832161eaed', source: CIRCLE },
+  ],
+};
+
+/** One kept pool: the deepest pool of one token on one chain that passed the rule. */
+export const equityDexPoolSchema = z.object({
+  issuer: z.string(),
+  /** The issuer's symbol of the equity token (names the page; matching is by address). */
+  symbol: z.string(),
+  chainId: z.number().int(),
+  /** The equity token (lower-cased), also when the pool trades its wrapper. */
+  token: z.string(),
+  /** Token the pool holds: the equity token or its wrapper (lower-cased). */
+  traded: z.string(),
+  /** True when `traded` is a wrapped xStock. */
+  wrapped: z.boolean(),
+  /** Wrapper only: equity tokens per wrapper share at the read block. */
+  assetsPerShare: z.number().nullable(),
+  pool: z.string(),
+  dex: z.literal('uniswap-v3'),
+  /** Fee tier in hundredths of a basis point (500 = 0.05%). */
+  fee: z.number().int(),
+  quoteSymbol: z.string(),
+  quoteAddress: z.string(),
+  /** Quote tokens per one equity token (wrapper converted), from slot0. */
+  price: z.number().positive(),
+  /** Quote tokens held by the pool. */
+  quoteBalance: z.number(),
+  /** Traded tokens held by the pool. */
+  tokenBalance: z.number(),
+});
+export type EquityDexPool = z.infer<typeof equityDexPoolSchema>;
+
+/** A pool the factory returned, kept for the hourly reads until the next discovery. */
+export const equityDexCandidateSchema = z.object({
+  issuer: z.string(),
+  symbol: z.string(),
+  chainId: z.number().int(),
+  token: z.string(),
+  traded: z.string(),
+  wrapped: z.boolean(),
+  pool: z.string(),
+  fee: z.number().int(),
+  quoteSymbol: z.string(),
+  quoteAddress: z.string(),
+});
+export type EquityDexCandidate = z.infer<typeof equityDexCandidateSchema>;
+
+export const equityDexSnapshotSchema = z.object({
+  fetchedAt: z.string(),
+  /** When the pool list was last searched through the factories. */
+  discoveredAt: z.string(),
+  chains: z.record(z.string(), z.object({ block: z.number(), blockTime: z.string() })),
+  failed: z.array(z.number()),
+  /** Every pool the factories returned (also those below the floor). */
+  candidates: z.array(equityDexCandidateSchema),
+  /** Pools that passed the rule, one per token and chain. */
+  pools: z.array(equityDexPoolSchema),
+});
+export type EquityDexSnapshot = z.infer<typeof equityDexSnapshotSchema>;
+
+/**
+ * Price of token0 in token1 from a Uniswap v3 sqrtPriceX96, adjusted for decimals. Returns
+ * `quote per base` for the token the caller names as base.
+ */
+export function v3Price(
+  sqrtPriceX96: bigint,
+  dec0: number,
+  dec1: number,
+  baseIsToken0: boolean,
+): number | null {
+  if (sqrtPriceX96 <= 0n) return null;
+  const r = Number(sqrtPriceX96) / 2 ** 96;
+  const p01 = r * r * 10 ** (dec0 - dec1);
+  if (!Number.isFinite(p01) || p01 <= 0) return null;
+  return baseIsToken0 ? p01 : 1 / p01;
+}
+
+/**
+ * The rule above for one candidate read: in-range liquidity, both sides at least the floor.
+ * `price` is quote per traded token (before any wrapper conversion).
+ */
+export function passesDexFloor(r: {
+  liquidity: bigint;
+  price: number | null;
+  quoteBalance: number;
+  tokenBalance: number;
+}): boolean {
+  if (r.liquidity <= 0n || r.price === null) return false;
+  return (
+    r.quoteBalance >= DEX_LIQUIDITY_FLOOR_USD && r.tokenBalance * r.price >= DEX_LIQUIDITY_FLOOR_USD
+  );
+}
+
+/** One kept pool per token and chain: the largest quote-side balance wins. */
+export function deepestPools(pools: readonly EquityDexPool[]): EquityDexPool[] {
+  const best = new Map<string, EquityDexPool>();
+  for (const p of pools) {
+    const k = `${p.issuer}|${p.chainId}|${p.token}`;
+    const cur = best.get(k);
+    if (!cur || p.quoteBalance > cur.quoteBalance) best.set(k, p);
+  }
+  return [...best.values()];
+}

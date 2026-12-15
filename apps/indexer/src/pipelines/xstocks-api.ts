@@ -270,6 +270,25 @@ export async function collectXstocksMarket(ctx: XstocksCtx): Promise<MarketColle
   }
   const fetchedAt = new Date().toISOString();
 
+  // The session of each underlying's exchange (market, extended, overnight, closed) right before
+  // the quotes, from the asset list: a quote is only comparable with a trading price while the
+  // underlying trades. Optional: a failed list leaves the rows without a session.
+  try {
+    await ctx.sleep(PAGE_GAP_MS);
+    const listed = await fetchAllPages(
+      ctx,
+      (p) => `${XSTOCKS_API}/assets?page=${p}&pageSize=${PAGE_SIZE}`,
+      xstocksAssetsPageSchema,
+      0,
+      PAGE_GAP_MS,
+    );
+    applySessions(assets, listed, new Date().toISOString());
+  } catch (err) {
+    // Rate limited: stop the run rather than spend the quotes' budget (the pipeline backs off).
+    if (err instanceof XstocksHttpError && err.status === 429) throw err;
+    ctx.warn(`xstocks: asset list for sessions failed: ${String(err).slice(0, 200)}`);
+  }
+
   let tried = 0;
   let ok = 0;
   let failed = 0;
@@ -287,6 +306,7 @@ export async function collectXstocksMarket(ctx: XstocksCtx): Promise<MarketColle
       );
       const q = got.data.quote;
       assets[symbol]!.quote = q !== null && Number.isFinite(q) && q > 0 ? q : null;
+      assets[symbol]!.quoteAt = new Date().toISOString();
       ok += 1;
       if (got.drained) {
         rateLimited = true;
@@ -313,6 +333,25 @@ export async function collectXstocksMarket(ctx: XstocksCtx): Promise<MarketColle
     rateLimited,
     waitMs,
   };
+}
+
+/** Copy each listed asset's exchange session onto its market row, stamped with when it was read. */
+export function applySessions(
+  assets: Record<string, XstockMarketRow>,
+  listed: readonly {
+    symbol: string;
+    trading?: { currentPeriod?: string | null; nextChangeAt?: string | null } | null;
+  }[],
+  at: string,
+): void {
+  for (const a of listed) {
+    const row = assets[a.symbol];
+    const period = a.trading?.currentPeriod ?? null;
+    if (!row || !period) continue;
+    row.period = period;
+    row.periodAt = at;
+    row.periodEndsAt = a.trading?.nextChangeAt ?? null;
+  }
 }
 
 export class XstocksMarketPipeline extends XstocksPipeline {

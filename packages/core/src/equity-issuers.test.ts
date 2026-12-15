@@ -3,7 +3,9 @@ import {
   coinbaseTokens,
   issuerTokenSlug,
   ondoTokens,
+  passesDexFloor,
   robinhoodTokens,
+  v3Price,
   type EquityIssuerId,
 } from './equity-issuers';
 
@@ -95,5 +97,24 @@ describe('equity issuers', () => {
     add('robinhood', 'TSLA');
     add('coinbase', 'TSLAc');
     for (const s of slugs.keys()) expect(s.endsWith('x')).toBe(false);
+  });
+});
+
+describe('dex price helpers', () => {
+  test('v3Price: decimals and direction', () => {
+    // 400 USDC (6 dp) per token (18 dp), token is token0.
+    const sqrt = BigInt(Math.round(Math.sqrt(400 * 1e-12) * 2 ** 96));
+    expect(v3Price(sqrt, 18, 6, true)).toBeCloseTo(400, 6);
+    // Same pool seen from USDC as base: 1/400 token per USDC.
+    expect(v3Price(sqrt, 18, 6, false)).toBeCloseTo(1 / 400, 9);
+    expect(v3Price(0n, 18, 6, true)).toBeNull();
+  });
+
+  test('passesDexFloor: in range and both sides at least $10,000', () => {
+    const base = { liquidity: 1n, price: 100, quoteBalance: 10_000, tokenBalance: 100 };
+    expect(passesDexFloor(base)).toBe(true);
+    expect(passesDexFloor({ ...base, liquidity: 0n })).toBe(false);
+    expect(passesDexFloor({ ...base, quoteBalance: 9_999 })).toBe(false);
+    expect(passesDexFloor({ ...base, tokenBalance: 99 })).toBe(false);
   });
 });

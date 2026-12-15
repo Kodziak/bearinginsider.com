@@ -160,6 +160,7 @@ export function IssuerAsset({
   peers,
   group,
   usage,
+  priceSection,
 }: {
   e: Equity;
   history: IssuerHistoryPoint[];
@@ -167,6 +168,8 @@ export function IssuerAsset({
   peers: Equity[];
   group: EquityGroup | null;
   usage?: EquityUsage;
+  /** The price section (components/equities/token-price.tsx), placed after the key facts. */
+  priceSection?: ReactNode;
 }) {
   const issuer = EQUITY_ISSUERS[e.issuer as EquityIssuerId];
   const ondo = e.issuer === 'ondo';
@@ -303,6 +306,8 @@ export function IssuerAsset({
           </p>
         ) : null}
       </Section>
+
+      {priceSection}
 
       <Section
         title="Supply by chain"

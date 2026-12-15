@@ -109,6 +109,13 @@ export interface Equity {
   logoSlug?: string | null;
   /** Other issuers: what `quote` is. */
   priceKind?: 'mid' | 'nav' | null;
+  /**
+   * When this token's reference price was taken: xStocks, the time we fetched this asset's quote;
+   * Robinhood and Coinbase, the time the issuer stamped it. Null when unknown (older rows).
+   */
+  refAt?: string | null;
+  /** xStocks: the underlying exchange's session around the quote, from Backed's asset list. */
+  session?: { period: string; at: string; endsAt: string | null } | null;
   /** Coinbase: the issuer's own supply figure, to compare with ours. */
   issuerSupply?: number | null;
   /** Ondo: stock or ETF, as the issuer lists it. */
@@ -283,7 +290,18 @@ function equityFrom(
     chainsDeployed: chains.length,
     chainsRead: read.length,
     outsideTotal: read.length ? read.reduce((s, c) => s + (c.outside ?? 0), 0) : null,
+    refAt: m?.quoteAt ?? null,
+    session: sessionOf(m),
   };
+}
+
+/** The exchange session stored with a market row, when it is complete. */
+function sessionOf(
+  m: Pick<XstockMarketRow, 'period' | 'periodAt' | 'periodEndsAt'> | null | undefined,
+): Equity['session'] {
+  return m?.period && m.periodAt
+    ? { period: m.period, at: m.periodAt, endsAt: m.periodEndsAt ?? null }
+    : null;
 }
 
 const usesFixtures = () =>
@@ -300,6 +318,10 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
     a: XstockAsset;
     circulating: number | null;
     quote: number | null;
+    quote_at: string | null;
+    period: string | null;
+    period_at: string | null;
+    period_ends_at: string | null;
     deployed: number;
     chains_read: number;
     outside: number | null;
@@ -318,7 +340,9 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
            -- per asset detoasted it 1,520 times (8 s on production instead of 0.15 s).
            ma as materialized (
              select a.key as sym, (a.value->>'circulating')::float8 as circulating,
-               (a.value->>'quote')::float8 as quote
+               (a.value->>'quote')::float8 as quote, a.value->>'quoteAt' as quote_at,
+               a.value->>'period' as period, a.value->>'periodAt' as period_at,
+               a.value->>'periodEndsAt' as period_ends_at
              from m, jsonb_each(m.payload->'assets') a),
            sa as materialized (
              select a.key as sym, (a.value->>'multiplier')::float8 as multiplier,
@@ -326,7 +350,8 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
                (select sum(greatest((v.value->>0)::float8 - (v.value->>1)::float8, 0))
                   from jsonb_each(a.value->'chains') v) as outside
              from s, jsonb_each(s.payload->'assets') a)
-      select e - 'evm' - 'other' as a, ma.circulating, ma.quote,
+      select e - 'evm' - 'other' as a, ma.circulating, ma.quote, ma.quote_at, ma.period,
+        ma.period_at, ma.period_ends_at,
         (select coalesce(sum(jsonb_array_length(x->'networks')), 0) from jsonb_array_elements(e->'evm') x)
           + (select count(*) from jsonb_object_keys(e->'other')) as deployed,
         coalesce(sa.chains_read, 0) as chains_read, sa.outside, sa.multiplier,
@@ -389,6 +414,12 @@ async function loadEquitiesSql(): Promise<EquitiesData> {
       chainsRead,
       outsideTotal: chainsRead ? Number(r.outside ?? 0) : null,
       multiplier: r.multiplier === null ? null : Number(r.multiplier),
+      refAt: r.quote_at,
+      session: sessionOf({
+        period: r.period,
+        periodAt: r.period_at,
+        periodEndsAt: r.period_ends_at,
+      }),
     };
   });
   return {

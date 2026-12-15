@@ -22,7 +22,7 @@ import {
   type PackedEquities,
 } from '@/lib/equities-list';
 import { EquityFilters, type Facet } from './equity-filters';
-import { EquityTable } from './equity-table';
+import { EquityTable, type EquityColumns } from './equity-table';
 
 /** How long typing waits before the URL follows (the list itself updates on every key). */
 const URL_DEBOUNCE_MS = 250;
@@ -42,10 +42,13 @@ export function EquityExplorer({
   packed,
   issuers,
   chains,
+  columns,
 }: {
   packed: PackedEquities;
   issuers: Facet[];
   chains: Facet[];
+  /** Optional columns with data behind them; the others stay out of the table. */
+  columns: EquityColumns;
 }) {
   const stocks = useMemo(() => unpackEquities(packed), [packed]);
   const sp = useSearchParams();
@@ -141,7 +144,14 @@ export function EquityExplorer({
   return (
     <div ref={top} className="scroll-mt-4">
       <div className="flex flex-col-reverse gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-7">
-        <EquityFilters p={p} rows={stocks} issuers={issuers} chains={chains} onNavigate={go} />
+        <EquityFilters
+          p={p}
+          rows={stocks}
+          issuers={issuers}
+          chains={chains}
+          defi={columns.defi}
+          onNavigate={go}
+        />
         <form
           action="/equities"
           role="search"
@@ -214,7 +224,7 @@ export function EquityExplorer({
       </div>
       <div className={`transition-opacity duration-150 ${stale ? 'opacity-70' : ''}`}>
         {result.rows.length ? (
-          <EquityTable rows={result.rows} p={deferred} onNavigate={go} />
+          <EquityTable rows={result.rows} p={deferred} columns={columns} onNavigate={go} />
         ) : (
           <div className="border-t border-rule px-4 py-12 text-center sm:px-7 sm:py-16">
             <p className="text-[15px] text-ink">
@@ -285,6 +295,7 @@ function HiddenParams({ p }: { p: EquityParams }) {
       {p.chain ? <input type="hidden" name="chain" value={p.chain} /> : null}
       {p.exchange ? <input type="hidden" name="exchange" value={p.exchange} /> : null}
       {p.status ? <input type="hidden" name="status" value={p.status} /> : null}
+      {p.defi ? <input type="hidden" name="defi" value="1" /> : null}
     </>
   );
 }

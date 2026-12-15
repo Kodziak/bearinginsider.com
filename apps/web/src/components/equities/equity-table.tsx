@@ -11,7 +11,33 @@ import {
   type StockView,
 } from '@/lib/equities-list';
 import { stockHref } from '@/lib/equity-groups';
+import { premiumText, priceText } from '@/lib/equity-price-rule';
 import { initials, usd } from '@/lib/format';
+
+/** Optional columns, shown only when some token has the data (none on a fresh database). */
+export interface EquityColumns {
+  /** Some token has a DEX trading price. */
+  dex: boolean;
+  /** Some token has a premium or discount. */
+  premium: boolean;
+  /** Some token is used in a tracked market or vault. */
+  defi: boolean;
+}
+
+/** The lead token's price and where it is from, as the row shows it. */
+function leadPrice(v: StockView): { value: string; note: string } | null {
+  const t = v.lead;
+  if (!t) return null;
+  if (t.dexPrice != null)
+    return { value: priceText(t.dexPrice), note: `${t.symbol}, Uniswap v3 pool` };
+  if (t.refPrice != null)
+    return { value: priceText(t.refPrice), note: `${t.symbol}, issuer reference` };
+  return null;
+}
+
+const NO_COLUMNS: EquityColumns = { dex: false, premium: false, defi: false };
+
+const uses = (n: number) => `${n} ${n === 1 ? 'market or vault' : 'markets or vaults'}`;
 
 type Nav = (e: MouseEvent<HTMLAnchorElement>, href: string) => void;
 
@@ -94,10 +120,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function EquityTable({
   rows,
   p,
+  columns = NO_COLUMNS,
   onNavigate,
 }: {
   rows: StockView[];
   p: EquityParams;
+  columns?: EquityColumns;
   onNavigate?: Nav;
 }) {
   return (
@@ -138,6 +166,31 @@ export function EquityTable({
             >
               Chains
             </SortTh>
+            <th
+              scope="col"
+              className="hidden px-3 py-3 text-right font-medium @min-[700px]:table-cell"
+            >
+              Price per token
+            </th>
+            {columns.premium ? (
+              <th
+                scope="col"
+                className="hidden px-3 py-3 text-right font-medium @min-[1040px]:table-cell"
+              >
+                Premium
+              </th>
+            ) : null}
+            {columns.defi ? (
+              <SortTh
+                p={p}
+                onNavigate={onNavigate}
+                k="defi"
+                end
+                className="hidden px-3 py-3 @min-[960px]:table-cell"
+              >
+                In DeFi
+              </SortTh>
+            ) : null}
             <SortTh
               p={p}
               onNavigate={onNavigate}
@@ -153,6 +206,8 @@ export function EquityTable({
           {rows.map((v) => {
             const st = v.stock;
             const halted = v.tokens.filter((t) => t.halted).length;
+            const price = leadPrice(v);
+            const premium = v.lead?.premium ?? null;
             return (
               <tr
                 key={st.slug}
@@ -185,6 +240,25 @@ export function EquityTable({
                         <IssuerMarks tokens={v.tokens} />
                         {plural(v.tokens.length, 'issuer', 'issuers')}
                       </span>
+                      {price ? (
+                        <span className="mt-0.5 block text-[13px] text-muted @min-[700px]:hidden">
+                          <span className="font-mono text-ink tabular-nums">{price.value}</span> (
+                          {price.note})
+                          {premium !== null && columns.premium
+                            ? ` · ${premiumText(premium)} vs reference`
+                            : ''}
+                        </span>
+                      ) : null}
+                      {premium !== null && columns.premium ? (
+                        <span className="hidden text-[13px] text-muted @min-[700px]:block @min-[1040px]:hidden">
+                          {premiumText(premium)} vs reference
+                        </span>
+                      ) : null}
+                      {v.defi > 0 && columns.defi ? (
+                        <span className="block text-[13px] text-muted @min-[960px]:hidden">
+                          Used in {uses(v.defi)}
+                        </span>
+                      ) : null}
                     </span>
                   </Link>
                 </td>
@@ -203,6 +277,30 @@ export function EquityTable({
                 <td className="hidden px-3 text-right font-mono tabular-nums @min-[820px]:table-cell">
                   {v.networks.length}
                 </td>
+                <td className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[700px]:table-cell">
+                  {price ? (
+                    <>
+                      {price.value}
+                      <span className="block font-sans text-[12px] text-muted">{price.note}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                {columns.premium ? (
+                  <td className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[1040px]:table-cell">
+                    {premium !== null ? (
+                      premiumText(premium)
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                ) : null}
+                {columns.defi ? (
+                  <td className="hidden px-3 text-right font-mono tabular-nums @min-[960px]:table-cell">
+                    {v.defi > 0 ? v.defi : <span className="text-muted">—</span>}
+                  </td>
+                ) : null}
                 <td className="py-3 pr-4 pl-3 text-right font-mono whitespace-nowrap tabular-nums sm:pr-5 lg:pr-7">
                   {usd(v.tvl)}
                 </td>
