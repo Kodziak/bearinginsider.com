@@ -31,9 +31,7 @@ export interface NavItem {
 /** An item shown only while `when` is true, so a page behind a switch or data drops out cleanly. */
 type MaybeItem = NavItem & { when?: boolean };
 const shown = (items: MaybeItem[]): NavItem[] =>
-  items
-    .filter((i) => i.when !== false)
-    .map(({ href, label, icon }) => ({ href, label, icon }));
+  items.filter((i) => i.when !== false).map(({ href, label, icon }) => ({ href, label, icon }));
 
 export const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
   {

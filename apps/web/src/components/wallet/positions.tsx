@@ -53,10 +53,10 @@ export function PositionsTable({ positions, now }: { positions: WalletPosition[]
           <th className={`${th} hidden @min-[900px]:table-cell`}>Exit</th>
           <th className={`${th} hidden text-right @min-[900px]:table-cell`}>Share of supply</th>
           <th className={`${th} hidden @min-[1100px]:table-cell`}>First received</th>
-          <th className={`${th} hidden text-right @min-[1240px]:table-cell`}>Minted</th>
-          <th className={`${th} hidden text-right @min-[1240px]:table-cell`}>Received</th>
-          <th className={`${th} hidden text-right @min-[1240px]:table-cell`}>Burned</th>
-          <th className={`${th} hidden pr-4 text-right lg:pr-7 @min-[1240px]:table-cell`}>
+          <th className={`${th} hidden text-right @min-[1400px]:table-cell`}>Minted</th>
+          <th className={`${th} hidden text-right @min-[1400px]:table-cell`}>Received</th>
+          <th className={`${th} hidden text-right @min-[1400px]:table-cell`}>Burned</th>
+          <th className={`${th} hidden pr-4 text-right lg:pr-7 @min-[1400px]:table-cell`}>
             Sent or redeemed
           </th>
         </tr>
@@ -93,7 +93,7 @@ export function PositionsTable({ positions, now }: { positions: WalletPosition[]
                   {p.firstReceived ? `First received ${date(p.firstReceived)}` : null}
                 </span>
                 {p.source === 'indexed' ? (
-                  <span className="block text-[12px] text-muted tabular-nums @min-[1240px]:hidden">
+                  <span className="block text-[12px] text-muted tabular-nums @min-[1400px]:hidden">
                     Minted {p.minted === null ? '—' : num(p.minted, 2)} · Received{' '}
                     {p.received === null ? '—' : num(p.received, 2)} · Burned{' '}
                     {p.burned === null ? '—' : num(p.burned, 2)} · Sent or redeemed{' '}
@@ -182,16 +182,16 @@ export function PositionsTable({ positions, now }: { positions: WalletPosition[]
               <td className="hidden px-3 py-3.5 align-top text-muted tabular-nums @min-[1100px]:table-cell">
                 {p.firstReceived ? date(p.firstReceived) : '—'}
               </td>
-              <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums @min-[1240px]:table-cell">
+              <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums @min-[1400px]:table-cell">
                 {p.minted === null ? '—' : num(p.minted, 2)}
               </td>
-              <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums @min-[1240px]:table-cell">
+              <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums @min-[1400px]:table-cell">
                 {p.received === null ? '—' : num(p.received, 2)}
               </td>
-              <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums @min-[1240px]:table-cell">
+              <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums @min-[1400px]:table-cell">
                 {p.burned === null ? '—' : num(p.burned, 2)}
               </td>
-              <td className="hidden px-3 py-3.5 pr-4 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums lg:pr-7 @min-[1240px]:table-cell">
+              <td className="hidden px-3 py-3.5 pr-4 text-right align-top font-mono whitespace-nowrap text-muted tabular-nums lg:pr-7 @min-[1400px]:table-cell">
                 {p.sent === null ? '—' : num(p.sent, 2)}
               </td>
             </tr>

@@ -2,7 +2,7 @@
 
 import { Check, Copy, Rss } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '@/components/page-header';
 import { useWatchlist, writeWatch } from '@/components/watch-toggle';
 import { parseWatch, watchlistPath } from '@/lib/watchlist';
@@ -15,18 +15,19 @@ import { parseWatch, watchlistPath } from '@/lib/watchlist';
 export function WatchSync({ shown }: { shown: string[] }) {
   const list = useWatchlist();
   const router = useRouter();
-  const [start, setStart] = useState<string | null>(null);
+  // The address last seen equal to the saved list: only then does the address follow the list.
+  const inStep = useRef<string | null>(null);
   const key = list?.join(',') ?? null;
   const url = shown.join(',');
   useEffect(() => {
     if (key === null) return;
-    const follow = url === '' || start === url;
-    if (key === url) setStart(url);
+    const follow = url === '' || inStep.current === url;
+    if (key === url) inStep.current = url;
     else if (follow) {
-      setStart(key);
+      inStep.current = key;
       router.replace(watchlistPath(parseWatch(key)), { scroll: false });
     }
-  }, [key, url, start, router]);
+  }, [key, url, router]);
   return null;
 }
 
