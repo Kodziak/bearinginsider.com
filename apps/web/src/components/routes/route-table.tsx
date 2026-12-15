@@ -83,7 +83,7 @@ export function RouteTable({
           const room =
             r.roomUsd === null
               ? 'No cap stated'
-              : `${usd(r.roomUsd)} ${r.roomLabel?.toLowerCase() ?? ''}`;
+              : `${usd(r.roomUsd)} ${r.roomLabel ? r.roomLabel[0]!.toLowerCase() + r.roomLabel.slice(1) : ''}`;
           return (
             <tr key={r.id} className="border-b border-rule align-top last:border-0 hover:bg-wash">
               <td className="py-3.5 pr-3 pl-4 sm:pl-5 lg:pl-7">
