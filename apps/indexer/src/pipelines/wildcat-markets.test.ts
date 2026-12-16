@@ -4,7 +4,7 @@ import type { PublicClient } from 'viem';
 import type { Logger } from '../logger';
 import type { RpcPool } from '../rpc/pool';
 import { buildTargets } from './contract-facts';
-import { multicallStrict } from './wildcat-markets';
+import { lostMarkets, multicallStrict, readGroups } from './wildcat-markets';
 
 const fake = (results: unknown[]) =>
   ({ multicall: async () => results }) as unknown as PublicClient;
@@ -52,5 +52,56 @@ describe('contract checks for Wildcat markets', () => {
     });
     const w = [...t.contracts.values()].filter((c) => c.role === 'wildcat.market');
     expect(w.map((c) => c.productSlug)).toEqual([wildcatSlug(1, a)]);
+  });
+});
+
+describe('markets whose read fails', () => {
+  const call = (address: string) => ({ address, abi: [], functionName: 'name' }) as never;
+  const poolOf = (answer: (address: string, size: number) => boolean) => {
+    const sizes: number[] = [];
+    const client = {
+      multicall: async ({ contracts }: { contracts: { address: string }[] }) => {
+        sizes.push(contracts.length);
+        return contracts.map((c) =>
+          answer(c.address, contracts.length)
+            ? { status: 'success', result: c.address }
+            : { status: 'failure', error: new Error('returned no data') },
+        );
+      },
+    };
+    const pool = { call: async (_: unknown, fn: (c: unknown) => unknown) => fn(client) } as never;
+    return { pool, sizes };
+  };
+
+  test('are asked again on their own', async () => {
+    const { pool, sizes } = poolOf((a, size) => a !== '0xb' || size === 1);
+    const res = await readGroups(pool, [[call('0xa')], [call('0xb')], [call('0xc')]], 1n, 3);
+    expect(res.map(([r]) => r!.status)).toEqual(['success', 'success', 'success']);
+    expect(sizes).toEqual([3, 1]);
+  });
+
+  test('stay failed after the retries, in their own place', async () => {
+    const { pool, sizes } = poolOf((a) => a !== '0xb');
+    const res = await readGroups(
+      pool,
+      [[call('0xa'), call('0xa')], [call('0xb')], [call('0xc')]],
+      1n,
+      2,
+    );
+    expect(res.map((g) => g.map((r) => r.status))).toEqual([
+      ['success', 'success'],
+      ['failure'],
+      ['success'],
+    ]);
+    expect(sizes).toEqual([3, 1, 1, 1, 1]);
+  });
+
+  test('count as lost only when the last snapshot lists them', () => {
+    const previous = { markets: [{ chainId: 1, address: '0xab' }] } as never;
+    expect(lostMarkets(previous, [{ chainId: 1, addresses: ['0xAB', '0xcd'] }])).toEqual([
+      '1:0xab',
+    ]);
+    expect(lostMarkets(previous, [{ chainId: 9745, addresses: ['0xAB'] }])).toEqual([]);
+    expect(lostMarkets(null, [{ chainId: 1, addresses: ['0xab'] }])).toEqual([]);
   });
 });

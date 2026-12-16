@@ -88,6 +88,7 @@ const PROVIDERS_ABI = parseAbi([
 const PULL_ABI = parseAbi(['function getCredential(address account) view returns (uint32)']);
 
 type Addr = `0x${string}`;
+type ContractCall = NonNullable<Parameters<PublicClient['multicall']>[0]['contracts']>[number];
 type CallResult = { status: 'success'; result?: unknown } | { status: 'failure'; error?: unknown };
 const ok = <T>(r: CallResult | undefined): T | undefined =>
   r && r.status === 'success' ? (r.result as T) : undefined;
@@ -109,6 +110,48 @@ export async function multicallStrict(
   return res;
 }
 
+/**
+ * `groups` of calls, `perBatch` groups to a request. A group with a failed call is asked again on
+ * its own: under a public endpoint's gas or rate limits single calls of a large batch come back
+ * empty, which looks like a revert. What still fails after that is returned as it is.
+ */
+export async function readGroups(
+  pool: Pick<RpcPool, 'call'>,
+  groups: ContractCall[][],
+  blockNumber: bigint,
+  perBatch: number,
+  retries = 3,
+): Promise<CallResult[][]> {
+  const ask = async (part: ContractCall[][]) => {
+    const flat = await pool.call('any', (c) =>
+      multicallStrict(c, { contracts: part.flat(), blockNumber, batchSize: 100_000 }),
+    );
+    let at = 0;
+    return part.map((g) => flat.slice(at, (at += g.length)));
+  };
+  const out: CallResult[][] = [];
+  for (let i = 0; i < groups.length; i += perBatch)
+    out.push(...(await ask(groups.slice(i, i + perBatch))));
+  for (const [i, group] of groups.entries()) {
+    for (let n = 0; n < retries && out[i]!.some((r) => r.status !== 'success'); n++)
+      out[i] = (await ask([group]))[0]!;
+  }
+  return out;
+}
+
+/** Markets the last snapshot lists that this run could not read: storing it would drop them. */
+export function lostMarkets(
+  previous: Pick<WildcatSnapshot, 'markets'> | null,
+  failed: { chainId: number; addresses: string[] }[],
+): string[] {
+  const gone = new Set(
+    failed.flatMap((f) => f.addresses.map((a) => `${f.chainId}:${a.toLowerCase()}`)),
+  );
+  return (previous?.markets ?? [])
+    .map((m) => `${m.chainId}:${m.address}`)
+    .filter((key) => gone.has(key));
+}
+
 /** The run's reads on one chain, before sizing in USD. */
 export interface WildcatChainRead {
   chainId: number;
@@ -120,7 +163,8 @@ export interface WildcatChainRead {
     open: number;
     units: { asset: string; amount: bigint; decimals: number }[];
   };
-  unreadable: number;
+  /** Registered markets with a read that failed on every attempt. */
+  failed: string[];
   raws: WildcatRaw[];
 }
 
@@ -238,40 +282,39 @@ export async function readWildcatChain(
   }
 
   // Which markets are V2: `version()` "2" (V1 reports "1.0" and sits behind a controller).
-  const versions: (string | undefined)[] = [];
-  for (let i = 0; i < markets.length; i += 60) {
-    const part = markets.slice(i, i + 60);
-    const res = await pool.call('any', (c) =>
-      multicallStrict(c, {
-        contracts: part.map((address) => ({ address, abi: MARKET_ABI, functionName: 'version' })),
-        blockNumber: block,
-        batchSize: 100_000,
-      }),
-    );
-    versions.push(...res.map((r) => ok<string>(r)));
-  }
+  const versions = (
+    await readGroups(
+      pool,
+      markets.map((address) => [{ address, abi: MARKET_ABI, functionName: 'version' }]),
+      block,
+      60,
+    )
+  ).map(([r]) => ok<string>(r));
   const v2 = markets.filter((_, i) => versions[i]?.startsWith('2'));
   const v1 = markets.filter((_, i) => versions[i] !== undefined && !versions[i]!.startsWith('2'));
-  const unreadable = markets.length - v2.length - v1.length;
+  const failed: string[] = markets.filter((_, i) => versions[i] === undefined);
 
   const raws: WildcatRaw[] = [];
   const assetInfo = new Map<string, { symbol: string; decimals: number }>();
   const readAsset = async (asset: Addr) => {
     const known = assetInfo.get(asset);
     if (known) return known;
-    const [symbol, decimals] = await pool.call('any', (c) =>
-      multicallStrict(c, {
-        contracts: [
+    const [res] = await readGroups(
+      pool,
+      [
+        [
           { address: asset, abi: ERC20_ABI, functionName: 'symbol' },
           { address: asset, abi: ERC20_ABI, functionName: 'decimals' },
         ],
-        blockNumber: block,
-      }),
+      ],
+      block,
+      1,
     );
-    const info = {
-      symbol: ok<string>(symbol) ?? '?',
-      decimals: Number(ok<number>(decimals) ?? 18),
-    };
+    const symbol = ok<string>(res![0]);
+    const decimals = ok<number>(res![1]);
+    // No default: a guessed symbol has no price, and every market of the asset would drop out.
+    if (symbol === undefined || decimals === undefined) return null;
+    const info = { symbol, decimals: Number(decimals) };
     assetInfo.set(asset, info);
     return info;
   };
@@ -289,92 +332,99 @@ export async function readWildcatChain(
     'hooks',
     'currentState',
   ] as const;
-  for (let i = 0; i < v2.length; i += CALL_CHUNK) {
-    const part = v2.slice(i, i + CALL_CHUNK);
-    const res = await pool.call('any', (c) =>
-      multicallStrict(c, {
-        contracts: part.flatMap((address) =>
-          FIELDS.map((functionName) => ({ address, abi: MARKET_ABI, functionName })),
-        ),
-        blockNumber: block,
-        batchSize: 100_000,
-      }),
-    );
-    for (const [j, address] of part.entries()) {
-      const r = res.slice(j * FIELDS.length, (j + 1) * FIELDS.length);
-      const [name, symbol, asset, borrower, supply, assets, cycle, grace, fee, hooks, state] = r;
-      if (
-        ![name, symbol, asset, borrower, supply, assets, cycle, grace, fee, state].every(
-          (x) => x?.status === 'success',
-        )
-      ) {
-        logger?.warn(
-          { chainId, address, failed: FIELDS.filter((_, k) => r[k]?.status !== 'success') },
-          'wildcat: market read failed, skipped',
-        );
-        continue;
-      }
-      const a = ok<Addr>(asset)!;
-      const info = await readAsset(a);
-      const st = ok<Record<string, unknown>>(state)!;
-      const packed = ok<string>(hooks);
-      let hookRead: WildcatRaw['hooks'] = null;
-      for (let attempt = 0; packed && attempt < 3 && !hookRead?.hooked; attempt++)
-        hookRead = await pool
-          .call('any', (c) => readHooks(c, address, packed, block))
-          .catch(() => null);
-      raws.push({
-        chainId,
-        address,
-        name: ok<string>(name)!,
-        symbol: ok<string>(symbol)!,
-        version: versions[markets.indexOf(address)]!,
-        borrower: ok<string>(borrower)!,
-        asset: { address: a, symbol: info.symbol, decimals: info.decimals },
-        totalSupply: String(ok<bigint>(supply)),
-        totalAssets: String(ok<bigint>(assets)),
-        state: {
-          isClosed: st.isClosed as boolean,
-          maxTotalSupply: String(st.maxTotalSupply),
-          accruedProtocolFees: String(st.accruedProtocolFees),
-          normalizedUnclaimedWithdrawals: String(st.normalizedUnclaimedWithdrawals),
-          scaledTotalSupply: String(st.scaledTotalSupply),
-          scaledPendingWithdrawals: String(st.scaledPendingWithdrawals),
-          pendingWithdrawalExpiry: Number(st.pendingWithdrawalExpiry),
-          isDelinquent: st.isDelinquent as boolean,
-          timeDelinquent: Number(st.timeDelinquent),
-          protocolFeeBips: Number(st.protocolFeeBips),
-          annualInterestBips: Number(st.annualInterestBips),
-          reserveRatioBips: Number(st.reserveRatioBips),
-          scaleFactor: String(st.scaleFactor),
-          lastInterestAccruedTimestamp: Number(st.lastInterestAccruedTimestamp),
-        },
-        withdrawalBatchDuration: Number(ok<number>(cycle)),
-        delinquencyGracePeriod: Number(ok<number>(grace)),
-        delinquencyFeeBips: Number(ok<number>(fee)),
-        hooks: hookRead,
-      });
+  const fieldReads = await readGroups(
+    pool,
+    v2.map((address) => FIELDS.map((functionName) => ({ address, abi: MARKET_ABI, functionName }))),
+    block,
+    CALL_CHUNK,
+  );
+  for (const [j, address] of v2.entries()) {
+    const r = fieldReads[j]!;
+    const [name, symbol, asset, borrower, supply, assets, cycle, grace, fee, hooks, state] = r;
+    if (
+      ![name, symbol, asset, borrower, supply, assets, cycle, grace, fee, state].every(
+        (x) => x?.status === 'success',
+      )
+    ) {
+      logger?.warn(
+        { chainId, address, failed: FIELDS.filter((_, k) => r[k]?.status !== 'success') },
+        'wildcat: market read failed',
+      );
+      failed.push(address);
+      continue;
     }
+    const a = ok<Addr>(asset)!;
+    const info = await readAsset(a);
+    if (!info) {
+      logger?.warn({ chainId, address, asset: a }, 'wildcat: asset read failed');
+      failed.push(address);
+      continue;
+    }
+    const st = ok<Record<string, unknown>>(state)!;
+    const packed = ok<string>(hooks);
+    let hookRead: WildcatRaw['hooks'] = null;
+    for (let attempt = 0; packed && attempt < 3 && !hookRead?.hooked; attempt++)
+      hookRead = await pool
+        .call('any', (c) => readHooks(c, address, packed, block))
+        .catch(() => null);
+    raws.push({
+      chainId,
+      address,
+      name: ok<string>(name)!,
+      symbol: ok<string>(symbol)!,
+      version: versions[markets.indexOf(address)]!,
+      borrower: ok<string>(borrower)!,
+      asset: { address: a, symbol: info.symbol, decimals: info.decimals },
+      totalSupply: String(ok<bigint>(supply)),
+      totalAssets: String(ok<bigint>(assets)),
+      state: {
+        isClosed: st.isClosed as boolean,
+        maxTotalSupply: String(st.maxTotalSupply),
+        accruedProtocolFees: String(st.accruedProtocolFees),
+        normalizedUnclaimedWithdrawals: String(st.normalizedUnclaimedWithdrawals),
+        scaledTotalSupply: String(st.scaledTotalSupply),
+        scaledPendingWithdrawals: String(st.scaledPendingWithdrawals),
+        pendingWithdrawalExpiry: Number(st.pendingWithdrawalExpiry),
+        isDelinquent: st.isDelinquent as boolean,
+        timeDelinquent: Number(st.timeDelinquent),
+        protocolFeeBips: Number(st.protocolFeeBips),
+        annualInterestBips: Number(st.annualInterestBips),
+        reserveRatioBips: Number(st.reserveRatioBips),
+        scaleFactor: String(st.scaleFactor),
+        lastInterestAccruedTimestamp: Number(st.lastInterestAccruedTimestamp),
+      },
+      withdrawalBatchDuration: Number(ok<number>(cycle)),
+      delinquencyGracePeriod: Number(ok<number>(grace)),
+      delinquencyFeeBips: Number(ok<number>(fee)),
+      hooks: hookRead,
+    });
   }
 
   // V1: counted; the open ones sized. `currentState()` of V1 starts with isClosed.
   const v1Open: { asset: string; amount: bigint; decimals: number }[] = [];
   let open = 0;
   if (v1.length > 0) {
-    const res = await pool.call('any', (c) =>
-      multicallStrict(c, {
-        contracts: v1.flatMap((address) => [
-          { address, abi: MARKET_ABI, functionName: 'asset' },
-          { address, abi: MARKET_ABI, functionName: 'totalSupply' },
-        ]),
-        blockNumber: block,
-      }),
+    const res = await readGroups(
+      pool,
+      v1.map((address) => [
+        { address, abi: MARKET_ABI, functionName: 'asset' },
+        { address, abi: MARKET_ABI, functionName: 'totalSupply' },
+      ]),
+      block,
+      60,
     );
-    for (const [j] of v1.entries()) {
-      const a = ok<Addr>(res[j * 2]);
-      const supply = ok<bigint>(res[j * 2 + 1]);
-      if (!a || supply === undefined) continue;
+    for (const [j, address] of v1.entries()) {
+      const a = ok<Addr>(res[j]![0]);
+      const supply = ok<bigint>(res[j]![1]);
+      if (!a || supply === undefined) {
+        failed.push(address);
+        continue;
+      }
       const info = await readAsset(a);
+      if (!info) {
+        failed.push(address);
+        continue;
+      }
       if (supply > 0n) {
         open += 1;
         v1Open.push({ asset: info.symbol, amount: supply, decimals: info.decimals });
@@ -387,7 +437,7 @@ export async function readWildcatChain(
     blockTime: Number(head.timestamp),
     registered: markets.length,
     v1: { markets: v1.length, open, units: v1Open },
-    unreadable,
+    failed,
     raws,
   };
 }
@@ -395,19 +445,21 @@ export async function readWildcatChain(
 /** USD feeds of the run, from Ethereum. */
 export async function readWildcatPrices(pool: RpcPool, block: number) {
   const entries = Object.entries(WILDCAT_PRICE_FEEDS) as [string, Addr][];
-  const res = await pool.call('any', (c) =>
-    multicallStrict(c, {
-      contracts: entries.flatMap(([, address]) => [
-        { address, abi: FEED_ABI, functionName: 'latestRoundData' },
-        { address, abi: FEED_ABI, functionName: 'decimals' },
-      ]),
-      blockNumber: BigInt(block),
-    }),
+  const res = await readGroups(
+    pool,
+    entries.map(([, address]) => [
+      { address, abi: FEED_ABI, functionName: 'latestRoundData' },
+      { address, abi: FEED_ABI, functionName: 'decimals' },
+    ]),
+    BigInt(block),
+    entries.length,
   );
   return entries.flatMap(([key, address], i) => {
-    const round = ok<readonly [bigint, bigint, bigint, bigint, bigint]>(res[i * 2]);
-    const decimals = ok<number>(res[i * 2 + 1]);
-    if (!round || decimals === undefined || round[1] <= 0n) return [];
+    const round = ok<readonly [bigint, bigint, bigint, bigint, bigint]>(res[i]![0]);
+    const decimals = ok<number>(res[i]![1]);
+    // Without its price an asset's markets would leave the snapshot as unpriced.
+    if (!round || decimals === undefined) throw new Error(`wildcat: ${key}/USD feed not read`);
+    if (round[1] <= 0n) return [];
     return [
       {
         key,
@@ -526,6 +578,12 @@ export async function collectWildcatSnapshot(
   const reads = await Promise.all(
     [...opts.pools].map(([chainId, pool]) => readWildcatChain(pool, chainId, opts.logger)),
   );
+  const lost = lostMarkets(
+    opts.previous,
+    reads.map((r) => ({ chainId: r.chainId, addresses: r.failed })),
+  );
+  // The last full snapshot stays, with its own as-of, until a run reads them again.
+  if (lost.length > 0) throw new Error(`wildcat: listed markets not read: ${lost.join(', ')}`);
   const ethRead = reads.find((r) => r.chainId === 1);
   const prices = eth && ethRead ? await readWildcatPrices(eth, ethRead.block) : [];
   const prev = new Map(
@@ -619,7 +677,7 @@ export async function collectWildcatSnapshot(
       belowFloor: below,
       closedBelowFloor: closedBelow,
       unpriced,
-      unreadable: read.unreadable,
+      unreadable: read.failed.length,
     });
   }
   const snapshot = wildcatSnapshotSchema.parse({

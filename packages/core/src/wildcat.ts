@@ -256,7 +256,7 @@ export const wildcatChainSchema = z.object({
   belowFloor: z.object({ markets: z.number(), supplyUsd: z.number() }),
   closedBelowFloor: z.number(),
   unpriced: z.number(),
-  /** Registered markets whose `version()` could not be read. */
+  /** Registered markets with a read that failed on every attempt. */
   unreadable: z.number(),
 });
 
