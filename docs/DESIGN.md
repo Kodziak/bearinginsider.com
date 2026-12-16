@@ -2,7 +2,7 @@
 
 The interface is greys. Pine is the only accent, and it always means something. Facts, source and as-of: no ratings, scores or verdicts. The rules in `CLAUDE.md` (responsive at 390/820/1180/1440, sentence case, no uppercase or letter-spaced labels) apply to everything below.
 
-The reference mocks are in `institutional.pen`, page "Overview redesign": Landing — Graphite, App — Graphite and both phone frames.
+The current screens are in `institutional.pen`, page "App" (imported from the live site on Dec 16, 2026, long tables cut to 12 rows). Social post templates and banners are on page "Social templates".
 
 ## Chrome
 
