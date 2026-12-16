@@ -268,7 +268,6 @@ const NOT_COVERED = [
   'Jupiter Lend',
   'Clearpool',
   'Wildcat',
-  'Pareto',
   'Rysk',
   'Concrete',
   'Curvance',

@@ -82,6 +82,7 @@ const SNAPSHOT_SOURCE_OF_PREFIX: Record<string, string> = {
   upshift: 'upshift:vaults',
   nest: 'nest:vaults',
   ember: 'ember:vaults',
+  pareto: 'pareto:vaults',
   ...Object.fromEntries(ONCHAIN_PROVIDERS.map((p) => [p, 'onchain:vaults'])),
 };
 

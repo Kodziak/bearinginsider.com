@@ -13,6 +13,7 @@ export type Provider =
   | 'upshift'
   | 'nest'
   | 'ember'
+  | 'pareto'
   | 'sky'
   | 'ethena'
   | 'spark'

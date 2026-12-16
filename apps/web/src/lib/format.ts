@@ -181,6 +181,9 @@ export const ROLE_LABEL: Record<string, string> = {
   'atoma.shares': 'Vault and share token (ERC-4626)',
   'lagoon.vault': 'Vault (ERC-7540)',
   'ember.shares': 'Ember vault and share token',
+  'pareto.shares': 'AA tranche token (share)',
+  'pareto.vault': 'Vault (IdleCDOEpochVariant)',
+  'pareto.strategy': 'Strategy (borrower facility)',
   'euler.vault': 'Lending vault (EVK, ERC-4626)',
   'euler.irm': 'Interest rate model',
   'euler.governor': 'Governor',
@@ -248,6 +251,7 @@ export const PROVIDER_NAME: Record<string, string> = {
   circle: 'Circle',
   centrifuge: 'Centrifuge',
   tydro: 'Tydro',
+  pareto: 'Pareto',
 };
 
 /** Block explorer page for a transaction on a chain we track, or null for an unknown chain. */

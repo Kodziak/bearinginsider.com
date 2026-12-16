@@ -78,6 +78,20 @@ const rows: [chainId: number, address: string, block: number, at: string][] = [
   [98866, '0x6fec234e8801ed88964bc058a0f9fbcc9fcbd2eb', 93_905_840, '2026-09-17T18:21:40Z'],
   // plume-factor-vault
   [98866, '0x1f37620a0e0660db3cdbb8cdbf62d8099f959925', 86_603_639, '2026-08-11T13:03:35Z'],
+  // pareto-falconx (AA token, first block with code)
+  [1, '0xc26a6fa2c37b38e549a4a1807543801db684f99c', 22_732_061, '2025-06-18T14:48:11Z'],
+  // pareto-rockawayx (AA token, first block with code)
+  [1, '0xec6a70f62a83418c7fb238182ed2865f80491a8b', 22_946_892, '2025-07-18T15:10:23Z'],
+  // pareto-bastion (AA token, first block with code)
+  [1, '0xc49b4ecc14aa31ef0ad077edcf53fab4201b724c', 22_466_211, '2025-05-12T09:06:35Z'],
+  // pareto-adaptive-frontier (AA token, first block with code)
+  [1, '0xae7913c672c7f1f76c2a1a0ac4de97d082681234', 22_630_503, '2025-06-04T09:52:23Z'],
+  // pareto-fasanara (AA token, first block with code)
+  [1, '0x45054c6753b4bce40c5d54418dabc20b070f85be', 20_912_659, '2024-10-07T09:02:59Z'],
+  // pareto-m1-capital (AA token, first block with code)
+  [1, '0x9372a533db980bd9591d3c7c457dc220bf1a0ab4', 24_735_559, '2026-03-25T15:48:35Z'],
+  // pareto-axiom-wbtc (AA token, first block with code)
+  [1, '0xd1624bb76743dd8dc8d8043246e7338a5cd23772', 25_947_704, '2026-09-10T14:51:47Z'],
 ];
 
 const BY_KEY = new Map(

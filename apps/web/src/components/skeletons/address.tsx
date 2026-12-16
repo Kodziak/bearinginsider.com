@@ -44,7 +44,7 @@ export function AddressSkeleton() {
           <p className="text-[13px] text-muted">
             Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
             from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift, Nest
-            and Ember share tokens, savings tokens (Sky, Ethena, Spark, Maple, Fluid, Circle,
+            Ember and Pareto share tokens, savings tokens (Sky, Ethena, Spark, Maple, Fluid, Circle,
             Centrifuge) and Tydro supplied balances read from the chain now (balanceOf). This is a
             read-only view of public chain data, not advice.
           </p>

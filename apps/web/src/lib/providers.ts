@@ -158,6 +158,21 @@ export const PROVIDERS: Record<
       'Left out: beta vaults, the liquidity pool inside Ember Atomic (the same deposits as the Ember Atomic vault) and vaults under $100K. The count and TVL of the last are on this page',
     ],
   },
+  pareto: {
+    name: 'Pareto',
+    role: 'Credit vaults; each vault lends to one institutional borrower in epochs',
+    url: 'https://pareto.credit',
+    about:
+      'Pareto, formerly the Idle credit vaults, runs credit vaults on Ethereum. Depositors put in USDC or WBTC between epochs; the vault lends them to one named institutional borrower for the epoch (about a month) at a rate set for that epoch. Shares are AA tranche tokens whose price steps up when an epoch settles. While an epoch runs the vault is paused for deposits and requests: that is the normal cycle. To exit, request a withdrawal between epochs and claim after the next epoch settles. Wallets must pass the vault’s Keyring policy check where the vault has one set. We list the vaults on Pareto’s published address list that are on Ethereum and hold at least $100K.',
+    dataSources: [
+      'Vault list: Pareto’s published address list (docs.pareto.credit, Contract addresses), kept as config here because no contract lists the vaults. A vault Pareto adds is not seen until it is added',
+      'TVL, share price, stated rate, fees, epoch dates, limits, default flag and wallet check: contract reads on Ethereum at one block, hourly',
+      'Stated rate: getApr on the vault, the rate set for the epoch. It is before the performance fee. Shown apart from the realised APY and never used as one',
+      'APY: realised change of the share price (tranchePrice), from daily archive reads. The price moves at epoch stops, so a window with no step has no figure',
+      'USD price of the deposit asset: Chainlink USDC/USD and BTC/USD on Ethereum (WBTC is priced at the BTC reference price)',
+      'Left out: vaults on chains we do not read (Base, Optimism, Arbitrum, Polygon, including the deprecated Optimism FalconX vault that still holds funds), the sUSP vault (no USD price source for USP) and vaults under $100K. The count and TVL of the last are on this page',
+    ],
+  },
   sky: {
     name: 'Sky',
     role: 'Savings rate on USDS, set by Sky governance',
@@ -348,6 +363,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'circle',
   'centrifuge',
   'avant',
+  'pareto',
   'atoma',
   'tydro',
 ];
@@ -368,5 +384,6 @@ export const SNAPSHOT_PROVIDERS: Provider[] = [
   'fluid',
   'circle',
   'centrifuge',
+  'pareto',
 ];
 export type { VaultSummary };

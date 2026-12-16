@@ -48,6 +48,12 @@ function contractOf(address: string, vaults: VaultSummary[]) {
     );
     if (v.onchain)
       own.push({ address: v.onchain.address, chainId: v.onchain.chainId, role: 'share token' });
+    if (v.pareto)
+      own.push(
+        { address: v.pareto.address, chainId: v.pareto.chainId, role: 'vault' },
+        { address: v.pareto.token, chainId: v.pareto.chainId, role: 'share token (AA tranche)' },
+        { address: v.pareto.strategy, chainId: v.pareto.chainId, role: 'strategy' },
+      );
     if (v.ember)
       own.push(
         ...v.ember.chains.map((c) => ({
@@ -205,7 +211,7 @@ async function Wallet({
           <p className="text-[13px] text-muted">
             Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
             from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift, Nest
-            and Ember share tokens, savings tokens (Sky, Ethena, Spark, Maple, Fluid, Circle,
+            Ember and Pareto share tokens, savings tokens (Sky, Ethena, Spark, Maple, Fluid, Circle,
             Centrifuge) and Tydro supplied balances read from the chain now (balanceOf), on{' '}
             {wallet.checkedChains.length
               ? wallet.checkedChains.map(chainLabel).join(', ')
@@ -271,7 +277,7 @@ async function Wallet({
         <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title="Positions"
-            subtitle="Value: indexed tokens = balance × the product’s TVL ÷ circulating tokens; Morpho, Lagoon and Euler = shares × share price in USD; Upshift = share of token supply × the TVL its API states; Nest = shares × Nest’s latest daily share price; Ember = shares × the share price and coin price in its API; Tydro = balance × oracle price. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. APY is the product’s 30-day figure where we compute one, else the provider’s, with its method on the badge. Exit is the redemption term the vault list shows, with what it rests on."
+            subtitle="Value: indexed tokens = balance × the product’s TVL ÷ circulating tokens; Morpho, Lagoon and Euler = shares × share price in USD; Upshift = share of token supply × the TVL its API states; Nest = shares × Nest’s latest daily share price; Ember = shares × the share price and coin price in its API; Pareto = share of the AA token supply × the vault’s value in USD; Tydro = balance × oracle price. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. APY is the product’s 30-day figure where we compute one, else the provider’s, with its method on the badge. Exit is the redemption term the vault list shows, with what it rests on."
           />
         </div>
         {wallet.positions.length > 0 ? (

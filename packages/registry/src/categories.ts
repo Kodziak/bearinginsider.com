@@ -768,3 +768,21 @@ export function emberCategory(symbol: string, strategy: string | null): ProductC
         : 'Ember states no strategy for the vault',
   };
 }
+
+/**
+ * Pareto credit vaults: each vault is one facility lent to one institutional borrower between
+ * epochs (docs.pareto.credit, product/credit-vaults, reviewed 2026-11-25), so all of them are
+ * private credit. The borrower's line of business, as the live-vaults page states it, is the
+ * stated label.
+ */
+export const PARETO_CATEGORY_SOURCE =
+  'https://docs.pareto.credit/product/credit-vaults/live-vaults/';
+export function paretoCategory(vertical: string | null): ProductCategory {
+  return {
+    category: 'private-credit',
+    stated: vertical,
+    note: vertical
+      ? `Pareto lends each vault to one borrower; its live-vaults page gives the borrower’s vertical as “${vertical}”`
+      : 'Pareto lends each vault to one borrower; its live-vaults page gives no vertical for this one',
+  };
+}

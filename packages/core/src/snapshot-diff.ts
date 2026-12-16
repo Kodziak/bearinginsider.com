@@ -14,6 +14,7 @@ import {
   type EmberVault,
 } from './ember';
 import { EULER_VAULTS_SOURCE, eulerSnapshotSchema, type EulerVault } from './euler';
+import { PARETO_VAULTS_SOURCE, paretoSnapshotSchema, type ParetoVault } from './pareto';
 import {
   buildEvent,
   dailySharePriceDrops,
@@ -90,6 +91,7 @@ export const SNAPSHOT_DIFF_SOURCES = [
   NEST_VAULTS_SOURCE,
   EMBER_VAULTS_SOURCE,
   ONCHAIN_VAULTS_SOURCE,
+  PARETO_VAULTS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
 
@@ -647,6 +649,68 @@ export function diffEmberVault(pair: SnapshotPair<EmberVault>): ProductEventDraf
   return out;
 }
 
+export function diffParetoVault(pair: SnapshotPair<ParetoVault>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const target = {
+    slug: cur.slug,
+    chainId: cur.chainId,
+    address: cur.address,
+    source: 'onchain-snapshot',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  // paused() is true while an epoch runs and says nothing: only the borrower default flag is a state.
+  if (typeof prev.defaulted === 'boolean' && typeof cur.defaulted === 'boolean')
+    if (prev.defaulted !== cur.defaulted)
+      emit('state-change', 'defaulted', {
+        from: prev.defaulted ? 'defaulted' : 'not defaulted',
+        to: cur.defaulted ? 'defaulted' : 'not defaulted',
+      });
+  if (bothSet(prev.performanceFee, cur.performanceFee))
+    fee(emit, 'performance', prev.performanceFee, cur.performanceFee);
+  if (bothSet(prev.managementFee, cur.managementFee))
+    fee(emit, 'management', prev.managementFee, cur.managementFee);
+  // A limit of none is null: a move between none and a number counts, an unread value does not.
+  if (prev.limit !== cur.limit && !sameAmount(prev.limit, cur.limit))
+    emit('limit-change', 'deposit-cap', {
+      limit: 'deposit-cap',
+      from: prev.limit,
+      to: cur.limit,
+      assetSymbol: cur.asset.symbol,
+    });
+  const text = (setting: string, label: string, from: string | null, to: string | null) => {
+    if (bothSet(from, to) && from !== to)
+      emit('setting-change', setting, { setting, label, from, to });
+  };
+  text(
+    'early-exit',
+    'Early exit after a rate drop',
+    prev.earlyExit ? yesNo(prev.earlyExit.enabled) : null,
+    cur.earlyExit ? yesNo(cur.earlyExit.enabled) : null,
+  );
+  text(
+    'mid-epoch-deposits',
+    'Deposits while an epoch runs',
+    prev.midEpochDeposits === null ? null : yesNo(prev.midEpochDeposits),
+    cur.midEpochDeposits === null ? null : yesNo(cur.midEpochDeposits),
+  );
+  // The wallet check contract: a move to or from none (null) is a change of who can deposit.
+  text(
+    'wallet-check',
+    'Wallet check contract',
+    prev.wallet.keyring ?? 'none',
+    cur.wallet.keyring ?? 'none',
+  );
+  const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  out.push(
+    ...dailySharePriceDrops(
+      cur.history.filter(([t]) => t >= since),
+      target,
+      NAV_DROP_MIN,
+    ),
+  );
+  return out;
+}
+
 export function diffOnchainProduct(pair: SnapshotPair<OnchainReading>): ProductEventDraft[] {
   const { prev, cur } = pair;
   const target = {
@@ -783,6 +847,15 @@ export function diffSnapshots(
     for (const v of b.data.vaults) {
       const was = before.get(v.id);
       if (was) out.push(...diffEmberVault(pairs(was, v)));
+    }
+  } else if (source === PARETO_VAULTS_SOURCE) {
+    const a = paretoSnapshotSchema.safeParse(prev.payload);
+    const b = paretoSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.vaults, (v) => v.key);
+    for (const v of b.data.vaults) {
+      const was = before.get(v.key);
+      if (was) out.push(...diffParetoVault(pairs(was, v)));
     }
   } else if (source === ONCHAIN_VAULTS_SOURCE) {
     const a = onchainSnapshotSchema.safeParse(prev.payload);

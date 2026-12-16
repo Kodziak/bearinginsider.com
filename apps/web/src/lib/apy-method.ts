@@ -10,6 +10,8 @@ const RULE =
 function measuredFrom(v: V): string {
   // A product with no APY right now is described by what it would be measured from.
   const source = v.apySource ?? (v.provider === 'midas' ? 'nav-30d' : null);
+  if (v.provider === 'pareto' && source === 'share-price-30d')
+    return 'Change of the vault’s share price (tranchePrice) between two on-chain reads about 30 days apart, compounded by us. After the performance and management fees. The price steps when an epoch settles, so a window in which it did not move has no figure. The stated rate for the epoch is shown apart.';
   switch (source) {
     case 'morpho-onchain':
       return 'Realized 30-day change of the vault’s share price, read on-chain once a day plus the latest read. After the vault’s fees, rewards not included.';

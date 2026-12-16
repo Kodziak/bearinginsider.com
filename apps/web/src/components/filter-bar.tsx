@@ -182,6 +182,7 @@ export function FilterBar({
           ['upshift', 'Upshift'],
           ['nest', 'Nest (Plume)'],
           ['ember', 'Ember'],
+          ['pareto', 'Pareto'],
           ['kamino', 'Kamino'],
           ['sky', 'Sky'],
           ['ethena', 'Ethena'],

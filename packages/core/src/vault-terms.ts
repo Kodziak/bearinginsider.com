@@ -255,6 +255,19 @@ export interface TermsInput {
     chains: { status: string | null }[];
     instant: { fee: number; holdback: number } | null;
   };
+  /** Pareto: epoch state and switches read from the vault contract. */
+  pareto?: {
+    defaulted: boolean | null;
+    epoch: {
+      running: boolean | null;
+      endsAt: string | null;
+      durationSec: number | null;
+      bufferSec: number | null;
+    };
+    midEpochDeposits: boolean | null;
+    wallet: { keyring: string | null };
+    earlyExit: { enabled: boolean; aprDropPp: number | null } | null;
+  };
   /**
    * Euler: operations routed through the vault's hook contract, the assets withdrawable now (cash)
    * and the supply cap (null: none, 0: deposits closed).
@@ -362,6 +375,20 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
     }
     return unknown;
   }
+  if (v.pareto) {
+    const p = v.pareto;
+    if (p.epoch.durationSec === null || p.epoch.durationSec <= 0) return unknown;
+    const total = p.epoch.durationSec + (p.epoch.bufferSec ?? 0);
+    const days = Math.round((total / DAY_S) * 10) / 10;
+    const early =
+      p.earlyExit?.enabled && p.earlyExit.aprDropPp !== null
+        ? `; a conditional early exit is on, for a fall of more than ${p.earlyExit.aprDropPp} ${p.earlyExit.aprDropPp === 1 ? 'percentage point' : 'percentage points'} in the stated rate`
+        : '';
+    return {
+      exit: cooldownTerm(total),
+      exitBasis: `Vault contract: a withdrawal is requested between epochs and claimed once the next epoch has settled; the epoch is ${days} days with its buffer${early}`,
+    };
+  }
   if (v.ember) {
     const e = v.ember;
     if (e.withdrawalsDisabled)
@@ -453,6 +480,18 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
           accessBasis:
             'Upshift API: requires_kyc is false, which says no KYC check, not that every address can deposit',
         };
+  if (v.pareto)
+    return v.pareto.wallet.keyring !== null
+      ? {
+          access: 'kyc',
+          accessBasis:
+            'Vault contract: deposits and withdrawal requests check the wallet against a Keyring credential policy (isWalletAllowed); Pareto’s docs describe credential and entity review before access',
+        }
+      : {
+          access: 'unknown',
+          accessBasis:
+            'Vault contract: no wallet checker is set, so isWalletAllowed lets every wallet through; Pareto’s docs still describe onboarding in its app',
+        };
   if (v.ember) {
     if (v.ember.kycRequired)
       return { access: 'kyc', accessBasis: 'Ember tags the vault “Kyc_Required”' };
@@ -514,6 +553,29 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
   if (v.lagoon?.paused) return { status: 'paused', statusBasis: 'Lagoon API: the vault is paused' };
   if (v.lagoon?.state && /^closed$/i.test(v.lagoon.state))
     return { status: 'closed', statusBasis: 'Lagoon API: vault state is closed' };
+  if (v.pareto) {
+    const p = v.pareto;
+    if (p.defaulted === true)
+      return {
+        status: 'closed',
+        statusBasis:
+          'Vault contract: defaulted() is true; Pareto’s docs say deposits and withdrawal requests are then paused',
+      };
+    if (p.epoch.running === null) return { status: 'unknown', statusBasis: null };
+    if (v.capacityUsed !== null && v.capacityUsed >= CAPPED_AT)
+      return { status: 'capped', statusBasis: 'Capacity used is 99% or more' };
+    if (p.epoch.running && p.midEpochDeposits !== true)
+      return {
+        status: 'closed',
+        statusBasis: `Vault contract: an epoch is running${p.epoch.endsAt ? ` until ${p.epoch.endsAt.slice(0, 10)}` : ''} and the vault takes deposits only between epochs`,
+      };
+    return {
+      status: 'open',
+      statusBasis: p.epoch.running
+        ? 'Vault contract: the vault takes deposits while an epoch runs, subject to the wallet check'
+        : 'Vault contract: no epoch is running, so the deposit window is open, subject to the wallet check',
+    };
+  }
   if (v.ember) {
     const states = v.ember.chains.map((c) => c.status?.toLowerCase() ?? null);
     if (states.length > 0 && states.every((s) => s === 'paused'))

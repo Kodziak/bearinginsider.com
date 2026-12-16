@@ -148,6 +148,7 @@ async function loadVaultDetail(slug: string, seriesOnly = false): Promise<VaultD
   if (summary.upshift) return upshiftDetail(summary, summary.upshift, universe.now);
   if (summary.nest) return nestDetail(summary, summary.nest, universe.now);
   if (summary.ember) return emberDetail(summary, summary.ember, universe.now);
+  if (summary.pareto) return paretoDetail(summary, summary.pareto, universe.now);
   if (summary.onchain) return onchainDetail(summary, summary.onchain, universe.now);
 
   const isMidas = summary.provider === 'midas';
@@ -860,6 +861,47 @@ function emberDetail(
     droppedPoints: 0,
     priceLabel: 'Share price',
     priceSource: `Ember API, daily share price (${e.deposit.symbol} per share), last 120 days`,
+    change30d: change30d(priceSeries, now),
+    now,
+    flows: [],
+    holders: null,
+    supply: null,
+    withdrawals: null,
+    liveSince: null,
+    contracts: [],
+    config: [],
+    feedUpdates: [],
+    midasFees: null,
+  };
+}
+
+/**
+ * A Pareto vault: the snapshot carries the share price at the last block of each UTC day plus the
+ * head read. The price steps when an epoch settles. The contracts are in the facts card.
+ */
+function paretoDetail(
+  summary: VaultSummary,
+  p: NonNullable<VaultSummary['pareto']>,
+  now: number,
+): VaultDetail {
+  const priceSeries = p.history.map(([day, v]) => ({ day, v }));
+  const head = Date.parse(p.blockAt);
+  if (p.sharePrice !== null && Number.isFinite(head) && head > (priceSeries.at(-1)?.day ?? 0))
+    priceSeries.push({ day: head, v: p.sharePrice });
+  return {
+    summary,
+    product: null,
+    priceSeries,
+    priceSampling: [],
+    dailyFrom: priceSeries[0]?.day ?? null,
+    assetSeries: [],
+    priceUnavailable:
+      priceSeries.length >= 2
+        ? null
+        : 'Fewer than two days of this vault’s share price have been read.',
+    droppedPoints: 0,
+    priceLabel: 'Share price',
+    priceSource: `vault contract, tranchePrice (${p.asset.symbol} per AA token), last block of each UTC day, last 120 days`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

@@ -119,6 +119,9 @@ const PLUME_ICON = 'https://www.plume.org/apple-icon-180x180.png';
 /** Ember's own mark: the apple-touch-icon ember.so declares (checked 2026-12-16). */
 const EMBER_ICON = 'https://ember.so/favicon-ember-192x192.png';
 
+/** Pareto's own mark: the icon pareto.credit declares in <link rel="icon"> (checked 2026-12-16). */
+const PARETO_ICON = 'https://pareto.credit/favicon.svg';
+
 /** xStocks' own mark: the apple-touch-icon xstocks.fi declares (checked 2026-12-08). */
 const XSTOCKS_ICON = 'https://xstocks.fi/apple-touch-icon.png';
 
@@ -251,6 +254,15 @@ if (!MAP_ONLY) {
     const saved = await save('products', nestVaultSlug(r.slug), url).catch(() => null);
     if (!saved) console.error(`${r.slug}: Nest vault logo failed`);
   }
+}
+
+// Pareto: the provider mark from pareto.credit. Its vaults use it (no per-vault marks are published).
+if (!MAP_ONLY) {
+  const path = await save('providers', 'pareto', PARETO_ICON).catch(() => null);
+  if (path) providers.pareto = path;
+  else console.error('Pareto provider logo failed');
+  // Pareto curates its own vaults: its curator mark is the provider's.
+  await save('curators', 'pareto', PARETO_ICON).catch(() => null);
 }
 
 // Ember: the provider mark from ember.so, then each live vault's logo under its page slug and its

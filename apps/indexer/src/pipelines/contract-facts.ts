@@ -11,6 +11,8 @@ import {
   MORPHO_VAULT_CHAINS,
   REQUEST_SELECTORS,
   EMBER_VAULTS_SOURCE,
+  PARETO_VAULTS_SOURCE,
+  paretoSnapshotSchema,
   emberSnapshotSchema,
   emberVaultSlug,
   adminFactsSchema,
@@ -42,6 +44,7 @@ import {
   type AdminFacts,
   type ContractFacts,
   type EmberSnapshot,
+  type ParetoSnapshot,
   type FeedFacts,
   type MorphoOracleFacts,
   type MorphoSnapshot,
@@ -173,6 +176,8 @@ export interface CollectOptions {
   markets: MorphoSnapshot | null;
   /** Ember share tokens, from the newest ember:vaults row. */
   ember?: EmberSnapshot | null;
+  /** Pareto AA tokens, from the newest pareto:vaults row. */
+  pareto?: ParetoSnapshot | null;
   previous?: Map<string, PreviousFacts>;
   now?: Date;
   /** Narrow the run (dry runs). Unset = everything. */
@@ -295,6 +300,21 @@ export function buildTargets(opts: CollectOptions) {
         morphoVersion: null,
       });
     }
+
+  // Pareto: the AA tranche token is the share a lender holds. The vault contract is not an
+  // ERC-4626 vault, so only the token is checked here.
+  for (const v of opts.pareto?.vaults ?? []) {
+    if (!chainOk(v.chainId) || !opts.pools.has(v.chainId)) continue;
+    const address = v.token as Addr;
+    contracts.set(key(v.chainId, address), {
+      chainId: v.chainId,
+      address,
+      kind: 'token',
+      role: 'pareto.shares',
+      productSlug: v.slug,
+      morphoVersion: null,
+    });
+  }
 
   const vaults = (opts.vaults?.vaults ?? [])
     .filter((v) => (MORPHO_VAULT_CHAINS as readonly number[]).includes(v.chainId))
@@ -1212,6 +1232,9 @@ export class ContractFactsPipeline extends Pipeline {
     const ember = emberSnapshotSchema.safeParse(
       await latestPayload(this.deps, EMBER_VAULTS_SOURCE),
     );
+    const pareto = paretoSnapshotSchema.safeParse(
+      await latestPayload(this.deps, PARETO_VAULTS_SOURCE),
+    );
     const previousRows = await this.db.select().from(contractFacts);
     const previous = new Map<string, PreviousFacts>();
     const previousSlugs = new Map<string, string | null>();
@@ -1229,6 +1252,7 @@ export class ContractFactsPipeline extends Pipeline {
       vaults: snaps.vaults,
       markets: snaps.markets,
       ember: ember.success ? ember.data : null,
+      pareto: pareto.success ? pareto.data : null,
       previous,
     });
     // Events first: the old rows are what they are diffed against, and the dedupe key carries the old

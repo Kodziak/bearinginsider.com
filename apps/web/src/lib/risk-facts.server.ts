@@ -241,7 +241,17 @@ function build(
     sharePriceOnchain: v.morpho
       ? !!v.morpho.onchainAt
       : !!(v.houseApy && (v.euler || v.accountable || v.upshift)),
-    reviewedPrice: v.onchain ? onchainPrice(v.onchain) : undefined,
+    reviewedPrice: v.onchain
+      ? onchainPrice(v.onchain)
+      : v.pareto
+        ? {
+            kind: 'onchain-reads',
+            text: 'Set by the vault contract at epoch stops',
+            detail:
+              'The share price is tranchePrice of the AA token on the vault contract: the value of the vault divided by the AA supply, saved when the vault accounts (a deposit, a request or an epoch stop). We read it on-chain.',
+            source: 'Vault contract, on-chain',
+          }
+        : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,

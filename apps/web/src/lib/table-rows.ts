@@ -16,6 +16,7 @@ export function tableRow(v: VaultSummary): VaultSummary {
     upshift,
     nest: _nest,
     ember,
+    pareto,
     onchain: _onchain,
     accountable,
     atoma: _atoma,
@@ -29,6 +30,7 @@ export function tableRow(v: VaultSummary): VaultSummary {
   if (morpho) out.morpho = { asset: { symbol: morpho.asset.symbol } } as VaultSummary['morpho'];
   if (accountable)
     out.accountable = { assetSymbol: accountable.assetSymbol } as VaultSummary['accountable'];
+  if (pareto) out.pareto = { asset: pareto.asset } as VaultSummary['pareto'];
   if (ember) out.ember = { deposit: ember.deposit } as VaultSummary['ember'];
   // apy-windows singleRate, vault-table tranche
   if (upshift)

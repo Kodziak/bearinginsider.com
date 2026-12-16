@@ -251,6 +251,17 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         DAILY_NAV_DROPS,
       ],
     },
+    pareto: {
+      sources: ['onchain-snapshot'],
+      tracks: [
+        'borrower default flag (defaulted)',
+        'performance and management fee',
+        'deposit limit',
+        'early exit and mid-epoch deposit switches',
+        'wallet check contract',
+        DAILY_NAV_DROPS,
+      ],
+    },
     sky: { sources: ['onchain-snapshot'], tracks: ['Sky Savings Rate', DAILY_DROPS] },
     ethena: { sources: ['onchain-snapshot'], tracks: ['cooldown', DAILY_DROPS] },
     spark: { sources: ['onchain-snapshot'], tracks: ['Spark vault rate', DAILY_DROPS] },

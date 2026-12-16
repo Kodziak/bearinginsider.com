@@ -29,6 +29,8 @@ const CORAL = '#b2524f';
 const MOSS = '#54805c';
 // Ember: a burnt orange between rust and ochre, 4.6:1 on white.
 const EMBER = '#b85c1e';
+// Pareto: a dark gold, 5:1 on white.
+const GOLD = '#8f6b00';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   tbill: NAVY,
@@ -70,6 +72,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   upshift: BERRY,
   nest: CORAL,
   ember: EMBER,
+  pareto: GOLD,
   sky: STEEL,
   ethena: INDIGO,
   spark: SIENNA,

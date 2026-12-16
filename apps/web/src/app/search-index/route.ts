@@ -107,6 +107,7 @@ export async function GET() {
   for (const v of vaults) {
     const addrs = [
       ...(v.ember?.chains ?? []),
+      ...(v.pareto ? [{ address: v.pareto.address }, { address: v.pareto.token }] : []),
       v.morpho,
       v.lagoon,
       v.euler,
@@ -140,6 +141,7 @@ export async function GET() {
         v.earn?.symbol,
         v.ember?.symbol,
         ...(v.ember?.managers ?? []),
+        v.pareto?.borrower.name,
         ...(aliases.get(v.slug) ?? []),
         ...addrs,
       ]

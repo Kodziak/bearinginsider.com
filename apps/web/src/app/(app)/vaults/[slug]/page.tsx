@@ -98,13 +98,19 @@ import {
   UpshiftExposureColumn,
   UpshiftFactsCard,
 } from '@/components/vault/upshift';
-import { emberAppUrl, nestAppUrl } from '@bearing/core';
+import { emberAppUrl, nestAppUrl, PARETO_LIVE_VAULTS } from '@bearing/core';
 import {
   EmberAboutCard,
   EmberExitColumn,
   EmberExposureColumn,
   EmberFactsCard,
 } from '@/components/vault/ember';
+import {
+  ParetoAboutCard,
+  ParetoExitColumn,
+  ParetoExposureColumn,
+  ParetoFactsCard,
+} from '@/components/vault/pareto';
 import {
   NestAboutCard,
   NestExitColumn,
@@ -205,6 +211,7 @@ function openUrl(v: VaultSummary): string {
   if (v.kamino) return v.kamino.appUrl;
   if (v.nest) return nestAppUrl(v.nest.slug);
   if (v.ember) return emberAppUrl(v.ember.symbol);
+  if (v.pareto) return PARETO_LIVE_VAULTS;
   if (v.onchain) return v.onchain.product.docsUrl;
   if (v.atoma) return ATOMA_VAULTS.find((x) => x.slug === v.slug)?.app ?? PROVIDER_URL.atoma.url;
   return PROVIDER_URL[v.provider].url;
@@ -441,14 +448,16 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                     ? 'Nest vault on Plume (share token bridged to other chains)'
                     : v.ember
                       ? 'Ember vault (receipt token)'
-                      : v.onchain
-                        ? v.onchain.product.price.kind === 'oracle'
-                          ? 'Fund token priced by an on-chain oracle'
-                          : v.onchain.product.price.kind === 'centrifuge-vault'
-                            ? 'Fund share token (ERC-7540 vaults)'
-                            : 'Savings token (ERC-4626)'
-                        : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
-                          v.accountable?.implementation);
+                      : v.pareto
+                        ? 'Pareto credit vault (IdleCDOEpochVariant, AA tranche token)'
+                        : v.onchain
+                          ? v.onchain.product.price.kind === 'oracle'
+                            ? 'Fund token priced by an on-chain oracle'
+                            : v.onchain.product.price.kind === 'centrifuge-vault'
+                              ? 'Fund share token (ERC-7540 vaults)'
+                              : 'Savings token (ERC-4626)'
+                          : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
+                            v.accountable?.implementation);
   const asset =
     m?.asset.symbol ??
     v.accountable?.assetSymbol ??
@@ -458,6 +467,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     v.kamino?.asset.symbol ??
     v.upshift?.depositSymbol ??
     v.ember?.deposit.symbol ??
+    v.pareto?.asset.symbol ??
     v.onchain?.product.asset.symbol ??
     v.denomination;
   const assetRef = assetRefOf(v);
@@ -486,7 +496,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               logo: curatorLogo(v.curator),
             }
           : { label: 'Curator', name: 'Not listed' }
-        : v.kamino || v.nest || v.onchain
+        : v.kamino || v.nest || v.onchain || v.pareto
           ? {
               label: 'Protocol',
               name: PROVIDERS[v.provider].name,
@@ -716,6 +726,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                   )
                 }
               />
+            ) : v.pareto ? (
+              <ParetoExposureColumn p={v.pareto} />
             ) : v.onchain ? (
               <OnchainExposureColumn o={v.onchain} />
             ) : (
@@ -741,6 +753,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <NestExitColumn n={v.nest} />
             ) : v.ember ? (
               <EmberExitColumn e={v.ember} />
+            ) : v.pareto ? (
+              <ParetoExitColumn p={v.pareto} now={d.now} />
             ) : v.onchain ? (
               <OnchainExitColumn v={v} o={v.onchain} now={d.now} />
             ) : (
@@ -854,6 +868,14 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
             <ReturnsSection result={await getReturns(v.slug, d)} />
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <EmberAboutCard e={v.ember} />
+              {eventsCard}
+            </div>
+          </>
+        ) : v.pareto ? (
+          <>
+            <ReturnsSection result={await getReturns(v.slug, d)} />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <ParetoAboutCard p={v.pareto} />
               {eventsCard}
             </div>
           </>
@@ -1400,6 +1422,7 @@ function PerformanceChart({
           v.kamino ||
           v.upshift ||
           v.ember ||
+          v.pareto ||
           v.morpho ||
           v.onchain
             ? `Source: ${plain(d.priceSource)}. `
@@ -1756,6 +1779,8 @@ function ProviderFactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExt
       return v.nest ? <NestFactsCard v={v} n={v.nest} /> : null;
     case 'ember':
       return v.ember ? <EmberFactsCard v={v} e={v.ember} /> : null;
+    case 'pareto':
+      return v.pareto ? <ParetoFactsCard v={v} p={v.pareto} /> : null;
     case 'sky':
     case 'ethena':
     case 'spark':

@@ -1324,6 +1324,34 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     morphoVaults: [],
     providers: ['ember'],
   },
+  {
+    id: 'idle-euler-exploit-2023',
+    date: '2023-03-13',
+    title:
+      'Idle, now Pareto, pauses its older Best Yield and Yield Tranche vaults after the Euler exploit',
+    summary:
+      'On Mar 13, 2023 an attacker drained Euler Finance with a flash loan attack, about $196 million per Cointelegraph. Idle Finance, whose credit vaults were later renamed Pareto, had funds in Euler through its Best Yield vaults and Yield Tranches. Cointelegraph reports that Idle paused all Best Yield vaults and Yield Tranches related to Euler and puts its loss at around $5.9 million in tokens, at Mar 13 ETH and euro prices.',
+    impact:
+      'These were Idle’s older yield products. The Pareto credit vaults listed on this site are epoch-based credit facilities that were not part of them; this entry is here because Pareto is the successor of the Idle brand, not because a listed vault was affected.',
+    status:
+      'Cointelegraph reports that on Apr 4, 2023 Euler announced that the total possible recovery of the stolen funds had been reached. How much of Idle’s exposure was restored is not verified here.',
+    sources: [
+      {
+        label:
+          'Cointelegraph: Euler attack causes locked tokens losses in 11 DeFi protocols (Mar 13, 2023)',
+        url: 'https://cointelegraph.com/news/euler-attack-causes-locked-tokens-losses-in-11-defi-protocols-including-balancer',
+      },
+      {
+        label: 'Cointelegraph: Euler Labs hacker returns all of the recoverable funds, timeline',
+        url: 'https://cointelegraph.com/news/euler-labs-hacker-returns-all-of-the-recoverable-funds-timeline',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_16,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['pareto'],
+  },
 ]);
 
 export const curatedIncidentsForProduct = (slug: string) =>
@@ -1362,6 +1390,7 @@ export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
   upshift: VERIFIED_DEC_15,
   nest: VERIFIED_DEC_15,
   ember: VERIFIED_DEC_16,
+  pareto: VERIFIED_DEC_16,
   sky: VERIFIED_DEC_15,
   ethena: VERIFIED_DEC_15,
   spark: VERIFIED_DEC_15,

@@ -44,6 +44,7 @@ import {
   NEST_API_CATEGORY_SOURCE,
   EMBER_CATEGORY_SOURCE,
   EMBER_STRATEGY_CATEGORY,
+  PARETO_CATEGORY_SOURCE,
   EMBER_VAULT_CATEGORY,
   NEST_CATEGORY_SOURCE,
   NEST_VAULT_CATEGORY,
@@ -161,6 +162,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   {
     provider: 'ember',
     from: 'the daily share price Ember’s API reports, in the deposit coin; none while the price has not changed for 30 days',
+  },
+  {
+    provider: 'pareto',
+    from: 'tranchePrice of the AA token on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days (it steps when an epoch settles). The stated rate, getApr, is shown apart and is before the performance fee',
   },
   { provider: 'sky', from: 'convertToAssets of one sUSDS, read on-chain at 00:00 UTC each day' },
   { provider: 'ethena', from: 'convertToAssets of one sUSDe, read on-chain at 00:00 UTC each day' },
@@ -405,6 +410,17 @@ export const CATEGORY_RULES: CategoryRule[] = [
     ],
     sources: [{ href: EMBER_CATEGORY_SOURCE, label: 'Ember API, strategy and description' }],
   },
+  {
+    provider: 'pareto',
+    how: 'Every Pareto vault lends to one named borrower, so each is Private credit. The borrower’s vertical as Pareto’s live-vaults page states it is kept beside the category. The vault list follows the addresses Pareto publishes; no contract lists them.',
+    mappings: ['One borrower per vault, lent to in epochs → Private credit'],
+    sources: [
+      {
+        href: PARETO_CATEGORY_SOURCE,
+        label: 'docs.pareto.credit, live vaults, checked 16 Dec 2026',
+      },
+    ],
+  },
   onchainRule(
     'sky',
     'Sky’s docs describe a savings rate set by governance, not a strategy, so sUSDS is Other.',
@@ -536,7 +552,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Share price fall',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%.`,
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
       },
       {
         title: 'APY drop (Accountable)',

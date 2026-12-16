@@ -564,6 +564,7 @@ const STACK: {
   { key: 'upshift', label: 'Upshift' },
   { key: 'nest', label: 'Nest (Plume)' },
   { key: 'ember', label: 'Ember' },
+  { key: 'pareto', label: 'Pareto' },
   { key: 'sky', label: 'Sky' },
   { key: 'ethena', label: 'Ethena' },
   { key: 'spark', label: 'Spark' },

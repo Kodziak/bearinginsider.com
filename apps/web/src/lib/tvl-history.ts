@@ -64,6 +64,8 @@ export interface TvlHistory {
   nest: DayPoint[];
   /** Ember vaults' daily TVL in USD from Ember's API (120 days), less what sits in other Ember vaults. */
   ember: DayPoint[];
+  /** Pareto vaults' daily TVL in USD, read on-chain once a day (120 days), at the feed's price of that block. */
+  pareto: DayPoint[];
   /**
    * Savings tokens read on-chain (the onchain:vaults snapshot): supply times share price once a
    * day, at today's USD price of the deposit asset, less shares held by another listed one. Our
@@ -88,6 +90,7 @@ export interface TvlHistory {
     upshift: number;
     nest: number;
     ember: number;
+    pareto: number;
   };
   /**
    * Where the Upshift days come from: 'history' is the daily readings Upshift's API carries (from
@@ -464,6 +467,16 @@ function emberDaily(u: Universe): { points: DayPoint[]; vaults: number } {
   return { points: sumSteps(series), vaults: series.length };
 }
 
+/** Pareto: the snapshot's daily TVL per vault in USD, from `getContractValue()` at each day's last block. */
+function paretoDaily(u: Universe): { points: DayPoint[]; vaults: number } {
+  const series: DayPoint[][] = [];
+  for (const v of u.vaults) {
+    if (!v.pareto || v.pareto.tvlHistory.length === 0) continue;
+    series.push(v.pareto.tvlHistory.map(([day, usd]) => ({ day: dayOf(day), usd })));
+  }
+  return { points: sumSteps(series), vaults: series.length };
+}
+
 /**
  * Kamino: daily `tvlUsd` of every vault in the universe from the stored 90-day history, summed per
  * day. Empty while the history snapshot is missing.
@@ -540,6 +553,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       ]);
     const nest = nestDaily(u);
     const ember = emberDaily(u);
+    const pareto = paretoDaily(u);
     const onchain = onchainDaily(u);
     // A bad read (a NAV posted at the wrong scale, say) must not flatten the chart: spikes are
     // rejected per provider before the series are stacked.
@@ -556,6 +570,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       upshift: rejectSpikes(upshift.points),
       nest: rejectSpikes(nest.points),
       ember: rejectSpikes(ember.points),
+      pareto: rejectSpikes(pareto.points),
       sky: rejectSpikes(onchain.sky ?? []),
       ethena: rejectSpikes(onchain.ethena ?? []),
       spark: rejectSpikes(onchain.spark ?? []),
@@ -580,6 +595,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       upshift: anchored('upshift'),
       nest: anchored('nest'),
       ember: anchored('ember'),
+      pareto: anchored('pareto'),
       sky: anchored('sky'),
       ethena: anchored('ethena'),
       spark: anchored('spark'),
@@ -605,6 +621,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
         upshift: upshift.vaults,
         nest: nest.vaults,
         ember: ember.vaults,
+        pareto: pareto.vaults,
       },
       upshiftFrom: upshift.from,
       morphoWithoutLongHistory: morpho.withoutLong,
@@ -791,6 +808,17 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
         method: 'TVL as Ember states it, shares held by other Ember vaults included.',
         asOf: v.ember.tvlHistory.at(-1)![0],
         statedUsd: 'In USD, as Ember’s API states it each day.',
+      };
+    if (v.pareto && v.pareto.tvlHistory.length >= 2)
+      return {
+        status: 'ready',
+        points: v.pareto.tvlHistory.map(([day, usd]) => ({ day, v: usd })),
+        kind: 'usd',
+        unit: 'USD',
+        source: 'vault contract, getContractValue at the last block of each UTC day, last 120 days',
+        method: `Value of the vault in ${v.pareto.asset.symbol}, net of unclaimed fees, at the Chainlink ${v.pareto.asset.symbol === 'WBTC' ? 'BTC' : v.pareto.asset.symbol} / USD price of that block.`,
+        asOf: v.pareto.tvlHistory.at(-1)![0],
+        statedUsd: 'In USD at the Chainlink price read at each block.',
       };
     if (v.provider === 'midas') return await midasTvl(d, u, finish);
   } catch {

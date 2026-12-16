@@ -98,6 +98,7 @@ export async function DataStatus() {
     ...timed('Upshift API', u.upshift?.fetchedAt, API_STALE_MS),
     ...timed('Nest API', u.nest?.fetchedAt, SIX_HOURLY_STALE_MS),
     ...timed('Ember API', u.ember?.fetchedAt, SIX_HOURLY_STALE_MS),
+    ...timed('Pareto vaults, on-chain', u.pareto?.fetchedAt, API_STALE_MS),
     ...timed('Savings tokens, on-chain', u.onchain?.fetchedAt, API_STALE_MS),
     ...timed('Atoma', u.atoma?.fetchedAt, API_STALE_MS),
     ...partly(timed(aaveLabel, u.aave?.fetchedAt, API_STALE_MS), aaveFailed, 'pools'),

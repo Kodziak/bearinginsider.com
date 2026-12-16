@@ -26,6 +26,9 @@ import {
   emberPriceMoved,
   emberSnapshotSchema,
   emberVaultSlug,
+  PARETO_VAULTS_SOURCE,
+  paretoPriceMoved,
+  paretoSnapshotSchema,
   ONCHAIN_VAULTS_SOURCE,
   onchainProduct,
   onchainSnapshotSchema,
@@ -69,6 +72,8 @@ import {
   type UpshiftVault,
   type EmberSnapshot,
   type EmberVault,
+  type ParetoSnapshot,
+  type ParetoVault,
   type NestSnapshot,
   type NestVault,
   type YieldBreakdown,
@@ -85,6 +90,7 @@ import {
   resolveCurator,
   upshiftCategory,
   emberCategory,
+  paretoCategory,
   nestCategory,
   uniqueCurators,
   curatorById,
@@ -210,6 +216,8 @@ export interface VaultSummary {
   nest?: NestFacts;
   /** Ember vaults only: the snapshot entry from Ember's Vaults API. */
   ember?: EmberFacts;
+  /** Pareto credit vaults only: contract reads at one block plus the daily share price. */
+  pareto?: ParetoFacts;
   /** Savings tokens read on-chain by the onchain-vaults pipeline only. */
   onchain?: OnchainFacts;
   /**
@@ -291,6 +299,8 @@ export type UpshiftFacts = UpshiftVault & { fetchedAt: string };
 export type NestFacts = NestVault & { fetchedAt: string };
 
 export type EmberFacts = EmberVault & { fetchedAt: string };
+
+export type ParetoFacts = ParetoVault & { fetchedAt: string };
 
 /** A savings token read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge). */
 export type OnchainFacts = OnchainReading & {
@@ -447,6 +457,8 @@ export interface Universe {
   nest: { snapshot: NestSnapshot; fetchedAt: string } | null;
   /** Latest ember:vaults snapshot, null when there is none (provider then hidden). */
   ember: { snapshot: EmberSnapshot; fetchedAt: string } | null;
+  /** Latest pareto:vaults snapshot, null when there is none (provider then hidden). */
+  pareto: { snapshot: ParetoSnapshot; fetchedAt: string } | null;
   /** Latest onchain:vaults snapshot, null when there is none (its providers are then hidden). */
   onchain: { snapshot: OnchainSnapshot; fetchedAt: string } | null;
   updatedAt: string;
@@ -1119,6 +1131,75 @@ export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<strin
   };
 }
 
+const PARETO_BASE =
+  'Base is the realised 30-day change of the vault’s share price (tranchePrice), read on-chain once a day, annualised and compounded by us. The performance and management fees are already taken out of it. The stated rate for the epoch is not used.';
+
+/**
+ * Pareto vault from the snapshot. The share price steps when an epoch settles, so a window in
+ * which it did not move says when it was last set, not what the vault earned: that window has no
+ * figure (the rule Ember uses). The head read is the newest point of the series.
+ */
+export function paretoSummary(v: ParetoVault, fetchedAt: string): VaultSummary {
+  const head = Date.parse(v.blockAt);
+  const last = v.history.at(-1)?.[0] ?? 0;
+  const series: [number, number][] =
+    v.sharePrice !== null && Number.isFinite(head) && head > last
+      ? [...v.history, [head, v.sharePrice]]
+      : v.history;
+  const points = series.map(([t, nav]) => ({ t, nav }));
+  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
+  const all = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
+  const moved = (days: number) => paretoPriceMoved(series, days);
+  const windows: ApyWindows = {
+    d1: moved(1) && paretoPriceMoved(series.slice(0, -1), 1) ? all.d1 : null,
+    d7: moved(7) ? all.d7 : null,
+    d30: moved(30) ? all.d30 : null,
+    ...(all.spans
+      ? {
+          spans: {
+            d7: moved(7) ? all.spans.d7 : null,
+            d30: moved(30) ? all.spans.d30 : null,
+          },
+        }
+      : {}),
+  };
+  const netApy = windows.d30;
+  return {
+    slug: v.slug,
+    provider: 'pareto',
+    name: v.name,
+    curator: v.curator,
+    category: paretoCategory(v.vertical).category,
+    chains: [v.chainId],
+    denomination: denominationOfAsset(v.asset.symbol),
+    tvlUsd: v.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'share-price-30d',
+    apyWindows: windows,
+    ...(netApy === null && points.length > 1 && !moved(30)
+      ? { apyMissing: 'price-unchanged' as const }
+      : {}),
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: PARETO_BASE,
+            source: 'share-price-30d',
+          },
+    capacityUsed: v.limit && v.tvlAsset !== null ? Math.min(1, v.tvlAsset / v.limit) : null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: points.slice(-30).map((x) => x.nav),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'on-chain',
+    pareto: { ...v, fetchedAt },
+  };
+}
+
 const ONCHAIN_BASE =
   'Base is the realised 30-day change of the share price, read on-chain once a day, annualised and compounded by us. Fees taken in the price are already deducted.';
 
@@ -1190,7 +1271,9 @@ export function onchainSummary(
  * not at the product's launch: its longest return is "since first reading", never "since launch".
  */
 export const recordOnly = (v: VaultSummary) =>
-  Boolean(v.onchain || v.nest || v.ember || v.euler || v.lagoon || v.upshift || v.kamino);
+  Boolean(
+    v.onchain || v.nest || v.ember || v.pareto || v.euler || v.lagoon || v.upshift || v.kamino,
+  );
 
 /** TVL a product adds to a total: its own, less what is shares of other listed products. */
 export const countedTvl = (v: Pick<VaultSummary, 'tvlUsd' | 'tvlHeldInListedUsd'>) =>
@@ -1685,6 +1768,7 @@ function summaryAsOf(
   const facts =
     v.nest ??
     v.ember ??
+    v.pareto ??
     v.kamino ??
     v.lagoon ??
     v.euler ??
@@ -1927,6 +2011,7 @@ async function loadUniverse(): Promise<Universe> {
     upshiftSnap,
     nestSnap,
     emberSnap,
+    paretoSnap,
     onchainSnap,
     atomaNav,
     atomaFlows,
@@ -1970,6 +2055,7 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(UPSHIFT_VAULTS_SOURCE, upshiftSnapshotSchema, 'UPSHIFT_VAULTS_FIXTURE'),
     loadSnapshot(NEST_VAULTS_SOURCE, nestSnapshotSchema, 'NEST_VAULTS_FIXTURE'),
     loadSnapshot(EMBER_VAULTS_SOURCE, emberSnapshotSchema, 'EMBER_VAULTS_FIXTURE'),
+    loadSnapshot(PARETO_VAULTS_SOURCE, paretoSnapshotSchema, 'PARETO_VAULTS_FIXTURE'),
     loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
@@ -2304,6 +2390,15 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
+  for (const e of paretoSnap?.snapshot.vaults ?? []) {
+    const v = paretoSummary(e, paretoSnap!.fetchedAt);
+    vaults.push(v);
+    navSeriesOf.set(v.slug, {
+      points: e.history.map(([t, nav]) => ({ t, v: nav })),
+      fromLaunch: false,
+    });
+  }
+
   for (const r of onchainSnap?.snapshot.products ?? []) {
     const p = onchainProduct(r.key);
     // A failed read leaves no supply or price: nothing to show.
@@ -2370,6 +2465,7 @@ async function loadUniverse(): Promise<Universe> {
     upshift: upshiftSnap,
     nest: nestSnap,
     ember: emberSnap,
+    pareto: paretoSnap,
     onchain: onchainSnap,
     updatedAt: new Date(now).toISOString(),
     now,

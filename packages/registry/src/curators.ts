@@ -126,6 +126,10 @@ export const CURATORS: Curator[] = [
   { id: 'epoch-digital', name: 'Epoch Digital' },
   { id: 'third-eye', name: 'Third Eye' },
   { id: 'bluefin', name: 'Bluefin' },
+  // Pareto curators (live-vaults page of docs.pareto.credit, checked 2026-12-16). M1 Capital is below.
+  { id: 'pareto', name: 'Pareto' },
+  { id: 'm11-credit', name: 'M11 Credit' },
+  { id: 'northbridge', name: 'NorthBridge' },
   // Midas "managed by" (marketplace API manager names)
   { id: 'superstate', name: 'Superstate' },
   { id: 'blackrock', name: 'Blackrock', aliases: ['BlackRock'] },

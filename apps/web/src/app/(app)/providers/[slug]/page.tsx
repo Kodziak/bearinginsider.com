@@ -23,7 +23,7 @@ import { ReserveTable } from '@/components/markets/reserve-table';
 import { clip } from '@/lib/seo';
 import { isProvider, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/lib/providers';
 import { pageMetadata } from '@/lib/seo';
-import { CURATED_INCIDENTS } from '@bearing/core';
+import { CURATED_INCIDENTS, PARETO_NOT_READ } from '@bearing/core';
 import { providerCoverage } from '@/lib/events';
 
 export async function generateMetadata({
@@ -141,6 +141,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 slug === 'upshift' ||
                 slug === 'nest' ||
                 slug === 'ember' ||
+                slug === 'pareto' ||
                 vaults.some((v) => v.onchain)
                   ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
                   : [
@@ -264,13 +265,37 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
               As of {u.ember.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
             </p>
           ) : null}
+          {slug === 'pareto' && u.pareto ? (
+            <div className="mt-4 flex flex-col gap-2 text-[14px] text-muted">
+              <p>
+                This list follows the vault addresses Pareto publishes (no contract lists them), so
+                a vault Pareto adds is not seen until it is added here. {u.pareto.snapshot.listed}{' '}
+                vaults on Ethereum are on that list; {u.pareto.snapshot.belowFloor.vaults} are under
+                $100K ({usd(u.pareto.snapshot.belowFloor.tvlUsd)} together) and not listed here. As
+                of {u.pareto.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+              </p>
+              <p>
+                Not read, as of {PARETO_NOT_READ.checkedAt}:{' '}
+                {PARETO_NOT_READ.vaults
+                  .map(
+                    (x) =>
+                      `${x.name} on ${x.chain} (${x.size}${x.deprecated ? ', marked deprecated' : ''}${'note' in x ? `; ${x.note}` : ''})`,
+                  )
+                  .join('; ')}
+                . Pareto’s deprecated FalconX vault on Optimism holds the most of these; we do not
+                read Optimism, so it is left out. The sUSP vault is left out too: there is no USD
+                price source for USP here, so its size cannot be tested against the $100K floor.
+              </p>
+            </div>
+          ) : null}
         </Card>
         {slug === 'accountable' ||
         slug === 'morpho' ||
         slug === 'lagoon' ||
         slug === 'euler' ||
         slug === 'upshift' ||
-        slug === 'ember' ? (
+        slug === 'ember' ||
+        slug === 'pareto' ? (
           <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
             <CardHeader
               title="Curators"
@@ -285,7 +310,9 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                         ? 'By TVL, strategist named by Upshift’s API'
                         : slug === 'ember'
                           ? 'By TVL, the first manager Ember’s API names for each vault'
-                          : 'By TVL on Ethereum and Monad'
+                          : slug === 'pareto'
+                            ? 'By TVL, the curator Pareto’s live-vaults page names'
+                            : 'By TVL on Ethereum and Monad'
               }
             />
             <ul className="mt-4">
