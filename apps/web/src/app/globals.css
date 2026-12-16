@@ -388,10 +388,40 @@ html:not([data-watch='new']) .watch-save {
   display: none;
 }
 
-/* /strategies before React knows the saved plans: the board's placeholder when there is one to
-   open, the first-visit page when not (components/saved-lists-boot.tsx). */
-html:not([data-plan]) .plan-saved,
+/* /strategies before React knows the saved plans: the placeholder of the screen it will be
+   (components/saved-lists-boot.tsx marks <html data-plan>): "saved" and "link" the board, "list"
+   the list of plans, none the first-visit page. */
+html:not([data-plan='saved']):not([data-plan='link']) .plan-saved,
 html:not([data-plan='link']) .plan-linked,
+html:not([data-plan='list']) .plan-list,
 html[data-plan] .plan-none {
   display: none;
+}
+
+/* The strategy list (components/strategies/list-shell.tsx): one fixed height per row, by the width
+   of its card. The placeholder draws all 50 rows and gives those past --plan-rows (set in <head>
+   by saved-lists-boot.tsx) no height, so it is as tall as the list will be. */
+.plan-rows {
+  --plan-row-h: 152px;
+}
+@container (min-width: 560px) {
+  .plan-rows {
+    --plan-row-h: 124px;
+  }
+}
+@container (min-width: 860px) {
+  .plan-rows {
+    --plan-row-h: 80px;
+  }
+}
+.plan-row {
+  height: var(--plan-row-h);
+  overflow: hidden;
+}
+.plan-skel {
+  height: clamp(0px, calc((var(--plan-rows, 3) - var(--i)) * 9999px), var(--plan-row-h));
+  overflow: hidden;
+}
+.plan-skel-row {
+  height: var(--plan-row-h);
 }

@@ -11,6 +11,7 @@ import {
 } from '@/lib/strategy/codec';
 import { newStrategy, uid } from '@/lib/strategy/edit';
 import type { CatalogWire, Strategy } from '@/lib/strategy/model';
+import { viewId } from './view';
 
 /**
  * The strategies of this browser. One store for the page: every change is written to localStorage
@@ -74,9 +75,10 @@ const replace = (s: Strategy) => {
 const push = (m: Map<string, Strategy[]>, s: Strategy) =>
   m.set(s.id, [...(m.get(s.id) ?? []), s].slice(-STEPS));
 
+/** The plan on the board: the one the page is showing (view.ts), which edits and undo act on. */
 export const current = (): Strategy | null => {
-  const s = read();
-  return s.list.find((x) => x.id === s.open) ?? null;
+  const id = viewId();
+  return id ? (read().list.find((x) => x.id === id) ?? null) : null;
 };
 
 /** Applies a change to the open strategy. Changes with the same `step` in a row undo as one. */
@@ -115,8 +117,18 @@ function step(from: Map<string, Strategy[]>, to: Map<string, Strategy[]>) {
 export const undo = () => step(past, future);
 export const redo = () => step(future, past);
 
+/** Remembers the plan last opened (the stored `open`); what is on screen follows view.ts. */
 export function openStrategy(id: string) {
   write({ ...read(), open: id });
+}
+/** Another name for a plan of the list, which is not on the board. False when it is not there. */
+export function rename(id: string, name: string): boolean {
+  const now = read();
+  const s = now.list.find((x) => x.id === id);
+  const v = name.trim().slice(0, 80);
+  if (!s || !v) return false;
+  if (v !== s.name) replace({ ...s, name: v, updatedAt: Date.now() });
+  return true;
 }
 /** Adds a strategy and opens it. False when the list is full. */
 export function add(s: Strategy): boolean {

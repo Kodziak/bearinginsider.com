@@ -1,12 +1,24 @@
 'use client';
 
-import { ChevronDown, Copy, Link2, Plus, Redo2, Trash2, Undo2, Wand2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  Copy,
+  Link2,
+  Plus,
+  Redo2,
+  Trash2,
+  Undo2,
+  Wand2,
+  X,
+} from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { BUTTON_PRIMARY } from '@/components/page-header';
 import {
   EXAMPLES_HEAD,
   ExamplesSkeleton,
+  ListSkeleton,
   NoticeSkeleton,
   StrategiesSkeleton,
 } from '@/components/skeletons/strategies';
@@ -14,13 +26,7 @@ import { Bone } from '@/components/skeleton';
 import { StableLabel } from '@/components/stable-label';
 import { Card, CardHeader } from '@/components/ui';
 import type { Catalog } from '@/lib/strategy/catalog';
-import {
-  decodeLink,
-  encodeLink,
-  isPlanLink,
-  MAX_STRATEGIES,
-  type Saved,
-} from '@/lib/strategy/codec';
+import { decodeLink, isPlanLink, MAX_STRATEGIES, type Saved } from '@/lib/strategy/codec';
 import { withSeenPrices } from '@/lib/strategy/edit';
 import { examples } from '@/lib/strategy/examples';
 import { PLAN_GLOBAL } from '@/lib/strategy/link';
@@ -28,11 +34,14 @@ import type { Strategy, Token } from '@/lib/strategy/model';
 import { ICON_BUTTON, INPUT, SMALL_BUTTON } from './fields';
 import { Inspector } from './inspector';
 import { PlacePicker, StartPicker } from './place-picker';
+import { ListView } from './list';
 import { Sheet } from './sheet';
 import { Stack } from './stack';
+import { copyLink } from './share';
 import * as store from './store';
 import { Summary } from './summary';
 import { usePlan, type Plan } from './use-plan';
+import { openCopy, openPlan, toList, useViewId } from './view';
 
 /** Loaded only where it is shown: a phone gets the stacked list and never downloads the board. */
 const Board = dynamic(() => import('./board'), {
@@ -56,6 +65,7 @@ const useWide = () =>
 export function Strategies() {
   const saved = store.useSaved();
   const catalog = store.useCatalog();
+  const viewing = useViewId();
   const [notice, setNotice] = useState<string | null>(null);
 
   // A shared plan comes after the "#": it is copied into this browser's list, never over one of
@@ -72,12 +82,20 @@ export function Strategies() {
       history.replaceState(null, '', window.location.pathname);
       if (!s)
         setNotice('This link does not hold a strategy we can read. It may have been cut off.');
-      else if (!store.add(store.copyOf(s, s.name)))
-        setNotice(
-          `This browser already keeps ${MAX_STRATEGIES} strategies. Delete one to open the link.`,
-        );
-      else
-        setNotice(`“${s.name}” opened from a link as your own copy. The original does not change.`);
+      else {
+        const copy = store.copyOf(s, s.name);
+        if (!store.add(copy))
+          setNotice(
+            `This browser already keeps ${MAX_STRATEGIES} strategies. Delete one to open the link.`,
+          );
+        else {
+          // On the board at once, with the list under it for Back; a reload stays in the copy.
+          openCopy(copy.id);
+          setNotice(
+            `“${s.name}” opened from a link as your own copy. The original does not change.`,
+          );
+        }
+      }
     };
     take();
     window.addEventListener('hashchange', take);
@@ -97,33 +115,47 @@ export function Strategies() {
       </Card>
     );
   const cat = catalog.status === 'ready' ? catalog.cat : null;
-  const open = saved?.list.find((s) => s.id === saved.open) ?? null;
+  const open = viewing ? (saved?.list.find((s) => s.id === viewing) ?? null) : null;
   return (
     <>
       {notice ? <Notice text={notice} onClose={() => setNotice(null)} /> : null}
       {saved || notice ? null : <NoticeSkeleton />}
       {open && cat ? <Workspace key={open.id} s={open} list={saved!.list} cat={cat} /> : null}
-      {open && cat ? null : <FirstScreen saved={saved} cat={cat} />}
+      {open && cat ? null : <FirstScreen saved={saved} cat={cat} viewing={viewing} />}
     </>
   );
 }
 
 /**
- * The page before a plan is on the board. The server does not know which plans are saved here, so it
- * sends both first screens; a script in <head> (saved-lists-boot.tsx) has marked the page by then,
- * and globals.css shows one.
+ * The page before a plan is on the board: the list of plans, the first-visit page, or the board's
+ * placeholder. The server does not know which plans are saved here, so it sends all three; a script
+ * in <head> (saved-lists-boot.tsx) has marked the page by then, and globals.css shows one.
  */
-function FirstScreen({ saved, cat }: { saved: Saved | null; cat: Catalog | null }) {
-  const open = saved?.list.find((s) => s.id === saved.open) ?? null;
+function FirstScreen({
+  saved,
+  cat,
+  viewing,
+}: {
+  saved: Saved | null;
+  cat: Catalog | null;
+  viewing: string | null;
+}) {
+  if (saved && saved.list.length === 0) return <Begin cat={cat} />;
+  const open = viewing ? (saved?.list.find((s) => s.id === viewing) ?? null) : null;
+  if (saved && !open) return <Overview list={saved.list} cat={cat} />;
   return (
     <>
-      {open || !saved ? (
-        <div className={`flex flex-col gap-6 ${saved ? '' : 'plan-saved'}`}>
-          <StrategiesSkeleton boxes={open?.boxes.length} />
+      <div className={`flex flex-col gap-6 ${saved ? '' : 'plan-saved'}`}>
+        <StrategiesSkeleton boxes={open?.boxes.length} />
+      </div>
+      {saved ? null : (
+        <div className="plan-list flex flex-col gap-6">
+          <ListSkeleton />
+          <ExamplesSkeleton />
         </div>
-      ) : null}
-      {open ? null : (
-        <div className={`flex flex-col gap-6 ${saved ? '' : 'plan-none'}`}>
+      )}
+      {saved ? null : (
+        <div className="plan-none flex flex-col gap-6">
           <Begin cat={cat} />
         </div>
       )}
@@ -131,8 +163,27 @@ function FirstScreen({ saved, cat }: { saved: Saved | null; cat: Catalog | null 
   );
 }
 
+/** The list of the plans in this browser, and the examples under it. */
+function Overview({ list, cat }: { list: Strategy[]; cat: Catalog | null }) {
+  return (
+    <>
+      <ListView list={list} cat={cat} />
+      {cat ? (
+        <Card className="p-4 sm:p-5 lg:p-7">
+          <CardHeader {...EXAMPLES_HEAD} />
+          <Examples cat={cat} how="push" />
+        </Card>
+      ) : (
+        <ExamplesSkeleton />
+      )}
+    </>
+  );
+}
+
 /** The same first screen while the page itself is on its way (loading.tsx). */
-export const StrategiesLoading = () => <FirstScreen saved={store.useSaved()} cat={null} />;
+export const StrategiesLoading = () => (
+  <FirstScreen saved={store.useSaved()} cat={null} viewing={useViewId()} />
+);
 
 function Notice({ text, onClose }: { text: string; onClose: () => void }) {
   return (
@@ -152,6 +203,7 @@ function Notice({ text, onClose }: { text: string; onClose: () => void }) {
 function startWith(t: Token, amount: number) {
   const s = store.blank();
   if (!store.add(s)) return;
+  openPlan(s.id, 'push');
   store.change((x) => ({
     ...x,
     boxes: [{ id: 'start', kind: 'start', label: t.symbol, token: t.key, amount, x: 0, y: 0 }],
@@ -181,7 +233,7 @@ function Begin({ cat }: { cat: Catalog | null }) {
       {cat ? (
         <Card className="p-4 sm:p-5 lg:p-7">
           <CardHeader {...EXAMPLES_HEAD} />
-          <Examples cat={cat} />
+          <Examples cat={cat} how="push" />
         </Card>
       ) : (
         <ExamplesSkeleton />
@@ -206,7 +258,16 @@ function Begin({ cat }: { cat: Catalog | null }) {
   );
 }
 
-function Examples({ cat, onOpen }: { cat: Catalog; onOpen?: () => void }) {
+function Examples({
+  cat,
+  how,
+  onOpen,
+}: {
+  cat: Catalog;
+  /** Another entry in the history (Back returns to where the example was chosen), or in place. */
+  how: 'push' | 'replace';
+  onOpen?: () => void;
+}) {
   return (
     <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
       {examples(cat).map((e) => (
@@ -214,7 +275,8 @@ function Examples({ cat, onOpen }: { cat: Catalog; onOpen?: () => void }) {
           <button
             type="button"
             onClick={() => {
-              store.add(e.build(Date.now()));
+              const s = e.build(Date.now());
+              if (store.add(s)) openPlan(s.id, how);
               onOpen?.();
             }}
             className="flex h-full w-full flex-col gap-1 rounded-2xl bg-tile p-4 text-left transition-[background-color,scale] duration-150 hover:bg-rule active:scale-[0.98]"
@@ -392,18 +454,23 @@ function Toolbar({ p, list, wide }: { p: Plan; list: Strategy[]; wide: boolean }
   const [menu, setMenu] = useState(false);
   const [copied, setCopied] = useState(false);
   const share = async () => {
-    const url = `${window.location.origin}/strategies#${encodeLink(s)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // No clipboard (an older browser, or the page is not focused): let the reader copy by hand.
-      window.prompt('Copy this link', url);
-    }
+    if (!(await copyLink(s))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-5 lg:px-7">
+      <button
+        type="button"
+        aria-label="All strategies"
+        onClick={toList}
+        className={`${ICON_BUTTON} -ml-2 md:hidden`}
+      >
+        <ChevronLeft size={20} />
+      </button>
+      <button type="button" onClick={toList} className={`${SMALL_BUTTON} max-md:hidden`}>
+        <ChevronLeft size={14} aria-hidden /> All strategies
+      </button>
       <button
         type="button"
         aria-haspopup="dialog"
@@ -500,7 +567,8 @@ function Menu({
             type="button"
             disabled={full}
             onClick={() => {
-              store.add(store.copyOf(s, `${s.name.slice(0, 73)} (copy)`));
+              const copy = store.copyOf(s, `${s.name.slice(0, 73)} (copy)`);
+              if (store.add(copy)) openPlan(copy.id, 'replace');
               onClose();
             }}
             className={SMALL_BUTTON}
@@ -513,6 +581,7 @@ function Menu({
               if (!sure) return setSure(true);
               store.removeStrategy(s.id);
               onClose();
+              toList();
             }}
             className={`${SMALL_BUTTON} ${sure ? 'text-down' : ''}`}
           >
@@ -527,7 +596,8 @@ function Menu({
             type="button"
             disabled={full}
             onClick={() => {
-              store.add(store.blank());
+              const blank = store.blank();
+              if (store.add(blank)) openPlan(blank.id, 'replace');
               onClose();
             }}
             className={SMALL_BUTTON}
@@ -548,6 +618,7 @@ function Menu({
                       type="button"
                       onClick={() => {
                         store.openStrategy(x.id);
+                        openPlan(x.id, 'replace');
                         onClose();
                       }}
                       className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left text-[14px] text-ink hover:underline"
@@ -565,7 +636,7 @@ function Menu({
         <h3 className="mt-6 text-[13px] text-muted">
           Examples, not recommendations: the largest place of each kind, whatever its rate
         </h3>
-        <Examples cat={cat} onOpen={onClose} />
+        <Examples cat={cat} how="replace" onOpen={onClose} />
       </div>
     </Sheet>
   );

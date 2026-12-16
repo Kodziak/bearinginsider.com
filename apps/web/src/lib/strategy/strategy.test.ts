@@ -2,6 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { openCatalog } from './catalog';
 import { decodeLink, encodeLink, readSaved, readStrategy, writeSaved } from './codec';
 import * as edit from './edit';
+import {
+  COMPARE_ROWS,
+  LIST_FIGURES,
+  nearestLiquidation,
+  runOf,
+  startsWith,
+} from '../../components/strategies/figures';
+import { PLAN_VIEW, planOfState } from './link';
 import { canConnect, closesCircle, loopLeverage, run } from './engine';
 import type { Arrow, Box, CatalogWire, Place, Strategy, Token } from './model';
 
@@ -511,5 +519,53 @@ describe('storage and links', () => {
     expect(got.prices).toEqual({ c: 2 });
     expect(Number.isFinite(run(got, cat).valueAt(365))).toBe(true);
     expect(run(got, cat).boxes.size).toBe(3);
+  });
+});
+
+describe('the list of strategies', () => {
+  const loan = S(
+    [start(), bor('loan', USDC_LOAN, 0.4), dep('v', 'vault:usdc', 0.03)],
+    [
+      ['start', 'loan', 0.5],
+      ['loan', 'v', 1000, 'amount'],
+    ],
+    { '1:WBTC': 40_000 },
+  );
+  test('a plan on screen is named by the history entry, nothing else', () => {
+    expect(planOfState({ [PLAN_VIEW]: 'abc123' })).toBe('abc123');
+    for (const v of [
+      null,
+      undefined,
+      'x',
+      {},
+      { [PLAN_VIEW]: 3 },
+      { [PLAN_VIEW]: 'A B' },
+      { [PLAN_VIEW]: '' },
+    ])
+      expect(planOfState(v)).toBeNull();
+  });
+  test('saved plans of the first version still read, with their order and open plan', () => {
+    const old = JSON.stringify({ v: 1, list: [loan, { ...loan, id: 'second' }], open: 'second' });
+    const got = readSaved(old);
+    expect(got.list.map((x) => x.id)).toEqual([loan.id, 'second']);
+    expect(got.open).toBe('second');
+  });
+  test('a row and a comparison show the same figure', () => {
+    const r = runOf(loan, cat);
+    const row = (name: string) => COMPARE_ROWS.find((x) => x.name === name)!.of(r);
+    expect(LIST_FIGURES.apy(r)).toBe(row('Total net APY'));
+    expect(LIST_FIGURES.earned365(r)).toBe(row('Earned in 365 days'));
+    expect(LIST_FIGURES.nearest(r)).toBe(row('Nearest liquidation'));
+    expect(nearestLiquidation(r)).toMatch(/ fall$|^Over the threshold$/);
+  });
+  test('a plan without a loan has no liquidation, and a plan is run once per catalog', () => {
+    const plain = S([start(), dep('v', 'vault:usdc', 0.03)], [], {});
+    expect(nearestLiquidation(runOf(plain, cat))).toBe('No loan');
+    expect(runOf(plain, cat)).toBe(runOf(plain, cat));
+    expect(runOf({ ...plain }, cat)).not.toBe(runOf(plain, cat));
+  });
+  test('what it starts with comes from the start boxes alone', () => {
+    expect(startsWith(loan)).toMatch(/^[\d.,]+ \w+$/);
+    expect(startsWith({ ...loan, boxes: [] })).toBe('');
   });
 });
