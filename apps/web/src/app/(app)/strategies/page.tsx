@@ -10,7 +10,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/strategies',
   title: 'Strategy simulator',
   description:
-    'Plan how to split an asset between tokenized vaults, lending markets, loans and loops. Net APY, interest, liquidation prices and free funds at today’s rates. No wallet, no account.',
+    'Plan how to split an asset between vaults, lending markets, loans and loops. Net APY, interest, liquidation prices and free funds at today’s rates. No wallet.',
 });
 
 const LINK = 'text-accent hover:underline';
