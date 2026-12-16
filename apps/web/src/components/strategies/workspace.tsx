@@ -168,7 +168,7 @@ function Begin({ cat }: { cat: Catalog | null }) {
         <p className="mt-2 max-w-[720px] text-[14px] text-muted">
           Put down what you hold, then send parts of it to vaults, lending markets, loans and loops.
           Each box shows its rate and what does not fit; the summary adds it all up. No wallet, no
-          account: plans stay in this browser.
+          account: plans are saved only in this browser.
         </p>
         <button
           type="button"

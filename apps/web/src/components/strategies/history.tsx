@@ -26,7 +26,7 @@ const list = (names: string[]) =>
 export function InThePast({ p, show }: { p: Plan; show: (v: number) => string }) {
   const state = usePast(p.r);
   const rows = state.status === 'ready' ? pastResults(p.s, p.cat, p.r, state.past) : null;
-  const used = state.status === 'ready' ? Object.values(state.past) : [];
+  const used = state.status === 'ready' ? Object.values(state.past).flatMap((x) => x ?? []) : [];
   const sources = [...new Set(used.map((x) => x.source))];
   const ends = used.flatMap((x) => Object.values(x.windows).map((w) => w.to));
   return (
@@ -46,7 +46,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
         </div>
       ) : (
         <>
-          <table className="w-full text-[14px]" aria-busy={!rows}>
+          <table className="w-full text-[14px]" aria-busy={rows ? undefined : true}>
             <thead>
               <tr className="border-y border-rule bg-wash text-[13px] text-muted">
                 <th scope="col" className={`${TH} ${FIRST}`}>
@@ -67,7 +67,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
               {PAST_DAYS.map((days, i) => {
                 const x = rows?.[i];
                 return (
-                  <tr key={days} className="border-b border-rule last:border-0">
+                  <tr key={days} className="h-16 border-b border-rule last:border-0 sm:h-[46px]">
                     <th
                       scope="row"
                       className={`py-3 pr-2 font-normal whitespace-nowrap text-ink ${FIRST}`}
@@ -94,7 +94,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
                         {list(
                           x.missing.map(
                             (m) =>
-                              `${nameOf(p, m.id)}: ${m.since === null ? 'no stored rates' : `stored since ${date(m.since)}`}`,
+                              `${nameOf(p, m.id)}: ${m.keptDays !== null && m.keptDays < days ? `rates kept for ${m.keptDays} days` : m.since === null ? 'no stored rates' : `stored since ${date(m.since)}`}`,
                           ),
                         )}
                       </td>
@@ -104,7 +104,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
               })}
             </tbody>
           </table>
-          <div className={`${FOOT} flex flex-col gap-1`}>
+          <div className={`${FOOT} flex min-h-[150px] flex-col gap-1 sm:min-h-[76px]`}>
             <p>
               {sources.length
                 ? `From: ${sources.join('; ')}.${ends.length ? ` Newest read of the oldest series: ${asOfLabel(Math.min(...ends))}.` : ''}`

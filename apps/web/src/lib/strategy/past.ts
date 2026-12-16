@@ -23,11 +23,14 @@ export interface PastRate {
 }
 export interface PastSeries {
   source: string;
+  /** Set when only the last days are ever kept, so a longer window never fills. */
+  keptDays?: number;
   /** The first read we hold; null when we hold none. */
   since: number | null;
   windows: Partial<Record<PastDays, PastRate>>;
 }
-export type Past = Record<string, PastSeries>;
+/** Null: looked up, and we hold nothing. A key left out was not looked up. */
+export type Past = Record<string, PastSeries | null>;
 
 const KEY =
   /^(v:[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}|[sb]:(reserve|morpho|compound|pool|euler):[a-zA-Z0-9._:-]{1,160})$/;
@@ -54,7 +57,7 @@ function keysOf(st: BoxState): string[] {
 
 /** Every series a plan needs, each once, in a stable order. */
 export const pastKeys = (r: Result): string[] =>
-  [...new Set(r.order.flatMap((id) => keysOf(r.boxes.get(id)!)))]
+  [...new Set(r.order.flatMap((id) => keysOf(r.boxes.get(id)!)).filter(isPastKey))]
     .toSorted()
     .slice(0, MAX_PAST_KEYS);
 
@@ -100,9 +103,15 @@ function withRates(cat: Catalog, rate: (key: string) => number | undefined): Cat
   };
 }
 
+export interface Missing {
+  id: string;
+  since: number | null;
+  keptDays: number | null;
+}
+
 export type PastResult =
   /** Boxes whose stored rates do not reach back this far, and when they start. */
-  | { days: PastDays; ok: false; missing: { id: string; since: number | null }[] }
+  | { days: PastDays; ok: false; missing: Missing[] }
   | { days: PastDays; ok: true; earned: number; net: number | null; interest: number };
 
 /**
@@ -124,11 +133,18 @@ export function pastResults(s: Strategy, cat: Catalog, r: Result, past: Past): P
   };
   return PAST_DAYS.map((days) => {
     const rate = (k: string) => past[k]?.windows[days]?.rate;
-    const missing = r.order.flatMap((id) => {
+    const missing = r.order.flatMap((id): Missing[] => {
       const short = keysOf(r.boxes.get(id)!).filter((k) => rate(k) === undefined);
       if (!short.length) return [];
       const starts = short.map((k) => past[k]?.since ?? null);
-      return [{ id, since: starts.includes(null) ? null : Math.max(...(starts as number[])) }];
+      const kept = short.flatMap((k) => past[k]?.keptDays ?? []);
+      return [
+        {
+          id,
+          since: starts.includes(null) ? null : Math.max(...(starts as number[])),
+          keptDays: kept.length ? Math.min(...kept) : null,
+        },
+      ];
     });
     if (missing.length) return { days, ok: false, missing };
     const x = run(plain, withRates(cat, rate));

@@ -135,14 +135,17 @@ async function market(side: 's' | 'b', kind: string, id: string): Promise<PastSe
     const h = (await getMorpho())?.history;
     const points = h?.byMarket.get(id);
     if (!h || !points) return null;
-    return fromPoints(
-      points.flatMap((p) => {
-        const v = side === 's' ? p.supplyApy : p.borrowApy;
-        return v === null ? [] : [{ t: p.t * 1000, v }];
-      }),
-      Date.now(),
-      'Mean of hourly Morpho samples, kept for a week',
-    );
+    return {
+      ...fromPoints(
+        points.flatMap((p) => {
+          const v = side === 's' ? p.supplyApy : p.borrowApy;
+          return v === null ? [] : [{ t: p.t * 1000, v }];
+        }),
+        Date.now(),
+        'Mean of hourly Morpho samples, kept for 7 days',
+      ),
+      keptDays: 7,
+    };
   }
   if (kind === 'compound') return snapshot('compound', id.toLowerCase(), side);
   if (kind === 'euler') return snapshot('euler', id.toLowerCase(), side);
@@ -173,17 +176,19 @@ async function one(key: string): Promise<PastSeries | null> {
   return market(side as 's' | 'b', kind!, rest.join(':'));
 }
 
-/** The series of `keys` that exist; a key we hold nothing for is left out. Keys are checked by the caller. */
+/**
+ * The series of `keys`, null for one we hold nothing for. A read that fails fails the whole call:
+ * the reader gets "try again", never "no stored rates". Keys are checked by the caller.
+ */
 export async function getPast(keys: string[]): Promise<Past> {
   const out: Past = {};
   // A few at a time: a share price is several queries.
   for (let i = 0; i < keys.length; i += 4)
     await Promise.all(
       keys.slice(i, i + 4).map(async (k) => {
-        const v = await memoized(`past-series:${k}`, () => one(k), 10 * 60_000, 2 * 3_600_000, {
+        out[k] = await memoized(`past-series-2:${k}`, () => one(k), 10 * 60_000, 2 * 3_600_000, {
           shared: true,
-        }).catch(() => null);
-        if (v) out[k] = v;
+        });
       }),
     );
   return out;

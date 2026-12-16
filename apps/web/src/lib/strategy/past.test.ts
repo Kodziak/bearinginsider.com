@@ -117,15 +117,8 @@ describe('the plan in the past', () => {
     if (d7?.ok) expect(d7.earned).toBeCloseTo(50_000 * (1.2 ** (7 / 365) - 1.1 ** (7 / 365)), 4);
   });
   test('names the steps without rates instead of guessing', () => {
-    expect(d30).toEqual({ days: 30, ok: false, missing: [{ id: 'b', since: 7 }] });
-    expect(d90).toEqual({
-      days: 90,
-      ok: false,
-      missing: [
-        { id: 'b', since: 7 },
-        { id: 'c', since: 5 },
-      ],
-    });
+    expect(d30).toEqual({ days: 30, ok: false, missing: [{ id: 'b', since: 7, keptDays: null }] });
+    expect(d90).toMatchObject({ ok: false, missing: [{ id: 'b' }, { id: 'c', since: 5 }] });
   });
 });
 

@@ -35,8 +35,11 @@ export function usePast(r: Result): PastState {
     const stop = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const q = new URLSearchParams(missing.map((k) => ['k', k]));
-        const res = await fetch(`/list-data/strategies/past?${q}`, { signal: stop.signal });
+        const res = await fetch('/list-data/strategies/past', {
+          method: 'POST',
+          body: JSON.stringify(missing),
+          signal: stop.signal,
+        });
         if (!res.ok) throw new Error(String(res.status));
         const past = (await res.json()) as Past;
         keep(missing, past);
@@ -52,7 +55,7 @@ export function usePast(r: Result): PastState {
   if (keys.every((k) => have.has(k)))
     return {
       status: 'ready',
-      past: Object.fromEntries(keys.flatMap((k) => (have.get(k) ? [[k, have.get(k)!]] : []))),
+      past: Object.fromEntries(keys.map((k) => [k, have.get(k) ?? null])),
     };
   return failed === id ? { status: 'failed', retry: () => setFailed(null) } : { status: 'loading' };
 }
