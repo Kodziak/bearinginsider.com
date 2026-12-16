@@ -46,19 +46,6 @@ const GROUPS = [
 /** The heading the compass marker sits on. Decoration, not data. */
 const HEADING = 126;
 
-/** Poland's flag, white over red, as a small rounded tile. */
-function Flag() {
-  return (
-    <span
-      aria-hidden
-      className="flex h-[13px] w-[18px] shrink-0 flex-col overflow-hidden rounded-[2px] outline-1 -outline-offset-1 outline-white/20"
-    >
-      <span className="flex-1 bg-white" />
-      <span className="flex-1 bg-[#dc143c]" />
-    </span>
-  );
-}
-
 /**
  * A compass rule, 0° to 360°: a tick every 5°, a labelled one every 45°, and a pine marker at the
  * heading. It sweeps in left to right with the rest of the load motion.
@@ -177,13 +164,7 @@ export async function Footer() {
       </div>
 
       <div className="flex flex-col gap-4 border-t border-chrome-rule pt-6 text-[13px] sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-5">
-          <Logo tone="dark" />
-          <span className="flex items-center gap-2">
-            <Flag />
-            Built with love in Poland
-          </span>
-        </div>
+        <Logo tone="dark" />
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <span className="text-chrome-faint">
             © {year} {COMPANY.name}, {COMPANY.country}
