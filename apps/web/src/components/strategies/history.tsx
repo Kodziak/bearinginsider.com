@@ -89,7 +89,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
                     ) : (
                       <td
                         colSpan={3}
-                        className={`py-3 pl-2 text-right text-[13px] wrap-anywhere text-muted ${LAST}`}
+                        className={`py-2 pl-2 text-right text-[13px] leading-4 wrap-anywhere text-muted sm:py-3 sm:leading-normal ${LAST}`}
                       >
                         {list(
                           x.missing.map(
@@ -104,7 +104,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
               })}
             </tbody>
           </table>
-          <div className={`${FOOT} flex min-h-[150px] flex-col gap-1 sm:min-h-[76px]`}>
+          <div className={`${FOOT} flex min-h-[156px] flex-col gap-1 sm:min-h-[76px]`}>
             <p>
               {sources.length
                 ? `From: ${sources.join('; ')}.${ends.length ? ` Newest read of the oldest series: ${asOfLabel(Math.min(...ends))}.` : ''}`

@@ -35,7 +35,7 @@ export function ListShell({
           className={`hidden gap-x-1 border-t border-rule bg-wash py-2.5 text-[13px] text-muted @min-[860px]:grid ${LIST_COLUMNS} ${ROW_PAD}`}
         >
           <span />
-          <span className="pl-2">Strategy</span>
+          <span>Strategy</span>
           <span className="text-right">Net APY</span>
           <span className="text-right">Earned in 365 days</span>
           <span className="text-right">Nearest liquidation</span>

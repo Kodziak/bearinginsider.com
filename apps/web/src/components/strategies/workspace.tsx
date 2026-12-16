@@ -92,7 +92,7 @@ export function Strategies() {
           // On the board at once, with the list under it for Back; a reload stays in the copy.
           openCopy(copy.id);
           setNotice(
-            `“${s.name}” opened from a link as your own copy. The original does not change.`,
+            `“${short(s.name)}” opened from a link as your own copy. The original does not change.`,
           );
         }
       }
@@ -185,11 +185,14 @@ export const StrategiesLoading = () => (
   <FirstScreen saved={store.useSaved()} cat={null} viewing={useViewId()} />
 );
 
+/** A name cut so the note fits the room kept for it (NoticeSkeleton): three lines on a phone. */
+const short = (name: string) => (name.length > 28 ? `${name.slice(0, 27).trimEnd()}…` : name);
+
 function Notice({ text, onClose }: { text: string; onClose: () => void }) {
   return (
     <div
       role="status"
-      className="flex items-center justify-between gap-3 rounded-[20px] border border-rule bg-surface py-2 pr-2 pl-4 text-[14px] text-ink sm:pl-5 lg:pl-7"
+      className="flex min-h-[81px] items-center justify-between gap-3 rounded-[20px] border border-rule bg-surface py-2 pr-2 pl-4 text-[14px] text-ink sm:min-h-[54px] sm:pl-5 lg:pl-7"
     >
       {text}
       <button type="button" aria-label="Dismiss" onClick={onClose} className={ICON_BUTTON}>

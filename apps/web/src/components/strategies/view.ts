@@ -28,7 +28,8 @@ function watchHistory() {
     const original = history[m].bind(history);
     history[m] = (...a: Parameters<History['pushState']>) => {
       original(...a);
-      emit();
+      // Next calls these while React commits, when no component may be updated: tell them after it.
+      queueMicrotask(emit);
     };
   }
 }
