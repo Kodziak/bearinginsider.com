@@ -1,0 +1,15 @@
+// The swirl: seven compass needles around a ring, each turned 35° from its spoke. Paths in a
+// 100 x 100 box. HEADS is drawn in the text colour, TAILS in the same colour at MARK_TAIL_OPACITY.
+// The small version has five needles and is for icons of 48px and under.
+// Shared by the logo, the social cards and scripts/gen-icons.mjs.
+export const MARK_HEADS =
+  'M60.9 4.44L57.78 25.45L42.22 14.55zM92.42 30.11L74.05 40.78L72.86 21.81zM92 70.76L72.2 63.05L86.29 50.3zM59.95 95.78L53.64 75.5L72.39 78.56zM20.41 86.32L32.34 68.74L41.63 85.31zM3.15 49.51L24.33 47.88L17.17 65.47zM21.17 13.07L35.66 28.61L17.43 33.98z';
+export const MARK_TAILS =
+  'M57.78 25.45L39.1 35.56L42.22 14.55zM74.05 40.78L54.49 32.48L72.86 21.81zM72.2 63.05L66.5 42.59L86.29 50.3zM53.64 75.5L66.08 58.28L72.39 78.56zM32.34 68.74L53.56 67.73L41.63 85.31zM24.33 47.88L38.35 63.84L17.17 65.47zM35.66 28.61L31.92 49.52L17.43 33.98z';
+export const MARK_SMALL_HEADS =
+  'M63.19 3.16L59.42 28.6L40.58 15.4zM98.62 48.07L73.27 52.35L79.99 30.35zM66.86 95.65L54.96 72.85L77.96 72.45zM11.8 80.14L29.8 61.78L37.29 83.53zM9.53 22.98L32.55 34.43L14.19 48.27z';
+export const MARK_SMALL_TAILS =
+  'M59.42 28.6L36.81 40.84L40.58 15.4zM73.27 52.35L54.63 34.62L79.99 30.35zM54.96 72.85L66.06 49.66L77.96 72.45zM29.8 61.78L55.29 65.16L37.29 83.53zM32.55 34.43L37.21 59.72L14.19 48.27z';
+export const MARK_TAIL_OPACITY = 0.5;
+/** The drawing's own box, cut close to the needles. */
+export const MARK_VIEWBOX = '3 3 94 94';

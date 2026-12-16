@@ -12,7 +12,8 @@ The current screens are in `institutional.pen`, page "App" (imported from the li
   - The page sits on a sheet with rounded top corners: 24px, and 32px top-left only from `xl`.
   - Code: `components/shell/app-shell.tsx`.
 - **Landing page (`/`):** a graphite hero band with its own top nav, then a white sheet with 36px top corners.
-- **Logo:** the needle with no frame, plus the lowercase wordmark "bearing." with a pine full stop (`components/shell/logo.tsx`). `SITE_NAME` stays "Bearing" for titles.
+- **Logo:** the swirl, seven compass needles around a ring with each turned 35° from its spoke, plus the wordmark "BearingInsider" ("Insider" in grey, no space). `components/shell/logo.tsx`; the paths are in `lib/brand-mark.ts`, shared with the social cards and the icons. Graphite or paper only, never pine.
+  - Icons of 48px and under use the five-needle version. After changing the mark run `bun apps/web/scripts/gen-icons.mjs`.
 
 ## Tokens (Tailwind classes from `app/globals.css`)
 
