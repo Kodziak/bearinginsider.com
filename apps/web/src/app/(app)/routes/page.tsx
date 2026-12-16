@@ -43,7 +43,6 @@ async function Content() {
         routes={d.routes}
         logos={d.assetLogos}
         prices={d.prices}
-        now={d.now}
       />
       <p className="text-[13px] text-muted">
         Not matched: {d.noDepositAsset.count} products whose deposit asset our data does not state (
@@ -51,8 +50,8 @@ async function Content() {
         <Link href="/vaults" className="text-ink underline decoration-s3 underline-offset-2">
           Vaults
         </Link>{' '}
-        by unit instead. {hiddenParts.length ? `Left out: ${hiddenParts.join('; ')}.` : ''} Facts
-        from each source as of the date on its row, not advice.
+        by unit instead. {hiddenParts.length ? `Left out: ${hiddenParts.join('; ')}.` : ''} Facts,
+        not advice.
       </p>
     </>
   );

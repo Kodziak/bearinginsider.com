@@ -36,7 +36,7 @@ export default function StrategiesPage() {
             <Link href="/leveraged-yield" className={LINK}>
               Leveraged yield
             </Link>
-            . Every step shows its source and its as-of date.
+            .
           </li>
           <li>
             Each rate is held for the whole period and compounded yearly. Vault APYs are past

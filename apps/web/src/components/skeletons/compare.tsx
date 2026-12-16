@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Bone } from '../skeleton';
-import { ON_GREY, Sized, SizedCard, TextBlock, type H4 } from './parts';
+import { ON_GREY, Sized, SizedCard, type H4 } from './parts';
 
 /** Row labels of the comparison table, in order; they are static. */
 const LABELS = [
@@ -26,7 +26,6 @@ const LABELS = [
   'Audits',
   'Incidents',
   'Detected, unverified, last 90 days',
-  'As of',
 ];
 
 const HEAD: H4 = [280, 207, 69, 69];
@@ -41,7 +40,7 @@ const TABLE: readonly H4[] = [
 ];
 
 /**
- * A comparison of `n` vaults while it loads: the card with the picked vaults, the as-of line, the
+ * A comparison of `n` vaults while it loads: the card with the picked vaults, the
  * table and the two charts, at their loaded heights. The names and every value are data; the row
  * labels and the note under the table are static.
  */
@@ -64,7 +63,6 @@ export function CompareSkeleton({ max, n }: { max: number; n: number }) {
           </div>
         </div>
       </SizedCard>
-      <TextBlock h={[60, 20, 20, 20]} lines={1} />
       <div style={{ '--n': at } as CSSProperties}>
         <TableSkeleton max={max} n={at} />
       </div>

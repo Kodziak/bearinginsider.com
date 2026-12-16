@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { SOURCE_LABEL } from '@bearing/core';
 import Link from 'next/link';
 import { cache, Suspense } from 'react';
 import { Footer } from '@/components/footer';
@@ -12,10 +11,9 @@ import { KpiStrip, KpiStripSkeleton } from '@/components/overview/kpi-strip';
 import { PlayInView } from '@/components/play-in-view';
 import { YieldScale, YieldScaleSkeleton } from '@/components/yield-scale';
 import { getTbill } from '@/lib/benchmarks';
-import { asOfLabel, isStale, oldest } from '@/lib/as-of';
 import { getUniverse, TVL_FLOOR_USD, type VaultSummary } from '@/lib/data';
 import { signed, CATEGORY_LABEL, pct, signedUsd, usd } from '@/lib/format';
-import { HOUSE_STALE_MS, houseApyOf, NET_APY_METHOD_LABEL } from '@/lib/house-apy';
+import { houseApyOf, NET_APY_METHOD_LABEL } from '@/lib/house-apy';
 import { EXIT_LABEL } from '@/lib/filters';
 import { productLogo } from '@/lib/logos';
 import {
@@ -125,15 +123,8 @@ const load = cache(async () => {
   const listed = listedOf(u);
   const scale = categoryStats(u);
   const tb = tbill?.apy ?? null;
-  // The medians are only as fresh as the oldest 30-day window behind them.
-  const drawn = new Set(scale.stats.map((s) => s.key));
-  const scaleAsOf = oldest(
-    ...behindMedians(u)
-      .filter((v) => drawn.has(v.category))
-      .map((v) => v.houseApy!.toT),
-  );
   const deck = tb === null ? [] : featuredDeck(u, tb);
-  return { u, tbill, terms, listed, scale, tb, scaleAsOf, deck };
+  return { u, tbill, terms, listed, scale, tb, deck };
 });
 
 const TAB_LABELS = ['Largest', 'Highest APY', 'Inflows'];
@@ -156,8 +147,7 @@ export default function Landing() {
               </h1>
               <p className="mt-6 max-w-[560px] text-[16px] leading-relaxed text-chrome-muted sm:text-[18px]">
                 Net APY against the 3-month T-bill, TVL, flows, curators, contracts and incidents
-                for every tokenized yield product we track. Read on-chain, each number with its
-                as-of.
+                for every tokenized yield product we track, read on-chain.
               </p>
               <Coverage />
               <div className="mt-8 flex flex-wrap gap-3">
@@ -187,7 +177,7 @@ export default function Landing() {
               <Suspense
                 fallback={
                   <p className="font-mono text-[12px]">
-                    <Ph tone="dark">Median of 000 products above $100K · as of Dec 00, 0000</Ph>
+                    <Ph tone="dark">Median of 000 products above $100K</Ph>
                   </p>
                 }
               >
@@ -288,7 +278,7 @@ const NOT_DRAWN_SAMPLE =
   'Not drawn (fewer than 3 products with a 30-day APY, or a mixed bucket): Other (0), Mixed (0).';
 
 async function Featured() {
-  const { u, deck, tb, terms } = await load();
+  const { deck, tb, terms } = await load();
   // Without a deck, keep the skeleton's box (hidden) so the page below does not jump up.
   if (!deck.length || tb === null)
     return (
@@ -317,8 +307,6 @@ async function Featured() {
           apy: pct(houseApyOf(v)),
         }))}
         cards={deck.map((v, i) => {
-          // Dated by the older of the TVL read and the end of the 30-day window.
-          const at = oldest(v.asOf, v.houseApy?.toT);
           return (
             <FeaturedCard
               key={v.slug}
@@ -331,9 +319,6 @@ async function Featured() {
                   ? EXIT_LABEL[terms[v.slug]!.exit]
                   : null
               }
-              source={SOURCE_LABEL[v.dataSource]}
-              asOf={asOfLabel(at)}
-              stale={isStale(at, u.now, HOUSE_STALE_MS)}
             />
           );
         })}
@@ -343,13 +328,11 @@ async function Featured() {
 }
 
 async function ScaleMeta() {
-  const { u, scale, tb, scaleAsOf } = await load();
+  const { scale, tb } = await load();
   if (tb === null || !scale.stats.length) return null;
-  const stale = isStale(scaleAsOf, u.now, HOUSE_STALE_MS);
   return (
-    <p className={`font-mono text-[12px] ${stale ? 'text-stale' : 'text-chrome-faint'}`}>
+    <p className="font-mono text-[12px] text-chrome-faint">
       Median of {scale.products} products above {usd(TVL_FLOOR_USD)}
-      {scaleAsOf ? ` · as of ${asOfLabel(scaleAsOf)}` : ''}
     </p>
   );
 }
@@ -378,7 +361,7 @@ async function ScaleBody() {
 }
 
 async function Kpis() {
-  const [{ u, tb, tbill }, compound, curvance] = await Promise.all([
+  const [{ u, tb }, compound, curvance] = await Promise.all([
     load(),
     getCompound().catch(() => null),
     getCurvance().catch(() => null),
@@ -388,7 +371,6 @@ async function Kpis() {
       <KpiStrip
         u={u}
         tbillApy={tb}
-        tbillDate={tbill ? asOfLabel(tbill.date) : null}
         compound={compound}
         curvance={curvanceLending(curvance)}
         animate

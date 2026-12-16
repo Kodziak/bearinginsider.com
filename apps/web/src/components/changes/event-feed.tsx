@@ -2,7 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { txUrl } from '@/components/risk/format';
 import { Avatar, ChainTag } from '@/components/ui';
-import { coverageLabel, KIND_LABEL, observedTitle, SOURCE_NAME } from '@/components/events/format';
+import { KIND_LABEL, SOURCE_NAME } from '@/components/events/format';
 import type { ProductEvent } from '@/lib/events';
 import { explorerUrl } from '@/components/risk/format';
 import { CHAIN_SHORT, date, initials, shortAddress } from '@/lib/format';
@@ -65,12 +65,10 @@ function Title({ e, labels }: { e: ProductEvent; labels: Record<string, string> 
 
 function FeedRow({
   e,
-  trackedSince,
   product,
   labels,
 }: {
   e: ProductEvent;
-  trackedSince: string | null;
   product: { name: string; href: string; logo: string | null };
   labels: Record<string, string>;
 }) {
@@ -101,8 +99,6 @@ function FeedRow({
         ) : null}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-faint">
           <span>{SOURCE_NAME[e.source] ?? e.source}</span>
-          <span aria-hidden>·</span>
-          <span title={observedTitle(e)}>{coverageLabel(e, trackedSince)}</span>
           {e.chainId !== null ? (
             <ChainTag label={CHAIN_SHORT[e.chainId] ?? String(e.chainId)} chainId={e.chainId} />
           ) : null}
@@ -139,13 +135,11 @@ function FeedRow({
 /** Events grouped by UTC day, newest first as given. */
 export function EventFeed({
   events,
-  trackedSince,
   nameOf,
   logoOf,
   labels = NO_LABELS,
 }: {
   events: ProductEvent[];
-  trackedSince: string | null;
   nameOf: (slug: string) => string;
   /** Product mark by slug; initials when it returns null. */
   logoOf?: (slug: string) => string | null;
@@ -169,7 +163,6 @@ export function EventFeed({
               <FeedRow
                 key={e.id}
                 e={e}
-                trackedSince={trackedSince}
                 labels={labels}
                 product={{
                   name: nameOf(e.productSlug),

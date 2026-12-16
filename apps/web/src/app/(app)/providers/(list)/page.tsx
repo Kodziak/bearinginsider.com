@@ -3,7 +3,6 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { AsOf } from '@/components/as-of';
 import { MetricLabel } from '@/components/metric-label';
 import { PageHeader } from '@/components/page-header';
 import { PAGE_HEADS } from '@/lib/page-heads';
@@ -79,15 +78,13 @@ async function List() {
             metric?: MetricId;
             value: string;
             hint: string;
-            stale?: boolean;
             hintHref?: string;
           }[] = [
             {
               label: 'Tracked TVL',
               metric: 'tracked-tvl',
               value: backfilling ? '—' : usd(s.tvl),
-              hint: backfilling ? `Backfill ${pct(s.backfill, 0)}` : 'measured products',
-              stale: backfilling,
+              hint: backfilling ? 'not yet measured' : 'measured products',
             },
             {
               label: 'Products',
@@ -199,9 +196,7 @@ async function List() {
                           stat.value
                         )}
                       </dd>
-                      <dd
-                        className={`mt-1 truncate text-[13px] whitespace-nowrap ${stat.stale ? 'text-stale' : 'text-faint'}`}
-                      >
+                      <dd className="mt-1 truncate text-[13px] whitespace-nowrap text-faint">
                         {stat.hintHref ? (
                           <Link href={stat.hintHref} className="underline-offset-2 hover:underline">
                             {stat.hint} · list them
@@ -237,10 +232,9 @@ async function List() {
           );
         })}
       </div>
-      <AsOf source="provider APIs and on-chain reads" at={u.updatedAt} className="px-1">
-        {' '}
+      <p className="px-1 text-[13px] leading-5 text-muted">
         Listed means a TVL of $100K or more, or a TVL still being measured.
-      </AsOf>
+      </p>
     </>
   );
 }

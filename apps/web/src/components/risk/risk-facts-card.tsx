@@ -1,11 +1,10 @@
 import { ArrowDown } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui';
-import { asOfLabel } from '@/lib/as-of';
 import { RISK_KEYS, RISK_LABEL, type RiskFacts, type RiskKey } from '@/lib/risk-facts';
 
 /**
  * The six risk facts of a product in one card near the top of its page. Each fact links to the
- * section with its detail and carries its source and as-of. Facts only: no score or verdict, and
+ * section with its detail Facts only: no score or verdict, and
  * "Not recorded" says why instead of showing a zero.
  */
 export function RiskFactsCard({
@@ -20,7 +19,7 @@ export function RiskFactsCard({
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
         title="Risk facts"
-        subtitle="The same six facts for every product, each with its source and as-of. Not a score or a rating."
+        subtitle="The same six facts for every product. Not a score or a rating."
       />
       <dl className="mt-4 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
         {RISK_KEYS.map((k) => {
@@ -41,10 +40,6 @@ export function RiskFactsCard({
               </dt>
               <dd className={`text-[15px] ${f.known ? 'text-ink' : 'text-faint'}`}>{f.text}</dd>
               <dd className="text-[13px] text-muted">{f.detail}</dd>
-              <dd className="text-[12px] text-faint">
-                Source: {f.source}
-                {f.asOf ? `, as of ${asOfLabel(f.asOf)}` : ''}
-              </dd>
             </div>
           );
         })}

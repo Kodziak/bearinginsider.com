@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { Avatar, ChainTag } from '@/components/ui';
-import { asOfLabel } from '@/lib/as-of';
 import { chainLabel, date, initials, pct, signed, usd } from '@/lib/format';
 import { daysLabel, type FixedRateListRow } from '@/lib/fixed-rates';
 
@@ -90,9 +89,6 @@ export function FixedRateTable({ rows }: { rows: FixedRateListRow[] }) {
               </td>
               <td className={`${TD} ${SHOW.liquidity} pr-4 align-top sm:pr-5 @min-[1040px]:pr-3`}>
                 <span className="text-ink">{usd(r.liquidityUsd)}</span>
-                <span className="mt-0.5 block text-[12px] text-muted">
-                  as of {asOfLabel(r.liquidityAt)}
-                </span>
               </td>
               <td className={`${SHOW.chain} py-3.5 pr-4 pl-3 align-top sm:pr-5 lg:pr-7`}>
                 <ChainTag label={chainLabel(r.chainId)} chainId={r.chainId} />

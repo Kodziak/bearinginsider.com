@@ -7,12 +7,10 @@ import { firstEquities, getEquityList } from '@/lib/equities-rows.server';
 import { DEX_RULE } from '@bearing/core';
 import { countStocksWithSupply, hasSupply, pickEquityParams } from '@/lib/equities-list';
 
-import { usd, utcStamp } from '@/lib/format';
+import { usd } from '@/lib/format';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
-import { AsOf } from '@/components/as-of';
 import { MethodNote } from '@/components/method-note';
 import { LEAN_GRID } from '@/components/overview/kpi-strip';
-import { oldest } from '@/lib/as-of';
 
 const DESCRIPTION =
   'Tokenized stocks and ETFs from xStocks, Robinhood, Coinbase, Ondo and Backpack: supply from on-chain reads and TVL where an issuer gives a price, with source.';
@@ -65,13 +63,6 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
   const multi = g.groups.filter((x) => x.tokens.length > 1).length;
   // The table lists a stock when at least one of its tokens has supply (see queryEquities).
   const stocksWithSupply = countStocksWithSupply(g.groups, rows);
-  // TVL multiplies supply by a quote: it is as old as the older of the two reads.
-  const tvlAt = oldest(
-    d.fetchedAt.supply,
-    d.fetchedAt.market,
-    d.fetchedAt.quotes,
-    d.fetchedAt.issuers,
-  );
   const tvlBy = (id: string) => tvlAssets.filter((e) => e.issuer === id).length;
   return (
     <>
@@ -125,7 +116,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
           Price per token is the issuer&apos;s reference price (Backed&apos;s quote,
           Robinhood&apos;s bid/ask midpoint, Coinbase&apos;s NAV), which is not a trade.
           {columns.dex
-            ? ` Where a Uniswap v3 pool passes our liquidity rule, the row shows the price the token trades at there instead: ${n(prices!.traded)} tokens, pools read on-chain by us${prices!.dexAt ? ` as of ${utcStamp(prices!.dexAt)}` : ''}.`
+            ? ` Where a Uniswap v3 pool passes our liquidity rule, the row shows the price the token trades at there instead: ${n(prices!.traded)} tokens, pools read on-chain by us.`
             : ''}
           {columns.premium
             ? ` ${n(prices!.withPremium)} have a premium or discount to the reference, computed only when both prices are within 30 minutes of each other during the underlying's regular session.`
@@ -170,20 +161,6 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
             'Tokens with no supply are hidden unless you ask for them.',
           ]}
         />
-        <AsOf
-          className="mt-2"
-          source="issuer APIs and token lists, plus our on-chain supply reads"
-          at={tvlAt ?? d.fetchedAt.catalog}
-        >
-          {tvlAt ? 'That is the oldest input behind the TVL: ' : ''}xStocks supply read{' '}
-          {d.fetchedAt.supply ? utcStamp(d.fetchedAt.supply) : 'at an unknown time'}, xStocks quotes
-          of {d.fetchedAt.quotes ? utcStamp(d.fetchedAt.quotes) : 'an unknown time'}, Robinhood and
-          Coinbase lists and supply from{' '}
-          {d.fetchedAt.issuers ? utcStamp(d.fetchedAt.issuers) : 'an unknown time'} or later.
-          {d.backpack
-            ? ` Backpack Securities mints read from Solana at slot ${n(d.backpack.slot)}, ${utcStamp(d.backpack.blockTime ?? d.backpack.fetchedAt)}.`
-            : ''}
-        </AsOf>
       </Card>
       <Card>
         <EquityExplorer

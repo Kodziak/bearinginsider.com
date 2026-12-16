@@ -11,12 +11,9 @@ import {
   eModeLtvText,
   flagsOf,
   fmtApy,
-  ageText,
-  isOld,
   pointsLabel,
   POINTS_NOTE,
   reserveNotes,
-  utcStamp,
 } from '@/components/markets/format';
 import { PLATFORM_SHORT, PlatformLabel, PlatformMark } from '@/components/markets/platform';
 import { ListLink } from '@/components/list-return';
@@ -138,8 +135,6 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
   const product = productSlug ? u.vaults.find((v) => v.slug === productSlug) : undefined;
   const notes = reserveNotes(r);
   const status = tydroStatus(r, flags);
-  const blockAt = new Date(m.blockTimestamp * 1000).toISOString();
-  const old = isOld(blockAt, u.now);
   const tydro = r.platform === 'tydro';
   // "Tydro", "Aave v3 Core", "SparkLend": the pool this reserve sits in, in running text.
   const venue = data.name;
@@ -332,25 +327,7 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
           </Card>
         ))}
       </div>
-      <div className="flex flex-col gap-1.5 text-[13px] leading-relaxed text-muted">
-        <p>
-          <span className="text-ink">
-            As of {utcStamp(blockAt)}, block {m.blockNumber.toLocaleString('en-US')}
-          </span>
-          <span className={old ? 'text-stale' : undefined}>
-            {' '}
-            ({ageText(blockAt, u.now)}
-            {old ? ', not refreshed since' : ''})
-          </span>
-          . Source: read on-chain from {data.name}&apos;s pool. Rates exclude incentives.
-          {data.carried ? (
-            <span className="text-stale">
-              {' '}
-              The latest read of this pool failed, so these figures are from this earlier block.
-            </span>
-          ) : null}
-        </p>
-      </div>
+      <p className="text-[13px] leading-relaxed text-muted">Rates exclude incentives.</p>
       {r.small ? (
         <p className="text-[13px] text-muted">
           Under {usd(10_000)} supplied: rates are not shown. On a few dollars one deposit moves
@@ -559,15 +536,13 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             />
           </div>
           <p className="mt-4 text-[13px] text-muted">
-            Source: read on-chain from {venue}&apos;s pool at each sample. USD uses the pool&apos;s
-            own oracle price at that time.
-            {history.length ? ` Last sample ${utcStamp(history.at(-1)!.t)}.` : ''}
+            USD uses the pool&apos;s own oracle price at the time of each sample.
           </p>
         </Card>
       ) : (
         <p className="px-1 text-[13px] text-muted">
-          History: we store samples of Tydro reserves only so far, so this page has the rates at the
-          block above and no series.
+          History: we store samples of Tydro reserves only so far, so this page has the current
+          rates and no series.
         </p>
       )}
 
@@ -601,8 +576,8 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             />
           ) : null}
           <p className="mt-3 text-[13px] text-muted">
-            Source: Merkl API (api.merkl.xyz), live campaigns on {chainLabel(r.chainId)}. A reserve
-            with no row there has none we can see; rewards outside Merkl are not tracked.
+            Live campaigns on Merkl for {chainLabel(r.chainId)}. A reserve with no row there has
+            none we can see; rewards outside Merkl are not tracked.
           </p>
         </Card>
       ) : (
@@ -664,12 +639,11 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
         <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
-            Everything above except incentives is read on-chain at block{' '}
-            {m.blockNumber.toLocaleString('en-US')} ({utcStamp(blockAt)}) from {venue}&apos;s pool
-            and its price oracle.
+            Everything above except incentives is read on-chain from {venue}&apos;s pool and its
+            price oracle.
           </li>
           <li>
-            APY is the pool’s annual rate compounded per second. It is the rate at the block, not an
+            APY is the pool’s annual rate compounded per second. It is the current rate, not an
             average.
           </li>
         </ul>

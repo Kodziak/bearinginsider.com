@@ -9,7 +9,7 @@ import { IncidentsHeader, IncidentsSkeleton } from '@/components/skeletons/incid
 import { FilterMenus, type Menu } from '@/components/filter-menus';
 import { Card } from '@/components/ui';
 import { getUniverse } from '@/lib/data';
-import { getSnapshotTrackingStart, providerCoverage } from '@/lib/events';
+import { providerCoverage } from '@/lib/events';
 import { date, PROVIDER_NAME } from '@/lib/format';
 import { productLogo, providerLogo } from '@/lib/logos';
 import { PROVIDER_ORDER } from '@/lib/providers';
@@ -86,7 +86,6 @@ async function Incidents({
   const product = productParam && names.has(productParam) ? productParam : null;
   const curator =
     curatorParam && universe.vaults.some((v) => v.curator === curatorParam) ? curatorParam : null;
-  const trackedSince = await getSnapshotTrackingStart();
   const matches = (f: { provider: string | null; sinceDays: number | null }) =>
     CURATED_INCIDENTS.filter(
       (i) =>
@@ -255,15 +254,12 @@ async function Incidents({
             <dt className="font-medium text-ink">Every other provider, from snapshots</dt>
             <dd className="mt-0.5 text-muted">
               Changes are seen by comparing stored snapshots of the provider API or of on-chain
-              reads, so we only see what changed after we started storing them
-              {trackedSince
-                ? ` (${date(trackedSince)} for the first providers, later for those added since)`
-                : ''}
-              , and only to the precision of the snapshot interval. The first 7 days of each source
-              are held back as a baseline, and an Accountable APY drop is only recorded after it has
-              held for 3 snapshots in a row. Share price drops of Morpho, Nest, Ember and Pareto and
-              Concrete vaults and the savings tokens read on-chain come from 90 days of daily
-              history, so they reach back before that date.
+              reads, so we only see what changed after we started storing them, and only to the
+              precision of the snapshot interval. The first 7 days of each source are held back as a
+              baseline, and an Accountable APY drop is only recorded after it has held for 3
+              snapshots in a row. Share price drops of Morpho, Nest, Ember and Pareto and Concrete
+              vaults and the savings tokens read on-chain come from 90 days of daily history, so
+              they reach further back.
             </dd>
           </div>
           <div>

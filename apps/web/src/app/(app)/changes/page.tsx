@@ -26,11 +26,11 @@ import {
   type Changes,
 } from '@/lib/changes';
 import { getUniverse, TVL_FLOOR_USD, type Universe } from '@/lib/data';
-import { date, PROVIDER_NAME, usd } from '@/lib/format';
+import { PROVIDER_NAME, usd } from '@/lib/format';
 import { productLogo } from '@/lib/logos';
 import { pageMetadata } from '@/lib/seo';
 import { EventFeed } from '@/components/changes/event-feed';
-import { getChangeEvents, getDetectedEvents, getSnapshotTrackingStart } from '@/lib/events';
+import { getChangeEvents, getDetectedEvents } from '@/lib/events';
 
 const baseMetadata = pageMetadata({
   path: '/changes',
@@ -84,9 +84,8 @@ function tvlRows(c: Changes, u: Universe, days: 7 | 30): TvlRow[] {
 
 async function Body() {
   const u = await getUniverse();
-  const [c, tracking, configChanges, detected, apy7, apy30] = await Promise.all([
+  const [c, configChanges, detected, apy7, apy30] = await Promise.all([
     getChanges(u),
-    getSnapshotTrackingStart(),
     getChangeEvents({ sinceMs: u.now - 30 * 86_400_000, limit: 8 }),
     getDetectedEvents({ sinceMs: u.now - 30 * 86_400_000, limit: 8 }),
     apyMoves(u, { days: 7 }),
@@ -121,11 +120,6 @@ async function Body() {
     const v = by.get(r.slug)!;
     return { ...r, logo: productLogo(v) };
   });
-  // History of detected changes only reaches back to when snapshots started; say so instead of "30 days".
-  const recorded =
-    tracking && Date.parse(tracking) > u.now - 30 * 86_400_000
-      ? `since recording began on ${date(tracking)}, later for providers added since`
-      : 'in the last 30 days';
   const flowRows = netFlowRows(u.vaults);
   const launches = c.newProducts.length ? c.newProducts : c.latestLaunches;
   const unknownLaunch = c.launchCoverage
@@ -160,13 +154,12 @@ async function Body() {
           date per the Lagoon API, the first token mint seen on-chain (Midas, Accountable, Avant and
           Atoma), the block that deployed a Wildcat market, or the block that deployed the share
           token (Nest, Concrete and the savings tokens read on-chain). They are not the date
-          BearingInsider added the product
-          {tracking ? `, because API snapshots only began on ${date(tracking)}` : ''}.
+          BearingInsider added the product.
           {c.launchesHidden > 0
             ? ` Launches with TVL under ${usd(LAUNCH_MIN_TVL_USD)}, or no TVL yet, are not listed: ${c.launchesHidden} hidden.`
             : ''}
           {unknownLaunch
-            ? ` ${c.launchUnknown} ${c.launchUnknown === 1 ? 'product has' : 'products have'} no launch date (${unknownLaunch}): the source states none, or the on-chain history is still backfilling.`
+            ? ` ${c.launchUnknown} ${c.launchUnknown === 1 ? 'product has' : 'products have'} no launch date (${unknownLaunch}): the source states none.`
             : ''}
         </p>
       </Card>
@@ -244,14 +237,13 @@ async function Body() {
         <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title="Recent configuration changes"
-            subtitle={`Fee, limit, cap, curator and state changes detected ${recorded}`}
+            subtitle={`Fee, limit, cap, curator and state changes detected in the last 30 days`}
           />
         </div>
         {configChanges.length ? (
           <div className="px-4 pb-5 sm:px-5 lg:px-7">
             <EventFeed
               events={configChanges}
-              trackedSince={tracking}
               nameOf={(slug) => nameOf.get(slug) ?? slug}
               logoOf={logoOf}
               labels={labels}
@@ -259,8 +251,7 @@ async function Body() {
           </div>
         ) : (
           <p className="px-4 pb-6 text-[14px] text-muted sm:px-5 lg:px-7">
-            No configuration change was detected {recorded}. Our history is short: detection only
-            sees what changed after we started storing snapshots, and it does not cover every
+            No configuration change was detected in the last 30 days. Detection does not cover every
             provider.{' '}
             <Link
               href="/incidents"
@@ -275,11 +266,9 @@ async function Body() {
 
       <DetectedEvents
         events={detected}
-        trackedSince={tracking}
         nameOf={(slug) => nameOf.get(slug) ?? slug}
         logoOf={logoOf}
         days={30}
-        recorded={recorded}
       />
 
       <Card>

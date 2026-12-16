@@ -73,8 +73,10 @@ const CONFIG = {
     /[-−]0(?:\.0+)?(?:%| pp\b)|\bNaN\b|\bundefined\b|\[object Object\]|Infinity|null%/g,
   rawApiPath: /\/v0\/|\/v1\/blue/g,
   rawApiPathExempt: ['/docs/api'], // the API docs show paths on purpose
-  asOf: /\bas of\b|\bupdated\b|\bblock [\d,]+/i,
-  asOfExempt: ['/docs/api', '/compare', '/strategies'], // pages without a data figure of their own
+  // Read times and source state live in the data-status widget only (sidebar excluded from the text).
+  statusText:
+    /\bas of [^.]{0,40}\d\d:\d\d UTC\b|\bread \d{4}-\d\d-\d\d \d\d:\d\d|\bread at block\b|\bnot refreshed since\b|\bless than an hour ago\b|\boldest input\b/i,
+  statusTextExempt: ['/methodology', '/docs'], // prefixes: pages that explain sources on purpose
   placeholderMax: { Soon: 0, 'Not read yet': 3 },
 
   // Tailwind classes banned by the design rules (variants like sm: are stripped before matching).
@@ -290,7 +292,7 @@ const CHECKS = [
   'not-found',
   'forbidden-text',
   'raw-api-path',
-  'as-of',
+  'status-text',
   'placeholders',
   'uppercase-labels',
   'search-meta',
@@ -380,11 +382,13 @@ function checkPage(p) {
       );
     }
   }
-  if (!CONFIG.asOfExempt.includes(path) && !CONFIG.asOf.test(text)) {
+  const status = CONFIG.statusText.exec(text);
+  if (status && !CONFIG.statusTextExempt.some((p) => path.startsWith(p))) {
+    const i = status.index;
     fail(
-      'as-of',
+      'status-text',
       path,
-      'no as-of / updated / block phrase in the page content (sidebar status widget excluded)',
+      `read time or source state in the page: "…${text.slice(Math.max(0, i - 40), i + 50)}…"`,
     );
   }
   for (const [word, max] of Object.entries(CONFIG.placeholderMax)) {

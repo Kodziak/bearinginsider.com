@@ -1,9 +1,4 @@
-import {
-  AUDITS_CHECKED_AT,
-  PROVIDER_AUDITS,
-  type AuditReport,
-  type Provider,
-} from '@bearing/registry';
+import { PROVIDER_AUDITS, type AuditReport, type Provider } from '@bearing/registry';
 import { ExternalLink } from 'lucide-react';
 import { Card, CardHeader, Pill } from '@/components/ui';
 import { date } from '@/lib/format';
@@ -16,14 +11,6 @@ function when(d: string): string {
     ? date(`${d}T00:00:00Z`)
     : date(`${y}-${m}-01T00:00:00Z`, { day: undefined, month: 'short' });
 }
-
-const host = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-};
 
 /** Reports shown before the toggle: the list is newest first and can be long (Spark has 37). */
 const SHOWN = 8;
@@ -69,9 +56,8 @@ export function AuditsCard({ provider, name }: { provider: Provider; name: strin
       />
       {!a || a.reports.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">
-          No audit report recorded by us for {name} as of{' '}
-          {date(`${a?.checkedAt ?? AUDITS_CHECKED_AT}T00:00:00Z`)}. {a ? `${a.note} ` : ''}This is
-          our record only, not a statement that no audit exists.
+          No audit report recorded by us for {name}. {a ? `${a.note} ` : ''}This is our record only,
+          not a statement that no audit exists.
         </p>
       ) : (
         <>
@@ -92,10 +78,7 @@ export function AuditsCard({ provider, name }: { provider: Provider; name: strin
               </ul>
             </details>
           ) : null}
-          <p className="mt-3 text-[12px] text-faint">
-            Source: {[...new Set(a.reports.map((r) => host(r.listedAt)))].join(', ')}, checked{' '}
-            {date(`${a.checkedAt}T00:00:00Z`)}. {a.note}
-          </p>
+          {a.note ? <p className="mt-3 text-[12px] text-faint">{a.note}</p> : null}
         </>
       )}
     </Card>

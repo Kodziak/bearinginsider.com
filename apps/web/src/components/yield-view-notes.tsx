@@ -5,15 +5,7 @@ import { Card } from '@/components/ui';
 import type { Tbill } from '@/lib/benchmarks';
 import { pct } from '@/lib/format';
 
-const utcDay = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-
-/** The benchmark the "vs T-bill" column is measured against, with its source and date. */
+/** The benchmark the "vs T-bill" column is measured against. */
 export function BenchmarkCard({ tbill }: { tbill: Tbill | null }) {
   if (!tbill) {
     return (
@@ -33,7 +25,7 @@ export function BenchmarkCard({ tbill }: { tbill: Tbill | null }) {
       <p className="text-[14px] text-ink">
         <MetricLabel id="tbill-3m">3M T-bill</MetricLabel>{' '}
         <span className="font-mono tabular-nums">{tbill.w13Percent.toFixed(2)}%</span>{' '}
-        <span className="text-muted">(coupon equivalent, {utcDay(tbill.date)})</span>
+        <span className="text-muted">(coupon equivalent)</span>
         <span className="text-muted"> · </span>
         <span className="font-mono tabular-nums">{pct(tbill.apy)}</span>{' '}
         <span className="text-muted">as APY</span>
@@ -52,7 +44,7 @@ export function BenchmarkCard({ tbill }: { tbill: Tbill | null }) {
   );
 }
 
-export function HowToRead({ rewardsAsOf, fresh }: { rewardsAsOf: string | null; fresh: boolean }) {
+export function HowToRead() {
   return (
     <Card className="px-4 py-5 sm:px-5 lg:px-7">
       <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
@@ -93,11 +85,6 @@ export function HowToRead({ rewardsAsOf, fresh }: { rewardsAsOf: string | null; 
           TVL across the chains; open the row for each deployment.
         </li>
       </ul>
-      {!rewardsAsOf ? (
-        <p className="mt-3 text-[12px] text-faint">No Merkl snapshot yet</p>
-      ) : !fresh ? (
-        <p className="mt-3 text-[12px] text-stale">Rewards not counted until it refreshes</p>
-      ) : null}
     </Card>
   );
 }

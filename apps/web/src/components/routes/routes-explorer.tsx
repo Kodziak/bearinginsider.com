@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { RouteTable } from '@/components/routes/route-table';
 import { Avatar, Card, CardHeader } from '@/components/ui';
-import { asOfLabel } from '@/lib/as-of';
 import {
   FAMILY_LABEL,
   LOOP_LEVERAGE,
@@ -57,13 +56,11 @@ export function RoutesExplorer({
   routes,
   logos,
   prices,
-  now,
 }: {
   groups: { family: Family; assets: AssetOption[] }[];
   routes: Route[];
   logos: Record<string, string>;
   prices: Record<string, { usd: number; at: string | null; source: string }>;
-  now: number;
 }) {
   const sp = useSearchParams();
   const known = new Set(groups.flatMap((g) => g.assets.map((a) => a.symbol)));
@@ -225,7 +222,7 @@ export function RoutesExplorer({
           </div>
           <p className="px-4 pb-5 text-[13px] text-muted tabular-nums sm:px-5 lg:px-7">
             {price
-              ? `${num(amount ?? 1, 2)} ${asset} ≈ ${unitUsd(amountUsd ?? price.usd)} (${price.source}, as of ${asOfLabel(price.at) || 'date not stated'}). ${amount === null ? 'Enter an amount to see it against each route’s size and room.' : 'Each row sets it against the route’s size and the room it states.'}`
+              ? `${num(amount ?? 1, 2)} ${asset} ≈ ${unitUsd(amountUsd ?? price.usd)}. ${amount === null ? 'Enter an amount to see it against each route’s size and room.' : 'Each row sets it against the route’s size and the room it states.'}`
               : `We hold no USD price for ${asset}, so an amount is not set against sizes.`}
           </p>
         </Card>
@@ -243,7 +240,6 @@ export function RoutesExplorer({
         asset={asset}
         chain={chain}
         amountUsd={amountUsd}
-        now={now}
       />
     </>
   );
@@ -330,7 +326,6 @@ function RouteList({
   asset,
   chain,
   amountUsd,
-  now,
 }: {
   counts: Record<RouteKind, number>;
   total: number;
@@ -342,7 +337,6 @@ function RouteList({
   asset: string;
   chain: RouteQuery['chain'];
   amountUsd: number | null;
-  now: number;
 }) {
   const [all, setAll] = useState(false);
   const kinds = kind ? [kind] : ROUTE_KIND_ORDER.filter((k) => counts[k] > 0);
@@ -374,11 +368,7 @@ function RouteList({
       </div>
       {routes.length ? (
         <div className="@container">
-          <RouteTable
-            routes={all ? routes : routes.slice(0, SHOWN)}
-            amountUsd={amountUsd}
-            now={now}
-          />
+          <RouteTable routes={all ? routes : routes.slice(0, SHOWN)} amountUsd={amountUsd} />
           {!all && routes.length > SHOWN ? (
             <button
               type="button"

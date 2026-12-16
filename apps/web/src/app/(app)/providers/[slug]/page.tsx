@@ -6,7 +6,6 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { AtomaSplitTable, ReturnSplitChart } from '@/components/atoma-split';
 import { MetricLabel } from '@/components/metric-label';
-import { AsOf } from '@/components/as-of';
 import { BUTTON_SECONDARY } from '@/components/page-header';
 import { ProviderSkeleton } from '@/components/skeletons/provider-detail';
 import { TokenMark } from '@/components/token-mark';
@@ -134,11 +133,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 ]
               : [
                   s.backfill < 1
-                    ? [
-                        'Tracked TVL',
-                        `Backfill ${pct(s.backfill, 0)}`,
-                        'TVL counts once contract history is complete',
-                      ]
+                    ? ['Tracked TVL', '—', 'TVL counts once contract history is complete']
                     : ['Tracked TVL', usd(s.tvl), 'Products with known TVL'],
                   [
                     'Products',
@@ -254,9 +249,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
             </p>
           ) : null}
           {slug === 'upshift' && u.upshift ? <UpshiftCoverage snap={u.upshift.snapshot} /> : null}
-          {u.onchain && vaults.some((v) => v.onchain) ? (
-            <OnchainCoverage vaults={vaults} fetchedAt={u.onchain.fetchedAt} />
-          ) : null}
+          {u.onchain && vaults.some((v) => v.onchain) ? <OnchainCoverage vaults={vaults} /> : null}
           {slug === 'nest' && u.nest ? (
             <p className="mt-4 text-[14px] text-muted">
               Nest lists {u.nest.snapshot.listed} vaults; {u.nest.snapshot.belowFloor.vaults} are
@@ -269,8 +262,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 return held > 0
                   ? ` ${usd(held)} of the vaults’ TVL is shares of other listed Nest vaults and is counted once in the totals.`
                   : '';
-              })()}{' '}
-              As of {u.nest.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+              })()}
             </p>
           ) : null}
           {slug === 'wildcat' && u.wildcat
@@ -294,8 +286,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                     contract, {usd(sum((c) => c.v1.supplyUsd))} of supply in total)
                     {unreadable > 0 ? `, and ${unreadable} that could not be read` : ''}. Sizes are
                     lender supply, the debt owed to lenders. The reserves the markets hold are far
-                    smaller and are shown apart on each market, never added. As of{' '}
-                    {u.wildcat.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+                    smaller and are shown apart on each market, never added.
                   </p>
                 );
               })()
@@ -307,8 +298,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 Arbitrum and Stable, chosen on {CONCRETE_NOT_READ.checkedAt} from the factory
                 contracts as those above $
                 {(u.concrete.snapshot.floorUsd / 1000).toLocaleString('en-US')}K. A vault Concrete
-                adds is not seen until it is added here. As of{' '}
-                {u.concrete.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+                adds is not seen until it is added here.
               </p>
               <p>
                 Not listed: {CONCRETE_NOT_READ.v2Note} {CONCRETE_NOT_READ.v1Note}
@@ -325,8 +315,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 return held > 0
                   ? ` ${usd(held)} of the vaults’ TVL sits in other Ember vaults and is counted once in the totals.`
                   : '';
-              })()}{' '}
-              As of {u.ember.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+              })()}
             </p>
           ) : null}
           {slug === 'pareto' && u.pareto ? (
@@ -335,11 +324,10 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 This list follows the vault addresses Pareto publishes (no contract lists them), so
                 a vault Pareto adds is not seen until it is added here. {u.pareto.snapshot.listed}{' '}
                 vaults on Ethereum are on that list; {u.pareto.snapshot.belowFloor.vaults} are under
-                $100K ({usd(u.pareto.snapshot.belowFloor.tvlUsd)} together) and not listed here. As
-                of {u.pareto.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+                $100K ({usd(u.pareto.snapshot.belowFloor.tvlUsd)} together) and not listed here.
               </p>
               <p>
-                Not read, as of {PARETO_NOT_READ.checkedAt}:{' '}
+                Not read:{' '}
                 {PARETO_NOT_READ.vaults
                   .map(
                     (x) =>
@@ -463,10 +451,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
               {ts.listed} listed · all in Lending markets
             </Link>
           </div>
-          <ReserveTable
-            reserves={aave.reserves.filter((r) => !r.small)}
-            snapshotAt={aave.snapshotAt}
-          />
+          <ReserveTable reserves={aave.reserves.filter((r) => !r.small)} />
         </Card>
       ) : cv && listed.length === 0 ? null : (
         <Card>
@@ -497,23 +482,18 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
           </div>
         </details>
       ) : null}
-      <AsOf
-        source="provider APIs and on-chain reads, see How we source this provider"
-        at={ts && aave ? aave.snapshotAt : cv ? cv.snapshotAt : u.updatedAt}
-      />
     </div>
   );
 }
 
 /** Curvance: what its lending markets hold, which count in the headline and which do not. */
 function CurvanceSection({ cv }: { cv: NonNullable<Awaited<ReturnType<typeof getCurvance>>> }) {
-  const blockAt = new Date(cv.blockTimestamp * 1000).toISOString();
   const top = cv.rows.filter((r) => !r.inPausedMarket && !r.small).slice(0, 8);
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
         title="Lending markets"
-        subtitle={`Isolated markets on ${chainLabel(cv.chainId)}, read on-chain at block ${cv.blockNumber.toLocaleString('en-US')}, ${blockAt.slice(0, 16).replace('T', ' ')} UTC`}
+        subtitle={`Isolated markets on ${chainLabel(cv.chainId)}`}
       />
       <ul className="mt-4">
         {top.map((r) => (
@@ -591,7 +571,7 @@ function AtomaSection({ vaults }: { vaults: VaultSummary[] }) {
                 {series.length >= 2 ? (
                   <ReturnSplitChart series={series} height={180} compact />
                 ) : (
-                  <p className="text-[14px] text-muted">— Not in this snapshot yet.</p>
+                  <p className="text-[14px] text-muted">— No daily series yet.</p>
                 )}
               </div>
               <p className="mt-3 text-[12px] text-faint">
@@ -681,8 +661,7 @@ function EulerCoverage({ snap }: { snap: EulerSnapshot }) {
       ) : null}
       {snap.failedChains.length > 0 ? (
         <p>
-          Missing at this snapshot, Euler’s API failed for{' '}
-          {snap.failedChains.map(chainLabel).join(', ')}.
+          Not listed: Euler’s API did not answer for {snap.failedChains.map(chainLabel).join(', ')}.
         </p>
       ) : null}
     </div>
@@ -690,7 +669,7 @@ function EulerCoverage({ snap }: { snap: EulerSnapshot }) {
 }
 
 /** What of an on-chain savings provider is counted, and what is not. */
-function OnchainCoverage({ vaults, fetchedAt }: { vaults: VaultSummary[]; fetchedAt: string }) {
+function OnchainCoverage({ vaults }: { vaults: VaultSummary[] }) {
   const unpriced = vaults.filter((v) => v.tvlUsd === null);
   const holders = vaults.filter((v) => (v.tvlHeldInListedUsd ?? 0) > 0);
   return (
@@ -715,7 +694,6 @@ function OnchainCoverage({ vaults, fetchedAt }: { vaults: VaultSummary[]; fetche
       {unpriced.length > 0
         ? `No USD price is read for the deposit asset of ${unpriced.map((v) => v.name).join(', ')}, so it has no TVL in USD here. `
         : ''}
-      As of {fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
     </p>
   );
 }

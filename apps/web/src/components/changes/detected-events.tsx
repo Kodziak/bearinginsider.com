@@ -8,14 +8,12 @@ import { EventFeed } from './event-feed';
  */
 export function DetectedEvents({
   events,
-  trackedSince,
   nameOf,
   logoOf,
   days,
   recorded,
 }: {
   events: ProductEvent[];
-  trackedSince: string | null;
   nameOf: (slug: string) => string;
   logoOf?: (slug: string) => string | null;
   days: number;
@@ -33,7 +31,7 @@ export function DetectedEvents({
       </div>
       {events.length ? (
         <div className="px-4 pb-5 sm:px-5 lg:px-7">
-          <EventFeed events={events} trackedSince={trackedSince} nameOf={nameOf} logoOf={logoOf} />
+          <EventFeed events={events} nameOf={nameOf} logoOf={logoOf} />
         </div>
       ) : (
         <p className="px-4 pb-6 text-[14px] text-muted sm:px-5 lg:px-7">

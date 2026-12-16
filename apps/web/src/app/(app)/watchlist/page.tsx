@@ -8,11 +8,10 @@ import { WatchlistSkeleton } from '@/components/skeletons/saved-lists';
 import { Avatar, Card, CardHeader } from '@/components/ui';
 import { WatchToggle } from '@/components/watch-toggle';
 import { FeedLink, SaveShared, WatchSync } from '@/components/watchlist/client';
-import { asOfLabel, oldest } from '@/lib/as-of';
 import { getAddressLabels } from '@/lib/changes';
 import { getUniverse, type VaultSummary } from '@/lib/data';
-import { getEvents, getSnapshotTrackingStart } from '@/lib/events';
-import { date, initials, pct, PROVIDER_NAME, usd } from '@/lib/format';
+import { getEvents } from '@/lib/events';
+import { initials, pct, PROVIDER_NAME, usd } from '@/lib/format';
 import { houseApyOf, NET_APY_METHOD_LABEL } from '@/lib/house-apy';
 import { productLogo } from '@/lib/logos';
 import { pageMetadata } from '@/lib/seo';
@@ -63,16 +62,12 @@ async function Body({ searchParams }: Pick<PageProps<'/watchlist'>, 'searchParam
   const bySlug = new Map(u.vaults.map((v) => [v.slug, v]));
   const rows = asked.flatMap((s) => bySlug.get(s) ?? []);
   const gone = asked.filter((s) => !bySlug.has(s));
-  const [events, tracking] = await Promise.all([
-    getEvents({
-      slugs: rows.map((v) => v.slug),
-      sinceMs: u.now - WATCH_DAYS * 86_400_000,
-      limit: 60,
-    }),
-    getSnapshotTrackingStart(),
-  ]);
+  const events = await getEvents({
+    slugs: rows.map((v) => v.slug),
+    sinceMs: u.now - WATCH_DAYS * 86_400_000,
+    limit: 60,
+  });
   const labels = await getAddressLabels(events, u.vaults);
-  const asOf = oldest(...rows.map((v) => v.asOf));
   return (
     <>
       <WatchSync shown={asked} />
@@ -80,7 +75,7 @@ async function Body({ searchParams }: Pick<PageProps<'/watchlist'>, 'searchParam
         <div className="flex flex-col gap-4 px-4 pt-5 pb-4 sm:flex-row sm:items-start sm:justify-between sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title={`${rows.length} product${rows.length === 1 ? '' : 's'}`}
-            subtitle={`30-day APY after fees, rewards not included${asOf ? `. As of ${asOfLabel(asOf)}, the oldest read behind the rows` : ''}`}
+            subtitle={`30-day APY after fees, rewards not included`}
           />
           <SaveShared shown={asked} />
         </div>
@@ -115,18 +110,13 @@ async function Body({ searchParams }: Pick<PageProps<'/watchlist'>, 'searchParam
               {events.length ? (
                 <EventFeed
                   events={events}
-                  trackedSince={tracking}
                   nameOf={(s) => bySlug.get(s)?.name ?? s}
                   logoOf={(s) => (bySlug.get(s) ? productLogo(bySlug.get(s)!) : null)}
                   labels={labels}
                 />
               ) : (
                 <p className="text-[14px] text-muted">
-                  Nothing was recorded for these products in the last {WATCH_DAYS} days
-                  {tracking
-                    ? `. Changes seen in snapshots are recorded since ${date(tracking)}`
-                    : ''}
-                  .
+                  Nothing was recorded for these products in the last {WATCH_DAYS} days.
                 </p>
               )}
             </div>

@@ -66,7 +66,6 @@ const ACCESSORS: Record<Col, (r: Shown) => SortValue> = {
 
 /** APY with a real minus sign: a negative net APY is a fact the table must show plainly. */
 const apy = (v: number | null) => (v === null ? '—' : v < 0 ? `−${fmtApy(-v)}` : fmtApy(v));
-const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const dash = <span className="text-faint">—</span>;
 
 function readParams(sp: URLSearchParams): LeverageParams {
@@ -92,13 +91,10 @@ const matches = (r: LeverageRow, q: string) =>
 export function LeverageTable({
   rows,
   venues,
-  notice,
 }: {
   rows: LeverageRow[];
   /** "Morpho 12, Euler 4", after the count. */
   venues?: string;
-  /** A stale-source warning, shown right above the numbers it concerns. */
-  notice?: ReactNode;
 }) {
   const sp = useSearchParams();
   const params = useMemo(() => readParams(new URLSearchParams(sp.toString())), [sp]);
@@ -209,7 +205,6 @@ export function LeverageTable({
             {params.q ? ` matching “${params.q}”` : ''}
             {venues ? ` · ${venues}` : ''}
           </p>
-          {notice ? <p className="mt-0.5">{notice}</p> : null}
           {params.lev === 'max' ? (
             <p className="mt-0.5">
               Max leverage on Morpho is the LLTV itself, so those rows have no liquidation buffer.
@@ -595,14 +590,13 @@ function Row({
   const fit = sizeFit(amount, f, r.availableUsd);
   const num = 'px-3 @min-[1320px]:px-2 text-right font-mono tabular-nums align-top py-3.5';
   const cellSub = 'mt-0.5 block text-[12px] text-faint';
-  const stamp = `As of ${utc(r.asOf)}. Source: ${r.source}.`;
   const capWindow = BASIS_LABEL[basis] || r.headlineWindow;
   const util = r.utilization === null ? null : pct(r.utilization, 0);
   const avg = r.borrowAvg;
   const avgLabel = avg ? `${Math.round(avg.days)}-day avg` : null;
   const borrowTitle = avg
-    ? `Spot is the rate at the snapshot. The average is the ${avg.basis}, as of ${utc(avg.asOf)}. ${f.borrowBasis === 'average' ? 'The average is higher, so net APY uses it.' : mode === 'spot' ? 'Net APY uses spot.' : 'Spot is higher, so net APY uses it.'} Excludes incentives. ${stamp}`
-    : `Spot only: we store no borrow rate history for this market. Net APY uses the snapshot rate, excluding incentives. ${stamp}`;
+    ? `Spot is the rate at the snapshot. The average is the ${avg.basis}. ${f.borrowBasis === 'average' ? 'The average is higher, so net APY uses it.' : mode === 'spot' ? 'Net APY uses spot.' : 'Spot is higher, so net APY uses it.'} Excludes incentives.`
+    : `Spot only: we store no borrow rate history for this market. Net APY uses the snapshot rate, excluding incentives.`;
   const breakEvenTitle =
     f.breakEven === null
       ? 'Needs leverage above 1× and a collateral APY.'
@@ -870,7 +864,7 @@ function Row({
       </td>
       <td
         className={`${num} hidden @min-[1350px]:table-cell`}
-        title={`Supplied minus borrowed, in USD. Market state as of ${utc(r.asOf)}${r.usdAsOf && r.usdAsOf !== r.asOf ? `, USD price of ${r.loan.symbol} as of ${utc(r.usdAsOf)}` : ''}. Source: ${r.source}.`}
+        title="Supplied minus borrowed, in USD."
       >
         <span className="flex items-center justify-end gap-2.5">
           {r.utilization !== null ? <UtilizationRing value={r.utilization} /> : null}

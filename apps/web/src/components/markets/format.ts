@@ -88,20 +88,6 @@ export function utcStamp(at: string | number): string {
   return `${d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}, ${d.toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })} UTC`;
 }
 
-/** "4 days ago", "3 hours ago", "just now": how old a source time is against a reference time. */
-export function ageText(at: string | number, now: number): string {
-  const ms = Math.max(0, now - new Date(at).getTime());
-  const h = ms / 3_600_000;
-  if (h < 1) return 'less than an hour ago';
-  if (h < 48) return `${Math.floor(h)} ${Math.floor(h) === 1 ? 'hour' : 'hours'} ago`;
-  return `${Math.floor(h / 24)} days ago`;
-}
-
-/** Older than this and a source is called out as not current. */
-export const STALE_AFTER_MS = 6 * 3_600_000;
-export const isOld = (at: string | number, now: number) =>
-  now - new Date(at).getTime() > STALE_AFTER_MS;
-
 /**
  * What a Tydro reserve's state means, in plain words. Separate from flagsOf, whose strings other
  * tables match by prefix.

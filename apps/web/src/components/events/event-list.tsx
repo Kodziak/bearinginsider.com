@@ -15,16 +15,14 @@ import {
 const listText = (xs: string[]) =>
   xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
 import { CuratedForVault } from './curated';
-import { coverageLabel, KIND_LABEL, observedTitle, SOURCE_NAME, utcStamp } from './format';
+import { KIND_LABEL, SOURCE_NAME, utcStamp } from './format';
 
-/** One event: date, title, kind, source, coverage and a link to the transaction when there is one. */
+/** One event: date, title, kind, source and a link to the transaction when there is one. */
 export function EventRow({
   e,
-  trackedSince,
   product,
 }: {
   e: ProductEvent;
-  trackedSince: string | null;
   /** Set on the global feed: where to find the product. */
   product?: { name: string; href: string; logo?: string | null };
 }) {
@@ -59,8 +57,6 @@ export function EventRow({
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-faint">
           <span>{SOURCE_NAME[e.source] ?? e.source}</span>
-          <span aria-hidden>·</span>
-          <span title={observedTitle(e)}>{coverageLabel(e, trackedSince)}</span>
           {e.chainId !== null ? (
             <ChainTag label={CHAIN_SHORT[e.chainId] ?? String(e.chainId)} chainId={e.chainId} />
           ) : null}
@@ -95,11 +91,11 @@ export function EventRow({
 /** Wording for the providers whose rules need more than a list of fields. */
 const TRACKED_TEXT: Record<string, string> = {
   midas:
-    'On-chain NAV updates (a fall of 0.25% or more is listed as detected, unverified), pauses and unpauses, and fee, limit and minimum changes on the Midas vaults, from each contract’s deployment.',
+    'On-chain NAV updates (a fall of 0.25% or more is listed as detected, unverified), pauses and unpauses, and fee, limit and minimum changes on the Midas vaults.',
   accountable:
-    'Changes in the Accountable API (state, capacity, fees, and APY drops that hold for 3 snapshots in a row) seen between hourly snapshots, from the first snapshot we stored.',
+    'Changes in the Accountable API (state, capacity, fees, and APY drops that hold for 3 snapshots in a row) seen between hourly snapshots.',
   morpho:
-    'Share price drops from 90 days of daily history, and allocation, cap, curator, timelock and fee changes seen between hourly snapshots, from the first snapshot we stored.',
+    'Share price drops from 90 days of daily history, and allocation, cap, curator, timelock and fee changes seen between hourly snapshots.',
 };
 /** Providers whose contracts the six-hourly check reads (registry contracts and savings tokens), beside the above. */
 const CONTRACT_CHECKED = new Set<string>(['atoma', 'avant', ...ONCHAIN_PROVIDERS]);
@@ -110,7 +106,7 @@ function trackedText(provider: string): string | null {
   if (text) return text;
   const c = PROVIDER_EVENT_COVERAGE[provider];
   if (!c) return null;
-  return `Changes seen between consecutive snapshots (${listText(c.tracks)}), from the first snapshot we stored.${
+  return `Changes seen between consecutive snapshots (${listText(c.tracks)}).${
     CONTRACT_CHECKED.has(provider)
       ? ' Owner, Safe and implementation changes come from our contract checks.'
       : ''
@@ -173,7 +169,7 @@ export function EventsCard({
           ) : (
             <ul className="mt-2">
               {detected.slice(0, 6).map((e) => (
-                <EventRow key={e.id} e={e} trackedSince={trackedSince} />
+                <EventRow key={e.id} e={e} />
               ))}
             </ul>
           )}
@@ -184,7 +180,7 @@ export function EventsCard({
               </summary>
               <ul>
                 {detected.slice(6).map((e) => (
-                  <EventRow key={e.id} e={e} trackedSince={trackedSince} />
+                  <EventRow key={e.id} e={e} />
                 ))}
               </ul>
             </details>
@@ -198,7 +194,7 @@ export function EventsCard({
             ) : (
               <ul className="mt-2">
                 {changes.map((e) => (
-                  <EventRow key={e.id} e={e} trackedSince={trackedSince} />
+                  <EventRow key={e.id} e={e} />
                 ))}
               </ul>
             )}

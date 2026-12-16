@@ -20,8 +20,8 @@ import type { ConcreteFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, pct, usd } from '@/lib/format';
 
 /**
- * Concrete sections of the vault page. Facts, source and as-of; no verdicts. Every value is read
- * from the vault contract at the block named in the card; the APY is ours, from the change of the
+ * Concrete sections of the vault page. Facts, no verdicts. Every value is read
+ * from the vault contract; the APY is ours, from the change of the
  * share price, and is left out where the price has not changed.
  */
 
@@ -183,7 +183,7 @@ export function ConcreteExitColumn({ c }: { c: ConcreteFacts }) {
       <p className="text-[13px] text-muted">
         Concrete describes the exit in {link(CONCRETE_WITHDRAW_DOC, 'its withdrawal page')}. The
         contract shows whether the queue is on and which epoch it is in; it does not show when a
-        request will be paid. Read at block {c.block.toLocaleString('en-US')}.
+        request will be paid.
       </p>
     </Column>
   );
@@ -292,12 +292,9 @@ export function ConcreteFactsCard({ v, c }: { v: VaultSummary; c: ConcreteFacts 
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-[12px] text-muted">
-        Source: the vault contract on {chainLabel(c.chainId)}, read at block{' '}
-        {c.block.toLocaleString('en-US')} ({utc(c.blockAt)})
-        {c.assetUsd ? `; USD at ${c.assetUsd.source}, read ${utc(c.assetUsd.at)}` : ''}.
-        {c.missing.length ? ` Not read: ${c.missing.join(', ')}.` : ''}
-      </p>
+      {c.missing.length ? (
+        <p className="mt-4 text-[12px] text-muted">Not read: {c.missing.join(', ')}.</p>
+      ) : null}
     </Card>
   );
 }

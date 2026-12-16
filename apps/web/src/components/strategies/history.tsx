@@ -2,7 +2,6 @@
 
 import { TextBone } from '@/components/skeleton';
 import { Card, CardHeader } from '@/components/ui';
-import { asOfLabel } from '@/lib/as-of';
 import { date, pct } from '@/lib/format';
 import { PAST_DAYS, pastResults, sinceAdded } from '@/lib/strategy/past';
 import { SMALL_BUTTON } from './fields';
@@ -26,9 +25,6 @@ const list = (names: string[]) =>
 export function InThePast({ p, show }: { p: Plan; show: (v: number) => string }) {
   const state = usePast(p.r);
   const rows = state.status === 'ready' ? pastResults(p.s, p.cat, p.r, state.past) : null;
-  const used = state.status === 'ready' ? Object.values(state.past).flatMap((x) => x ?? []) : [];
-  const sources = [...new Set(used.map((x) => x.source))];
-  const ends = used.flatMap((x) => Object.values(x.windows).map((w) => w.to));
   return (
     <Card className="overflow-hidden">
       <div className={HEAD}>
@@ -104,12 +100,7 @@ export function InThePast({ p, show }: { p: Plan; show: (v: number) => string })
               })}
             </tbody>
           </table>
-          <div className={`${FOOT} flex min-h-[156px] flex-col gap-1 sm:min-h-[76px]`}>
-            <p>
-              {sources.length
-                ? `From: ${sources.join('; ')}.${ends.length ? ` Newest read of the oldest series: ${asOfLabel(Math.min(...ends))}.` : ''}`
-                : 'From stored share prices and market rates.'}
-            </p>
+          <div className={FOOT}>
             <p>Rates you typed, rewards, price moves and liquidations are not part of it.</p>
           </div>
         </>
@@ -219,8 +210,7 @@ export function SinceAdded({ p }: { p: Plan }) {
             : Math.abs(diff) < 0.005
               ? 'The net APY has not changed. '
               : `The net APY is ${Math.abs(diff).toFixed(2)} points ${diff > 0 ? 'higher' : 'lower'} than then. `}
-          Amounts and prices are today’s on both sides of it. Sources and dates are under Every
-          step.
+          Amounts and prices are today’s on both sides of it.
         </p>
         {since.typed ? (
           <p>

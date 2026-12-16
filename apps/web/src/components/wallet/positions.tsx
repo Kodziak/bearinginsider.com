@@ -12,12 +12,8 @@ import {
   shortAddress,
   usd,
 } from '@/lib/format';
-import { asOfLabel, isStale } from '@/lib/as-of';
 import { NET_APY_METHOD_LABEL, NET_APY_METHOD_NOTE } from '@/lib/house-apy';
 import type { WalletPosition, WalletTransfer } from '@/lib/wallet';
-
-/** A value whose oldest input is older than this shows its date in the stale tone. */
-const STALE_MS = 2 * 86_400_000;
 
 const th = 'whitespace-nowrap px-3 py-3 font-medium';
 
@@ -37,9 +33,7 @@ const APY_SOURCE: Record<string, string> = {
   'tydro-pool': 'pool variable supply rate, without incentives',
 };
 
-const time = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
-
-export function PositionsTable({ positions, now }: { positions: WalletPosition[]; now: number }) {
+export function PositionsTable({ positions }: { positions: WalletPosition[] }) {
   return (
     // No sideways scroll: columns drop by the card's width (the caller's wrapper is the @container)
     // and what they held moves into the muted lines under the product name and the value.
@@ -78,11 +72,6 @@ export function PositionsTable({ positions, now }: { positions: WalletPosition[]
                   <Avatar text={initials(p.name)} src={p.logo} tone="soft" size={20} />
                   {p.name}
                 </Link>
-                {p.backfill !== null ? (
-                  <span className="ml-2">
-                    <Pill tone="stale">Backfilling {pct(p.backfill, 0)}</Pill>
-                  </span>
-                ) : null}
                 <span className="block text-[13px] text-muted @min-[1100px]:hidden">
                   {PROVIDER_NAME[p.provider] ?? p.provider} ·{' '}
                   {CHAIN_SHORT[p.chainId] ?? String(p.chainId)}
@@ -111,14 +100,6 @@ export function PositionsTable({ positions, now }: { positions: WalletPosition[]
               </td>
               <td className="hidden px-3 py-3.5 text-right align-top font-mono whitespace-nowrap tabular-nums @min-[560px]:table-cell">
                 {bal}
-                {p.readAt ? (
-                  <span
-                    className="block font-sans text-[12px] text-faint"
-                    title={`On-chain balanceOf at ${time(p.readAt)}`}
-                  >
-                    balanceOf at {time(p.readAt).slice(11)}
-                  </span>
-                ) : null}
               </td>
               <td className="px-3 py-3.5 text-right align-top font-mono whitespace-nowrap tabular-nums">
                 {p.usd === null ? (
@@ -133,16 +114,8 @@ export function PositionsTable({ positions, now }: { positions: WalletPosition[]
                 ) : (
                   <span title={p.valueBasis ?? undefined}>{usd(p.usd, { compact: false })}</span>
                 )}
-                {p.valueAsOf ? (
-                  <span
-                    className={`block font-sans text-[12px] ${isStale(p.valueAsOf, now, STALE_MS) ? 'text-stale' : 'text-faint'}`}
-                  >
-                    Value as of {asOfLabel(p.valueAsOf)}
-                  </span>
-                ) : null}
                 <span className="block font-sans text-[12px] whitespace-normal text-muted @min-[560px]:hidden">
                   {bal}
-                  {p.readAt ? ` · balanceOf at ${time(p.readAt).slice(11)}` : ''}
                 </span>
                 <span className="block font-sans text-[12px] whitespace-normal text-muted @min-[640px]:hidden">
                   {p.apy === null

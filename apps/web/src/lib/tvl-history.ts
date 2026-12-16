@@ -757,8 +757,7 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
       );
     }
     if (v.atoma) {
-      if (!v.coverage.complete)
-        return none(`Backfilling contract history: ${Math.round(v.coverage.progress * 100)}%.`);
+      if (!v.coverage.complete) return none('The contract history is not complete yet.');
       return finish(
         d.assetSeries,
         v.atoma.asset.symbol,
@@ -768,8 +767,7 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
     }
     if (v.earn) {
       const e = v.earn;
-      if (!v.coverage.complete)
-        return none(`Backfilling contract history: ${Math.round(v.coverage.progress * 100)}%.`);
+      if (!v.coverage.complete) return none('The contract history is not complete yet.');
       const r = await rows<{ d: string; supply: string }>(sql`
         select (extract(epoch from day) / 86400)::bigint as d, supply
         from daily_supply where chain_id = ${INK_CHAIN_ID} and address = ${e.address.toLowerCase()}
@@ -871,8 +869,7 @@ async function midasTvl(
   ) => VaultTvlResult,
 ): Promise<VaultTvlResult> {
   const v = d.summary;
-  if (!v.coverage.complete)
-    return none(`Backfilling contract history: ${Math.round(v.coverage.progress * 100)}%.`);
+  if (!v.coverage.complete) return none('The contract history is not complete yet.');
   const dep = (d.product?.deployments ?? []).flatMap((x) => {
     const token = x.contracts.find((c) => c.role === 'midas.token');
     const feed = x.contracts.find((c) => c.role === 'midas.feed');

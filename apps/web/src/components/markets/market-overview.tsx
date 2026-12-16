@@ -30,14 +30,10 @@ const TIGHT = 0.95;
  */
 export function MarketOverview({
   rows,
-  suppliedAsOf,
   tbill,
 }: {
   rows: UnifiedMarket[];
-  /** Oldest input behind the USD sums, already formatted, and whether it is past its refresh age. */
-  suppliedAsOf: { label: string; stale: boolean } | null;
-  /** asOf: the quote day, already formatted. */
-  tbill: { apy: number; asOf: string } | null;
+  tbill: { apy: number } | null;
 }) {
   const priced = rows.filter((m) => m.supplyApy !== null && !m.small);
   if (priced.length < 3) return null;
@@ -132,18 +128,13 @@ export function MarketOverview({
         <p className="mt-4 text-[12px] text-muted">
           Supply APY excludes incentives.{' '}
           {tbill
-            ? `Dashed line: 3M T-bill ${pct(tbill.apy)}, U.S. Treasury, as of ${tbill.asOf}. Drawn on the USD row only.`
+            ? `Dashed line: 3M T-bill ${pct(tbill.apy)}, U.S. Treasury. Drawn on the USD row only.`
             : 'No T-bill rate stored yet.'}{' '}
           Markets under {usd(10_000)} supplied are left out
           {unlent
             ? `, and so are ${unlent} with nothing borrowed, which pay no supply interest`
             : ''}
-          .{' '}
-          {suppliedAsOf ? (
-            <span className={suppliedAsOf.stale ? 'text-stale' : undefined}>
-              USD supplied as of {suppliedAsOf.label}, its oldest input.
-            </span>
-          ) : null}
+          .
         </p>
       </Card>
 

@@ -33,7 +33,7 @@ export function ExplorerLink({
   );
 }
 
-/** Method, sample and source line under a block of facts. */
+/** Method and sample line under a block of facts. */
 export function FactsFooter({ children }: { children: ReactNode }) {
   return (
     <div className="mt-4 flex flex-col gap-1 text-[13px] leading-relaxed text-faint">
@@ -75,9 +75,7 @@ export function FactsCard({
 export function NotComputed({ title, bare = false }: { title: string; bare?: boolean }) {
   return (
     <FactsCard title={title} bare={bare}>
-      <p className="text-[14px] text-muted">
-        Not computed yet. The indexer has not produced this snapshot.
-      </p>
+      <p className="text-[14px] text-muted">Not available for this product yet.</p>
     </FactsCard>
   );
 }

@@ -11,7 +11,7 @@ import type { EmberFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 
 /**
- * Ember sections of the vault page. Facts, source and as-of; no verdicts. Every value comes from
+ * Ember sections of the vault page. Facts, no verdicts. Every value comes from
  * Ember's public Vaults API; the APY is ours, computed from the daily share price the same API
  * gives. Ember's target APY is shown as a target, never as a yield.
  */
@@ -27,10 +27,6 @@ const link = (href: string, text: ReactNode) => (
   </a>
 );
 
-/** Ember renews these reports daily; one over three days older than the snapshot is stale. */
-const staleReport = (e: EmberFacts) =>
-  !!e.capital?.at && Date.parse(e.fetchedAt) - Date.parse(e.capital.at) > 3 * 86_400_000;
-const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const day = (ms: number) => date(new Date(ms).toISOString());
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 /** Fees go down to 0.05%, which two decimals keep. */
@@ -84,16 +80,7 @@ export function EmberExposureColumn({
         ...(v.tvlHeldInListedUsd
           ? [{ label: 'Held in other Ember vaults', value: usd(v.tvlHeldInListedUsd) }]
           : []),
-        ...(e.capital?.navUsd
-          ? [
-              {
-                label: staleReport(e)
-                  ? `Assets reported, ${date(e.capital.at!)}`
-                  : 'Assets reported',
-                value: usd(e.capital.navUsd),
-              },
-            ]
-          : []),
+        ...(e.capital?.navUsd ? [{ label: 'Assets reported', value: usd(e.capital.navUsd) }] : []),
       ]}
     >
       {protocols.length + inEmber.length ? (
@@ -121,13 +108,8 @@ export function EmberExposureColumn({
         </ul>
       ) : null}
       <p className="mt-3 text-[13px] text-muted">
-        {staleReport(e) ? (
-          <span className="text-stale">
-            Stale: the newest report is from {date(e.capital!.at!)}.{' '}
-          </span>
-        ) : null}
         {e.capital
-          ? `Positions by place, from Ember’s proof of capital report${e.capital.at ? `, ${utc(e.capital.at)}` : ''}. Net of what is borrowed there; balances kept in wallets and at custodians are not in the list.`
+          ? `Positions by place, from Ember’s proof of capital report. Net of what is borrowed there; balances kept in wallets and at custodians are not in the list.`
           : 'Ember publishes no proof of capital report for this vault, so there are no positions here.'}
       </p>
     </Column>
@@ -256,8 +238,7 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
         ))}
       </ul>
       <p className="mt-4 text-[12px] text-muted">
-        The target is Ember’s own figure and not a measurement. Snapshot of Ember’s API taken{' '}
-        {utc(e.fetchedAt)}.
+        The target is Ember’s own figure and not a measurement.
       </p>
     </Card>
   );

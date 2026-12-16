@@ -76,8 +76,7 @@ export function VaultTvlCard({
             />
           </div>
           <p className="mt-3 text-[12px] text-muted">
-            Source: {result.source}. {result.method} {result.points.length} daily points, last{' '}
-            {date(result.asOf)}.
+            {result.method}
             {result.kind === 'usd' && tvlUsd !== null && !result.statedUsd
               ? ' Now is the TVL in the page header, read with the latest supply and price.'
               : ''}

@@ -1,7 +1,6 @@
 import { DEX_LIQUIDITY_FLOOR_USD, DEX_RULE } from '@bearing/core';
-import { AddressCell, Section, Tile, stamp } from '@/components/equities/issuer-asset';
+import { AddressCell, Section, Tile } from '@/components/equities/issuer-asset';
 import { MethodNote } from '@/components/method-note';
-import { oldest } from '@/lib/as-of';
 import { PREMIUM_MAX_GAP_MS, feeText, premiumText, priceText } from '@/lib/equity-price-rule';
 import type { TokenPrices } from '@/lib/equity-prices';
 import { chainLabel, usd } from '@/lib/format';
@@ -27,14 +26,14 @@ export function TokenPrice({ symbol, prices }: { symbol: string; prices: TokenPr
           <Tile
             label="Reference price"
             value={priceText(ref.value)}
-            hint={`${ref.label}, per token${ref.shownAt ? `, as of ${stamp(ref.shownAt)}` : ''}. Not a trade.`}
+            hint={`${ref.label}, per token. Not a trade.`}
           />
         ) : null}
         {dex ? (
           <Tile
             label="Trading price in a pool"
             value={priceText(dex.value)}
-            hint={`Uniswap v3 on ${chainLabel(dex.chainId)}, ${dex.quoteSymbol} pool${dex.wrapped ? ' of the wrapped xStock, converted to one xStock' : ''}, block ${dex.block.toLocaleString('en-US')}, ${stamp(dex.at)}. ${dex.quoteSymbol} taken at $1.`}
+            hint={`Uniswap v3 on ${chainLabel(dex.chainId)}, ${dex.quoteSymbol} pool${dex.wrapped ? ' of the wrapped xStock, converted to one xStock' : ''}. ${dex.quoteSymbol} taken at $1.`}
           />
         ) : null}
         {dex && ref ? (
@@ -47,11 +46,7 @@ export function TokenPrice({ symbol, prices }: { symbol: string; prices: TokenPr
                   : 'Discount'
             }
             value={premium.value === null ? 'Not computed' : premiumText(premium.value)}
-            hint={
-              premium.value === null
-                ? `${premium.reason}.`
-                : `Trading price ÷ reference − 1, as of ${stamp(premium.at)}, the older of the two.`
-            }
+            hint={premium.value === null ? `${premium.reason}.` : 'Trading price ÷ reference − 1.'}
           />
         ) : null}
       </div>
@@ -82,7 +77,7 @@ export function TokenPrice({ symbol, prices }: { symbol: string; prices: TokenPr
                 <span className="text-right font-mono text-[13px] tabular-nums">
                   {priceText(p.value)}
                   <span className="block font-sans text-[12px] text-muted">
-                    {usd(p.quoteBalance)} {p.quoteSymbol} in the pool, {stamp(p.at)}
+                    {usd(p.quoteBalance)} {p.quoteSymbol} in the pool
                   </span>
                 </span>
               </li>
@@ -113,12 +108,7 @@ export function TokenPrice({ symbol, prices }: { symbol: string; prices: TokenPr
           'Weekends and holidays: the token can trade while the underlying is closed, so no premium is computed then.',
         ]}
       />
-      {dex || ref ? (
-        <p className="mt-2 text-[13px] text-muted">
-          Prices as of {stamp(oldest(dex?.at, ref?.shownAt)) ?? 'an unknown time'}, the older of the
-          two. Not investment advice.
-        </p>
-      ) : null}
+      {dex || ref ? <p className="mt-2 text-[13px] text-muted">Not investment advice.</p> : null}
     </Section>
   );
 }

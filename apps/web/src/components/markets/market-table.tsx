@@ -10,10 +10,6 @@ import { ChainTag } from '../ui';
 import { amountTitle, fmtApy, fmtMoney, MARKET_FLOOR_USD } from './format';
 import { TokenPair } from './token-pair';
 
-export function sourceTitle(m: MorphoMarket, what: string, snapshotAt: string): string {
-  return `${what}. Source: Morpho Read API, /blue/markets/${m.chainId}:${m.marketId.slice(0, 10)}…/state. As of ${snapshotAt.slice(0, 16).replace('T', ' ')} UTC.`;
-}
-
 export function UtilizationBar({ value }: { value: number | null }) {
   if (value === null) return <span className="text-faint">—</span>;
   const over = value > TARGET_UTILIZATION;
@@ -51,13 +47,7 @@ const ACCESSORS: Record<Col, (m: MorphoMarket) => SortValue> = {
   leverage: (m) => rate(m, m.leverage.netApyAtMax),
 };
 
-export function MarketTable({
-  markets,
-  snapshotAt,
-}: {
-  markets: MorphoMarket[];
-  snapshotAt: string;
-}) {
+export function MarketTable({ markets }: { markets: MorphoMarket[] }) {
   const sort = useSort(markets, ACCESSORS, { key: 'supplied' as Col });
   return (
     // No sideways scroll: columns drop by the card's width and fold into the pair's muted line.
@@ -179,21 +169,11 @@ export function MarketTable({
                   </span>
                 </Link>
               </td>
-              <Num
-                m={m}
-                snapshotAt={snapshotAt}
-                what="Supply APY, excluding incentives"
-                v={m.supplyApy}
-              />
-              <Num
-                m={m}
-                snapshotAt={snapshotAt}
-                what="Borrow APY, excluding incentives"
-                v={m.borrowApy}
-              />
+              <Num m={m} what="Supply APY, excluding incentives" v={m.supplyApy} />
+              <Num m={m} what="Borrow APY, excluding incentives" v={m.borrowApy} />
               <td
                 className="hidden px-3 @min-[800px]:table-cell"
-                title={sourceTitle(m, 'Total borrowed ÷ total supplied', snapshotAt)}
+                title="Total borrowed ÷ total supplied"
               >
                 <UtilizationBar value={m.utilization} />
               </td>
@@ -202,7 +182,7 @@ export function MarketTable({
               </td>
               <td
                 className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[960px]:table-cell"
-                title={`${amountTitle(m.liquidityUsd, Math.max(0, m.supplyAssets - m.borrowAssets), m.loan.symbol)}. ${sourceTitle(m, 'Supplied minus borrowed, at the loan token price', snapshotAt)}`}
+                title={`${amountTitle(m.liquidityUsd, Math.max(0, m.supplyAssets - m.borrowAssets), m.loan.symbol)}. Supplied minus borrowed, at the loan token price.`}
               >
                 {fmtMoney(
                   m.liquidityUsd,
@@ -212,7 +192,7 @@ export function MarketTable({
               </td>
               <td
                 className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[1080px]:table-cell"
-                title={`${amountTitle(m.supplyUsd, m.supplyAssets, m.loan.symbol)}. ${sourceTitle(m, 'Total supplied, at the loan token price', snapshotAt)}`}
+                title={`${amountTitle(m.supplyUsd, m.supplyAssets, m.loan.symbol)}. Total supplied, at the loan token price.`}
               >
                 {fmtMoney(m.supplyUsd, m.supplyAssets, m.loan.symbol)}
               </td>
@@ -247,17 +227,7 @@ export function MarketTable({
   );
 }
 
-function Num({
-  m,
-  snapshotAt,
-  what,
-  v,
-}: {
-  m: MorphoMarket;
-  snapshotAt: string;
-  what: string;
-  v: number | null;
-}) {
+function Num({ m, what, v }: { m: MorphoMarket; what: string; v: number | null }) {
   if (m.small) return <SmallCell />;
   return (
     <td
@@ -267,7 +237,7 @@ function Num({
           ? m.irmKind === 'adaptive-curve'
             ? 'No supply in this market.'
             : 'Rate model not verified, so we do not compute a rate.'
-          : `${what}. Derived from rate at target and utilization with the AdaptiveCurveIRM formula. ${sourceTitle(m, '', snapshotAt).trim()}`
+          : `${what}. Derived from rate at target and utilization with the AdaptiveCurveIRM formula.`
       }
     >
       {v === null ? <span className="text-faint">—</span> : pct(v)}

@@ -7,7 +7,6 @@ import { getEvents } from '@/lib/events';
 import { date, pct, usd } from '@/lib/format';
 import { productLogo } from '@/lib/logos';
 import { EXIT_LABEL, TOP_APY_MIN_TVL as MIN_TVL } from '@/lib/filters';
-import { asOfLabel, oldest } from '@/lib/as-of';
 import { houseApyOf } from '@/lib/house-apy';
 import { isMeasured, yieldDrivers } from '@/lib/overview';
 import { getTerms } from '@/lib/terms';
@@ -51,7 +50,6 @@ export async function HighestApy({ u }: { u: Universe }) {
     .filter((v) => v.tvlUsd >= MIN_TVL && houseApyOf(v) !== null && apyRankable(v))
     .toSorted((a, b) => houseApyOf(b)! - houseApyOf(a)!)
     .slice(0, ROWS);
-  const asOf = oldest(...rows.map((v) => v.houseApy!.toT));
   return (
     <Card className="flex min-w-0 flex-col p-4 sm:p-5 lg:p-6">
       <CardHeader
@@ -65,7 +63,7 @@ export async function HighestApy({ u }: { u: Universe }) {
             <ApyInfo lines={APY_METHOD_GENERAL} align="start" />
           </span>
         }
-        subtitle={`Products above ${usd(MIN_TVL)} TVL, with what drives the yield and how it exits${asOf ? `. As of ${asOfLabel(asOf)}, the oldest window end` : ''}`}
+        subtitle={`Products above ${usd(MIN_TVL)} TVL, with what drives the yield and how it exits`}
       />
       {rows.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">

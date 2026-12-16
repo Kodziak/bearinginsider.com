@@ -193,7 +193,6 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
   const noHistory = reservePoints.length < 2 && history.length < 2;
   const hasFeeds = !!feeds && (feeds.oracles.length > 0 || feeds.bridges.length > 0);
 
-  const readChains = e.chains.filter((c) => c.status === 'read');
   const seriesIds = XSTOCK_TRACKED_CHAIN_IDS.filter((id) =>
     history.some((p) => (p.outside[id] ?? 0) > 0),
   );
@@ -339,16 +338,12 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
                 ? '—'
                 : `$${e.quote.toLocaleString('en-US', { maximumFractionDigits: 4 })}`
             }
-            hint={
-              (e.refAt ?? e.quotesAt)
-                ? `Per token, as of ${stamp(e.refAt ?? e.quotesAt)}`
-                : 'Per token'
-            }
+            hint="Per token"
           />
           <Tile
             label="Circulating supply"
             value={tokens(e.circulating)}
-            hint={e.porAt ? `Proof of reserves, ${stamp(e.porAt)}` : 'Issuer-reported'}
+            hint={e.porAt ? 'Proof of reserves' : 'Issuer-reported'}
           />
           <Tile
             label="TVL"
@@ -392,8 +387,7 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
                 ) : null}
               </ul>
               <p className="mt-2 text-[13px] text-muted">
-                As listed in Backed&apos;s proof of reserves
-                {e.porAt ? `, stamped ${stamp(e.porAt)}` : ''}. Backed&apos;s own figure, not an
+                As listed in Backed&apos;s proof of reserves. Backed&apos;s own figure, not an
                 independent attestation.
               </p>
             </>
@@ -534,13 +528,7 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
             list, proof of reserves, quote, corporate actions, price oracles and bridges.
           </li>
           <li>
-            Our on-chain reads: total supply and balances of Backed&apos;s listed system wallets
-            {readChains.length
-              ? `, ${readChains
-                  .map((c) => `${c.label} block ${c.block?.toLocaleString('en-US') ?? '—'}`)
-                  .join(', ')}`
-              : ''}
-            .
+            Our on-chain reads: total supply and balances of Backed&apos;s listed system wallets .
           </li>
         </ul>
         <p className="mt-3 text-[13px] text-muted">
@@ -573,8 +561,8 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
               ]}
             />
             <p className="mt-3 text-[13px] text-muted">
-              Feeds and bridge contracts as Backed lists them, as of {stamp(feeds.fetchedAt)}. We
-              have not read the feeds or routes on-chain.
+              Feeds and bridge contracts as Backed lists them. We have not read the feeds or routes
+              on-chain.
             </p>
           </div>
         ) : null}
@@ -625,14 +613,8 @@ function ChainTable({
             >
               Backed system wallets
             </th>
-            <th scope="col" className="px-3 py-3 text-right font-medium">
+            <th scope="col" className="py-3 pr-4 pl-3 text-right font-medium sm:pr-5 lg:pr-7">
               Outside them
-            </th>
-            <th
-              scope="col"
-              className="hidden py-3 pr-4 pl-3 font-medium sm:pr-5 lg:pr-7 @min-[900px]:table-cell"
-            >
-              Block and as-of
             </th>
           </tr>
         </thead>
@@ -651,12 +633,6 @@ function ChainTable({
                   <span className="font-medium text-ink">{c.label}</span>
                 </span>
                 <AddressCell chainId={c.chainId} address={c.address} explorerUrl={c.explorerUrl} />
-                {c.status === 'read' ? (
-                  <span className="mt-0.5 block text-[12px] text-muted @min-[900px]:hidden">
-                    Block {c.block?.toLocaleString('en-US') ?? '—'}
-                    {c.blockTime ? `, ${stamp(c.blockTime)}` : ''}
-                  </span>
-                ) : null}
               </td>
               {c.status === 'read' ? (
                 <>
@@ -669,22 +645,17 @@ function ChainTable({
                   <td className="hidden px-3 text-right font-mono tabular-nums @min-[640px]:table-cell">
                     {tokens(c.systemHeld)}
                   </td>
-                  <td className="px-3 text-right font-mono tabular-nums">{tokens(c.outside)}</td>
-                  <td className="hidden py-3 pr-4 pl-3 text-[13px] text-muted sm:pr-5 lg:pr-7 @min-[900px]:table-cell">
-                    <span className="font-mono">{c.block?.toLocaleString('en-US') ?? '—'}</span>
-                    {c.blockTime ? <span className="block">{stamp(c.blockTime)}</span> : null}
+                  <td className="py-3 pr-4 pl-3 text-right font-mono tabular-nums sm:pr-5 lg:pr-7">
+                    {tokens(c.outside)}
                   </td>
                 </>
               ) : (
                 <>
                   <td className="px-3 text-right text-[13px] text-muted">
-                    {c.status === 'not-read' ? 'Not read this run' : 'Not tracked'}
+                    {c.status === 'not-read' ? 'Not read' : 'Not tracked'}
                   </td>
                   <td className="hidden px-3 text-right text-muted @min-[640px]:table-cell">—</td>
-                  <td className="px-3 text-right text-muted">—</td>
-                  <td className="hidden py-3 pr-4 pl-3 text-muted sm:pr-5 lg:pr-7 @min-[900px]:table-cell">
-                    —
-                  </td>
+                  <td className="py-3 pr-4 pl-3 text-right text-muted sm:pr-5 lg:pr-7">—</td>
                 </>
               )}
             </tr>
@@ -702,10 +673,9 @@ function ChainTable({
               <td className="hidden px-3 text-right font-mono tabular-nums @min-[640px]:table-cell">
                 {tokens(sum((c) => c.systemHeld))}
               </td>
-              <td className="px-3 text-right font-mono tabular-nums">
+              <td className="py-3 pr-4 pl-3 text-right font-mono tabular-nums sm:pr-5 lg:pr-7">
                 {tokens(sum((c) => c.outside))}
               </td>
-              <td className="hidden @min-[900px]:table-cell" />
             </tr>
             {circulating !== null ? (
               <tr className="bg-wash text-[13px]">
@@ -718,7 +688,6 @@ function ChainTable({
                 <td className="px-3 text-right font-mono tabular-nums">{tokens(circulating)}</td>
                 <td className="hidden @min-[640px]:table-cell" />
                 <td />
-                <td className="hidden @min-[900px]:table-cell" />
               </tr>
             ) : null}
           </tfoot>

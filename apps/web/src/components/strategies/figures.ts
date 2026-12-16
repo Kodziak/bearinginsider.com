@@ -3,7 +3,6 @@
  * shows the same number everywhere. Everything is taken from run() (lib/strategy/engine.ts); this
  * only picks and words it. Pure.
  */
-import { oldest } from '@/lib/as-of';
 import { pct } from '@/lib/format';
 import type { Catalog } from '@/lib/strategy/catalog';
 import { run, type Result } from '@/lib/strategy/engine';
@@ -25,14 +24,6 @@ export function runOf(s: Strategy, cat: Catalog): Result {
   runs.set(s, { cat, r });
   return r;
 }
-
-/** The oldest read behind a result: places' rates and token prices that count. */
-export const readAt = (r: Result): string | null =>
-  oldest(
-    ...[...r.boxes.values()]
-      .filter((b) => b.counted)
-      .flatMap((b) => [(b.place ?? b.pair ?? b.loop)?.asOf, b.token?.priceAt]),
-  );
 
 export const earned = (r: Result, days: number): number => r.valueAt(days) - r.valueAt(0);
 

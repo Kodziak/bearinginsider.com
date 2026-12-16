@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Avatar, Card, CardHeader } from '@/components/ui';
-import { asOfLabel, oldest } from '@/lib/as-of';
 import { chainLabel, initials, pct, usd } from '@/lib/format';
 import { setPrice } from '@/lib/strategy/edit';
 import { HORIZONS, type Strategy, type Token } from '@/lib/strategy/model';
@@ -46,9 +45,6 @@ export function Summary({ p, list }: { p: Plan; list: Strategy[] }) {
   const effect = r.openingEffectUsd + r.swapCostUsd;
   const typed = Object.keys(s.prices).some((k) => cat.tokens.get(k)?.usd);
   const noRate = counted.filter((b) => b.issues.some((i) => i.kind === 'no-rate')).length;
-  const asOf = oldest(
-    ...counted.flatMap((b) => [(b.place ?? b.pair ?? b.loop)?.asOf, b.token?.priceAt]),
-  );
   const free = counted.filter((b) => b.box.kind !== 'deposit' && nextStep(p, b.box.id));
   const owed = r.loans.filter((l) => l.debtUsd > 0);
 
@@ -58,7 +54,7 @@ export function Summary({ p, list }: { p: Plan; list: Strategy[] }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <CardHeader
             title="What it comes to"
-            subtitle={`Today’s rates held for a year, compounded, rewards not included${asOf ? `. As of ${asOfLabel(asOf)}, the oldest read behind it` : ''}`}
+            subtitle="Today’s rates held for a year, compounded, rewards not included"
           />
           {canUnit ? (
             <Choice
@@ -228,17 +224,14 @@ function Figure({
 
 const TH = 'px-3 py-3 font-medium whitespace-nowrap';
 
-/** Every counted box with the figures behind it: no rate without its source and date. */
+/** Every counted box with the figures behind it. */
 function Steps({ p }: { p: Plan }) {
   const rows = p.r.order.map((id) => p.r.boxes.get(id)!).filter((b) => b.counted);
   if (!rows.length) return null;
   return (
     <Card className="overflow-hidden">
       <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
-        <CardHeader
-          title="Every step"
-          subtitle="The amount, the rate used, and where the rate comes from"
-        />
+        <CardHeader title="Every step" subtitle="The amount and the rate used" />
       </div>
       <div className="@container">
         <table className="w-full text-[14px]">
@@ -253,14 +246,11 @@ function Steps({ p }: { p: Plan }) {
               <th scope="col" className={`${TH} text-right`}>
                 Rate
               </th>
-              <th scope="col" className={`${TH} hidden @min-[700px]:table-cell`}>
-                Exit
-              </th>
               <th
                 scope="col"
-                className={`${TH} hidden pr-4 sm:pr-5 lg:pr-7 @min-[860px]:table-cell`}
+                className={`${TH} hidden pr-4 sm:pr-5 lg:pr-7 @min-[700px]:table-cell`}
               >
-                Source
+                Exit
               </th>
             </tr>
           </thead>
@@ -273,11 +263,6 @@ function Steps({ p }: { p: Plan }) {
               const own = p.r.prices.open;
               const amount = `${units(st.out)} ${st.token?.symbol ?? ''}`;
               const worth = st.token ? usd(st.out * (own(st.token) ?? 0)) : '';
-              const source = at
-                ? `${at.source}, ${asOfLabel(at.asOf) || 'date not stated'}`
-                : product
-                  ? `Product data, ${asOfLabel(product.asOf) || 'date not stated'}`
-                  : 'Your input';
               const exit =
                 st.place?.exit?.label ??
                 st.loop?.exit?.label ??
@@ -311,9 +296,6 @@ function Steps({ p }: { p: Plan }) {
                             <span className="@min-[700px]:hidden"> · Exit: {exit}</span>
                           ) : null}
                         </span>
-                        <span className="block text-[12px] text-faint @min-[860px]:hidden">
-                          {source}
-                        </span>
                       </span>
                     </span>
                   </td>
@@ -333,9 +315,8 @@ function Steps({ p }: { p: Plan }) {
                             : (st.place?.apyLabel ?? (product ? product.apyLabel : ''))}
                     </span>
                   </td>
-                  <td className="hidden px-3 py-3 text-muted @min-[700px]:table-cell">{exit}</td>
-                  <td className="hidden max-w-[280px] py-3 pr-4 pl-3 text-[13px] text-muted sm:pr-5 lg:pr-7 @min-[860px]:table-cell">
-                    {source}
+                  <td className="hidden py-3 pr-4 pl-3 text-muted sm:pr-5 lg:pr-7 @min-[700px]:table-cell">
+                    {exit}
                   </td>
                 </tr>
               );
@@ -374,7 +355,7 @@ function Prices({ p }: { p: Plan }) {
                 <span className="block text-[12px] text-muted tabular-nums">
                   {t.usd === null
                     ? `${chainLabel(t.chain)}. No price in our data`
-                    : `${chainLabel(t.chain)} · ${price(t.usd)}, ${t.priceSource}, ${asOfLabel(t.priceAt) || 'date not stated'}`}
+                    : `${chainLabel(t.chain)} · ${price(t.usd)}`}
                 </span>
               </span>
             </span>

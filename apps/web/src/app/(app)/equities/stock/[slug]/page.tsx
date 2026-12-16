@@ -5,13 +5,13 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ChainRow, type ChainRef } from '@/components/chain-row';
 import { StockNews } from '@/components/equities/stock-news';
-import { stamp, Section, Tile, supplyText } from '@/components/equities/issuer-asset';
+import { Section, Tile, supplyText } from '@/components/equities/issuer-asset';
 import { EquityStatus } from '@/components/equities/equity-table';
 import { MethodNote } from '@/components/method-note';
 import { tokens } from '@/lib/equities-list';
 import { StockSkeleton } from '@/components/skeletons/stock';
 import { Avatar, Chip, ProviderMark } from '@/components/ui';
-import { getEquities, getEquityGroups, type Equity } from '@/lib/equities';
+import { getEquityGroups, type Equity } from '@/lib/equities';
 import { WhereUsed } from '@/components/equities/where-used';
 import { getPriceIndex, type TokenPrices } from '@/lib/equity-prices';
 import { premiumText, priceText as tradePriceText } from '@/lib/equity-price-rule';
@@ -135,8 +135,6 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
     .filter((v): v is string => !!v)
     .toSorted()
     .at(-1);
-  // Ondo-only stocks carry no dated quote or block: fall back to when the token lists were read.
-  const listsAt = asOf ? null : (await getEquities()).fetchedAt.supply;
   const [priceIdx, defiIdx] = await Promise.all([
     getPriceIndex().catch(() => null),
     getDefiIndex().catch(() => null),
@@ -265,13 +263,7 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
           ]}
         />
         <p className="mt-2 text-[13px] text-muted">
-          Issuer figures are not audited by us.
-          {asOf
-            ? ` Newest figure on this page is as of ${stamp(asOf)}.`
-            : listsAt
-              ? ` Token lists and supply as of ${stamp(listsAt)}.`
-              : ''}{' '}
-          Not investment advice.
+          Issuer figures are not audited by us. Not investment advice.
         </p>
       </Section>
 

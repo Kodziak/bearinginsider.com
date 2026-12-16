@@ -22,7 +22,6 @@ import { getTbill, type Tbill } from '@/lib/benchmarks';
 import { getChanges } from '@/lib/changes';
 import { getCompound } from '@/lib/compound';
 import { curvanceLending, getCurvance } from '@/lib/curvance';
-import { asOfLabel, oldest } from '@/lib/as-of';
 import { CATEGORY_LABEL, initials, usd } from '@/lib/format';
 import { getUniverse, type Universe } from '@/lib/data';
 import { TVL_FLOOR_USD } from '@/lib/floor';
@@ -84,13 +83,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['se
   return (
     <>
       <Card className="p-4 sm:p-5 lg:p-7">
-        <KpiStrip
-          u={u}
-          tbillApy={tbill?.apy ?? null}
-          tbillDate={tbill ? asOfLabel(tbill.date) : null}
-          animate
-          lean
-        />
+        <KpiStrip u={u} tbillApy={tbill?.apy ?? null} animate lean />
       </Card>
       <Suspense fallback={<StartFromAssetSkeleton />}>
         <StartFromAsset />
@@ -161,18 +154,6 @@ async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
       color: color(h.key),
       points: h.points,
     }));
-  // Dated by the oldest window end behind the drawn medians, not by the time of the page.
-  const drawn = new Set(scale.stats.map((st) => st.key));
-  const asOf = asOfLabel(
-    oldest(
-      ...u.vaults
-        .filter(
-          (v) =>
-            drawn.has(v.category) && v.houseApy && v.tvlUsd !== null && v.tvlUsd >= TVL_FLOOR_USD,
-        )
-        .map((v) => v.houseApy!.toT),
-    ),
-  );
   const notDrawn = scale.skipped.reduce((a, st) => a + st.count, 0);
   return (
     <Card className="flex min-w-0 flex-col p-4 sm:p-5 lg:p-6 xl:col-span-2">
@@ -183,7 +164,7 @@ async function CategoryCard({ u, tbill }: { u: Universe; tbill: Tbill }) {
         tbill={tbill.apy}
         skipped={scale.skipped.map((st) => ({ ...st, label: CATEGORY_LABEL[st.key] ?? st.label }))}
         minProducts={MIN_CATEGORY_PRODUCTS}
-        note={`Median 30-day APY of ${scale.products} of the ${scale.aboveFloor} products above ${usd(TVL_FLOOR_USD)}${notDrawn ? `; ${notDrawn} more with a 30-day APY are in categories not drawn` : ''}, ${scale.aboveFloor - scale.withApy} have none. As of ${asOf}, the oldest window end. 3M T-bill: US Treasury, ${asOfLabel(tbill.date)}.`}
+        note={`Median 30-day APY of ${scale.products} of the ${scale.aboveFloor} products above ${usd(TVL_FLOOR_USD)}${notDrawn ? `; ${notDrawn} more with a 30-day APY are in categories not drawn` : ''}, ${scale.aboveFloor - scale.withApy} have none. 3M T-bill: US Treasury.`}
       />
     </Card>
   );

@@ -2,7 +2,6 @@ import { afterLastRebase, curatedIncidentsForProduct } from '@bearing/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
-import { AsOf } from '@/components/as-of';
 import { ComparePicker, type PickItem } from '@/components/compare-picker';
 import { HistoryChart, type HistorySeries } from '@/components/compare/history-chart';
 import { readAlign, readRange } from '@/components/compare/history-range';
@@ -37,7 +36,6 @@ import {
 import { getTerms } from '@/lib/terms';
 import { getRiskFactsFor } from '@/lib/risk-facts.server';
 import type { RiskFact } from '@/lib/risk-facts';
-import { asOfLabel } from '@/lib/as-of';
 import { statedApy } from '@/lib/house-apy';
 import { productLogo } from '@/lib/logos';
 import { listedOf } from '@/lib/overview';
@@ -51,8 +49,6 @@ export const metadata: Metadata = {
 
 const MAX = COMPARE_MAX;
 const DAY = 86_400_000;
-const stamp = (v: string | number) =>
-  `${new Date(v).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 const APY_SOURCE: Record<ApySource, string> = {
   'nav-30d': 'annualised 30-day NAV change',
@@ -90,36 +86,11 @@ interface Col {
   /** Rule-detected events (unverified) in the last 90 days. Null when the read failed. */
   detected90d: number | null;
   curated: number;
-  asOf: string | number;
   terms: Awaited<ReturnType<typeof getTerms>>[string] | undefined;
   /** Our own windows from the price series, as on the vault page. Null when not ready. */
   returns: ReturnsReady | null;
   /** Risk facts (lib/risk-facts.ts), the same as the vault page and the Vaults table. */
   risk: Awaited<ReturnType<typeof getRiskFactsFor>> | null;
-}
-
-function asOfOf(v: VaultSummary, u: Universe): string | number {
-  return (
-    v.accountable?.fetchedAt ??
-    v.lagoon?.fetchedAt ??
-    v.euler?.fetchedAt ??
-    v.atoma?.fetchedAt ??
-    v.kamino?.fetchedAt ??
-    v.upshift?.fetchedAt ??
-    v.nest?.fetchedAt ??
-    v.ember?.fetchedAt ??
-    v.pareto?.blockAt ??
-    v.wildcat?.fetchedAt ??
-    v.concrete?.blockAt ??
-    v.onchain?.fetchedAt ??
-    (v.morpho ? u.morphoFetchedAt : null) ??
-    v.chains
-      .map((c) => u.heads[c]?.at)
-      .filter((x): x is string => Boolean(x))
-      .toSorted()
-      .at(-1) ??
-    u.now
-  );
 }
 
 async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['searchParams'] }) {
@@ -210,13 +181,12 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
               .length
           : null,
         curated: curatedIncidentsForProduct(v.slug).length,
-        asOf: asOfOf(v, u),
         terms: terms[v.slug],
       };
     }),
   );
 
-  const rows = buildRows(cols, u);
+  const rows = buildRows(cols);
   const colored = cols.map((c, i) => ({ c, color: SERIES_COLORS[i % SERIES_COLORS.length]! }));
   const priceLines: HistorySeries[] = colored.map(({ c, color }) => ({
     slug: c.v.slug,
@@ -231,9 +201,6 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/compare'>['
     <>
       {notes}
       {picker}
-      <AsOf source="each vault’s provider API or on-chain reads" at={u.updatedAt} className="px-1">
-        The As of row gives each vault’s own read time.
-      </AsOf>
 
       <Card>
         {/* No sideways scroll: wide, it is a grid with one column per vault. Narrow, each fact stacks
@@ -403,7 +370,7 @@ const Val = ({ children }: { children: ReactNode }) => (
   <span className="font-mono tabular-nums">{children}</span>
 );
 
-function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[] }[] {
+function buildRows(cols: Col[]): { label: string; cells: ReactNode[] }[] {
   const row = (label: string, f: (c: Col) => ReactNode) => ({ label, cells: cols.map(f) });
   return [
     row('Provider', (c) => {
@@ -515,7 +482,7 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
           <Dash />
           <Sub>
             {c.v.tvlGap === 'backfill'
-              ? 'History still backfilling'
+              ? 'History not complete yet'
               : c.v.tvlGap === 'no-nav'
                 ? 'No NAV on record'
                 : c.v.tvlGap === 'no-price'
@@ -598,42 +565,18 @@ function buildRows(cols: Col[], u: Universe): { label: string; cells: ReactNode[
         </>
       );
     }),
-    row('As of', (c) => (
-      <>
-        <Val>{stamp(c.asOf)}</Val>
-        <Sub>{asOfNote(c.v, u)}</Sub>
-      </>
-    )),
   ];
 }
 
-/** A risk fact: its text, the detail, and its source and as-of. "Not recorded" says why. */
+/** A risk fact: its text and the detail. "Not recorded" says why. */
 function Risk({ f }: { f: RiskFact | undefined }) {
   if (!f) return <Dash />;
   return (
     <>
       <span className={f.known ? 'text-ink' : 'text-faint'}>{f.text}</span>
       <Sub>{f.detail}</Sub>
-      <Sub>
-        {f.source}
-        {f.asOf ? `, as of ${asOfLabel(f.asOf)}` : ''}
-      </Sub>
     </>
   );
-}
-
-function asOfNote(v: VaultSummary, u: Universe): string {
-  if (v.accountable) return 'Accountable API snapshot';
-  if (v.lagoon) return 'Lagoon API snapshot';
-  if (v.euler) return 'Euler API snapshot';
-  if (v.kamino) return 'Kamino API snapshot';
-  if (v.upshift) return 'Upshift API snapshot';
-  if (v.nest) return 'Nest API snapshot';
-  if (v.ember) return 'Ember API snapshot';
-  if (v.wildcat) return 'Market contract, on-chain read';
-  if (v.atoma || v.onchain || v.pareto || v.concrete) return 'On-chain read';
-  if (v.morpho) return u.morphoFetchedAt ? 'Morpho API snapshot' : 'No snapshot time';
-  return 'Latest finalized block the indexer has for its chains';
 }
 
 function Fees({ c }: { c: Col }) {

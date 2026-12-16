@@ -4,8 +4,7 @@ import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
 import { Card, CardHeader, ChainTag } from '@/components/ui';
 import { addressHref } from '@/lib/address-href';
-import { asOfLabel, oldest } from '@/lib/as-of';
-import { getTbill, tbillIsStale } from '@/lib/benchmarks';
+import { getTbill } from '@/lib/benchmarks';
 import { getUniverse } from '@/lib/data';
 import { chainLabel, date, EXPLORER, num, pct, shortAddress, signed, usd } from '@/lib/format';
 import {
@@ -15,7 +14,6 @@ import {
   daysLabel,
   fixedRateRows,
   parseFixedRateId,
-  ratesAreStale,
 } from '@/lib/fixed-rates';
 import { getPendleSnapshot, trackedByAddress } from '@/lib/fixed-rates.server';
 import { pageMetadata } from '@/lib/seo';
@@ -102,10 +100,8 @@ export default async function FixedRatePage({ params }: PageProps<'/fixed-rates/
   const { id } = await params;
   const found = await rowOf(id);
   if (!found) notFound();
-  const { row, chain, tbillRaw, now } = found;
+  const { row, tbillRaw } = found;
   const m = row.market;
-  const blockAt = chain.blockTime;
-  const spreadAt = tbillRaw ? oldest(blockAt, tbillRaw.date) : null;
   const scale = 10 ** m.asset.decimals;
   const totalPt = Number(m.raw.totalPt) / scale;
   const syAsAsset = (Number(m.raw.totalSy) * Number(m.raw.syExchangeRate)) / 1e18 / scale;
@@ -125,20 +121,13 @@ export default async function FixedRatePage({ params }: PageProps<'/fixed-rates/
       <Card className="p-4 sm:p-5 lg:p-7">
         <CardHeader
           title="Rate and expiry"
-          subtitle={`Read on-chain at ${chainLabel(row.chainId)} block ${num(chain.blockNumber)}, ${asOfLabel(blockAt)}`}
           aside={<ChainTag label={chainLabel(row.chainId)} chainId={row.chainId} />}
         />
         <dl className="mt-3">
           <Fact
             label="Fixed rate to expiry"
             value={pct(row.fixedRate)}
-            note={
-              <>
-                Implied by the last trade, as of {asOfLabel(blockAt)}
-                {ratesAreStale(blockAt, now) ? <span className="text-stale"> (stale)</span> : null}.
-                A quote, not a realised return.
-              </>
-            }
+            note={<>Implied by the last trade. A quote, not a realised return.</>}
           />
           <Fact
             label="vs 3-month T-bill"
@@ -151,19 +140,7 @@ export default async function FixedRatePage({ params }: PageProps<'/fixed-rates/
                 </span>
               )
             }
-            note={
-              tbillRaw ? (
-                <>
-                  T-bill {pct(tbillRaw.apy)} APY, Treasury quote of {asOfLabel(tbillRaw.date)};
-                  spread as of {asOfLabel(spreadAt)}
-                  {tbillIsStale(tbillRaw.date, now) ? (
-                    <span className="text-stale"> (stale quote)</span>
-                  ) : null}
-                </>
-              ) : (
-                'No T-bill quote stored'
-              )
-            }
+            note={tbillRaw ? <>T-bill {pct(tbillRaw.apy)} APY</> : 'No T-bill quote stored'}
           />
           <Fact
             label="PT price"
@@ -179,20 +156,20 @@ export default async function FixedRatePage({ params }: PageProps<'/fixed-rates/
               timeZone: 'UTC',
               timeZoneName: 'short',
             })}
-            note={`${daysLabel(row.daysLeft)} after ${asOfLabel(blockAt)}`}
+            note={`${daysLabel(row.daysLeft)} left`}
           />
         </dl>
       </Card>
 
       <Card className="p-4 sm:p-5 lg:p-7">
-        <CardHeader title="Pool" subtitle={`As of ${asOfLabel(row.liquidityAt)}`} />
+        <CardHeader title="Pool" />
         <dl className="mt-3">
           <Fact
             label="Pool liquidity"
             value={usd(row.liquidityUsd)}
             note={
               m.assetUsd
-                ? `${num(m.liquidityAsset ?? 0)} ${row.assetSymbol} × ${usd(m.assetUsd.price)} (${m.assetUsd.source}, ${asOfLabel(m.assetUsd.at)})`
+                ? `${num(m.liquidityAsset ?? 0)} ${row.assetSymbol} × ${usd(m.assetUsd.price)} (${m.assetUsd.source})`
                 : null
             }
           />
@@ -288,9 +265,6 @@ export default async function FixedRatePage({ params }: PageProps<'/fixed-rates/
       </Card>
 
       <p className="text-[13px] text-muted">
-        Source: the market’s stored last ln implied rate, pool totals and expiry, and the SY’s
-        exchange rate and asset info, read at {chainLabel(row.chainId)} block{' '}
-        {num(chain.blockNumber)} ({asOfLabel(blockAt)}).{' '}
         <a
           href={PENDLE_MATH_SOURCE}
           className="underline-offset-2 hover:underline"

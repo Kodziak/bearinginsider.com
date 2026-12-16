@@ -44,7 +44,7 @@ export function MidasRedemptionQueue({
     return (
       <FactsCard title={title} bare={bare}>
         <p className="text-[14px] text-muted">
-          Hidden while the indexer is still reading this product&apos;s redemption vault history.
+          Redemption vault history for this product is not available yet.
         </p>
       </FactsCard>
     );

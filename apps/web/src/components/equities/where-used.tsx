@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Section } from '@/components/equities/issuer-asset';
 import type { EquityUsage } from '@/lib/equity-usage';
-import { chainLabel, date, usd } from '@/lib/format';
+import { chainLabel, usd } from '@/lib/format';
 
 const amount = (v: number) => (v > 0 && v < 1 ? 'under $1' : usd(v));
 
@@ -19,7 +19,6 @@ export function WhereUsed({
   subtitle?: string;
 }) {
   if (!usage.rows.length) return null;
-  const asOf = usage.rows.map((r) => r.asOf).toSorted()[0]!;
   return (
     <Section title={title} subtitle={subtitle}>
       <ul className="divide-y divide-rule rounded-2xl bg-tile px-4 text-[14px]">
@@ -46,10 +45,9 @@ export function WhereUsed({
         ))}
       </ul>
       <p className="mt-3 text-[13px] text-muted">
-        Figures are each venue&apos;s own snapshot, oldest as of {date(asOf)}.
         {usage.more > 0
-          ? ` ${usage.more} more ${usage.more === 1 ? 'is' : 'are'} not listed; see Markets.`
-          : ''}{' '}
+          ? `${usage.more} more ${usage.more === 1 ? 'is' : 'are'} not listed; see Markets. `
+          : ''}
         We match Morpho markets and vaults, Tydro and Euler by contract address, including the
         wrapped xStock Backed lists for each xStock. Markets we do not track are not shown.
       </p>

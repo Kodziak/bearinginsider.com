@@ -24,14 +24,11 @@ import { RememberListQuery } from '@/components/list-return';
 import { PageHeader } from '@/components/page-header';
 import { MorphoMarketsSkeleton } from '@/components/skeletons/markets';
 import { Card } from '@/components/ui';
-import { ageText, isOld, utcStamp } from '@/components/markets/format';
-import { getAave, getAaveMarkets, TYDRO_KEY, type AaveData } from '@/lib/aave';
+import { getAave, getAaveMarkets, TYDRO_KEY } from '@/lib/aave';
 import { getCompound } from '@/lib/compound';
 import { getCurvance } from '@/lib/curvance';
 import { getTbill } from '@/lib/benchmarks';
 import { MarketOverview } from '@/components/markets/market-overview';
-import { asOfLabel, oldest } from '@/lib/as-of';
-import { getUniverse } from '@/lib/data';
 import { getEulerMarkets } from '@/lib/markets';
 import { chainLabel, usd } from '@/lib/format';
 import { MARKET_FLOOR_USD, getMorpho } from '@/lib/morpho';
@@ -66,47 +63,29 @@ export default function MarketsPage({ searchParams }: PageProps<'/markets'>) {
   );
 }
 
-/** A non-Tydro pool is dated by the block it was read at. */
-const blockAt = (p: AaveData) => new Date(p.market.blockTimestamp * 1000).toISOString();
-
 async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['searchParams'] }) {
   const query = parseMarketQuery(await searchParams);
-  const [morpho, aave, euler, universe, tbill, pools, compound, curvance] = await Promise.all([
+  const [morpho, aave, euler, tbill, pools, compound, curvance] = await Promise.all([
     getMorpho(),
     getAave(),
     getEulerMarkets(),
-    getUniverse(),
     getTbill().catch(() => null),
     getAaveMarkets(),
     getCompound(),
     getCurvance(),
   ]);
-  const now = universe.now;
-  // Tydro's figures are as of the block they were read at, which can be older than the fetch.
-  const tydroAt = aave ? new Date(aave.market.blockTimestamp * 1000).toISOString() : null;
-  // The other Aave v3 style pools (Aave on Ethereum, SparkLend), each as of its own block.
+  // The other Aave v3 style pools (Aave on Ethereum, SparkLend).
   const others = pools.filter((p) => p.platform !== 'tydro');
-  // Tydro's other pools (Euro), each as of its own block too.
+  // Tydro's other pools (Euro).
   const tydroMore = pools.filter((p) => p.platform === 'tydro' && p.key !== TYDRO_KEY);
-  // Compound: one as-of per chain, the oldest block read there.
-  const cometAt = new Map<number, string>();
-  for (const m of compound?.markets ?? []) {
-    const at = new Date(m.blockTimestamp * 1000).toISOString();
-    const prev = cometAt.get(m.chainId);
-    if (!prev || at < prev) cometAt.set(m.chainId, at);
-  }
-  // Curvance: one block for every market, read together.
-  const curvanceAt = curvance ? new Date(curvance.blockTimestamp * 1000).toISOString() : null;
   const all: UnifiedMarket[] = [
-    ...(morpho?.markets ?? []).map((m) => fromMorpho(m, morpho!.snapshotAt, morpho!.apiAt)),
-    ...(aave?.reserves ?? [])
-      .filter((r) => r.marketKey === TYDRO_KEY)
-      .map((r) => fromTydro(r, tydroAt!)),
-    ...tydroMore.flatMap((p) => p.reserves.map((r) => fromTydro(r, blockAt(p)))),
-    ...(euler?.rows ?? []).map((r) => fromEuler(r, euler!.snapshotAt)),
-    ...others.flatMap((p) => p.reserves.map((r) => fromAaveReserve(r, blockAt(p)))),
+    ...(morpho?.markets ?? []).map((m) => fromMorpho(m)),
+    ...(aave?.reserves ?? []).filter((r) => r.marketKey === TYDRO_KEY).map((r) => fromTydro(r)),
+    ...tydroMore.flatMap((p) => p.reserves.map((r) => fromTydro(r))),
+    ...(euler?.rows ?? []).map((r) => fromEuler(r)),
+    ...others.flatMap((p) => p.reserves.map((r) => fromAaveReserve(r))),
     ...(compound?.markets ?? []).map(fromComet),
-    ...(curvance?.rows ?? []).map((r) => fromCurvance(r, curvanceAt!)),
+    ...(curvance?.rows ?? []).map((r) => fromCurvance(r)),
   ];
   // Menus count listed markets only: above the floor and with supply.
   const facets: FacetRow[] = all
@@ -141,59 +120,6 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
   ].filter(Boolean);
   const shown = (v: Venue) => query.venue === null || query.venue === v;
   const summary = 'border-t border-rule';
-  const asOf = [
-    shown('morpho') && morpho
-      ? {
-          name: 'Morpho markets',
-          at: morpho.snapshotAt,
-          note: morpho.apiAt ? 'totals and rates read on-chain' : 'market totals and rates',
-        }
-      : null,
-    // USD values of Morpho rows (supplied, liquidity) use these prices, read on their own schedule.
-    shown('morpho') && morpho?.apiAt
-      ? { name: 'Morpho USD prices', at: morpho.apiAt, note: 'supplied and liquidity in USD' }
-      : null,
-    shown('tydro') && aave && tydroAt
-      ? { name: 'Tydro', at: tydroAt, note: 'read on-chain' }
-      : null,
-    ...tydroMore
-      .filter((p) => shown(p.platform))
-      .map((p) => ({ name: p.name, at: blockAt(p), note: 'read on-chain' })),
-    shown('euler') && euler ? { name: 'Euler', at: euler.snapshotAt, note: 'vault data' } : null,
-    ...others
-      .filter((p) => shown(p.platform))
-      .map((p) => ({ name: p.name, at: blockAt(p), note: 'read on-chain' })),
-    ...(shown('compound')
-      ? [...cometAt].map(([chainId, at]) => ({
-          name: `Compound v3 on ${chainLabel(chainId)}`,
-          at,
-          note: 'read on-chain',
-        }))
-      : []),
-    shown('curvance') && curvance && curvanceAt
-      ? { name: 'Curvance on Monad', at: curvanceAt, note: 'read on-chain' }
-      : null,
-  ].filter((x) => x !== null);
-  // The totals add rows from every platform listed, so they are as old as the oldest input behind
-  // them: on Morpho rows the USD prices, which are read on their own, slower schedule.
-  const has = (v: Venue) => live.some((m) => m.platform === v);
-  const totalsInputs = [
-    has('morpho') && morpho ? { name: 'Morpho market totals', at: morpho.snapshotAt } : null,
-    has('morpho') && morpho?.apiAt ? { name: 'Morpho USD prices', at: morpho.apiAt } : null,
-    has('tydro') && tydroAt ? { name: 'Tydro', at: tydroAt } : null,
-    has('euler') && euler ? { name: 'Euler', at: euler.snapshotAt } : null,
-    ...[...tydroMore, ...others]
-      .filter((p) => live.some((m) => m.href.startsWith(`/markets/aave/${p.key}-`)))
-      .map((p) => ({ name: p.name, at: blockAt(p) })),
-    ...[...cometAt]
-      .filter(([chainId]) => live.some((m) => m.platform === 'compound' && m.chainId === chainId))
-      .map(([chainId, at]) => ({ name: `Compound v3 on ${chainLabel(chainId)}`, at })),
-    has('curvance') && curvanceAt ? { name: 'Curvance on Monad', at: curvanceAt } : null,
-  ].filter((x) => x !== null);
-  const totalsAt = oldest(...totalsInputs.map((x) => x.at));
-  const totalsFrom =
-    totalsInputs.find((x) => totalsAt && Date.parse(x.at) === Date.parse(totalsAt)) ?? null;
-  const totalsOld = totalsAt !== null && isOld(totalsAt, now);
   return (
     <>
       <RememberListQuery base="/markets" />
@@ -205,11 +131,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
           column heading to sort.
         </p>
       </Card>
-      <MarketOverview
-        rows={counted}
-        suppliedAsOf={totalsAt ? { label: asOfLabel(totalsAt), stale: totalsOld } : null}
-        tbill={tbill ? { apy: tbill.apy, asOf: asOfLabel(`${tbill.date}T00:00:00Z`) } : null}
-      />
+      <MarketOverview rows={counted} tbill={tbill ? { apy: tbill.apy } : null} />
       <Card>
         <div className="flex flex-col gap-1 px-4 py-4 text-[14px] text-muted sm:px-5 lg:px-7">
           <p className="flex flex-wrap items-baseline gap-x-8 gap-y-1">
@@ -234,32 +156,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
             </span>
             {missing.length ? <span>No {missing.join(' or ')} snapshot yet</span> : null}
           </p>
-          {totalsAt ? (
-            <p className={`text-[13px] ${totalsOld ? 'text-stale' : ''}`}>
-              Supplied and borrowed totals as of {utcStamp(totalsAt)}
-              {totalsOld && totalsFrom
-                ? ` (${totalsFrom.name}, the oldest input, ${ageText(totalsAt, now)}). Not refreshed since, so these sums miss any move after it.`
-                : ', the oldest input behind them.'}
-            </p>
-          ) : null}
         </div>
-        {asOf.length ? (
-          <p className="border-t border-rule px-4 py-3 text-[13px] leading-relaxed text-muted sm:px-5 lg:px-7">
-            <span className="text-ink">As of</span>{' '}
-            {asOf.map((a, i) => (
-              <span key={a.name}>
-                {i > 0 ? ' · ' : ''}
-                {a.name} {utcStamp(a.at)}
-                <span className={isOld(a.at, now) ? 'text-stale' : undefined}>
-                  {' '}
-                  ({ageText(a.at, now)}
-                  {isOld(a.at, now) ? ', not refreshed since' : ''})
-                </span>
-              </span>
-            ))}
-            . Each source is read on its own schedule, so rows can be from different days.
-          </p>
-        ) : null}
         {scoped.length === 0 ? (
           <p className="border-t border-rule px-4 py-8 text-[14px] text-muted sm:px-5 lg:px-7">
             No market matches this filter.
@@ -319,17 +216,14 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
                 {morpho.apiAt ? (
                   <>
                     Supply, borrow, fee and rate at target: read on-chain from Morpho Blue and the
-                    market&rsquo;s rate model at {morpho.snapshotAt.slice(0, 16).replace('T', ' ')}{' '}
-                    UTC, with interest accrued to that time. Market list, token names, USD prices
-                    and reallocatable liquidity: Morpho&rsquo;s public market data as of{' '}
-                    {morpho.apiAt.slice(0, 16).replace('T', ' ')} UTC, not refreshed since, so
-                    markets created after it are missing.
+                    market&rsquo;s rate model, with interest accrued. Market list, token names, USD
+                    prices and reallocatable liquidity: Morpho&rsquo;s public market data, so a
+                    market created very recently can be missing.
                   </>
                 ) : (
                   <>
                     Market configuration, supply, borrow, fee and rate at target: Morpho&rsquo;s
-                    public market data, snapshot of{' '}
-                    {morpho.snapshotAt.slice(0, 16).replace('T', ' ')} UTC.
+                    public market data.
                   </>
                 )}
               </li>
@@ -359,11 +253,10 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>
                 Reserves, supply, debt, rates, caps and risk parameters are read on-chain on Ink
-                from Tydro&rsquo;s pool at block {aave.market.blockNumber.toLocaleString('en-US')} (
-                {utcStamp(tydroAt!)}). USD values use the pool&rsquo;s own oracle price.
+                from Tydro&rsquo;s pool. USD values use the pool&rsquo;s own oracle price.
                 {tydroMore.map(
                   (p) =>
-                    ` ${p.name} is a separate pool, read the same way at block ${p.market.blockNumber.toLocaleString('en-US')}: collateral there backs loans there only.`,
+                    ` ${p.name} is a separate pool, read the same way: collateral there backs loans there only.`,
                 )}
               </li>
               <li>
@@ -388,9 +281,8 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>
                 Euler v2 vaults that accept at least one collateral with a borrow LTV above zero,
-                from Euler&rsquo;s public vault data, snapshot of{' '}
-                {euler.snapshotAt.slice(0, 16).replace('T', ' ')} UTC. Deprecated vaults, vaults
-                Euler lists as not for lending and collateral-only vaults are left out.
+                from Euler&rsquo;s public vault data. Deprecated vaults, vaults Euler lists as not
+                for lending and collateral-only vaults are left out.
               </li>
               <li>
                 Supply and borrow APY are the current rates from each vault&rsquo;s interest rate
@@ -407,10 +299,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
               <li>
                 {listJoin(others.filter((p) => shown(p.platform)).map((p) => p.name))}: reserves,
                 supply, debt, rates, caps, e-mode categories and risk parameters read on-chain from
-                each pool, every pool at one block of its own (the as-of line above). Pool addresses
-                come from Aave&rsquo;s and Spark&rsquo;s address books and were checked on-chain
-                against the pool&rsquo;s addresses provider. USD values use each pool&rsquo;s own
-                oracle price.
+                each pool. Pool addresses come from Aave&rsquo;s and Spark&rsquo;s address books and
+                were checked on-chain against the pool&rsquo;s addresses provider. USD values use
+                each pool&rsquo;s own oracle price.
               </li>
               <li>
                 Supply and borrow APY are the variable rates, compounded per second, without
@@ -428,13 +319,6 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
                   return out.length ? ` Left out now: ${listJoin(out)}.` : ' None is left out now.';
                 })()}
               </li>
-              {others.some((p) => p.carried && shown(p.platform)) ? (
-                <li className="text-stale">
-                  Not refreshed in the latest read:{' '}
-                  {listJoin(others.filter((p) => p.carried).map((p) => p.name))}. Their rows are
-                  from the earlier block in the as-of line.
-                </li>
-              ) : null}
             </ul>
           </div>
         ) : null}
@@ -445,8 +329,8 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
               <li>
                 One row per Comet market on Ethereum and Arbitrum: the base asset is what lenders
                 supply and borrowers take. Collateral earns nothing and is not lent, so it is not in
-                supplied. Read on-chain from each Comet contract, one block per chain; addresses
-                from Compound&rsquo;s deployment files, checked on-chain.
+                supplied. Read on-chain from each Comet contract, addresses from Compound&rsquo;s
+                deployment files, checked on-chain.
               </li>
               <li>
                 Compound&rsquo;s app shows APR. Here the same per-second rates are compounded to an
@@ -456,8 +340,8 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
               <li>
                 USD values use the Comet&rsquo;s own price feeds. The WETH, wstETH and WBTC markets
                 price in their base asset, so their USD figures use the price the USDC Comet on the
-                same chain uses for that token, at the same block. A collateral with a supply cap of
-                0 takes no new supply and is not counted as open.
+                same chain uses for that token. A collateral with a supply cap of 0 takes no new
+                supply and is not counted as open.
                 {compound.leftOut
                   ? ` ${compound.leftOut} ${compound.leftOut === 1 ? 'market' : 'markets'} with supply paused and under ${usd(MARKET_FLOOR_USD)} supplied left out.`
                   : ''}
@@ -475,7 +359,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
                 has a row. One with neither is collateral only: it earns nothing, so it has no row
                 and is not in supplied ({usd(curvance.collateralUsd)} sits in such tokens in open
                 markets). Supplied counts deposits including what is lent out. Read on-chain from
-                the registry&rsquo;s market managers, at one block.
+                the registry&rsquo;s market managers.
               </li>
               <li>
                 Rates are what the rate model gives now, read from the contract, as an APR and the

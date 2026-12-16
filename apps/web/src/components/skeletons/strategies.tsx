@@ -75,7 +75,6 @@ export function NoticeSkeleton() {
 export function ListSkeleton({ rows }: { rows?: number }) {
   return (
     <ListShell
-      asOf={null}
       action={
         <button
           type="button"

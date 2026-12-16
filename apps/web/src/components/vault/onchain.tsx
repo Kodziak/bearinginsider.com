@@ -13,8 +13,8 @@ import { houseApyOf } from '@/lib/house-apy';
 
 /**
  * Sections of the vault page for savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid,
- * Circle, Centrifuge). Every value is a contract read at one block; what the protocol's docs say
- * links to them. Facts, source and as-of; no verdicts.
+ * Circle, Centrifuge). Every value is a contract read; what the protocol's docs say
+ * links to them. Facts, no verdicts.
  */
 
 const A = 'text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink';
@@ -187,7 +187,6 @@ export function OnchainFactsCard({ v, o }: { v: VaultSummary; o: OnchainFacts })
           label={p.price.kind === 'oracle' ? 'Price' : 'Share price'}
           value={o.sharePrice === null ? '—' : `${o.sharePrice.toFixed(6)} ${p.asset.symbol}`}
         />
-        <Fact label="Price as of" value={o.priceAt ? date(o.priceAt) : '—'} />
         {o.currentRate ? (
           <Fact
             label={`Rate now, ${o.currentRate.kind === 'apr' ? 'APR' : 'APY'}`}
@@ -216,19 +215,16 @@ export function OnchainFactsCard({ v, o }: { v: VaultSummary; o: OnchainFacts })
         ) : null}
         {p.queue ? <Fact label="Withdrawal queue" value={ref(p.queue.address)} /> : null}
       </dl>
-      <p className="mt-4 text-[12px] text-muted">
-        Contract reads at {chainLabel(p.chainId)} block {num(o.block ?? 0, 0)}
-        {o.blockTime ? `, ${date(o.blockTime)}` : ''}.
-        {o.assetUsd && p.asset.address
-          ? ` USD price: ${o.assetUsd.source}, ${date(o.assetUsd.at)}.`
-          : ''}
-        {v.tvlUsd === null
-          ? ` No USD price for ${p.asset.symbol} is read, so the TVL is in ${p.asset.symbol} and stays out of the totals.`
-          : ''}
-        {o.currentRate
-          ? ` Rate now: ${o.currentRate.label}; a current rate, not the 30-day APY.`
-          : ''}
-      </p>
+      {v.tvlUsd === null || o.currentRate ? (
+        <p className="mt-4 text-[12px] text-muted">
+          {v.tvlUsd === null
+            ? `No USD price for ${p.asset.symbol} is read, so the TVL is in ${p.asset.symbol} and stays out of the totals. `
+            : ''}
+          {o.currentRate
+            ? `Rate now: ${o.currentRate.label}; a current rate, not the 30-day APY.`
+            : ''}
+        </p>
+      ) : null}
     </Card>
   );
 }

@@ -6,8 +6,7 @@ import { FixedRatesExplorer } from '@/components/fixed-rates/fixed-rates-explore
 import { PageHeader } from '@/components/page-header';
 import { FixedRatesSkeleton } from '@/components/skeletons/fixed-rates';
 import { Card } from '@/components/ui';
-import { asOfLabel, oldest } from '@/lib/as-of';
-import { getTbill, tbillIsStale } from '@/lib/benchmarks';
+import { getTbill } from '@/lib/benchmarks';
 import { getUniverse } from '@/lib/data';
 import {
   PENDLE_DEPLOYMENTS_SOURCE,
@@ -16,7 +15,6 @@ import {
   fixedRateRows,
   listingCounts,
   markFallback,
-  ratesAreStale,
   type FixedRateListRow,
 } from '@/lib/fixed-rates';
 import { getPendleSnapshot, trackedByAddress } from '@/lib/fixed-rates.server';
@@ -65,7 +63,6 @@ async function Body() {
     );
   const { snapshot } = found;
   const tbill = tbillRaw ? { apy: tbillRaw.apy, date: tbillRaw.date } : null;
-  const tbillStale = tbillRaw ? tbillIsStale(tbillRaw.date, universe.now) : false;
   const vaults = new Map(universe.vaults.map((v) => [v.slug, v]));
   const rows: FixedRateListRow[] = fixedRateRows(
     snapshot,
@@ -85,18 +82,10 @@ async function Body() {
   });
   const counts = listingCounts(snapshot);
   const chainsWithRows = new Set(rows.map((r) => r.chainId));
-  // Every rate on the page is as of its chain's block; the oldest one dates the page.
-  const blocks = snapshot.chains.filter((c) => chainsWithRows.has(c.chainId));
-  const ratesAt = oldest(...blocks.map((c) => c.blockTime));
 
   return (
     <>
-      <FixedRatesExplorer
-        rows={rows}
-        ratesAt={ratesAt}
-        stale={ratesAreStale(ratesAt, universe.now)}
-        tbill={tbill ? { ...tbill, stale: tbillStale } : null}
-      >
+      <FixedRatesExplorer rows={rows} tbill={tbill}>
         <div className="flex flex-col gap-2 border-t border-rule p-4 text-[13px] text-muted sm:p-5 lg:p-7">
           <p>
             <span className="text-ink">Fixed rate to expiry</span> is implied by the market’s last
@@ -136,14 +125,7 @@ async function Body() {
             {num(counts.matured)} that matured in the last 30 days.
           </p>
           <p>
-            Source: Pendle V2 market and SY contracts, read on-chain at{' '}
-            {snapshot.chains
-              .map(
-                (c) =>
-                  `${chainLabel(c.chainId)} block ${num(c.blockNumber)} (${asOfLabel(c.blockTime)})`,
-              )
-              .join(', ')}
-            . Markets found from the factories in{' '}
+            Markets are found from the factories in{' '}
             <a
               href={PENDLE_DEPLOYMENTS_SOURCE}
               className="underline-offset-2 hover:underline"
@@ -153,13 +135,10 @@ async function Body() {
               Pendle’s deployment files
             </a>
             .
-            {snapshot.failed?.length
-              ? ` Not refreshed in the last run: ${snapshot.failed
-                  .map((f) =>
-                    chainsWithRows.has(f.chainId)
-                      ? `${chainLabel(f.chainId)} (shown at its earlier block)`
-                      : `${chainLabel(f.chainId)} (its markets are missing, not zero)`,
-                  )
+            {snapshot.failed?.some((f) => !chainsWithRows.has(f.chainId))
+              ? ` Not read: ${snapshot.failed
+                  .filter((f) => !chainsWithRows.has(f.chainId))
+                  .map((f) => `${chainLabel(f.chainId)} (its markets are missing, not zero)`)
                   .join(', ')}.`
               : ''}
           </p>

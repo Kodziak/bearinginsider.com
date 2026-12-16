@@ -127,17 +127,16 @@ function termRows(t: LoanTerms, l: AccountableLoanEntry): Row[] {
 function flowRows(l: AccountableLoanEntry): Row[] {
   const f = l.flows;
   if (!f?.complete) return [];
-  const upTo = `logs to block ${f.throughBlock.toLocaleString('en-US')}`;
   return [
     {
       fact: 'Drawn in total',
       value: `${amount(f.borrowed, l)} (${f.borrowEvents} draws)`,
-      method: `Sum of Borrowed events, ${upTo}`,
+      method: 'Sum of Borrowed events',
     },
     {
       fact: 'Repaid in total',
       value: `${amount(f.repaid, l)} (${f.repayEvents} repayments)`,
-      method: `Sum of LoanRepaid events, ${upTo}`,
+      method: 'Sum of LoanRepaid events',
     },
     {
       fact: 'Interest payment events',
@@ -145,27 +144,26 @@ function flowRows(l: AccountableLoanEntry): Row[] {
         f.interestPayments === 0
           ? 'None emitted'
           : `${f.interestPayments} paid, ${amount(f.interestPaid, l)}${f.lastInterestPaidAt ? `, last ${date(f.lastInterestPaidAt * 1000)}` : ''}`,
-      method: `InterestPaid events, ${upTo}`,
+      method: 'InterestPaid events',
     },
   ];
 }
 
 /**
  * Terms of an Accountable vault's loan contract, read on chain (getters and events of the
- * verified implementation). Each row names the source contract, the getter or event, and the
- * block it was read at.
+ * verified implementation). Each row names the source contract and the getter or event.
  */
 export function AccountableLoans({ data }: { data: AccountableLoanView | null }) {
   if (!data) {
     return (
       <FactsCard title={TITLE}>
         <p className="text-[14px] text-muted">
-          Not read yet. The indexer has not decoded this loan contract.
+          The terms of this loan contract are not available yet.
         </p>
       </FactsCard>
     );
   }
-  const { loan: l, block } = data;
+  const { loan: l } = data;
   const header = (
     <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
       Loan contract <ExplorerLink chainId={l.chainId} address={l.address} />
@@ -193,9 +191,6 @@ export function AccountableLoans({ data }: { data: AccountableLoanView | null })
   }
 
   const rows = [...termRows(l.terms, l), ...flowRows(l)];
-  const asOf = block
-    ? `block ${block.blockNumber.toLocaleString('en-US')}, ${new Date(block.blockTime * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
-    : data.computedAt;
   return (
     <FactsCard title={TITLE} subtitle="Read from the loan contract on chain">
       {header}
@@ -207,7 +202,6 @@ export function AccountableLoans({ data }: { data: AccountableLoanView | null })
               <th className={th}>Value</th>
               <th className={`${th} hidden @min-[860px]:table-cell`}>Source</th>
               <th className={`${th} hidden @min-[640px]:table-cell`}>Method</th>
-              <th className={`${th} hidden @min-[1000px]:table-cell`}>As of</th>
             </tr>
           </thead>
           <tbody>
@@ -221,9 +215,6 @@ export function AccountableLoans({ data }: { data: AccountableLoanView | null })
                   <span className="mt-1 block text-[13px] text-muted @min-[860px]:hidden">
                     Source <ExplorerLink chainId={l.chainId} address={l.address} />
                   </span>
-                  <span className="block text-[13px] text-muted @min-[1000px]:hidden">
-                    As of {asOf}
-                  </span>
                 </td>
                 <td className={`${td} wrap-anywhere`}>{r.value}</td>
                 <td className={`${td} hidden @min-[860px]:table-cell`}>
@@ -234,9 +225,6 @@ export function AccountableLoans({ data }: { data: AccountableLoanView | null })
                 >
                   {r.method}
                 </td>
-                <td className={`${td} hidden text-[13px] text-muted @min-[1000px]:table-cell`}>
-                  {asOf}
-                </td>
               </tr>
             ))}
           </tbody>
@@ -244,10 +232,9 @@ export function AccountableLoans({ data }: { data: AccountableLoanView | null })
       </div>
       <FactsFooter>
         Method: getters and events of the verified {l.verification.contractName ?? 'loan'}{' '}
-        implementation (Sourcify, checked {date(l.verification.checkedAt)}), read in one multicall
-        at the block shown. Amounts are in {l.assetSymbol}. Rate is the contract value in 1e6 units;
-        Accountable&apos;s API reports the same unit. Totals sum the loan&apos;s logs once the
-        indexer has them in full.
+        implementation (Sourcify, checked {date(l.verification.checkedAt)}), read in one multicall.
+        Amounts are in {l.assetSymbol}. Rate is the contract value in 1e6 units; Accountable&apos;s
+        API reports the same unit.
       </FactsFooter>
     </FactsCard>
   );

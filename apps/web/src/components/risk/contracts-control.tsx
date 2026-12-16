@@ -7,7 +7,7 @@ import { factKey, type FactRow, type ProductFacts } from '@/lib/facts';
 import type { ProductRef } from '@/lib/vault';
 import { CHAIN_SHORT, date, ROLE_LABEL } from '@/lib/format';
 import { AddressRef as AddressLink } from '@/components/vault/address-ref';
-import { FactSource, Unreadable } from './fact-source';
+import { Unreadable } from './fact-source';
 import { adminLabel, delay, isUnknown, PROXY_LABEL } from './format';
 
 type Admins = ProductFacts['admins'];
@@ -279,12 +279,6 @@ function Contract({
           <ChainTag label={CHAIN_SHORT[row.chainId] ?? String(row.chainId)} chainId={row.chainId} />
           <AddressLink chainId={row.chainId} address={row.address} />
         </div>
-        <FactSource
-          chainId={row.chainId}
-          address={row.address}
-          block={row.blockNumber}
-          checkedAt={row.checkedAt}
-        />
       </div>
 
       <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-rule bg-rule @min-[480px]:grid-cols-2 @min-[880px]:grid-cols-4">
@@ -320,7 +314,7 @@ function Contract({
 
 /**
  * Contracts and control: standards, proxy and upgrade rights, role holders, paused state and
- * Sourcify verification, each contract with the block it was read at. Facts, not a rating.
+ * Sourcify verification, Facts, not a rating.
  */
 export function ContractsControlCard({
   facts,
@@ -336,7 +330,7 @@ export function ContractsControlCard({
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
         title="Contracts and control"
-        subtitle="What each contract is, who can change it, and whether its source is public. Read on-chain; no rating."
+        subtitle="What each contract is, who can change it, and whether its source is public. No rating."
       />
       {rows.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">
@@ -355,10 +349,9 @@ export function ContractsControlCard({
         </div>
       )}
       <p className="mt-6 border-t border-rule pt-4 text-[12px] text-faint">
-        Source: contract calls and storage reads at the block shown, plus Sourcify. “Also holds a
-        role” lists the products among up to 20 contracts read per address that name it as owner,
-        curator, guardian or proxy admin. A Safe or timelock is read from the address itself. “Could
-        not read” means the read failed, not that the value is absent.
+        “Also holds a role” lists the products among up to 20 contracts read per address that name
+        it as owner, curator, guardian or proxy admin. A Safe or timelock is read from the address
+        itself. “Could not read” means the read failed, not that the value is absent.
       </p>
     </Card>
   );

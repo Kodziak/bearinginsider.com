@@ -8,16 +8,13 @@ import { AddressSkeleton } from '@/components/skeletons/address';
 import { Card, CardHeader } from '@/components/ui';
 import { ExposureGrid } from '@/components/wallet/exposure';
 import { PositionsTable, TransfersTable } from '@/components/wallet/positions';
-import { asOfLabel } from '@/lib/as-of';
 import {
   CATEGORY_LABEL,
   chainLabel,
-  date,
   EXPLORER,
   PROVIDER_NAME,
   shortAddress,
   usd,
-  utcStamp,
 } from '@/lib/format';
 import { getWallet, isEvmAddress, type NotChecked } from '@/lib/wallet';
 import { exposure } from '@/lib/wallet-exposure';
@@ -171,7 +168,6 @@ async function Wallet({
     ]),
   ];
   const explorers = (seen.length ? seen : [1]).filter((id) => EXPLORER[id]);
-  const heads = Object.entries(wallet.heads);
   const href = (product: string | null, p: number) => {
     const q = new URLSearchParams();
     if (product) q.set('product', product);
@@ -219,7 +215,6 @@ async function Wallet({
               {wallet.unpriced > 0
                 ? `, ${wallet.unpriced} without a USD value (not in the total)`
                 : ''}
-              {wallet.totalAsOf ? `. As of ${utcStamp(wallet.totalAsOf)}, the oldest input` : ''}
             </div>
           </div>
           <p className="text-[13px] text-muted">
@@ -281,7 +276,7 @@ async function Wallet({
           <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
             <CardHeader
               title="Exposure"
-              subtitle={`The ${usd(ex.total, { compact: false })} above, grouped six ways. Each list sums to that total; positions without a USD value are left out${ex.unpriced ? ` (${ex.unpriced})` : ''}. Category, unit and curator are the product’s own, as on its page.${wallet.totalAsOf ? ` As of ${asOfLabel(wallet.totalAsOf)}.` : ''}`}
+              subtitle={`The ${usd(ex.total, { compact: false })} above, grouped six ways. Each list sums to that total; positions without a USD value are left out${ex.unpriced ? ` (${ex.unpriced})` : ''}. Category, unit and curator are the product’s own, as on its page.`}
             />
           </div>
           <ExposureGrid exposure={ex} />
@@ -297,7 +292,7 @@ async function Wallet({
         </div>
         {wallet.positions.length > 0 ? (
           <div className="@container">
-            <PositionsTable positions={wallet.positions} now={wallet.now} />
+            <PositionsTable positions={wallet.positions} />
           </div>
         ) : (
           <p className="border-t border-rule px-4 py-8 text-[14px] text-muted sm:px-5 lg:px-7">
@@ -372,19 +367,6 @@ async function Wallet({
           </nav>
         ) : null}
       </Card>
-
-      <p className="text-[12px] text-faint tabular-nums">
-        Indexer finalized heads:{' '}
-        {heads.length
-          ? heads
-              .map(
-                ([id, h]) =>
-                  `${chainLabel(Number(id))} block ${h.finalized.toLocaleString('en-US')} (${date(h.at)})`,
-              )
-              .join(' · ')
-          : 'unknown'}
-        . On-chain reads are at the latest block when the page loads.
-      </p>
     </>
   );
 }

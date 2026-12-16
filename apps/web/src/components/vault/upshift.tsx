@@ -9,7 +9,7 @@ import type { UpshiftFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 
 /**
- * Upshift sections of the vault page. Facts, source and as-of; no verdicts. Every value is the one
+ * Upshift sections of the vault page. Facts, no verdicts. Every value is the one
  * Upshift's REST API states for the vault; BearingInsider does not read these vaults on-chain. Fees are
  * left out because the API gives them without a unit or period (see packages/core/src/upshift.ts).
  */
@@ -26,8 +26,6 @@ const link = (href: string, text: ReactNode) => (
 );
 
 const contract = (u: UpshiftFacts) => <AddressRef chainId={u.chainId} address={u.address} />;
-
-const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
 /** Seconds as days, hours or minutes. */
 function duration(seconds: number): string {
@@ -153,7 +151,7 @@ export function UpshiftExitColumn({ u }: { u: UpshiftFacts }) {
         stellar
           ? { text: 'Two sources differ', tone: 'muted' }
           : lag
-            ? { text: `Contract read, ${date(lag.checkedAt)}`, tone: 'muted' }
+            ? { text: 'Contract read', tone: 'muted' }
             : { text: 'Not in the API', tone: 'muted' }
       }
       rows={[
@@ -181,12 +179,12 @@ export function UpshiftExitColumn({ u }: { u: UpshiftFacts }) {
           <>
             Upshift’s docs: Stellar vaults redeem instantly, up to the vault’s local balance; a
             holder whose share is larger than that waits for the operator to return capital.
-            Upshift’s app states 24 hours for this vault (checked Dec 15, 2026).{' '}
+            Upshift’s app states 24 hours for this vault.{' '}
           </>
         ) : lag ? (
           <>
-            The vault contract’s lagDuration() read {lag.days} days on {date(lag.checkedAt)};
-            Upshift processes claimable redemptions daily.{' '}
+            The vault contract’s lagDuration() reads {lag.days} days; Upshift processes claimable
+            redemptions daily.{' '}
           </>
         ) : null}
         Upshift’s docs describe an EVM vault redemption as a request that becomes claimable after
@@ -230,7 +228,6 @@ export function UpshiftFactsCard({ v, u }: { v: VaultSummary; u: UpshiftFacts })
       </p>
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
         <Fact label={<MetricLabel id="tvl" />} value={usd(v.tvlUsd)} />
-        <Fact label="TVL as of" value={u.asOf ? utc(u.asOf) : '—'} />
         <Fact label="Strategist" value={strategists(u) ?? '—'} />
         <Fact label="Type" value={u.publicType ?? '—'} />
         <Fact
@@ -270,8 +267,7 @@ export function UpshiftFactsCard({ v, u }: { v: VaultSummary; u: UpshiftFacts })
         ))}
       </dl>
       <p className="mt-4 text-[12px] text-muted">
-        Values are Upshift’s API figures for this vault, recomputed by Upshift at{' '}
-        {u.asOf ? utc(u.asOf) : 'a time it does not state'}; the TVL is its tvl field, which equals
+        Values are Upshift’s API figures for this vault; the TVL is its tvl field, which equals
         latest_reported_tvl, in USD. The operator-entered APY is a figure the vault’s operator types
         in, often long out of date; it is a cross-check and not used. Fees are not shown: the API
         gives fee fields without a unit or period. BearingInsider does not read the vault on-chain.

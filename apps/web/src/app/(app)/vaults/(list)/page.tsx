@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { AsOf } from '@/components/as-of';
 import { FilterBar } from '@/components/filter-bar';
 import { PageHeader } from '@/components/page-header';
 import { VaultsSkeleton } from '@/components/skeletons/vaults';
@@ -22,9 +21,7 @@ import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 import { getTerms } from '@/lib/terms';
 import { getRiskFacts } from '@/lib/risk-facts.server';
 import { RISK_KEYS, riskCoverage, type RiskBySlug, type RiskKey } from '@/lib/risk-facts';
-import { AUDITS_CHECKED_AT } from '@bearing/registry';
-import { asOfLabel, isStale, oldest } from '@/lib/as-of';
-import { CATEGORY_LABEL, pct, PROVIDER_NAME, usd } from '@/lib/format';
+import { CATEGORY_LABEL, pct, usd } from '@/lib/format';
 import { TVL_FLOOR_USD } from '@/lib/floor';
 import { FIRST_ROWS, firstVaultRows, vaultListUrl, vaultTableData } from '@/lib/vault-list.server';
 
@@ -113,17 +110,6 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
     ...scale.stats,
     ...scale.skipped.map((c) => ({ ...c, label: CATEGORY_LABEL[c.key] ?? c.label, median: null })),
   ].toSorted((a, b) => b.tvl - a.tvl);
-  // The as-of under the table is the oldest read behind the rows shown, never the page time.
-  const oldestRow = vaults
-    .filter((v) => v.asOf)
-    .toSorted((a, b) => Date.parse(a.asOf!) - Date.parse(b.asOf!))[0];
-  const tableAsOf = oldest(...vaults.map((v) => v.asOf));
-  const priceLag =
-    oldestRow?.morpho && oldestRow.asOf !== oldest(oldestRow.morpho.onchainAt ?? null)
-      ? 'Morpho’s asset USD prices'
-      : oldestRow
-        ? `${PROVIDER_NAME[oldestRow.provider] ?? oldestRow.provider} data`
-        : null;
   const floorOn = !params.all && !params.minTvl;
   // Products the floor hides, given the other active filters.
   const hiddenByFloor = floorOn
@@ -289,27 +275,15 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
           </div>
         )}
       </Card>
-      <AsOf
-        source="provider APIs and on-chain reads (see each product for its own)"
-        at={tableAsOf ?? u.updatedAt}
-        className="px-1"
-      >
-        {tableAsOf && priceLag ? (
-          <span className={isStale(tableAsOf, u.now, STALE_MS) ? 'text-stale' : undefined}>
-            That is the oldest input behind the rows shown, {priceLag} of {asOfLabel(tableAsOf)}
-            {isStale(tableAsOf, u.now, STALE_MS) ? ', not refreshed since' : ''}.{' '}
-          </span>
-        ) : null}
+      <p className="px-1 text-[13px] leading-5 text-muted">
         {vaults.length} of {u.vaults.length} tracked products are shown
         {floorOn ? `; ${hiddenByFloor} under ${usd(TVL_FLOOR_USD)} TVL are hidden` : ''}. Products
         on several chains share one row, so the table counts fewer rows than products. The CSV
         export has all {u.vaults.length} products, {csvListed} of them with listed=true (the default
         list here), so the CSV has {u.vaults.length - csvListed} more rows than the default list.
-      </AsOf>
+      </p>
       {view === 'risk' && risk ? <RiskNote risk={risk} total={u.vaults.length} /> : null}
-      {view === 'yield' ? (
-        <HowToRead rewardsAsOf={u.rewardsFetchedAt} fresh={u.rewardsFresh} />
-      ) : null}
+      {view === 'yield' ? <HowToRead /> : null}
     </>
   );
 }
@@ -332,9 +306,8 @@ function RiskNote({ risk, total }: { risk: RiskBySlug; total: number }) {
   return (
     <div className="flex flex-col gap-2 px-1 text-[13px] leading-relaxed text-muted">
       <p>
-        Risk facts are facts with their source and as-of, not a score or a rating. Hover or tap a
-        fact for its detail; each product page has them with links to the section behind each.
-        Recorded for:{' '}
+        Risk facts are facts, not a score or a rating. Hover or tap a fact for its detail; each
+        product page has them with links to the section behind each. Recorded for:{' '}
         {RISK_KEYS.map((k, i) => (
           <span key={k}>
             {i > 0 ? '; ' : ''}
@@ -345,12 +318,12 @@ function RiskNote({ risk, total }: { risk: RiskBySlug; total: number }) {
       </p>
       <p>
         “Not recorded” means we do not hold the fact, never that it is absent. Audits are the
-        reports each provider lists for its contracts (checked {asOfLabel(AUDITS_CHECKED_AT)}), so
-        they are per provider, not per product. Admin and timelock come from our contract reads,
-        which cover Morpho, Midas, Accountable, Avant, Atoma and the savings tokens read on-chain;
-        for the others the price source is the provider’s API and the contract is not read. Top 10
-        holders needs an indexed share token (Midas, Accountable, Avant, Atoma). Incidents count the
-        entries of our curated incident record that name the product.
+        reports each provider lists for its contracts, so they are per provider, not per product.
+        Admin and timelock come from our contract reads, which cover Morpho, Midas, Accountable,
+        Avant, Atoma and the savings tokens read on-chain; for the others the price source is the
+        provider’s API and the contract is not read. Top 10 holders needs an indexed share token
+        (Midas, Accountable, Avant, Atoma). Incidents count the entries of our curated incident
+        record that name the product.
       </p>
     </div>
   );
@@ -370,9 +343,6 @@ function Chip({ href, label, remove }: { href: string; label: string; remove: st
     </Link>
   );
 }
-
-/** Past this age the table's as-of shows in the stale tone. */
-const STALE_MS = 24 * 3_600_000;
 
 /** A category chip: its median house APY, or null when the category has no median. */
 type Cat = {

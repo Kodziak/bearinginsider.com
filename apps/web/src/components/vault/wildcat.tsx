@@ -11,7 +11,7 @@ import type { VaultSummary, WildcatFacts } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 
 /**
- * Wildcat sections of the vault page. Facts, source and as-of; no verdicts. Every value is read
+ * Wildcat sections of the vault page. Facts, no verdicts. Every value is read
  * from the market contract at one block. Lender supply (what the borrower owes lenders) and the
  * reserves the market holds are two figures with their own names and are never added.
  */
@@ -198,14 +198,14 @@ export function WildcatFactsCard({ v, w }: { v: VaultSummary; w: WildcatFacts })
             : `No APY: the market is delinquent. The rate the borrower set is ${pct(w.apr)}.`}
         {house
           ? ` Over the last ${house.days} days the scale factor grew by an annualised ${pct(house.apy)}.`
-          : ` The realised figure, the change of the scale factor, appears once we hold about 30 days of readings (${w.history.length} so far).`}
+          : ` The realised figure, the change of the scale factor, appears once we hold about 30 days of readings.`}
       </p>
       {w.isDelinquent ? (
         <p className="mt-3 text-[14px]">
           {stateText(w)}. The contract’s isDelinquent flag is set: the market holds less than it
           must, which is the reserve ratio plus the withdrawals it already owes
           {w.delinquentSince
-            ? `; we found the day by reading the market’s state at past blocks (block ${w.delinquentSinceBlock?.toLocaleString('en-US')})`
+            ? `; we found the day by reading the market’s state at past blocks`
             : ''}
           . Once a market has been delinquent longer than its grace period of{' '}
           {wildcatDuration(w.graceSeconds)}, Wildcat’s docs say a penalty rate of{' '}
@@ -273,9 +273,7 @@ export function WildcatFactsCard({ v, w }: { v: VaultSummary; w: WildcatFacts })
         </li>
       </ul>
       <p className="mt-4 text-[12px] text-muted">
-        Source: the market contract on {chainLabel(w.chainId)}, read at one block and taken{' '}
-        {utc(w.fetchedAt)}. The USD figures use the {w.asset.symbol} price in the same run. The
-        penalty rate and the protocol fee are as Wildcat’s docs describe them.
+        The penalty rate and the protocol fee are as Wildcat’s docs describe them.
       </p>
     </Card>
   );

@@ -1,13 +1,10 @@
 import Link from 'next/link';
 import { HoverTip } from '@/components/hover-tip';
 import { Avatar, ChainTag, Pill } from '@/components/ui';
-import { asOfLabel, isStale } from '@/lib/as-of';
 import { fitOf, type Route, type RouteKind } from '@/lib/asset-routes';
 import { CHAIN_SHORT, initials, pct, usd } from '@/lib/format';
 
 const th = 'whitespace-nowrap px-3 py-3 font-medium';
-/** A row's inputs older than this show their date in the stale tone. */
-const STALE_MS = 2 * 86_400_000;
 
 const KIND_NAME: Record<RouteKind, string> = { vault: 'Vault', supply: 'Lending', loop: 'Loop' };
 
@@ -50,15 +47,7 @@ function fitText(r: Route, amountUsd: number | null): string | null {
   return parts.length ? parts.join(', ') : null;
 }
 
-export function RouteTable({
-  routes,
-  amountUsd,
-  now,
-}: {
-  routes: Route[];
-  amountUsd: number | null;
-  now: number;
-}) {
+export function RouteTable({ routes, amountUsd }: { routes: Route[]; amountUsd: number | null }) {
   return (
     // No sideways scroll: columns drop by the card's width and fold into the route cell.
     <table className="w-full text-[14px]">
@@ -69,17 +58,12 @@ export function RouteTable({
           <th className={`${th} text-right`}>APY</th>
           <th className={`${th} hidden @min-[820px]:table-cell`}>Exit</th>
           <th className={`${th} hidden text-right @min-[560px]:table-cell`}>Size</th>
-          <th className={`${th} hidden text-right @max-[1240px]:lg:pr-7 @min-[1100px]:table-cell`}>
-            Room
-          </th>
-          <th className={`${th} hidden pr-4 lg:pr-7 @min-[1240px]:table-cell`}>Source</th>
+          <th className={`${th} hidden pr-4 text-right lg:pr-7 @min-[1100px]:table-cell`}>Room</th>
         </tr>
       </thead>
       <tbody>
         {routes.map((r) => {
           const fit = fitText(r, amountUsd);
-          const stale = r.asOf !== null && isStale(r.asOf, now, STALE_MS);
-          const asOf = r.asOf ? asOfLabel(r.asOf) : 'date not stated';
           const room =
             r.roomUsd === null
               ? 'No cap stated'
@@ -121,11 +105,6 @@ export function RouteTable({
                     Your amount: {fit}
                   </span>
                 ) : null}
-                <span
-                  className={`block text-[12px] @min-[1240px]:hidden ${stale ? 'text-stale' : 'text-faint'}`}
-                >
-                  {r.source}, as of {asOf}
-                </span>
               </td>
               <td className="hidden px-3 py-3.5 @min-[1000px]:table-cell">
                 <ChainTag label={CHAIN_SHORT[r.chainId] ?? String(r.chainId)} chainId={r.chainId} />
@@ -147,7 +126,7 @@ export function RouteTable({
               <td className="hidden px-3 py-3.5 text-right font-mono whitespace-nowrap tabular-nums @min-[560px]:table-cell">
                 {usd(r.tvlUsd)}
               </td>
-              <td className="hidden px-3 py-3.5 text-right font-mono tabular-nums @max-[1240px]:lg:pr-7 @min-[1100px]:table-cell">
+              <td className="hidden px-3 py-3.5 pr-4 text-right font-mono tabular-nums lg:pr-7 @min-[1100px]:table-cell">
                 {r.roomUsd === null ? (
                   <span className="font-sans text-[13px] text-faint">No cap stated</span>
                 ) : (
@@ -156,12 +135,6 @@ export function RouteTable({
                     <span className="block font-sans text-[12px] text-muted">{r.roomLabel}</span>
                   </>
                 )}
-              </td>
-              <td className="hidden px-3 py-3.5 pr-4 text-[13px] lg:pr-7 @min-[1240px]:table-cell">
-                <span className="text-muted">{r.source}</span>
-                <span className={`block text-[12px] ${stale ? 'text-stale' : 'text-faint'}`}>
-                  As of {asOf}
-                </span>
               </td>
             </tr>
           );

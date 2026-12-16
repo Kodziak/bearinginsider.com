@@ -81,7 +81,7 @@ export function AtomaSplitCard({ a, netApy }: { a: AtomaFacts; netApy: number | 
           label={<MetricLabel id="atoma-apy-30d">Base APY (net revenue), measured</MetricLabel>}
           detail="30-day change of the on-chain share price, compounded to a year, after the performance fee. This is our headline."
           value={pct(netApy)}
-          note={`${a.window30dDays ? `${a.window30dDays.toFixed(1)} days` : '30 days'} · block ${a.block.toLocaleString('en-US')}`}
+          note={a.window30dDays ? `${a.window30dDays.toFixed(1)} days` : '30 days'}
         />
         {i ? (
           <Row

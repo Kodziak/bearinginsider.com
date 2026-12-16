@@ -3,7 +3,6 @@
 import { Search, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Avatar, Pill } from '@/components/ui';
-import { asOfLabel } from '@/lib/as-of';
 import { byApy, byTvl } from '@/lib/asset-routes';
 import { chainLabel, initials, pct, usd } from '@/lib/format';
 import type { Catalog } from '@/lib/strategy/catalog';
@@ -93,8 +92,6 @@ export function PlacePicker({
                     ? `Room for ${usd(p.roomUsd)}, ${usd(amount.usd - p.roomUsd)} does not fit`
                     : p.unranked
                 }
-                source={p.source}
-                asOf={p.asOf}
               />
             ),
           }))
@@ -122,8 +119,6 @@ export function PlacePicker({
                   badge="Interest, spot"
                   size={`${usd(p.availableUsd)} to borrow`}
                   warn={p.availableUsd < 1000 ? 'Almost nothing left to borrow now' : null}
-                  source={p.source}
-                  asOf={p.asOf}
                 />
               ),
             }))
@@ -151,8 +146,6 @@ export function PlacePicker({
                     badge="Before borrowing"
                     size={`${usd(l.availableUsd)} to borrow`}
                     warn={null}
-                    source={l.source}
-                    asOf={l.asOf}
                   />
                 ),
               }))
@@ -313,8 +306,6 @@ function Row({
   badge,
   size,
   warn,
-  source,
-  asOf,
 }: {
   onClick: () => void;
   logo: string | null;
@@ -324,8 +315,6 @@ function Row({
   badge: string | null;
   size: string | null;
   warn: string | null;
-  source: string;
-  asOf: string | null;
 }) {
   return (
     <button
@@ -337,9 +326,6 @@ function Row({
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-medium wrap-anywhere text-ink">{title}</span>
         <span className="block text-[12px] text-muted">{detail.filter(Boolean).join(' · ')}</span>
-        <span className="block text-[12px] text-faint">
-          {source}, {asOfLabel(asOf) || 'date not stated'}
-        </span>
         {warn ? (
           <span className="mt-1 flex items-start gap-1.5 text-[12px] text-stale">
             <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden />
@@ -408,7 +394,7 @@ export function StartPicker({
           />
           <p className="-mt-2 min-h-5 text-[13px] text-muted tabular-nums">
             {amount && token.usd
-              ? `About ${usd(amount * token.usd)} (${token.priceSource}, ${asOfLabel(token.priceAt) || 'date not stated'})`
+              ? `About ${usd(amount * token.usd)}`
               : token.usd === null
                 ? 'We hold no USD price for this token: type one under Prices.'
                 : ''}

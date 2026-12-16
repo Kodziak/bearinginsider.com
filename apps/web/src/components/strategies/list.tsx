@@ -5,13 +5,12 @@ import { useState } from 'react';
 import { BUTTON_PRIMARY } from '@/components/page-header';
 import { Bone } from '@/components/skeleton';
 import { StableLabel } from '@/components/stable-label';
-import { asOfLabel, oldest } from '@/lib/as-of';
 import type { Catalog } from '@/lib/strategy/catalog';
 import { MAX_STRATEGIES } from '@/lib/strategy/codec';
 import type { Result } from '@/lib/strategy/engine';
 import type { Strategy } from '@/lib/strategy/model';
 import { CompareTable } from './compare';
-import { PLANS_COMPARED, LIST_FIGURES, readAt, runOf, startsWith } from './figures';
+import { PLANS_COMPARED, LIST_FIGURES, runOf, startsWith } from './figures';
 import { ICON_BUTTON, INPUT, SMALL_BUTTON } from './fields';
 import { ListShell, LIST_COLUMNS, ROW_PAD } from './list-shell';
 import { Sheet } from './sheet';
@@ -55,7 +54,6 @@ export function ListView({ list, cat }: { list: Strategy[]; cat: Catalog | null 
   const results = new Map<string, Result>(
     cat ? list.map((s) => [s.id, runOf(s, cat)] as const) : [],
   );
-  const asOf = oldest(...[...results.values()].map(readAt));
   const side = shown.filter((s) => live.includes(s.id) && results.has(s.id));
   const managed = list.find((s) => s.id === managing) ?? null;
   return (
@@ -71,7 +69,6 @@ export function ListView({ list, cat }: { list: Strategy[]; cat: Catalog | null 
             <Plus size={16} aria-hidden /> New strategy
           </button>
         }
-        asOf={cat ? (asOf ? asOfLabel(asOf) : 'no read date') : null}
       >
         {shown.map((s) => (
           <Row

@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { EquityGroup } from '@/lib/equity-groups';
-import { date, utcStamp } from '@/lib/format';
+import { date } from '@/lib/format';
 import { getTickerNews, type NewsItem } from '@/lib/news';
 import { Section } from './issuer-asset';
 
@@ -68,8 +68,6 @@ export async function StockNews({ group }: { group: EquityGroup | null }) {
         ))}
       </ul>
       <p className="mt-3 text-[13px] text-muted">
-        Source: Nuanze news feed
-        {news.asOf ? `, as of ${utcStamp(news.asOf)}` : ''}.{' '}
         {news.total > news.items.length
           ? `${news.items.length} of ${news.total} stories since ${news.since ? date(news.since) : 'the feed began'}. `
           : ''}

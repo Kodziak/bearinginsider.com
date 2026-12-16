@@ -3,15 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
-import {
-  ageText,
-  amountTitle,
-  fmtAmount,
-  fmtApy,
-  fmtMoney,
-  isOld,
-  utcStamp,
-} from '@/components/markets/format';
+import { amountTitle, fmtAmount, fmtApy, fmtMoney } from '@/components/markets/format';
 import { MarketStat } from '@/components/markets/market-stat';
 import { morphoMarketUrl, PlatformLabel, PlatformMark } from '@/components/markets/platform';
 import { ListLink } from '@/components/list-return';
@@ -24,7 +16,6 @@ import { MarketOracleCard } from '@/components/risk/price-oracles';
 import { MethodNote } from '@/components/method-note';
 import { MarketSkeleton } from '@/components/skeletons/market-detail';
 import { Avatar, Card, CardHeader, ChainTag, CuratorMark, Pill } from '@/components/ui';
-import { oldest } from '@/lib/as-of';
 import { getUniverse, type VaultSummary } from '@/lib/data';
 import { getMarketOracles, marketKey } from '@/lib/facts';
 import {
@@ -67,8 +58,6 @@ export default function MarketPage({ params }: PageProps<'/markets/[id]'>) {
   );
 }
 
-const stamp = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
-
 async function Market({ params }: { params: PageProps<'/markets/[id]'>['params'] }) {
   const { id } = await params;
   const found = await getMarket(id);
@@ -87,11 +76,6 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
       return mv && mv.chainId === m.chainId && a ? [{ v, mv, a }] : [];
     })
     .toSorted((x, y) => y.a.share - x.a.share);
-  const asOf = stamp(data.snapshotAt);
-  // USD amounts use Morpho's USD prices, read on their own schedule: as old as the older of the two.
-  const usdAsOf = stamp(oldest(data.snapshotAt, m.usdAt ?? data.apiAt) ?? data.snapshotAt);
-  const now = universe.now;
-  const old = isOld(data.snapshotAt, now);
   const available = Math.max(0, m.supplyAssets - m.borrowAssets);
 
   const samples = curveFor(m);
@@ -171,14 +155,14 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
             delay={0}
             value={fmtApy(m.supplyApy)}
             hint="Excl. incentives"
-            title={`Excluding incentives. As of ${asOf}`}
+            title="Excluding incentives"
           />
           <MarketStat
             label="Borrow APY"
             delay={80}
             value={fmtApy(m.borrowApy)}
             hint="Excl. incentives"
-            title={`Excluding incentives. As of ${asOf}`}
+            title="Excluding incentives"
           />
           <MarketStat
             label="Utilization"
@@ -194,7 +178,7 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
               )
             }
             hint={`Target ${pct(TARGET_UTILIZATION, 0)}`}
-            title={`Borrowed ÷ supplied. As of ${asOf}`}
+            title="Borrowed ÷ supplied"
           />
           <MarketStat label="LLTV" delay={240} value={pct(m.lltv, 1)} hint="Fixed at creation" />
           <MarketStat
@@ -202,40 +186,17 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
             delay={320}
             value={fmtMoney(m.liquidityUsd, available, m.loan.symbol)}
             hint={`${fmtAmount(available)} ${m.loan.symbol}`}
-            title={`${amountTitle(m.liquidityUsd, available, m.loan.symbol)}. Supplied minus borrowed. As of ${m.liquidityUsd === null ? asOf : usdAsOf}`}
+            title={`${amountTitle(m.liquidityUsd, available, m.loan.symbol)}. Supplied minus borrowed`}
           />
           <MarketStat
             label="Total supplied"
             delay={400}
             value={fmtMoney(m.supplyUsd, m.supplyAssets, m.loan.symbol)}
             hint={`Borrowed ${fmtMoney(m.borrowUsd, m.borrowAssets, m.loan.symbol)}`}
-            title={`${amountTitle(m.supplyUsd, m.supplyAssets, m.loan.symbol)} supplied, ${amountTitle(m.borrowUsd, m.borrowAssets, m.loan.symbol)} borrowed. As of ${m.supplyUsd === null ? asOf : usdAsOf}`}
+            title={`${amountTitle(m.supplyUsd, m.supplyAssets, m.loan.symbol)} supplied, ${amountTitle(m.borrowUsd, m.borrowAssets, m.loan.symbol)} borrowed`}
           />
         </div>
         <p className="mt-4 text-[13px] leading-relaxed text-muted">
-          <span className="text-ink">As of {utcStamp(data.snapshotAt)}</span>
-          <span className={old ? 'text-stale' : undefined}>
-            {' '}
-            ({ageText(data.snapshotAt, now)}
-            {old ? ', not refreshed since' : ''})
-          </span>
-          .{' '}
-          {data.apiAt ? (
-            <>
-              Source: Morpho Blue and the rate model contract, read on-chain; USD prices from Morpho
-              market data as of {utcStamp(data.apiAt)}
-              {isOld(data.apiAt, now) ? (
-                <span className="text-stale">
-                  {' '}
-                  ({ageText(data.apiAt, now)}, not refreshed since, so USD values miss any price
-                  move after it)
-                </span>
-              ) : null}
-              .
-            </>
-          ) : (
-            'Source: Morpho market data.'
-          )}{' '}
           Rates exclude incentives; Morpho shows any rewards on{' '}
           <a
             href={morphoMarketUrl(m.chainId, m.marketId)}
@@ -252,7 +213,7 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
       <Card className="p-4 sm:p-5 lg:p-7">
         <CardHeader
           title="Rate curve"
-          subtitle={`Borrow and supply APY at every utilization, from the market's rate model, as of ${asOf}.`}
+          subtitle={`Borrow and supply APY at every utilization, from the market's rate model.`}
         />
         <div className="mt-5">
           {samples ? (
@@ -301,8 +262,8 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
                 {
                   label: 'Ticks',
                   text: data.history
-                    ? `The ticks along the bottom are the market's utilization at each hour of the last 7 days, snapshot of ${stamp(data.history.at)}.`
-                    : 'No history snapshot yet, so no observed hours.',
+                    ? `The ticks along the bottom are the market's utilization at each hour of the last 7 days.`
+                    : 'No hourly history recorded yet, so no observed hours.',
                 },
               ]}
             />
@@ -316,17 +277,12 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
             title="Market parameters"
             subtitle="What was fixed when the market was created, and its state now"
           />
-          <Facts
-            m={m}
-            asOf={asOf}
-            apiAt={data.liquidityAt}
-            apiOld={!!data.liquidityAt && isOld(data.liquidityAt, now)}
-          />
+          <Facts m={m} apiAt={data.liquidityAt} />
         </Card>
-        <LeveredYield m={m} asOf={asOf} />
+        <LeveredYield m={m} />
       </div>
 
-      <Lenders rows={lenders} fetchedAt={universe.morphoFetchedAt} />
+      <Lenders rows={lenders} />
 
       <div className="px-1 pt-4">
         <h2 className="text-[20px] font-medium tracking-[-0.02em] text-ink">Verify the data</h2>
@@ -355,14 +311,12 @@ function TokenLink({ t }: { t: MorphoMarket['collateral'] }) {
 
 function Lenders({
   rows,
-  fetchedAt,
 }: {
   rows: {
     v: Pick<VaultSummary, 'slug' | 'name' | 'curator' | 'provider'>;
     mv: { curator: { name: string }; asset: { symbol: string } };
     a: { share: number; supplyAssets: number };
   }[];
-  fetchedAt: string | null;
 }) {
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
@@ -441,25 +395,13 @@ function Lenders({
         </div>
       )}
       <p className="mt-3 text-[12px] text-faint">
-        Source: Morpho vault data, hourly snapshot
-        {fetchedAt ? ` of ${stamp(fetchedAt)}` : ''}. Share of vault is the position as a share of
-        that vault&apos;s total assets.
+        Share of vault is the position as a share of that vault&apos;s total assets.
       </p>
     </Card>
   );
 }
 
-function Facts({
-  m,
-  asOf,
-  apiAt,
-  apiOld,
-}: {
-  m: MorphoMarket;
-  asOf: string;
-  apiAt: string | null;
-  apiOld: boolean;
-}) {
+function Facts({ m, apiAt }: { m: MorphoMarket; apiAt: string | null }) {
   const explorer = EXPLORER[m.chainId];
   const addr = (a: string) => (
     <span className="inline-flex items-center gap-2">
@@ -509,38 +451,15 @@ function Facts({
     {
       k: 'Interest last accrued',
       v: date(m.lastAccrualAt * 1000),
-      note: `Totals projected to block ${m.indexedBlock.toLocaleString('en-US')}`,
     },
   ];
   // Reallocatable liquidity comes from Morpho market data, read on its own schedule: its own date.
-  const exit = exitFacts(m, apiAt);
+  const exit = exitFacts(m);
   return (
     <div className="@container mt-5 flex flex-col gap-6">
       <FactGroup title="Fixed at creation" facts={fixed} />
-      <FactGroup title={`Current state, as of ${asOf}`} facts={apiAt ? live : [...live, ...exit]} />
-      {apiAt ? (
-        <FactGroup
-          title={`Exit liquidity, as of ${utcStamp(apiAt)}${apiOld ? ', not refreshed since' : ''}`}
-          stale={apiOld}
-          facts={exit}
-        />
-      ) : null}
-      {apiAt ? (
-        <p className="text-[12px] leading-relaxed text-faint">
-          Source: the fixed values are Morpho market data. The current state is read on-chain from
-          Morpho Blue&rsquo;s market() and the rate model at block{' '}
-          {m.indexedBlock.toLocaleString('en-US')}, with interest accrued to {asOf}. Reallocatable
-          liquidity and borrow to target come from Morpho market data as of {utcStamp(apiAt)}.
-        </p>
-      ) : (
-        <p className="text-[12px] leading-relaxed text-faint">
-          Source: Morpho market data, its configuration for the fixed values and its current state
-          and liquidity for the others. Totals are projected to block{' '}
-          {m.indexedBlock.toLocaleString('en-US')}, the last block Morpho had indexed. The oracle
-          card below is read on-chain at a later block, when this page was built, so its block
-          number is higher.
-        </p>
-      )}
+      <FactGroup title="Current state" facts={apiAt ? live : [...live, ...exit]} />
+      {apiAt ? <FactGroup title="Exit liquidity" facts={exit} /> : null}
     </div>
   );
 }
@@ -551,18 +470,10 @@ interface Fact {
   note?: string;
 }
 
-function FactGroup({
-  title,
-  facts,
-  stale = false,
-}: {
-  title: string;
-  facts: Fact[];
-  stale?: boolean;
-}) {
+function FactGroup({ title, facts }: { title: string; facts: Fact[] }) {
   return (
     <section>
-      <h3 className={`text-[13px] ${stale ? 'text-stale' : 'text-muted'}`}>{title}</h3>
+      <h3 className="text-[13px] text-muted">{title}</h3>
       <dl className="mt-2 grid grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-rule bg-rule @min-[520px]:grid-cols-2">
         {facts.map((f) => (
           <div
@@ -655,7 +566,7 @@ function CurvePoints({
   );
 }
 
-function exitFacts(m: MorphoMarket, apiAt: string | null): Fact[] {
+function exitFacts(m: MorphoMarket): Fact[] {
   const e = m.exitLiquidity;
   const amt = (v: number | null) => {
     if (v === null) return '—';
@@ -666,7 +577,7 @@ function exitFacts(m: MorphoMarket, apiAt: string | null): Fact[] {
     {
       k: 'Reallocatable liquidity',
       v: amt(e?.reallocatable ?? null),
-      note: `What vault reallocations could move into this market for borrowers${apiAt ? '. Morpho market data, read on its own schedule' : ''}`,
+      note: `What vault reallocations could move into this market for borrowers`,
     },
     {
       k: 'Borrow to reach target',
@@ -676,7 +587,7 @@ function exitFacts(m: MorphoMarket, apiAt: string | null): Fact[] {
   ];
 }
 
-function LeveredYield({ m, asOf }: { m: MorphoMarket; asOf: string }) {
+function LeveredYield({ m }: { m: MorphoMarket }) {
   const l = m.leverage;
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
@@ -717,8 +628,8 @@ function LeveredYield({ m, asOf }: { m: MorphoMarket; asOf: string }) {
       <p className="mt-4 text-[12px] leading-relaxed text-faint">
         Net APY = L × collateral yield − (L − 1) × borrow APY. Collateral yield is the
         product&rsquo;s headline net APY, the trailing figure on its product page, not a forecast.
-        Borrow APY is the spot rate as of {asOf} and moves with utilization. At the LLTV a small
-        price drop liquidates the position.
+        Borrow APY is the spot rate and moves with utilization. At the LLTV a small price drop
+        liquidates the position.
         {l.netApyAtMax !== null && !m.small ? (
           <>
             {' '}

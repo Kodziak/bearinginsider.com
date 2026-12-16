@@ -21,10 +21,8 @@ const ACCESSORS: Record<Col, (r: EulerMarketRow) => SortValue> = {
   ltv: (r) => r.maxBorrowLtv,
 };
 
-export function EulerTable({ rows, snapshotAt }: { rows: EulerMarketRow[]; snapshotAt: string }) {
+export function EulerTable({ rows }: { rows: EulerMarketRow[] }) {
   const sort = useSort(rows, ACCESSORS, { key: 'supplied' as Col });
-  const asOf = `${snapshotAt.slice(0, 16).replace('T', ' ')} UTC`;
-  const src = `Source: Euler Data API, vault interest rate model. As of ${asOf}.`;
   const th = 'px-2 py-3 text-right font-medium whitespace-nowrap @min-[640px]:px-3';
   return (
     // No sideways scroll: columns fold into the vault's muted line as the card narrows.
@@ -115,20 +113,17 @@ export function EulerTable({ rows, snapshotAt }: { rows: EulerMarketRow[]; snaps
               </td>
               <td
                 className="px-2 text-right font-mono whitespace-nowrap tabular-nums @min-[640px]:px-3"
-                title={`Supply APY from the interest rate model, excluding rewards. ${src}`}
+                title={`Supply APY from the interest rate model, excluding rewards`}
               >
                 {r.small ? <span className="text-faint">—</span> : fmtApy(r.supplyApy)}
               </td>
               <td
                 className="px-2 text-right font-mono whitespace-nowrap tabular-nums @min-[640px]:px-3"
-                title={`Borrow APY from the interest rate model. ${src}`}
+                title={`Borrow APY from the interest rate model`}
               >
                 {r.small ? <span className="text-faint">—</span> : fmtApy(r.borrowApy)}
               </td>
-              <td
-                className="hidden px-3 @min-[700px]:table-cell"
-                title={`Borrowed ÷ supplied. ${src}`}
-              >
+              <td className="hidden px-3 @min-[700px]:table-cell" title={`Borrowed ÷ supplied`}>
                 {r.utilization === null ? (
                   <span className="block text-right text-faint">—</span>
                 ) : (
@@ -161,7 +156,7 @@ export function EulerTable({ rows, snapshotAt }: { rows: EulerMarketRow[]; snaps
               </td>
               <td
                 className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[800px]:table-cell"
-                title={`Highest borrow LTV among accepted collateral: ${r.collateralSymbols.join(', ') || 'none'}. ${src}`}
+                title={`Highest borrow LTV among accepted collateral: ${r.collateralSymbols.join(', ') || 'none'}`}
               >
                 {pct(r.maxBorrowLtv, 0)}
               </td>

@@ -17,7 +17,6 @@ import {
   pickActionsParams,
   type ActionView,
 } from '@/lib/equity-actions';
-import { date } from '@/lib/format';
 import { equityLogo } from '@/lib/equity-logo';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
@@ -169,7 +168,7 @@ async function Body({
           <div className="border-t border-rule px-4 py-10 text-center sm:px-5 lg:px-7">
             <p className="text-[15px] text-ink">
               {d.fetchedAt === null
-                ? 'The corporate actions have not been indexed yet'
+                ? 'No corporate actions recorded yet'
                 : p.view === 'upcoming'
                   ? `No upcoming ${p.type ? `${actionTypeLabel(p.type).toLowerCase()} events` : 'corporate actions'}`
                   : `No ${p.type ? `${actionTypeLabel(p.type).toLowerCase()} events` : 'corporate actions'} in the past ${RECENT_DAYS} days`}
@@ -186,19 +185,15 @@ async function Body({
         )}
       </Card>
       <p className="text-[13px] text-muted">
-        Source: Backed&apos;s public xStocks API (<span className="font-mono">api.xstocks.fi</span>
-        ), corporate actions of every xStocks token. Only xStocks is listed: the feeds we read for
+        Corporate actions of every xStocks token. Only xStocks is listed: the feeds we read for
         Robinhood, Coinbase, Ondo and Backpack Securities carry no corporate actions (Backpack
         Securities’ terms reinvest dividends into more of the underlying asset). Times are UTC.
         Events Backed cancelled carry no date and are left out; a corrected event shows its latest
-        version. Upcoming means effective after now; the past view covers the last {
-          RECENT_DAYS
-        }{' '}
+        version. Upcoming means effective after now; the past view covers the last {RECENT_DAYS}{' '}
         days. The multiplier is the number of underlying shares one token stands for: a cash
         dividend is reinvested net of withholding by raising it, so balances grow with no transfer.
         A dash means Backed&apos;s feed gives no multiplier for that event yet. Each token&apos;s
         page has its full history.
-        {d.fetchedAt ? ` As of ${date(d.fetchedAt)}, ${d.fetchedAt.slice(11, 16)} UTC.` : ''}
       </p>
     </>
   );

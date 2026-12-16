@@ -3,7 +3,7 @@ import { tokenLogo } from '@/lib/token-logo';
 import type { AaveReserveRow } from '@/lib/aave';
 import type { CometRow } from '@/lib/compound';
 import type { CurvanceRow } from '@/lib/curvance';
-import { chainLabel, pct, usd } from '@/lib/format';
+import { pct, usd } from '@/lib/format';
 import type { EulerMarketRow } from '@/lib/markets';
 import type { MorphoMarket } from '@/lib/morpho';
 import { bestEModeLtv, eModeLtvText, flagsOf, fmtMoney, reserveNotes } from './format';
@@ -70,8 +70,6 @@ export interface UnifiedMarket {
   symbols: string[];
   /** The asset lenders supply and borrowers take. */
   loanSymbol: string;
-  /** Source and as-of for tooltips. */
-  source: string;
 }
 
 /**
@@ -97,13 +95,7 @@ export function marketTotals(
   return { supplied, borrowed, unpricedSupply, unpricedBorrow, chainIds };
 }
 
-const stamp = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
-
-export function fromMorpho(
-  m: MorphoMarket,
-  snapshotAt: string,
-  apiAt: string | null = null,
-): UnifiedMarket {
+export function fromMorpho(m: MorphoMarket): UnifiedMarket {
   const avail = Math.max(0, m.supplyAssets - m.borrowAssets);
   const prods = [
     m.collateral.product ? m.collateral.product.name : 'Collateral not tracked',
@@ -149,9 +141,6 @@ export function fromMorpho(
     empty: m.supplyAssets === 0,
     symbols: [m.collateral.symbol, m.loan.symbol],
     loanSymbol: m.loan.symbol,
-    source: apiAt
-      ? `Source: Morpho Blue contracts, read on-chain. As of ${stamp(snapshotAt)}. USD prices from Morpho market data as of ${stamp(apiAt)}.`
-      : `Source: Morpho API, current market state. As of ${stamp(snapshotAt)}.`,
   };
 }
 
@@ -176,12 +165,8 @@ function reserveSub(r: AaveReserveRow, flags: string[]): string {
   return pool && r.platform !== 'spark' ? `${pool} · ${state}` : state;
 }
 
-/** Where an Aave style reserve was read, for the source line. */
-const reserveVenue = (r: AaveReserveRow) =>
-  r.platform === 'tydro' ? r.marketName : `the ${r.marketName} pool on ${chainLabel(r.chainId)}`;
-
 /** A reserve of any Aave v3 style pool: Tydro, the Aave v3 pools, SparkLend. */
-export function fromAaveReserve(r: AaveReserveRow, blockAt: string): UnifiedMarket {
+export function fromAaveReserve(r: AaveReserveRow): UnifiedMarket {
   const em = bestEModeLtv(r);
   const notes = reserveNotes(r);
   const flags = flagsOf(r)
@@ -237,7 +222,6 @@ export function fromAaveReserve(r: AaveReserveRow, blockAt: string): UnifiedMark
     empty: false,
     symbols: [r.symbol],
     loanSymbol: r.symbol,
-    source: `Source: read on-chain from ${reserveVenue(r)}. As of ${stamp(blockAt)}.`,
   };
 }
 
@@ -257,7 +241,6 @@ export function cometStatus(m: CometRow): UnifiedMarket['status'] {
  * the second line; it earns nothing and is not counted in supplied.
  */
 export function fromComet(m: CometRow): UnifiedMarket {
-  const blockAt = new Date(m.blockTimestamp * 1000).toISOString();
   const cols = m.openCollateral.map((c) => c.symbol);
   const best = m.openCollateral.reduce(
     (a, c) => (c.borrowCollateralFactor > a ? c.borrowCollateralFactor : a),
@@ -298,11 +281,10 @@ export function fromComet(m: CometRow): UnifiedMarket {
     empty: m.totalSupplied === 0,
     symbols: [sym, ...cols],
     loanSymbol: sym,
-    source: `Source: read on-chain from the Comet contract. As of ${stamp(blockAt)}.`,
   };
 }
 
-export function fromEuler(r: EulerMarketRow, snapshotAt: string): UnifiedMarket {
+export function fromEuler(r: EulerMarketRow): UnifiedMarket {
   const cols = r.collateralSymbols;
   return {
     key: `euler-${r.slug}`,
@@ -337,7 +319,6 @@ export function fromEuler(r: EulerMarketRow, snapshotAt: string): UnifiedMarket 
     empty: false,
     symbols: [r.assetSymbol, ...cols],
     loanSymbol: r.assetSymbol,
-    source: `Source: Euler data, the vault's rate model. As of ${stamp(snapshotAt)}.`,
   };
 }
 
@@ -368,7 +349,7 @@ export function curvanceStateNote(r: CurvanceRow): string | null {
  * Rates are the rate model's rate now, without incentives, and are not shown for a paused or
  * matured market.
  */
-export function fromCurvance(r: CurvanceRow, blockAt: string): UnifiedMarket {
+export function fromCurvance(r: CurvanceRow): UnifiedMarket {
   const t = r.token;
   const sym = t.asset.symbol;
   const status = curvanceStatus(r);
@@ -412,6 +393,5 @@ export function fromCurvance(r: CurvanceRow, blockAt: string): UnifiedMarket {
     empty: t.totalAssets === 0,
     symbols: [sym, r.collateral.asset.symbol],
     loanSymbol: sym,
-    source: `Source: read on-chain from Curvance's market manager and cToken contracts on Monad. As of ${stamp(blockAt)}.`,
   };
 }

@@ -3,29 +3,22 @@ import type { VaultSummary } from '@/lib/data';
 import { date, num, pct } from '@/lib/format';
 import { onHeadline, type Position } from '@/lib/vault-position';
 import { pp } from '@/lib/yield-sources';
-import type { FigureSource } from './figure-source';
-import { AsOf } from './source-line';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * The product page's headline APY: the number, what window it is, then one row of facts (shorter
- * windows, the T-bill and median peer gaps), a note only when the windows disagree, and the source.
+ * windows, the T-bill and median peer gaps), and a note only when the windows disagree.
  */
 export function YieldHeadline({
   v,
   pos,
   tbillApy,
-  source,
-  now,
   reported = null,
 }: {
   v: VaultSummary;
   pos: Position;
   tbillApy: number | null;
-  source: FigureSource;
-  /** Time of the read the page renders (universe), for the stale badge. */
-  now: number;
   /** The provider's own net APY where it differs from the house headline, stated once. */
   reported?: { provider: string; apy: number } | null;
 }) {
@@ -114,8 +107,8 @@ export function YieldHeadline({
           Incentives are paid in reward tokens and can stop.
         </p>
       ) : null}
-      <p className="mt-3 text-[12px] text-faint">
-        Source: {source.label}, <AsOf source={source} now={now} />.{' '}
+      <p className="mt-3 flex items-center gap-1 text-[12px] text-faint">
+        How we compute it
         <ApyInfo
           v={v}
           align="start"

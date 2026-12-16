@@ -3,7 +3,6 @@
 import { Copy, ExternalLink, Minus, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { asOfLabel } from '@/lib/as-of';
 import { date, pct, usd } from '@/lib/format';
 import * as edit from '@/lib/strategy/edit';
 import type { BoxState } from '@/lib/strategy/engine';
@@ -409,7 +408,6 @@ function RateField({
 function Facts({ p, box, st }: { p: Plan; box: Box; st: BoxState | undefined }) {
   if (!st) return null;
   const loan = p.r.loans.find((l) => l.boxId === box.id);
-  const at = st.place ?? st.pair ?? st.loop;
   const { place, pair, token } = st;
   return (
     <dl className="divide-y divide-rule border-y border-rule">
@@ -451,15 +449,8 @@ function Facts({ p, box, st }: { p: Plan; box: Box; st: BoxState | undefined }) 
           <Fact label="Exit">{st.loop.exit?.label ?? 'Not stated'}</Fact>
         </>
       ) : null}
-      {at ? (
-        <Fact label="Source">
-          {at.source}, as of {asOfLabel(at.asOf) || 'date not stated'}
-        </Fact>
-      ) : null}
       {token?.usd != null ? (
-        <Fact label={`Price of ${token.symbol}`}>
-          {price(token.usd)} ({token.priceSource}, {asOfLabel(token.priceAt) || 'date not stated'})
-        </Fact>
+        <Fact label={`Price of ${token.symbol}`}>{price(token.usd)}</Fact>
       ) : null}
     </dl>
   );

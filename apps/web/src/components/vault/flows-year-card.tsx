@@ -1,5 +1,5 @@
 import { Card, CardHeader } from '@/components/ui';
-import { date, num } from '@/lib/format';
+import { num } from '@/lib/format';
 import type { FlowsYear } from '@/lib/vault';
 
 /** Compact amount in the product's own unit: 1.2M, 340K, 12.5. */
@@ -84,8 +84,8 @@ export function FlowsYearCard({ flows, bare = false }: { flows: FlowsYear; bare?
         </table>
       </div>
       <p className="mt-3 text-[12px] text-muted">
-        Source: our indexer, daily share-token mints and burns (Transfer events from and to the zero
-        address). {flows.basis}. Last day with data {date(flows.asOf)}.
+        Daily share-token mints and burns (Transfer events from and to the zero address).{' '}
+        {flows.basis}.
       </p>
     </>
   );

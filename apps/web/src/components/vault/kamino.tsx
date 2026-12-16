@@ -8,7 +8,7 @@ import type { KaminoFacts, VaultSummary } from '@/lib/data';
 import { date, EXPLORER, num, pct, shortAddress, usd } from '@/lib/format';
 
 /**
- * Kamino (Solana) sections of the vault page. Facts, source and as-of; no verdicts. Addresses are
+ * Kamino (Solana) sections of the vault page. Facts, no verdicts. Addresses are
  * base58 and linked to Solscan (EXPLORER[501]); there are no EVM contract facts for these vaults.
  */
 
@@ -194,10 +194,7 @@ async function NysaLiquidity() {
     <section className="mt-6">
       <h3 className="text-[14px] font-medium">RWA Prime liquidity in USDC</h3>
       <p className="mt-1 text-[13px] text-muted">
-        {link(NYSA_MARKET, 'Nysa')}{' '}
-        {snapshot
-          ? `as of ${new Date(snapshot.asOf).toISOString().slice(0, 16).replace('T', ' ')} UTC`
-          : 'has no fresh snapshot available.'}
+        {link(NYSA_MARKET, 'Nysa')} {snapshot ? null : 'has no snapshot available.'}
       </p>
       {snapshot && (
         <dl className="grid grid-cols-2">
@@ -284,11 +281,7 @@ export function KaminoAllocationsCard({ k }: { k: KaminoFacts }) {
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
         title="Where the vault lends"
-        subtitle={
-          k.allocationsAt
-            ? `Share of the vault’s assets per reserve, Kamino’s daily point of ${date(k.allocationsAt)}`
-            : 'Share of the vault’s assets per reserve'
-        }
+        subtitle="Share of the vault’s assets per reserve"
       />
       {k.allocations.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">
@@ -333,11 +326,9 @@ export function KaminoAllocationsCard({ k }: { k: KaminoFacts }) {
         </table>
       )}
       <p className="mt-4 text-[13px] text-muted">
-        Reserve rates and utilization are from Kamino’s reserve metrics at the snapshot; a share
-        under 0.01% is left out.
-        {k.marketsOk
-          ? ''
-          : ' The market list did not load at this snapshot, so some reserves are unnamed.'}
+        Reserve rates and utilization are from Kamino’s reserve metrics; a share under 0.01% is left
+        out.
+        {k.marketsOk ? '' : ' The market list did not load, so some reserves are unnamed.'}
       </p>
     </Card>
   );

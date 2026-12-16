@@ -45,15 +45,8 @@ const ACCESSORS: Record<Col, (r: AaveReserveRow) => SortValue> = {
   ltv: (r) => r.ltv,
 };
 
-export function ReserveTable({
-  reserves,
-  snapshotAt,
-}: {
-  reserves: AaveReserveRow[];
-  snapshotAt: string;
-}) {
+export function ReserveTable({ reserves }: { reserves: AaveReserveRow[] }) {
   const sort = useSort(reserves, ACCESSORS, { key: 'supplied' as Col });
-  const asOf = `${snapshotAt.slice(0, 16).replace('T', ' ')} UTC`;
   const th = 'px-2 py-3 text-right font-medium whitespace-nowrap @min-[640px]:px-3';
   return (
     // No sideways scroll: columns drop by the card's width and fold into the reserve's muted line.
@@ -117,7 +110,6 @@ export function ReserveTable({
           {sort.rows.map((r) => {
             const flags = flagsOf(r).filter((f) => !f.startsWith('LTV 0% ('));
             const em = bestEModeLtv(r);
-            const src = `Source: on-chain, Tydro PoolDataProvider. As of ${asOf}.`;
             return (
               <tr key={r.id} className="group border-b border-rule last:border-0 hover:bg-wash">
                 <td className="py-3.5 pr-3 pl-4 sm:pl-5 lg:pl-7">
@@ -156,7 +148,7 @@ export function ReserveTable({
                 </td>
                 <td
                   className="px-2 text-right font-mono whitespace-nowrap tabular-nums @min-[640px]:px-3"
-                  title={`Supply APY, excluding incentives. ${src}`}
+                  title={`Supply APY, excluding incentives`}
                 >
                   {r.small ? <span className="text-faint">—</span> : fmtApy(r.supplyApy)}
                   {r.incentivesApr ? (
@@ -178,7 +170,7 @@ export function ReserveTable({
                 </td>
                 <td
                   className="px-2 text-right font-mono whitespace-nowrap tabular-nums @min-[640px]:px-3"
-                  title={`Variable borrow APY, excluding incentives. ${src}`}
+                  title={`Variable borrow APY, excluding incentives`}
                 >
                   {r.small ? <span className="text-faint">—</span> : fmtApy(r.borrowApy)}
                   {r.borrowPoints.length ? (
@@ -192,19 +184,19 @@ export function ReserveTable({
                 </td>
                 <td
                   className="hidden px-3 @min-[700px]:table-cell"
-                  title={`Total borrowed ÷ total supplied. ${src}`}
+                  title={`Total borrowed ÷ total supplied`}
                 >
                   <ReserveUtilization r={r} />
                 </td>
                 <td
                   className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[900px]:table-cell"
-                  title={`${r.totalSupplied.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${r.symbol}. ${src}`}
+                  title={`${r.totalSupplied.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${r.symbol}`}
                 >
                   {usd(r.totalSuppliedUsd)}
                 </td>
                 <td
                   className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[1020px]:table-cell"
-                  title={`${r.totalBorrowed.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${r.symbol}. ${src}`}
+                  title={`${r.totalBorrowed.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${r.symbol}`}
                 >
                   {usd(r.totalBorrowedUsd)}
                 </td>

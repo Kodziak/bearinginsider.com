@@ -24,9 +24,7 @@ export function AtomaHistory({ data }: { data: AtomaView | null }) {
   if (!v.complete) {
     return (
       <FactsCard title={title}>
-        <p className="text-[14px] text-muted">
-          Hidden while the indexer is still reading this vault&apos;s history.
-        </p>
+        <p className="text-[14px] text-muted">History for this vault is not available yet.</p>
       </FactsCard>
     );
   }

@@ -57,20 +57,12 @@ export function FeaturedCard({
   tbill,
   holders,
   exit,
-  source,
-  asOf,
-  stale = false,
 }: {
   v: VaultSummary;
   logo: string | null;
   tbill: number;
   holders: number | null;
   exit: string | null;
-  source: string;
-  /** "Dec 11, 2026": the oldest reading behind the card's figures. */
-  asOf: string;
-  /** asOf is older than the site's stale age: shown in the stale tone. */
-  stale?: boolean;
 }) {
   // The deck only holds products with a house APY (featuredDeck), the one comparable method.
   const apy = houseApyOf(v)!;
@@ -109,10 +101,6 @@ export function FeaturedCard({
         <Row k="TVL" v={<RollNumber value={usd(v.tvlUsd)} delay={250} />} />
         <Row k="Holders" v={holders === null ? '—' : String(holders)} />
         <Row k="Exit" v={exit ?? '—'} />
-        <Row
-          k="Source"
-          v={<span className={stale ? 'text-stale' : undefined}>{`${source} · ${asOf}`}</span>}
-        />
       </dl>
     </Link>
   );
@@ -170,7 +158,6 @@ export function FeaturedCardSkeleton() {
         <PhRow k="TVL" v="$000.0M" />
         <PhRow k="Holders" v="000" />
         <PhRow k="Exit" v="Instant" />
-        <PhRow k="Source" v="On-chain · Dec 00, 0000" />
       </dl>
     </div>
   );

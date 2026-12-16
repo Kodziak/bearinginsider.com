@@ -33,7 +33,7 @@ export const PAGE_HEADS = {
   },
   compare: {
     title: 'Compare vaults',
-    subtitle: 'Facts side by side, each with its source and as-of time',
+    subtitle: 'Facts side by side',
   },
   strategies: {
     title: 'Strategies',

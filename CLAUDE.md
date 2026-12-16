@@ -9,11 +9,11 @@
   - Touch targets are at least 44px on mobile. Inputs are 16px below `md` (no iOS zoom). Anything that opens on hover also opens on tap.
   - Before calling a screen done, check it at 390, 820, 1180 and 1440. Run `bun apps/web/scripts/responsive-check.mjs <paths…>` to check for overflow and `bun apps/web/scripts/shot.mjs <width> <path> <out.png>` for screenshots. Both use the dev server on :3301. Headless Chrome's `--window-size` can't go below 500px, so don't use it for phone checks.
 - Sentence case. No uppercase or letter-spaced labels.
-- Facts, source and as-of only: no ratings, scores or verdicts.
+- Facts only: no ratings, scores or verdicts.
 
 ## Content rules
 
-- Every figure block shows its source and as-of next to it. A stale source says so where the number is, not only in the sidebar status widget.
+- No source, as-of, block or freshness lines next to figures, and no stale warnings in the page: read time and source state live only in the data-status widget in the bottom corner. Where each figure comes from is on the methodology page and in a detail page's "Verify the data" section. The site audit fails on status text in a page (`status-text`).
 - No detail page is a dead end: vaults, markets, equities, stocks and providers link to related vaults, markets, providers or addresses. Contract addresses link to `/address/<addr>`.
 - One value per metric per page: the headline, the sentence and the stat derive from the same number.
 - No placeholders ("Soon", "Not read yet" beyond the budget in the audit config). Empty states say which window was recorded.
@@ -35,3 +35,13 @@ A provider is done when every place that describes providers knows it, in the sa
 ## Visibility switches
 
 - `API_PUBLIC` (on) and `METHODOLOGY_PUBLIC` (on) in `apps/web/src/lib/site.ts`. While a switch is off, its pages and endpoints answer 404 and nothing links to them.
+
+## Working with agents
+
+Spend as few tokens as the work allows. Before starting, size the work and pick who does it:
+
+- A few tool calls, or one file you already know: do it yourself, no agent.
+- Mechanical edits across many files (removing text, renaming, moving a prop, updating copy to a rule): Haiku or Sonnet agents, split by directory so they don't touch the same file. Give each the exact rule, the files, and what to keep.
+- Feature work in known patterns (a provider, a page, a pipeline): Sonnet agents, one per independent part.
+- Design decisions, tricky bugs, money or data correctness, reviewing agent output: Opus, yourself or one agent.
+- Run agents in parallel only when their parts are independent. Don't spawn an agent to check something you can read in one call, and don't redo work an agent already did. Read their diff, not their full report, and run the checks (`bun run verify`, the site audit) once at the end.

@@ -428,8 +428,8 @@ export function AreaChart({
       ) : null}
       {staleDays > 7 ? (
         <p className="mt-3 text-[13px] text-muted">
-          Last update {fmtDay(lastObserved, true)}, {staleDays} days ago. The dashed line carries
-          that value forward; nothing has been reported since.
+          Last update {fmtDay(lastObserved, true)}. The dashed line carries that value forward;
+          nothing has been reported since.
         </p>
       ) : null}
     </div>

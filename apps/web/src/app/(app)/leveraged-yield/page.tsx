@@ -4,7 +4,6 @@ import { LeverageTable } from '@/components/leverage/leverage-table';
 import { PageHeader } from '@/components/page-header';
 import { LeveragedSkeleton, LeverageTableSkeleton } from '@/components/skeletons/leveraged';
 import { Card } from '@/components/ui';
-import { ageText, isOld, utcStamp } from '@/components/markets/format';
 import { usd } from '@/lib/format';
 import { getLeverageData, MARKET_FLOOR_USD, type LeverageProtocol } from '@/lib/leverage';
 import { PAGE_HEADS } from '@/lib/page-heads';
@@ -61,20 +60,6 @@ async function Content() {
   )
     .map(([label, id]) => ({ label, id, count: count(id) }))
     .filter((v) => v.count > 0);
-  const sources = [
-    d.morphoAsOf ? { name: 'Morpho markets', at: d.morphoAsOf } : null,
-    d.tydroAsOf && count('tydro') > 0 ? { name: 'Tydro', at: d.tydroAsOf } : null,
-    d.eulerAsOf ? { name: 'Euler', at: d.eulerAsOf } : null,
-    // Ethereum pools and Compound chains, each as of its own block, where a row is listed.
-    ...d.onchainSources
-      .filter((x) => d.rows.some((r) => r.asOf === x.asOf))
-      .map((x) => ({ name: x.name, at: x.asOf })),
-  ].filter((x) => x !== null);
-  const stale = sources.filter((x) => isOld(x.at, d.now));
-  // Only the "7-day average" borrow basis uses it, so it gets its own line, not the net APY warning.
-  const oldAvg = d.morphoHistoryAt && isOld(d.morphoHistoryAt, d.now) ? d.morphoHistoryAt : null;
-  // USD amounts only (available to borrow, max investment); net APY does not use prices.
-  const oldPrices = d.morphoPricesAt && isOld(d.morphoPricesAt, d.now) ? d.morphoPricesAt : null;
   const hiddenTotal = h.floor + h.borrowUnknown + h.unit + h.loanTracked + h.disabled;
 
   return (
@@ -84,40 +69,8 @@ async function Content() {
           <LeverageTable
             rows={d.rows}
             venues={venues.map((v) => `${v.label} ${v.count}`).join(', ')}
-            notice={
-              stale.length || oldAvg || oldPrices ? (
-                <span className="text-stale">
-                  {stale.length
-                    ? `${stale.map((x) => `${x.name} as of ${utcStamp(x.at)}`).join('; ')}, not refreshed since. Net APY is as old as its oldest input.`
-                    : null}
-                  {stale.length && oldAvg ? ' ' : null}
-                  {oldAvg
-                    ? `Morpho 7-day borrow averages are as of ${utcStamp(oldAvg)}, not refreshed since.`
-                    : null}
-                  {(stale.length || oldAvg) && oldPrices ? ' ' : null}
-                  {oldPrices
-                    ? `Some Morpho USD amounts use token prices as of ${utcStamp(oldPrices)}; each row’s available-to-borrow tooltip gives its own price date.`
-                    : null}
-                </span>
-              ) : !d.morphoAsOf ? (
-                'No Morpho snapshot yet.'
-              ) : null
-            }
           />
         </Suspense>
-        <p className="border-t border-rule px-4 py-3.5 text-[13px] leading-relaxed text-muted sm:px-5 lg:px-7">
-          Source: market data from each platform, collateral yield from our product data. As of{' '}
-          {sources.map((x, i) => (
-            <span key={x.name}>
-              {i > 0 ? ' · ' : ''}
-              {x.name} {utcStamp(x.at)} ({ageText(x.at, d.now)})
-            </span>
-          ))}
-          {d.morphoPricesAt
-            ? ` · Morpho USD prices, oldest in use, ${utcStamp(d.morphoPricesAt)}`
-            : null}
-          .
-        </p>
         {d.tydroAsOf && !d.rows.some((r) => r.protocol === 'tydro') ? (
           <p className="border-t border-rule px-4 py-3.5 text-[13px] text-muted sm:px-5 lg:px-7">
             No Tydro market is listed: none of its reserves that can be borrowed against has a
@@ -179,12 +132,12 @@ async function Content() {
             is not added.
           </li>
           <li>
-            Borrow APY: collateral APY is trailing, while the spot borrow rate is the rate at the
-            market&apos;s snapshot, and many of these markets sit at 87 to 100% utilization where
-            the rate moves fast. Where we store history we show the average beside spot (Morpho: 7
-            days of hourly samples; Tydro: up to 30 days of on-chain reserve samples, time-weighted)
-            and net APY uses the higher of the two; switch to spot only in the Borrow rate menu.
-            Euler and any market without samples show spot only
+            Borrow APY: collateral APY is trailing, while the spot borrow rate is the current rate
+            of the market, and many of these markets sit at 87 to 100% utilization where the rate
+            moves fast. Where we store history we show the average beside spot (Morpho: 7 days of
+            hourly samples; Tydro: up to 30 days of on-chain reserve samples, time-weighted) and net
+            APY uses the higher of the two; switch to spot only in the Borrow rate menu. Euler and
+            any market without samples show spot only
             {d.onchainSources.length
               ? ', as do the Aave v3 pools on Ethereum, SparkLend, Compound and Curvance, whose history we do not store yet. Their rates are read on-chain like Tydro’s; Compound’s per-second rate is compounded to an APY (Compound’s app shows APR); Curvance’s is the rate model’s rate now, compounded every 10 minutes'
               : ''}
@@ -207,9 +160,9 @@ async function Content() {
             is not positive at the page leverage, are listed below the rest with the reason. Rows
             whose collateral has no APY for the chosen basis have no net APY and sit in their own
             group. Markets with under $1,000 available to borrow sit in a collapsed group at the
-            end, not ranked: nobody can enter the loop there at the snapshot. Order inside each
-            group follows the column you sort by and the page leverage, so a row does not move when
-            you step its own leverage.
+            end, not ranked: nobody can enter the loop there. Order inside each group follows the
+            column you sort by and the page leverage, so a row does not move when you step its own
+            leverage.
           </li>
           <li>
             Your amount: type the money you would put in, and each row shows the borrow it needs at
@@ -232,7 +185,7 @@ async function Content() {
             shows a &ldquo;live spread&rdquo; of that APY minus the borrow APY, so its figures
             differ from ours by method, not by market data. The same pairs on the Plume chain
             (98866) are not listed: Plume&apos;s page marks them position-only and winding down, and
-            Morpho&apos;s API does not serve that chain (app.plume.org/loop, read Dec 15, 2026).
+            Morpho&apos;s API does not serve that chain (app.plume.org/loop).
           </li>
         </ul>
       </section>

@@ -87,7 +87,7 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
   const apy = (m: UnifiedMarket, v: number | null, what: string, note: string | null) => (
     <td
       className={`${TD} pr-3! @min-[600px]:pr-2!`}
-      title={m.small ? SMALL_NOTE : `${what}, excluding incentives. ${m.source}`}
+      title={m.small ? SMALL_NOTE : `${what}, excluding incentives.`}
     >
       {m.small || v === null ? dash : fmtApy(v)}
       {!m.small && note ? (
@@ -270,13 +270,13 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
                   {chainLabel(m.chainId)}
                 </span>
               </td>
-              <td className={TD} title={`${m.suppliedTitle}. ${m.source}`}>
+              <td className={TD} title={`${m.suppliedTitle}.`}>
                 {m.suppliedText === '—' ? dash : m.suppliedText}
               </td>
               {apy(m, m.supplyApy, 'Supply APY', m.supplyNote)}
               <td
                 className={`hidden ${TD} ${SHOW.borrow}`}
-                title={m.small ? SMALL_NOTE : `Borrow APY, excluding incentives. ${m.source}`}
+                title={m.small ? SMALL_NOTE : `Borrow APY, excluding incentives.`}
               >
                 {m.small || m.borrowApy === null ? dash : fmtApy(m.borrowApy)}
                 {!m.small && m.borrowNote ? (
@@ -285,14 +285,11 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
               </td>
               <td
                 className={`hidden pr-4 pl-2 ${SHOW.util} @min-[740px]:pr-2`}
-                title={`Total borrowed ÷ total supplied. ${m.source}`}
+                title={`Total borrowed ÷ total supplied.`}
               >
                 <UtilBar m={m} />
               </td>
-              <td
-                className={`hidden ${TD} ${SHOW.liquidity}`}
-                title={`Supplied minus borrowed. ${m.source}`}
-              >
+              <td className={`hidden ${TD} ${SHOW.liquidity}`} title={`Supplied minus borrowed.`}>
                 {m.liquidityText === '—' ? dash : m.liquidityText}
               </td>
               <td className={`hidden pr-4 pl-2 text-right whitespace-nowrap ${SHOW.risk}`}>

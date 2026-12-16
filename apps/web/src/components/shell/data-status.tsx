@@ -4,6 +4,7 @@ import { getCurvance } from '@/lib/curvance';
 import { getUniverse } from '@/lib/data';
 import { getPendleSnapshot } from '@/lib/fixed-rates.server';
 import { chainLabel, utcStamp } from '@/lib/format';
+import { getStatusTimes } from '@/lib/status-times';
 import { DataStatusPanel, type SourceRow } from './data-status-panel';
 
 const MIN = 60_000;
@@ -47,12 +48,13 @@ const partly = (rows: SourceRow[], failed: number, what: string): SourceRow[] =>
 
 /** Per-source freshness and a status headline, in the sidebar and the menu sheet. */
 export async function DataStatus() {
-  const [u, tbill, compound, curvance, pendle] = await Promise.all([
+  const [u, tbill, compound, curvance, pendle, times] = await Promise.all([
     getUniverse(),
     getTbill().catch(() => null),
     getCompound(),
     getCurvance(),
     getPendleSnapshot().catch(() => null),
+    getStatusTimes(),
   ]);
   const chains = [
     ...new Set([
@@ -95,6 +97,8 @@ export async function DataStatus() {
     ...timed('Accountable API', u.accountableFetchedAt, API_STALE_MS, 'note'),
     // The time of the Morpho snapshot. If the payload says it was read on-chain, only the time is shown.
     ...timed('Morpho', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
+    // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
+    ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
     ...timed('Lagoon API', u.lagoon?.fetchedAt, API_STALE_MS),
     ...timed('Euler API', u.euler?.fetchedAt, API_STALE_MS),
     ...timed('Kamino API', u.kamino?.fetchedAt, API_STALE_MS),
@@ -114,6 +118,7 @@ export async function DataStatus() {
     ),
     ...timed('Curvance, on-chain', curvance?.snapshotAt, API_STALE_MS),
     ...timed('Pendle, on-chain', pendle?.fetchedAt, API_STALE_MS),
+    ...timed('Tokenized equities', times.equities, API_STALE_MS),
     ...(u.rewardsFetchedAt
       ? timed('Merkl rewards', u.rewardsFetchedAt, Number.POSITIVE_INFINITY).map((r) => ({
           ...r,

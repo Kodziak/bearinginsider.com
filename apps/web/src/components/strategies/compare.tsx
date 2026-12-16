@@ -2,10 +2,9 @@
 
 import { useState } from 'react';
 import { Card, CardHeader } from '@/components/ui';
-import { asOfLabel, oldest } from '@/lib/as-of';
 import type { Result } from '@/lib/strategy/engine';
 import type { Strategy } from '@/lib/strategy/model';
-import { PLANS_COMPARED, COMPARE_ROWS, readAt, runOf } from './figures';
+import { PLANS_COMPARED, COMPARE_ROWS, runOf } from './figures';
 import type { Plan } from './use-plan';
 
 const CELL = 'px-2 py-3 text-right sm:px-3';
@@ -24,7 +23,6 @@ export interface Entry {
  */
 export function CompareTable({ entries }: { entries: Entry[] }) {
   const many = entries.length > 2;
-  const asOf = oldest(...entries.map((e) => readAt(e.r)));
   return (
     <div className="@container">
       <table
@@ -82,8 +80,6 @@ export function CompareTable({ entries }: { entries: Entry[] }) {
       <p className="px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
         At today’s rates, in dollars, rewards not included. Nearest liquidation is the fall of one
         loan’s collateral against what is owed.
-        {asOf ? ` As of ${asOfLabel(asOf)}, the oldest read behind these figures.` : ''} Sources are
-        under Every step of each plan.
       </p>
     </div>
   );

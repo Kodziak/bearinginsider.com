@@ -1,7 +1,6 @@
 'use client';
 
 import { HoverTip } from '@/components/hover-tip';
-import { asOfLabel } from '@/lib/as-of';
 import { RISK_LABEL, type RiskFact, type RiskFacts, type RiskKey } from '@/lib/risk-facts';
 
 /**
@@ -60,19 +59,7 @@ export const RISK_COLS: {
   },
 ];
 
-function Detail({ f }: { f: RiskFact }) {
-  return (
-    <>
-      {f.detail}
-      <span className="mt-1 block opacity-70">
-        Source: {f.source}
-        {f.asOf ? `, as of ${asOfLabel(f.asOf)}` : ''}.
-      </span>
-    </>
-  );
-}
-
-/** One fact in a table cell: the short text, with the detail, source and as-of on hover or tap. */
+/** One fact in a table cell: the short text, with the detail on hover or tap. */
 export function RiskCell({
   k,
   f,
@@ -92,7 +79,7 @@ export function RiskCell({
         f.known ? 'text-ink' : 'text-faint'
       } ${k === 'holders' && f.known ? 'font-mono whitespace-nowrap tabular-nums' : ''}`}
       trigger={f.text}
-      content={<Detail f={f} />}
+      content={f.detail}
     />
   );
 }

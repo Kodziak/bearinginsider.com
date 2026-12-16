@@ -8,7 +8,7 @@ import type { Equity, EquityChain } from '@/lib/equities';
 import { tokens } from '@/lib/equities-list';
 import { equityChainColor } from '@/lib/equities-palette';
 import { issuerName, type IssuerHistoryPoint } from '@/lib/equity-issuers';
-import { date, initials, shortAddress, usd } from '@/lib/format';
+import { initials, shortAddress, usd } from '@/lib/format';
 import { equityLogo } from '@/lib/equity-logo';
 import { addressHref } from '@/lib/address-href';
 import { stockHref, type EquityGroup } from '@/lib/equity-groups';
@@ -34,10 +34,6 @@ import {
 } from '@bearing/core';
 
 const networkLabel = (n: string) => xstockNetwork(n)?.label ?? n;
-
-/** "Dec 8, 2026, 14:05 UTC" */
-export const stamp = (iso: string | null | undefined) =>
-  iso ? `${date(iso)}, ${new Date(iso).toISOString().slice(11, 16)} UTC` : null;
 
 const mult = (v: number | null | undefined) =>
   v === null || v === undefined ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: 8 });
@@ -329,7 +325,7 @@ export function IssuerAsset({
                 value={price(e.quote)}
                 hint={
                   e.priceKind
-                    ? `${PRICE_HINT[e.priceKind]}${e.quotesAt ? `, ${stamp(e.quotesAt)}` : ''}`
+                    ? PRICE_HINT[e.priceKind]
                     : backpack
                       ? 'No price from a source we may use'
                       : 'The issuer gives no price'
@@ -338,11 +334,7 @@ export function IssuerAsset({
               <Tile
                 label="Token supply"
                 value={tokens(e.circulating)}
-                hint={
-                  read[0]
-                    ? `Our read, ${read[0].label} ${backpack ? 'slot' : 'block'} ${read[0].block?.toLocaleString('en-US') ?? '—'}${backpack && read[0].blockTime ? `, ${stamp(read[0].blockTime)}` : ''}`
-                    : 'Not read yet'
-                }
+                hint={read[0] ? 'Tokens in circulation' : 'Not read yet'}
               />
               <Tile
                 label="TVL"
@@ -360,11 +352,7 @@ export function IssuerAsset({
               <Tile
                 label="Largest single chain"
                 value={largest ? tokens(largest.totalSupply) : '—'}
-                hint={
-                  largest
-                    ? `${largest.label}, our read at block ${largest.block?.toLocaleString('en-US') ?? '—'}`
-                    : 'Not read yet'
-                }
+                hint={largest ? largest.label : 'Not read yet'}
               />
               <Tile label="Price" value="—" hint="Ondo publishes no keyless price" />
             </>
@@ -523,12 +511,6 @@ function IssuerChainTable({ chains }: { chains: EquityChain[] }) {
             >
               Multiplier
             </th>
-            <th
-              scope="col"
-              className="hidden py-3 pr-4 pl-3 font-medium sm:pr-5 lg:pr-7 @min-[900px]:table-cell"
-            >
-              Block (Solana: slot) and as-of
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -542,12 +524,6 @@ function IssuerChainTable({ chains }: { chains: EquityChain[] }) {
                   <span className="font-medium text-ink">{c.label}</span>
                 </span>
                 <AddressCell chainId={c.chainId} address={c.address} explorerUrl={c.explorerUrl} />
-                {c.status === 'read' ? (
-                  <span className="mt-0.5 block text-[12px] text-muted @min-[900px]:hidden">
-                    Block {c.block?.toLocaleString('en-US') ?? '—'}
-                    {c.blockTime ? `, ${stamp(c.blockTime)}` : ''}
-                  </span>
-                ) : null}
               </td>
               <td className="px-3 text-right font-mono tabular-nums">
                 {c.status === 'read' ? (
@@ -561,16 +537,6 @@ function IssuerChainTable({ chains }: { chains: EquityChain[] }) {
               </td>
               <td className="hidden px-3 text-right font-mono tabular-nums @min-[640px]:table-cell">
                 {mult(c.multiplier)}
-              </td>
-              <td className="hidden py-3 pr-4 pl-3 text-[13px] text-muted sm:pr-5 lg:pr-7 @min-[900px]:table-cell">
-                {c.status === 'read' ? (
-                  <>
-                    <span className="font-mono">{c.block?.toLocaleString('en-US') ?? '—'}</span>
-                    {c.blockTime ? <span className="block">{stamp(c.blockTime)}</span> : null}
-                  </>
-                ) : (
-                  '—'
-                )}
               </td>
             </tr>
           ))}

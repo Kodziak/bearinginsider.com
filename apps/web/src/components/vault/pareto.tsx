@@ -19,8 +19,8 @@ import type { ParetoFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 
 /**
- * Pareto sections of the vault page. Facts, source and as-of; no verdicts. Every value is read
- * from the vault contracts at the block named in the card; the APY is ours, from the change of the
+ * Pareto sections of the vault page. Facts, no verdicts. Every value is read
+ * from the vault contracts; the APY is ours, from the change of the
  * share price. The stated rate is the one set for the epoch and is shown apart, labelled as such.
  */
 
@@ -35,7 +35,6 @@ const link = (href: string, text: ReactNode) => (
   </a>
 );
 
-const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const day = (ms: number) => date(new Date(ms).toISOString());
 /** Fees go down to 0.05% or none: two decimals, and "None" for zero. */
 const fee = (r: number | null) => (r === null ? '—' : r === 0 ? 'None' : pct(r));
@@ -146,8 +145,7 @@ export function ParetoExitColumn({ p, now }: { p: ParetoFacts; now: number }) {
         While an epoch runs the vault contract reports <span className="font-mono">paused</span> as
         true. That is the normal cycle, not an incident. Pareto describes the exit in{' '}
         {link(PARETO_LIQUIDITY_DOC, 'its liquidity page')}: a request between epochs is claimed once
-        the next epoch has settled. The terms above are read from the contract at block{' '}
-        {p.block.toLocaleString('en-US')}.
+        the next epoch has settled. The terms above are read from the contract.
       </p>
     </Column>
   );
@@ -242,13 +240,9 @@ export function ParetoFactsCard({ v, p }: { v: VaultSummary; p: ParetoFacts }) {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-[12px] text-muted">
-        Source: the vault contracts on {chainLabel(p.chainId)}, read at block{' '}
-        {p.block.toLocaleString('en-US')} ({utc(p.blockAt)}); USD at the Chainlink{' '}
-        {p.asset.symbol === 'WBTC' ? 'BTC' : p.asset.symbol} / USD price
-        {p.assetUsd ? ` read ${utc(p.assetUsd.at)}` : ''}.
-        {p.missing.length ? ` Not read: ${p.missing.join(', ')}.` : ''}
-      </p>
+      {p.missing.length ? (
+        <p className="mt-4 text-[12px] text-muted">Not read: {p.missing.join(', ')}.</p>
+      ) : null}
     </Card>
   );
 }

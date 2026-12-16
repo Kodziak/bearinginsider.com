@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import { CurvanceSkeleton } from '@/components/markets/curvance-skeleton';
-import { ageText, fmtApy, isOld, utcStamp } from '@/components/markets/format';
+import { fmtApy, utcStamp } from '@/components/markets/format';
 import { PlatformLabel, PlatformMark } from '@/components/markets/platform';
 import { curvanceStateNote, curvanceStatus } from '@/components/markets/unified';
 import { ListLink } from '@/components/list-return';
@@ -109,8 +109,6 @@ async function Curvance({ params }: { params: Promise<{ id: string }> }) {
   const c = r.collateral;
   const m = r.market;
   const sym = t.asset.symbol;
-  const blockAt = new Date(data.blockTimestamp * 1000).toISOString();
-  const old = isOld(blockAt, u.now);
   const status = curvanceStatus(r);
   const note = curvanceStateNote(r);
   const showRates = !r.small && r.state !== 'paused' && r.state !== 'matured';
@@ -290,22 +288,7 @@ async function Curvance({ params }: { params: Promise<{ id: string }> }) {
         ))}
       </div>
       <p className="text-[13px] leading-relaxed text-muted">
-        <span className="text-ink">
-          As of {utcStamp(blockAt)}, block {data.blockNumber.toLocaleString('en-US')}
-        </span>
-        <span className={old ? 'text-stale' : undefined}>
-          {' '}
-          ({ageText(blockAt, u.now)}
-          {old ? ', not refreshed since' : ''})
-        </span>
-        . Source: read on-chain from Curvance&rsquo;s market manager and cToken contracts. Rates are
-        the rate model&rsquo;s rate now, without incentives.
-        {r.carried ? (
-          <span className="text-stale">
-            {' '}
-            The latest read of this market failed, so these figures are from this earlier block.
-          </span>
-        ) : null}
+        Rates are the rate model&rsquo;s rate now, without incentives.
       </p>
       {r.small ? (
         <p className="text-[13px] text-muted">
@@ -473,8 +456,8 @@ async function Curvance({ params }: { params: Promise<{ id: string }> }) {
         </ul>
       </Card>
       <p className="px-1 text-[13px] text-muted">
-        History: we store no series of Curvance market rates yet, so this page has the rates at the
-        block above. Incentives: not read. More:{' '}
+        History: we store no series of Curvance market rates yet, so this page has the current
+        rates. Incentives: not read. More:{' '}
         <Link href="/markets?venue=curvance" className={link}>
           all Curvance markets
         </Link>
@@ -517,10 +500,9 @@ async function Curvance({ params }: { params: Promise<{ id: string }> }) {
         <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
-            Everything above is read on-chain at block {data.blockNumber.toLocaleString('en-US')} (
-            {utcStamp(blockAt)}) from the market manager, the cTokens, the rate model and the oracle
-            manager. The contract source is not verified on an explorer we can read; the calls were
-            checked against Curvance&rsquo;s public contract repository.
+            Everything above is read on-chain from the market manager, the cTokens, the rate model
+            and the oracle manager. The contract source is not verified on an explorer we can read;
+            the calls were checked against Curvance&rsquo;s public contract repository.
           </li>
           <li>
             Supplied counts what lenders deposited in {sym}, including what is lent out. The
@@ -529,7 +511,7 @@ async function Curvance({ params }: { params: Promise<{ id: string }> }) {
           </li>
           <li>
             The APY is the rate model&rsquo;s per-second rate compounded every accrual period. It is
-            the rate at the block, not an average, and excludes incentives.
+            the current rate, not an average, and excludes incentives.
           </li>
         </ul>
       </section>

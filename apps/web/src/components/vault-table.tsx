@@ -17,7 +17,6 @@ import {
   PROVIDER_NAME,
   usd,
 } from '@/lib/format';
-import { asOfLabel } from '@/lib/as-of';
 import {
   houseApyOf,
   NET_APY_METHOD_LABEL,
@@ -829,13 +828,7 @@ function VaultRow({
       ) : yieldView ? (
         <>
           <td className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[520px]:table-cell">
-            {waiting ? (
-              <span className="font-sans text-[13px] text-stale">
-                {pct(v.coverage.progress, 0)} synced
-              </span>
-            ) : (
-              pct(y?.base ?? null)
-            )}
+            {pct(y?.base ?? null)}
           </td>
           <td className="hidden px-3 py-3 @min-[760px]:table-cell">{incentives}</td>
           <td className="px-3 text-right font-mono whitespace-nowrap tabular-nums">
@@ -864,7 +857,7 @@ function VaultRow({
               <ApyWindows v={v} info />
             )}
             <span className="block font-sans text-[12px] text-muted @min-[520px]:hidden">
-              {waiting ? `${pct(v.coverage.progress, 0)} synced` : `Base ${pct(y?.base ?? null)}`}
+              Base {pct(y?.base ?? null)}
             </span>
             <span className="block font-sans text-[12px] text-muted @min-[640px]:hidden">
               {usd(v.tvlUsd)} TVL
@@ -1070,26 +1063,9 @@ function DataStatus({ vault }: { vault: VaultSummary }) {
   if (vault.dataSource === 'ember-api') return <Pill tone="muted">Ember API</Pill>;
   if (vault.dataSource === 'wildcat-onchain') return <Pill tone="muted">On-chain</Pill>;
   if (vault.provider === 'atoma') {
-    return (
-      <Pill tone="muted">
-        {vault.atoma?.block
-          ? `On-chain · ${vault.atoma.block.toLocaleString('en-US')}`
-          : 'On-chain'}
-      </Pill>
-    );
+    return <Pill tone="muted">On-chain</Pill>;
   }
-  if (vault.provider === 'avant') {
-    return (
-      <Pill tone="muted">
-        {vault.earn?.block ? `On-chain · ${vault.earn.block.toLocaleString('en-US')}` : 'On-chain'}
-      </Pill>
-    );
-  }
-  return vault.coverage.complete ? (
-    <Pill tone="muted">On-chain</Pill>
-  ) : (
-    <Pill tone="stale">Backfilling {pct(vault.coverage.progress, 0)}</Pill>
-  );
+  return <Pill tone="muted">On-chain</Pill>;
 }
 
 const HOUSE_HEAD =
@@ -1172,7 +1148,6 @@ function noSparkReason(v: VaultSummary): string {
     return 'Upshift’s API gives no daily price history and we do not read its share price yet.';
   if (v.provider === 'avant')
     return 'Avant has two share-price reads 7 days apart, not a daily series.';
-  if (!v.coverage.complete) return 'History is still being indexed.';
   if (v.provider === 'midas') return 'No NAV update on record in the last 30 days.';
   return 'No daily share price stored for this product in the last 30 days.';
 }
@@ -1184,7 +1159,7 @@ function Spark({ v, group }: { v: VaultSummary; group: boolean }) {
       <span
         className="block"
         title={group ? 'Largest deployment, last 30 days' : undefined}
-        aria-label={v.houseApy ? `Share price, 30 days to ${asOfLabel(v.houseApy.toT)}` : undefined}
+        aria-label={v.houseApy ? 'Share price, last 30 days' : undefined}
       >
         <Sparkline values={v.spark} change />
       </span>

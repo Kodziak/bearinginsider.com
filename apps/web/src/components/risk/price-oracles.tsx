@@ -4,7 +4,7 @@ import { Card, CardHeader, Pill } from '@/components/ui';
 import { factKey, marketKey, type FactRow, type MarketOracle } from '@/lib/facts';
 import { date, num, pct } from '@/lib/format';
 import type { FeedUpdate as IndexedUpdate } from '@/lib/vault';
-import { AddressLink, FactSource, Unreadable } from './fact-source';
+import { AddressLink, Unreadable } from './fact-source';
 import { isUnknown, ORACLE_LABEL, span } from './format';
 
 /**
@@ -108,9 +108,6 @@ export function MidasFeedsCard({
                 <th className="hidden px-3 py-2 font-normal whitespace-nowrap @min-[480px]:table-cell">
                   Last update
                 </th>
-                <th className="hidden py-2 pl-3 font-normal whitespace-nowrap @min-[760px]:table-cell">
-                  Source
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -120,15 +117,6 @@ export function MidasFeedsCard({
                   updates.find(
                     (u) => u.chainId === r.chainId && u.address === r.address.toLowerCase(),
                   ),
-                );
-                const source = (
-                  <FactSource
-                    chainId={r.chainId}
-                    address={r.address}
-                    block={r.blockNumber}
-                    checkedAt={r.checkedAt}
-                    showTime
-                  />
                 );
                 return (
                   <tr
@@ -150,7 +138,6 @@ export function MidasFeedsCard({
                           <FeedUpdate f={r.facts} />
                         </span>
                       </div>
-                      <div className="mt-1 @min-[760px]:hidden">{source}</div>
                       {newer ? <NewerUpdate u={newer} /> : null}
                     </td>
                     <td className="hidden px-3 py-3 text-right @min-[480px]:table-cell">
@@ -159,7 +146,6 @@ export function MidasFeedsCard({
                     <td className="hidden px-3 py-3 @min-[480px]:table-cell">
                       <FeedUpdate f={r.facts} />
                     </td>
-                    <td className="hidden py-3 pl-3 @min-[760px]:table-cell">{source}</td>
                   </tr>
                 );
               })}
@@ -168,9 +154,8 @@ export function MidasFeedsCard({
         </div>
       )}
       <p className="mt-3 text-[12px] text-faint">
-        Source: latestRoundData() and description() of the feed contract, read at the block and time
-        shown; a round posted after that read is shown from the feed’s AnswerUpdated events. The
-        heartbeat is not on-chain, so we do not say whether an update is late; an update more than{' '}
+        A round posted after our read is shown from the feed’s AnswerUpdated events. The heartbeat
+        is not on-chain, so we do not say whether an update is late; an update more than{' '}
         {FEED_OLD_DAYS} days before the read is marked as old.
       </p>
     </Card>
@@ -303,13 +288,6 @@ export function MorphoOraclesCard({
   rows: OracleMarketRow[];
   oracles: Map<string, MarketOracle>;
 }) {
-  const read = rows.flatMap((r) => {
-    const o = oracles.get(marketKey(r.chainId, r.marketId))?.oracle;
-    return o ? [o] : [];
-  });
-  // Every oracle is read in the same pass, so one block line usually covers them all.
-  const blocks = new Set(read.map((o) => o.blockNumber));
-  const shared = blocks.size === 1 ? read[0]! : null;
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
@@ -362,16 +340,6 @@ export function MorphoOraclesCard({
                   ) : (
                     <div className="min-w-0">
                       <OracleDetail o={o?.oracle ?? null} feeds={o?.feeds ?? []} />
-                      {!shared && o?.oracle ? (
-                        <div className="mt-1">
-                          <FactSource
-                            chainId={o.oracle.chainId}
-                            address={o.oracle.address}
-                            block={o.oracle.blockNumber}
-                            checkedAt={o.oracle.checkedAt}
-                          />
-                        </div>
-                      ) : null}
                     </div>
                   )}
                 </li>
@@ -381,22 +349,9 @@ export function MorphoOraclesCard({
         </div>
       )}
       <p className="mt-4 text-[12px] text-faint">
-        {shared ? (
-          <>
-            <FactSource
-              chainId={shared.chainId}
-              address={shared.address}
-              block={shared.blockNumber}
-              checkedAt={shared.checkedAt}
-              label="Every oracle read on-chain"
-            />
-            .{' '}
-          </>
-        ) : null}
-        Source: the oracle contract&apos;s immutables and its feeds&apos; latestRoundData(). Feed
-        age is measured against the block we read at. Heartbeats are not on-chain, so we do not say
-        whether an update is late; an update more than {FEED_OLD_DAYS} days before the read is
-        marked as old. Hover an age for the exact update time.
+        Heartbeats are not on-chain, so we do not say whether an update is late; an update more than{' '}
+        {FEED_OLD_DAYS} days before the read is marked as old. Hover an age for the exact update
+        time.
       </p>
     </Card>
   );
@@ -419,27 +374,10 @@ export function MarketOracleCard({ o }: { o: MarketOracle | undefined }) {
             <span className="text-faint">Oracle</span>
             <AddressLink chainId={o.oracle.chainId} address={o.oracle.address} />
           </div>
-          <FactSource
-            chainId={o.oracle.chainId}
-            address={o.oracle.address}
-            block={o.oracle.blockNumber}
-            checkedAt={o.oracle.checkedAt}
-          />
-          {o.feeds.map((fd) => (
-            <FactSource
-              key={fd.address}
-              chainId={fd.chainId}
-              address={fd.address}
-              block={fd.blockNumber}
-              checkedAt={fd.checkedAt}
-              label={`Feed ${fd.facts.description ?? ''} read on-chain`.replace('  ', ' ')}
-            />
-          ))}
           {o.feeds.length > 0 ? (
             <p className="mt-1 text-[12px] text-faint">
-              Feed age is measured against the block we read at. Heartbeats are not on-chain, so we
-              do not say whether an update is late; an update more than {FEED_OLD_DAYS} days before
-              the read is marked as old.
+              Heartbeats are not on-chain, so we do not say whether an update is late; an update
+              more than {FEED_OLD_DAYS} days before the read is marked as old.
             </p>
           ) : null}
         </div>

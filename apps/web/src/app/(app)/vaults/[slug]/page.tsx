@@ -1,5 +1,4 @@
 import { YieldHeadline } from '@/components/vault/yield-headline';
-import { AsOf } from '@/components/vault/source-line';
 import { IncidentReasons } from '@/components/vault/incident-reasons';
 import { AuditsCard } from '@/components/vault/audits-card';
 import { ProfileCard } from '@/components/vault/profile-card';
@@ -20,7 +19,6 @@ import { getRiskFactsFor } from '@/lib/risk-facts.server';
 import { getTerms } from '@/lib/terms';
 import { ListLink } from '@/components/list-return';
 import { MetricLabel } from '@/components/metric-label';
-import { MorphoStaleNotice } from '@/components/stale-notice';
 import { AtomaHistory } from '@/components/onchain/atoma-history';
 import { MidasDeposits } from '@/components/onchain/midas-deposits';
 import { MidasRedemptionQueue } from '@/components/onchain/midas-redemption-queue';
@@ -32,12 +30,6 @@ import {
   getNavCadence,
 } from '@/lib/onchain-facts';
 import { ContractsControlCard } from '@/components/risk/contracts-control';
-import {
-  columnSource,
-  headlineSource,
-  plain,
-  type FigureSource,
-} from '@/components/vault/figure-source';
 import { AccountableLoans } from '@/components/vault/accountable-loans';
 import { getAccountableLoan } from '@/lib/accountable-loans';
 import {
@@ -417,15 +409,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     <WhereUsed
       use={collateral}
       euler={usage.euler}
-      eulerAt={usage.eulerAt}
       supplies={supplies}
-      suppliesAsOf={universe.morphoFetchedAt}
       symbol={usageSymbol}
-      morphoStale={
-        collateral.morphoAt !== null &&
-        d.now - new Date(collateral.morphoAt).getTime() > MORPHO_STALE_MS
-      }
-      morphoAsOf={collateral.morphoAt}
       leverage={
         collateral.morpho.some((x) => !x.small) ||
         collateral.tydro.length > 0 ||
@@ -433,12 +418,6 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
       }
     />
   );
-  const src = headlineSource(v, {
-    morphoFetchedAt: universe.morphoFetchedAt,
-    lastPriceDay: d.priceSeries.at(-1)?.day ?? null,
-    now: d.now,
-    navMedianGapHours: cadence ? medianGapHours(cadence) : null,
-  });
   const earn = v.earn;
   const structure = m
     ? `Morpho vault ${m.version.toUpperCase()}`
@@ -627,9 +606,6 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                 <Pill tone="ink" dot={CATEGORY_COLOR[v.category] ?? OTHER_COLOR}>
                   {CATEGORY_LABEL[v.category]}
                 </Pill>
-                {v.dataSource === 'on-chain' && !v.coverage.complete ? (
-                  <Pill tone="stale">Backfilling {pct(v.coverage.progress, 0)}</Pill>
-                ) : null}
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-8">
                 {headFacts.map((f) => (
@@ -666,17 +642,12 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               </a>
             </div>
           </div>
-          {m ? (
-            <MorphoStaleNotice fetchedAt={universe.morphoFetchedAt} now={d.now} className="mt-3" />
-          ) : null}
 
           <div className="mt-9">
             <YieldHeadline
               v={v}
               pos={pos}
               tbillApy={pos.usd && tbill ? tbill.apy : null}
-              source={src}
-              now={d.now}
               reported={
                 reportedApy(v) === null ? null : { provider: provider.name, apy: reportedApy(v)! }
               }
@@ -712,10 +683,10 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
         </div>
 
         <div className="grid grid-cols-1 border-t border-rule lg:grid-cols-3">
-          <ColumnFrame source={src} now={d.now}>
+          <ColumnFrame>
             <EarnColumn v={v} tbill={tbill} />
           </ColumnFrame>
-          <ColumnFrame source={columnSource(v, 'exposure', src)} now={d.now}>
+          <ColumnFrame>
             {m ? (
               <MorphoExposureColumn m={m} tokens={marketTokens} />
             ) : earn ? (
@@ -758,7 +729,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <ExposureColumn d={d} />
             )}
           </ColumnFrame>
-          <ColumnFrame source={columnSource(v, 'exit', src)} now={d.now}>
+          <ColumnFrame>
             {m ? (
               <MorphoExitColumn m={m} />
             ) : earn ? (
@@ -829,7 +800,6 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
           headline={pos.headline}
           house={reportedApy(v) === null ? null : { days: v.houseApy!.days }}
           belowHigh={v.belowHigh}
-          block={earn?.block ?? v.atoma?.block ?? null}
           tbill={tbill}
           usdProduct={v.denomination === 'USD'}
         />
@@ -1023,9 +993,6 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
   );
 }
 
-/** The Morpho snapshot is called stale after six hours (hourly run, with slack). */
-const MORPHO_STALE_MS = 6 * 3_600_000;
-
 type Tone = 'up' | 'down' | 'stale' | 'muted' | 'accent';
 type Row = {
   label: string;
@@ -1041,30 +1008,10 @@ const SOON: Row['value'] = 'Soon';
 /** An on-chain value we read but don't have yet. */
 const NOT_READ: Row['value'] = 'Not read yet';
 
-/** One of the three question columns with its source and as-of at the foot, next to the numbers. */
-/** Median gap between NAV updates over the cadence window, of the busiest feed. */
-function medianGapHours(c: NonNullable<Awaited<ReturnType<typeof getNavCadence>>>): number | null {
-  const f = c.feeds
-    .filter((x) => x.complete && x.last90d?.medianIntervalHours != null)
-    .toSorted((a, b) => (b.last90d?.updates ?? 0) - (a.last90d?.updates ?? 0))[0];
-  return f?.last90d?.medianIntervalHours ?? null;
-}
-
-function ColumnFrame({
-  source,
-  now,
-  children,
-}: {
-  source: FigureSource;
-  now: number;
-  children: ReactNode;
-}) {
+function ColumnFrame({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-col border-t border-rule first:border-t-0 lg:border-t-0 lg:border-l lg:first:border-l-0">
       {children}
-      <p className="px-4 pb-5 text-[12px] leading-snug text-faint sm:px-6 lg:px-8 lg:pb-7">
-        Source: {source.label}, <AsOf source={source} now={now} />.
-      </p>
     </div>
   );
 }
@@ -1147,7 +1094,7 @@ function EarnColumn({ v, tbill }: { v: VaultSummary; tbill: Tbill | null }) {
             label: 'Net APY',
             value:
               v.dataSource === 'on-chain' && !v.coverage.complete
-                ? `Backfilling ${pct(v.coverage.progress, 0)}`
+                ? 'Contract history still loading'
                 : (whyNoApy(v) ?? 'None reported'),
             tone: 'faint',
           },
@@ -1268,7 +1215,7 @@ function ExposureColumn({ d }: { d: VaultDetail }) {
       chip={
         h
           ? { text: `Top 10 hold ${pct(h.top10Share, 0)}`, tone: 'muted' }
-          : { text: v.coverage.complete ? 'No holders yet' : 'Backfilling', tone: 'muted' }
+          : { text: v.coverage.complete ? 'No holders yet' : 'Holders loading', tone: 'muted' }
       }
       rows={rows}
     >
@@ -1443,7 +1390,7 @@ function PerformanceChart({
             {d.priceUnavailable
               ? d.priceUnavailable
               : !v.coverage.complete
-                ? `Backfilling contract history: ${pct(v.coverage.progress, 0)}. ${v.provider === 'midas' ? 'NAV' : 'Share-price'} history, holders and flows appear when it completes.`
+                ? `Contract history is still loading. ${v.provider === 'midas' ? 'NAV' : 'Share-price'} history, holders and flows appear when it completes.`
                 : v.provider === 'midas'
                   ? 'No NAV updates found for this product.'
                   : v.atoma
@@ -1459,35 +1406,15 @@ function PerformanceChart({
       {series.length >= 2 ? (
         <p className="mt-3 text-[12px] text-muted">
           {compare
-            ? `${v.provider === 'midas' ? 'NAV' : 'Share price'} change over the selected range, from ${plain(d.priceSource)}. T-bills: the 13-week rate rolled and compounded daily, U.S. Treasury quotes ${date(`${tbillIndex!.from}T00:00:00Z`)} to ${date(`${tbillIndex!.to}T00:00:00Z`)}. `
+            ? `${v.provider === 'midas' ? 'NAV' : 'Share price'} change over the selected range. T-bills: the 13-week rate rolled and compounded daily, U.S. Treasury quotes ${date(`${tbillIndex!.from}T00:00:00Z`)} to ${date(`${tbillIndex!.to}T00:00:00Z`)}. `
             : isUsd
               ? 'No T-bill history is stored yet, so there is no comparison line. '
               : `Earns in ${earnsIn(v)}, so a USD benchmark is not drawn. `}
-          {v.atoma ||
-          v.lagoon ||
-          v.euler ||
-          v.kamino ||
-          v.upshift ||
-          v.ember ||
-          v.pareto ||
-          v.wildcat ||
-          v.concrete ||
-          v.morpho ||
-          v.onchain
-            ? `Source: ${plain(d.priceSource)}. `
-            : null}
           {d.priceSampling.length
-            ? `Sampling: ${d.priceSampling
-                .map((x) => `${x.kind} points ${date(x.from)} – ${date(x.to)} (${x.points})`)
-                .join(', ')}. The line steps between points, it is not interpolated. `
+            ? 'The line steps between points, it is not interpolated. '
             : null}
           {d.droppedPoints > 0
             ? `${d.droppedPoints} feed ${d.droppedPoints === 1 ? 'answer' : 'answers'} out of range ${d.droppedPoints === 1 ? 'was' : 'were'} left out. `
-            : null}
-          {v.earn
-            ? v.earn.tranche === 'senior'
-              ? 'Source: Deposit and Withdraw events of the savkBTC contract (assets per share), daily.'
-              : 'Source: PriceSet events of the avkBTCx price feed (avkBTC per token), last update of each day.'
             : null}
         </p>
       ) : null}
@@ -1906,7 +1833,7 @@ function AvantFactsCard({ v, e }: { v: VaultSummary; e: NonNullable<VaultSummary
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 hover:text-accent hover:underline"
               >
-                On-chain (Ink), block {e.block.toLocaleString('en-US')} <ExternalLink size={13} />
+                On-chain (Ink) <ExternalLink size={13} />
               </a>
             ) : (
               'On-chain (Ink)'
@@ -1950,7 +1877,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
 
   const at = v.atoma;
   const lg = v.lagoon;
-  const atomaSrc = at ? `Vault contract · block ${at.block.toLocaleString('en-US')}` : '';
+  const atomaSrc = at ? `Vault contract` : '';
   const lagoonSrc = lg ? 'Lagoon API' : '';
   const eu = v.euler;
   const eulerSrc = eu ? 'Euler API' : '';
@@ -2190,9 +2117,7 @@ function FlowsCard({ d, year }: { d: VaultDetail; year: FlowsYear | null }) {
         {v.coverage.complete || d.flows.length ? (
           <DivergingBars values={d.flows} now={d.now} />
         ) : (
-          <p className="text-[13px] text-faint">
-            Appears when the backfill completes ({pct(v.coverage.progress, 0)}).
-          </p>
+          <p className="text-[13px] text-faint">Appears when contract history has loaded.</p>
         )}
       </div>
     </>
@@ -2308,9 +2233,7 @@ function ContractsCard({ d }: { d: VaultDetail }) {
  * and fees come from the last API snapshot: say which, so a reader can tell the two apart.
  */
 const morphoSourceNote = (m: { onchainAt?: string }) =>
-  m.onchainAt
-    ? `On-chain reads at ${m.onchainAt.slice(0, 16).replace('T', ' ')} UTC; names, curator and fees from the last Morpho API snapshot`
-    : 'Morpho API, hourly snapshot';
+  m.onchainAt ? 'On-chain reads; names, curator and fees from the Morpho API' : 'Morpho API';
 
 /** Market name in the allocation lists: collateral / loan, or Idle when there is no collateral. */
 const marketName = (a: {
@@ -2566,9 +2489,7 @@ function AllocationsCard({
           </table>
         </div>
       )}
-      <p className="mt-3 text-[12px] text-faint">
-        Source: {morphoSourceNote(m)}. A dash means no cap reported.
-      </p>
+      <p className="mt-3 text-[12px] text-faint">A dash means no cap reported.</p>
     </Card>
   );
 }
@@ -2808,7 +2729,7 @@ function AtomaFactsCard({ d, a }: { d: VaultDetail; a: NonNullable<VaultSummary[
               <>
                 {i.apr === null ? '—' : pct(i.apr)}
                 <span className="block font-sans text-[12px] text-faint">
-                  Atoma API, window not stated, cross-check only
+                  Window not stated, cross-check only
                 </span>
               </>
             ) : (
@@ -2835,25 +2756,13 @@ function AtomaFactsCard({ d, a }: { d: VaultDetail; a: NonNullable<VaultSummary[
               <>
                 {a.highWaterMark.toFixed(5)}
                 <span className="block font-sans text-[12px] text-faint">
-                  {a.asset.symbol} per share, read from the vault contract
+                  {a.asset.symbol} per share
                 </span>
               </>
             )
           }
         />
-        <Fact
-          label="First deposit"
-          value={
-            i?.firstDepositAt ? (
-              <>
-                {date(i.firstDepositAt)}
-                <span className="block font-sans text-[12px] text-faint">Atoma API</span>
-              </>
-            ) : (
-              '—'
-            )
-          }
-        />
+        <Fact label="First deposit" value={i?.firstDepositAt ? date(i.firstDepositAt) : '—'} />
         <Fact
           label="Operator"
           value={
@@ -2868,7 +2777,6 @@ function AtomaFactsCard({ d, a }: { d: VaultDetail; a: NonNullable<VaultSummary[
       </dl>
       <p className="mt-4 text-[12px] text-muted">{a.apyDerivation}</p>
       <p className="mt-2 text-[12px] text-muted">
-        Source:{' '}
         {sourceLink(
           ATOMA_VAULTS.find((x) => x.slug === v.slug)?.docs ?? 'https://docs.atoma.fi/vaults',
           'Atoma docs',

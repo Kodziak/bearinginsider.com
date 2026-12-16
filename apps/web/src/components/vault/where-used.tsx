@@ -4,11 +4,9 @@ import { MARKET_FLOOR_USD } from '@/components/markets/format';
 import { MiniPair } from '@/components/markets/token-pair';
 import { TokenMark } from '@/components/token-mark';
 import { Card, CardHeader, ChainTag, Pill } from '@/components/ui';
-import { CHAIN_SHORT, date, pct, usd } from '@/lib/format';
+import { CHAIN_SHORT, pct, usd } from '@/lib/format';
 import type { EulerUse } from '@/lib/vault-usage';
 import type { CollateralUse } from '@/lib/vault';
-
-const asOf = (iso: string | null) => (iso ? date(iso) : 'unknown');
 
 /** A market this vault supplies to, linked to our own market page. */
 export interface SupplyLink {
@@ -29,24 +27,14 @@ export interface SupplyLink {
 export function WhereUsed({
   use,
   euler,
-  eulerAt,
   supplies,
-  suppliesAsOf,
   symbol,
-  morphoStale,
-  morphoAsOf,
   leverage,
 }: {
   use: CollateralUse;
   euler: EulerUse[];
-  eulerAt: string | null;
   supplies: SupplyLink[];
-  /** As-of of the allocation figures, ISO. */
-  suppliesAsOf: string | null;
   symbol: string;
-  /** The Morpho snapshot is older than the staleness bound. */
-  morphoStale: boolean;
-  morphoAsOf: string | null;
   /** Leverage rows exist for this product. */
   leverage: boolean;
 }) {
@@ -75,12 +63,7 @@ export function WhereUsed({
       />
       {supplies.length > 0 ? (
         <div className="mt-4">
-          <h3 className="text-[13px] font-normal text-muted">
-            Markets this vault supplies to
-            {suppliesAsOf ? (
-              <span className="text-faint"> · as of {date(suppliesAsOf)}</span>
-            ) : null}
-          </h3>
+          <h3 className="text-[13px] font-normal text-muted">Markets this vault supplies to</h3>
           <ul className="mt-1">
             {supplies.map((x) => (
               <li
@@ -286,15 +269,16 @@ export function WhereUsed({
           </ul>
         </div>
       ) : null}
-      <p className="mt-3 text-[12px] text-muted">
-        {use.morpho.length > 0
-          ? `Morpho markets: Morpho API, market state, as of ${asOf(morphoAsOf)}${morphoStale ? ' (older than 6 hours)' : ''}. A market under ${usd(MARKET_FLOOR_USD)} supplied shows no borrow APY. `
-          : null}
-        {use.tydro.length > 0
-          ? `Tydro: on-chain reserve configuration (Aave v3 on Ink), as of ${asOf(use.tydroAt)}. A reserve has a loan-to-value and a liquidation threshold, not a market pair. `
-          : null}
-        {euler.length > 0 ? `Euler: Euler Data API, as of ${asOf(eulerAt)}.` : null}
-      </p>
+      {use.morpho.length > 0 || use.tydro.length > 0 ? (
+        <p className="mt-3 text-[12px] text-muted">
+          {use.morpho.length > 0
+            ? `A Morpho market under ${usd(MARKET_FLOOR_USD)} supplied shows no borrow APY. `
+            : null}
+          {use.tydro.length > 0
+            ? 'A Tydro reserve has a loan-to-value and a liquidation threshold, not a market pair.'
+            : null}
+        </p>
+      ) : null}
     </Card>
   );
 }

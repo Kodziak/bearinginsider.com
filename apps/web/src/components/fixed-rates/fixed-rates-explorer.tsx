@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { FixedRateTable } from '@/components/fixed-rates/fixed-rate-table';
 import { Card } from '@/components/ui';
-import { asOfLabel } from '@/lib/as-of';
 import {
   FIXED_RATE_CHAINS,
   assetFacets,
@@ -60,15 +59,11 @@ function FilterRow({
  */
 export function FixedRatesExplorer({
   rows: all,
-  ratesAt,
-  stale,
   tbill,
   children,
 }: {
   rows: FixedRateListRow[];
-  ratesAt: string | null;
-  stale: boolean;
-  tbill: (Tbill & { stale: boolean }) | null;
+  tbill: Tbill | null;
   /** The definitions and sources under the table. */
   children: ReactNode;
 }) {
@@ -120,26 +115,16 @@ export function FixedRatesExplorer({
             {num(rows.length)} principal {rows.length === 1 ? 'token' : 'tokens'}
           </h2>
           <p className="text-[13px] text-muted">
-            Rates as of {asOfLabel(ratesAt)}
-            {stale ? <span className="text-stale"> (stale)</span> : null}, read at one block per
-            chain.
-            {tbill ? (
-              <>
-                {' '}
-                Spread against the 3-month T-bill at {pct(tbill.apy)} APY, Treasury quote of{' '}
-                {asOfLabel(tbill.date)}
-                {tbill.stale ? <span className="text-stale"> (stale quote)</span> : null}.
-              </>
-            ) : (
-              ' No T-bill quote is stored, so no spread is shown.'
-            )}
+            {tbill
+              ? `Spread against the 3-month T-bill at ${pct(tbill.apy)} APY.`
+              : 'No T-bill quote is stored, so no spread is shown.'}
           </p>
         </div>
         {rows.length ? (
           <FixedRateTable rows={rows} />
         ) : (
           <p className="border-t border-rule px-4 py-6 text-[14px] text-muted sm:px-5 lg:px-7">
-            No listed principal token matches this filter in the reading of {asOfLabel(ratesAt)}.{' '}
+            No listed principal token matches this filter right now.{' '}
             <Link href="/fixed-rates" className="text-ink underline">
               Show all
             </Link>

@@ -85,7 +85,7 @@ export function CategoryYield({
   weeks: number[];
   /** 3M T-bill APY, ratio. */
   tbill: number;
-  /** Source and as-of of the Today view, under the title. */
+  /** What the Today view covers, under the title. */
   note: string;
 }) {
   const [view, setView] = useState<View>('today');

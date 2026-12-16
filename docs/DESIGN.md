@@ -1,6 +1,6 @@
 # Bearing design system: graphite and pine
 
-The interface is greys. Pine is the only accent, and it always means something. Facts, source and as-of: no ratings, scores or verdicts. The rules in `CLAUDE.md` (responsive at 390/820/1180/1440, sentence case, no uppercase or letter-spaced labels) apply to everything below.
+The interface is greys. Pine is the only accent, and it always means something. Facts only: no ratings, scores or verdicts; read times and source state live in the data-status widget, not next to figures. The rules in `CLAUDE.md` (responsive at 390/820/1180/1440, sentence case, no uppercase or letter-spaced labels) apply to everything below.
 
 The current screens are in `institutional.pen`, page "App" (imported from the live site on Dec 16, 2026, long tables cut to 12 rows). Social post templates and banners are on page "Social templates".
 
@@ -100,7 +100,7 @@ A 0–12% ruler (it extends when a median is above 12%) with ticks every 0.5% an
 - a dashed vertical line at the 3M T-bill;
 - one pin per category. A pin has a stem and a dot, plus a three-line label: name (muted), median net APY (mono), and spread to the T-bill in pp. The spread is pine when above the T-bill and muted when below.
 
-The axis right of the T-bill is pine at 2px. Labels sit beside their stem, left or right, chosen so they don't collide. The scale is dark on the landing band and light inside app cards. Everything comes from live data with an as-of date.
+The axis right of the T-bill is pine at 2px. Labels sit beside their stem, left or right, chosen so they don't collide. The scale is dark on the landing band and light inside app cards. Everything comes from live data.
 
 ## Motion
 
@@ -130,7 +130,7 @@ Motion is feedback, not decoration. Tokens and shared classes are in `app/global
 
 ## Don't
 
-- No figure without its source and as-of beside it; stale sources say so where the number is.
+- No source or as-of line beside a figure, and no stale warning in the page: the data-status widget in the bottom corner carries freshness; sources are on the methodology page and in "Verify the data".
 - No dead-end detail pages: link to related vaults, markets, providers and addresses.
 - One value per metric per page; headline, sentence and stat share one number.
 - No placeholders ("Soon"). Empty states state the recorded window.

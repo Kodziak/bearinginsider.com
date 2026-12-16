@@ -135,7 +135,7 @@ export function TvlMoves({ rows, days }: { rows: TvlRow[]; days: 7 | 30 }) {
               </td>
               <td
                 className="hidden px-3 text-right font-mono whitespace-nowrap tabular-nums @min-[440px]:table-cell"
-                title={`${r.basis}. As of ${date(r.toAt)}`}
+                title={r.basis}
               >
                 {usd(r.to)}
               </td>
@@ -219,7 +219,6 @@ export function ApyMoves({ rows: all }: { rows: ApyRow[] }) {
                   </span>
                   <span className="block text-[12px] text-muted @min-[900px]:hidden">
                     {r.basis}
-                    {r.asOf ? `, as of ${date(r.asOf)}` : ''}
                   </span>
                 </Product>
               </td>
@@ -237,7 +236,6 @@ export function ApyMoves({ rows: all }: { rows: ApyRow[] }) {
               </td>
               <td className="hidden px-3 text-[13px] text-muted lg:pr-7 @min-[900px]:table-cell">
                 {r.basis}
-                {r.asOf ? `, as of ${date(r.asOf)}` : ''}
               </td>
             </tr>
           ))}
@@ -255,8 +253,7 @@ export function ApyMoves({ rows: all }: { rows: ApyRow[] }) {
               >
                 {r.name}
               </Link>{' '}
-              {signed(r.change * 100, 2, ' pp')}, as of {r.asOf ? date(r.asOf) : 'unknown'} (
-              {r.basis})
+              {signed(r.change * 100, 2, ' pp')} ({r.basis})
             </span>
           ))}
           .

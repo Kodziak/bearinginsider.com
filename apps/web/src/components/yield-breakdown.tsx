@@ -69,7 +69,6 @@ export function YieldCard({
   belowHigh,
   tbill,
   usdProduct = false,
-  block = null,
   headline = null,
   house = null,
 }: {
@@ -77,7 +76,7 @@ export function YieldCard({
   headline?: number | null;
   /**
    * Set when `y` is restated on the house APY and the provider reports another figure (stated once,
-   * in the headline facts): the base row and the source then describe our own share-price reads.
+   * in the headline facts): the base row then describes our own share-price reads.
    */
   house?: { days: number } | null;
   y: VaultYield | null;
@@ -87,8 +86,6 @@ export function YieldCard({
   tbill?: { apy: number } | null;
   /** The product earns in USD. Others are not compared. */
   usdProduct?: boolean;
-  /** Block the on-chain share price was read at (Avant on Ink). */
-  block?: number | null;
 }) {
   if (!y) {
     return (
@@ -120,33 +117,6 @@ export function YieldCard({
               ? 'Total is below the 3M T-bill, split unknown'
               : null;
   const morpho = y.source === 'morpho-api' || y.source === 'morpho-onchain';
-  const source = house
-    ? `Own daily share-price reads, ${Math.round(house.days)}d`
-    : y.source === 'morpho-api'
-      ? `Morpho API`
-      : y.source === 'morpho-onchain'
-        ? `Own indexer · Morpho share price read on-chain, 30d`
-        : y.source === 'kamino-api'
-          ? `Kamino API · 30d tokens per share`
-          : y.source === 'accountable-api'
-            ? `Accountable API`
-            : y.source === 'share-price-30d'
-              ? `On-chain share price, 30d${block ? ` · block ${block.toLocaleString('en-US')}` : ''}`
-              : y.source === 'lagoon-api'
-                ? `Lagoon API · 30d performance rate`
-                : y.source === 'euler-api'
-                  ? `Euler API · current supply rate`
-                  : y.source === 'upshift-api'
-                    ? `Upshift API · realised APY`
-                    : y.source === 'nest-api'
-                      ? `Nest API · 30d share price on Plume`
-                      : y.source === 'wildcat-onchain'
-                        ? `Wildcat contracts · rate the borrower set, compounded`
-                        : y.source === 'ember-api'
-                          ? `Ember API · 30d share price`
-                          : y.source === 'share-price-7d'
-                            ? `On-chain (Ink) · 7d share price${block ? ` · block ${block.toLocaleString('en-US')}` : ''}`
-                            : 'Own indexer · 30d NAV change';
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
@@ -300,22 +270,6 @@ export function YieldCard({
       {belowHigh ? (
         <p className="mt-1 text-[13px] text-muted">{belowHighLong(belowHigh)}.</p>
       ) : null}
-      <p className="mt-1 text-[13px] text-faint">
-        {source}
-        {y.merkl ? (
-          <>
-            {' · '}
-            <a
-              href={y.merkl.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-rule underline-offset-2 hover:text-ink"
-            >
-              Merkl API
-            </a>
-          </>
-        ) : null}
-      </p>
     </Card>
   );
 }

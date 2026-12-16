@@ -36,11 +36,9 @@ function fill(r: number, scale: number): string {
 
 export function MonthlyHeatmap({
   months,
-  asOf,
   measure = 'NAV',
 }: {
   months: MonthReturn[];
-  asOf: number;
   measure?: 'NAV' | 'share price';
 }) {
   const byKey = new Map(months.map((m) => [`${m.year}-${m.month}`, m]));
@@ -138,7 +136,7 @@ export function MonthlyHeatmap({
             ? [
                 {
                   label: 'Partial month',
-                  text: `The first month runs from the first ${measure} observation${first?.fromT ? ` (${date(first.fromT)})` : ''}, the current month to the latest one (${date(asOf)}).`,
+                  text: `The first month runs from the first ${measure} observation${first?.fromT ? ` (${date(first.fromT)})` : ''}, the current month to the latest one.`,
                 },
               ]
             : []),

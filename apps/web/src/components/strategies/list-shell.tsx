@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Bone } from '@/components/skeleton';
 import { Card, CardHeader } from '@/components/ui';
 
 /**
@@ -10,16 +9,7 @@ import { Card, CardHeader } from '@/components/ui';
 export const LIST_COLUMNS = '@min-[860px]:grid-cols-[44px_minmax(0,1fr)_104px_136px_150px_168px]';
 export const ROW_PAD = 'px-2 sm:px-3 lg:px-4';
 
-export function ListShell({
-  action,
-  children,
-  asOf,
-}: {
-  action: ReactNode;
-  children: ReactNode;
-  /** The oldest read behind the figures; null while they load. */
-  asOf: string | null;
-}) {
+export function ListShell({ action, children }: { action: ReactNode; children: ReactNode }) {
   return (
     <div className="@container">
       <Card className="overflow-hidden">
@@ -45,14 +35,7 @@ export function ListShell({
         <div className="border-t border-rule px-4 py-3 text-[13px] text-muted sm:px-5 lg:px-7">
           <p>
             Net APY and earnings are at today’s rates held for a year, in dollars, rewards not
-            included. Sources are under Every step of each plan.
-          </p>
-          <p className="mt-1 min-h-[2lh]">
-            {asOf === null ? (
-              <Bone className="mt-1.5 h-3 w-[60%]" />
-            ) : (
-              `As of ${asOf}, the oldest read behind them.`
-            )}
+            included.
           </p>
         </div>
       </Card>

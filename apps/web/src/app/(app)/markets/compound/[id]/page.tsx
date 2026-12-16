@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
-import { ageText, fmtApy, isOld, utcStamp } from '@/components/markets/format';
+import { fmtApy } from '@/components/markets/format';
 import { PlatformLabel, PlatformMark } from '@/components/markets/platform';
 import { cometStatus } from '@/components/markets/unified';
 import { ListLink } from '@/components/list-return';
@@ -166,8 +166,6 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
   if (!hit) notFound();
   const { market: m } = hit;
   const sym = m.base.symbol;
-  const blockAt = new Date(m.blockTimestamp * 1000).toISOString();
-  const old = isOld(blockAt, u.now);
   const status = cometStatus(m);
   const samples = m.small ? null : cometCurve(m);
   const same = (a: string) => a.toLowerCase() === m.base.address.toLowerCase();
@@ -295,25 +293,7 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
           </Card>
         ))}
       </div>
-      <div className="flex flex-col gap-1.5 text-[13px] leading-relaxed text-muted">
-        <p>
-          <span className="text-ink">
-            As of {utcStamp(blockAt)}, block {m.blockNumber.toLocaleString('en-US')}
-          </span>
-          <span className={old ? 'text-stale' : undefined}>
-            {' '}
-            ({ageText(blockAt, u.now)}
-            {old ? ', not refreshed since' : ''})
-          </span>
-          . Source: read on-chain from the Comet contract. Rates exclude COMP rewards.
-          {m.carried ? (
-            <span className="text-stale">
-              {' '}
-              The latest read of this market failed, so these figures are from this earlier block.
-            </span>
-          ) : null}
-        </p>
-      </div>
+      <p className="text-[13px] leading-relaxed text-muted">Rates exclude COMP rewards.</p>
       {m.small ? (
         <p className="text-[13px] text-muted">
           Under {usd(10_000)} supplied: rates are not shown. On a few dollars one deposit moves
@@ -346,7 +326,6 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
               ],
             ]}
           />
-          <p className="mt-3 text-[13px] text-muted">USD price from {m.base.priceSource}.</p>
         </Card>
         <Card className="p-4 sm:p-5 lg:p-7">
           <CardHeader title="Market parameters" subtitle="As stored in the Comet configuration" />
@@ -465,8 +444,8 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
         </Card>
       ) : null}
       <p className="px-1 text-[13px] text-muted">
-        History: we store no samples of Compound markets yet, so this page has the rates at the
-        block above and no series. Incentives: COMP rewards are not read. More:{' '}
+        History: we store no samples of Compound markets yet, so this page has the current rates and
+        no series. Incentives: COMP rewards are not read. More:{' '}
         <Link
           href="/markets?venue=compound"
           className="text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
@@ -508,14 +487,11 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
       <section className="text-[13px] leading-relaxed text-muted">
         <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>
-            Everything above is read on-chain at block {m.blockNumber.toLocaleString('en-US')} (
-            {utcStamp(blockAt)}) from the Comet contract and its price feeds.
-          </li>
+          <li>Everything above is read on-chain from the Comet contract and its price feeds.</li>
           <li>
             Compound&rsquo;s app states APR. The APY here is the same per-second rate compounded per
-            second, the conversion used for every lending market on this site. It is the rate at the
-            block, not an average.
+            second, the conversion used for every lending market on this site. It is the current
+            rate, not an average.
           </li>
         </ul>
       </section>

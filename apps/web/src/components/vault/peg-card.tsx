@@ -152,7 +152,7 @@ export function PegCard({ series }: { series: PegSeries }) {
       </div>
 
       <p className="mt-4 text-[12px] text-faint">
-        Source:{' '}
+        Volume-weighted price across exchanges, from{' '}
         <a
           href={`https://www.coingecko.com/en/coins/${series.id}`}
           target="_blank"
@@ -161,8 +161,8 @@ export function PegCard({ series }: { series: PegSeries }) {
         >
           CoinGecko
         </a>
-        , volume-weighted price across exchanges. Hourly points can miss a move that lasted minutes.
-        The 1-year range uses one price per day.
+        . Hourly points can miss a move that lasted minutes. The 1-year range uses one price per
+        day.
       </p>
     </Card>
   );

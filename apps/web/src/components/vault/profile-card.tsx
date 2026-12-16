@@ -1,6 +1,5 @@
 import { PRODUCT_PROFILES, type SourcedFact } from '@bearing/registry';
 import { Card, CardHeader } from '@/components/ui';
-import { date } from '@/lib/format';
 
 const host = (url: string) => {
   try {
@@ -53,12 +52,11 @@ export function ProfileCard({ slug }: { slug: string }) {
           ) : null,
         )}
       </dl>
-      <p className="mt-3 text-[12px] text-faint">
-        Checked {date(`${p.checkedAt}T00:00:00Z`)}.
-        {p.notPublished?.length
-          ? ` Not published by the issuer: ${p.notPublished.join('; ')}.`
-          : ''}
-      </p>
+      {p.notPublished?.length ? (
+        <p className="mt-3 text-[12px] text-faint">
+          Not published by the issuer: {p.notPublished.join('; ')}.
+        </p>
+      ) : null}
     </Card>
   );
 }

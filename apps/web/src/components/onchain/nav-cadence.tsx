@@ -19,14 +19,10 @@ export function NavCadence({ data }: { data: CadenceView | null }) {
   const title = 'NAV update cadence';
   if (!data) return <NotComputed title={title} />;
   const feeds = data.feeds.filter((f) => f.complete && f.last90d && f.allTime);
-  // Feeds left out are named, so a missing chain is not read as a feed without updates.
-  const pending = data.feeds.filter((f) => !feeds.includes(f));
   if (feeds.length === 0) {
     return (
       <FactsCard title={title}>
-        <p className="text-[14px] text-muted">
-          Hidden while the indexer is still reading the feed history.
-        </p>
+        <p className="text-[14px] text-muted">Feed history is not available yet.</p>
       </FactsCard>
     );
   }
@@ -81,11 +77,6 @@ export function NavCadence({ data }: { data: CadenceView | null }) {
         Method: gaps between consecutive price updates, by block time. This describes what happened;
         the feed publishes no guaranteed update interval. All time covers{' '}
         {int(Math.max(...feeds.map((f) => f.allTime!.updates)))} updates on the busiest feed.
-        {pending.length
-          ? ` Not shown while the indexer reads their history: ${pending
-              .map((f) => `${CHAIN_SHORT[f.chainId] ?? f.chainId} feed`)
-              .join(', ')}.`
-          : ''}
       </FactsFooter>
     </FactsCard>
   );

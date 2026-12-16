@@ -10,7 +10,7 @@ import type { NestFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 
 /**
- * Nest (Plume) sections of the vault page. Facts, source and as-of; no verdicts. Every value comes
+ * Nest (Plume) sections of the vault page. Facts, no verdicts. Every value comes
  * from Nest's public Core API (api.nest.credit/v1); the APY windows are ours, computed from the
  * daily share price the same API gives. Nest's own APY figures are shown beside them.
  */
@@ -26,7 +26,6 @@ const link = (href: string, text: ReactNode) => (
   </a>
 );
 
-const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const plume = (address: string) => <AddressRef chainId={PLUME_CHAIN_ID} address={address} />;
 
 export function Fact({ label, value }: { label: ReactNode; value: ReactNode }) {
@@ -186,7 +185,7 @@ export function NestExitColumn({ n }: { n: NestFacts }) {
           <>
             {stated.basis} (
             <a href={stated.source} target="_blank" rel="noreferrer" className="hover:underline">
-              checked {date(stated.checkedAt)}
+              source
             </a>
             ).{' '}
           </>
@@ -229,9 +228,7 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
       </p>
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
         <Fact label={<MetricLabel id="tvl" />} value={usd(v.tvlUsd)} />
-        <Fact label="TVL as of" value={n.tvlDay ? date(new Date(n.tvlDay).toISOString()) : '—'} />
         <Fact label="Share price" value={last ? last[1].toFixed(6) : '—'} />
-        <Fact label="Price as of" value={last ? date(new Date(last[0]).toISOString()) : '—'} />
         <Fact label="Holders" value={n.holders?.toLocaleString('en-US') ?? '—'} />
         <Fact label="Target APY (Nest)" value={n.targetApy === null ? '—' : pct(n.targetApy)} />
         <Fact
@@ -276,7 +273,6 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
         NAV is Nest’s navApy, from the same share price; Holdings is its compositionApy, the
         value-weighted APY of what the vault holds now, which is an estimate rather than a return.
         Nest’s app shows the month-end NAV figure, so it can differ from the 30-day figure above.
-        Snapshot of Nest’s API taken {utc(n.fetchedAt)}.
       </p>
     </Card>
   );
