@@ -5,7 +5,7 @@ import { SavedListsBoot } from '@/components/saved-lists-boot';
 import { GoogleTag } from '@/components/analytics/google-tag';
 import { MotionGate } from '@/components/motion-gate';
 import { JsonLd, SITE_JSON_LD } from '@/lib/seo';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from '@/lib/site';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL, X_HANDLE } from '@/lib/site';
 import './globals.css';
 
 const sans = Inter_Tight({
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
   // Canonical and og:url are set per page: a canonical here would be inherited by every page.
   openGraph: { type: 'website', siteName: SITE_NAME, locale: 'en_US' },
-  twitter: { card: 'summary_large_image' },
+  twitter: { card: 'summary_large_image', site: `@${X_HANDLE}` },
 };
 
 export const viewport: Viewport = {

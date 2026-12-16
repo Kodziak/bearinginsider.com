@@ -18,6 +18,10 @@ export const METHODOLOGY_PUBLIC = true;
 
 export const SITE_NAME = 'BearingInsider';
 export const SITE_TAGLINE = 'Tokenized yield, with the facts beside the number';
+/** The account on X: footer link, twitter:site and Organization sameAs. */
+export const X_HANDLE = 'bearinginsider';
+export const X_URL = `https://x.com/${X_HANDLE}`;
+
 export const SITE_DESCRIPTION =
   'Free, read-only dashboard for tokenized yield: APY against 3-month T-bills, TVL, incentives, curators, lending markets, contracts, oracles and incidents for Morpho, Midas, Accountable, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Upshift, Nest (Plume), Ember, Euler, Lagoon, Kamino, Avant and Atoma products, Aave, SparkLend, Compound and Tydro markets, Pendle fixed rates, and tokenized stocks from xStocks, Robinhood, Coinbase and Ondo.';
 

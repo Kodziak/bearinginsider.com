@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { GA_ID } from '@/lib/analytics';
 import { getUniverse } from '@/lib/data';
 import { listedOf } from '@/lib/overview';
-import { API_PUBLIC, COMPANY, METHODOLOGY_PUBLIC } from '@/lib/site';
+import { API_PUBLIC, COMPANY, METHODOLOGY_PUBLIC, X_URL } from '@/lib/site';
 import { Logo } from './shell/logo';
 
 const LINK = 'transition-colors duration-150 hover:text-white';
@@ -194,6 +194,9 @@ export async function Footer() {
           <Link href="/privacy" className={LINK}>
             Privacy policy
           </Link>
+          <a href={X_URL} target="_blank" rel="noopener me" className={LINK}>
+            BearingInsider on X
+          </a>
           {GA_ID ? (
             <button type="button" data-consent-open className={`cursor-pointer ${LINK}`}>
               Cookie settings

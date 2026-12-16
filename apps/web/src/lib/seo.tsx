@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from './site';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, X_HANDLE, X_URL } from './site';
 
 /** Absolute URL for a site path. */
 export const absolute = (path: string) => `${SITE_URL}${path === '/' ? '' : path}`;
@@ -42,7 +42,7 @@ export function pageMetadata(opts: {
       description,
       url: absolute(path),
     },
-    twitter: { card: 'summary_large_image', title: full, description },
+    twitter: { card: 'summary_large_image', site: `@${X_HANDLE}`, title: full, description },
   };
 }
 
@@ -128,6 +128,7 @@ export const SITE_JSON_LD = [
       height: 512,
     },
     description: SITE_DESCRIPTION,
+    sameAs: [X_URL],
   },
 ];
 
