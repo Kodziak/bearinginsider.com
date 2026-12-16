@@ -387,3 +387,11 @@ html[data-consent='ask'] .consent-banner {
 html:not([data-watch='new']) .watch-save {
   display: none;
 }
+
+/* /strategies before React knows the saved plans: the board's placeholder when there is one to
+   open, the first-visit page when not (components/saved-lists-boot.tsx). */
+html:not([data-plan]) .plan-saved,
+html:not([data-plan='link']) .plan-linked,
+html[data-plan] .plan-none {
+  display: none;
+}

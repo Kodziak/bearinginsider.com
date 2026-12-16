@@ -2,9 +2,15 @@
 
 import { ChevronDown, Copy, Link2, Plus, Redo2, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { BUTTON_PRIMARY } from '@/components/page-header';
-import { StrategiesSkeleton } from '@/components/skeletons/strategies';
+import {
+  EXAMPLES_HEAD,
+  ExamplesSkeleton,
+  NoticeSkeleton,
+  StrategiesSkeleton,
+} from '@/components/skeletons/strategies';
+import { Bone } from '@/components/skeleton';
 import { StableLabel } from '@/components/stable-label';
 import { Card, CardHeader } from '@/components/ui';
 import type { Catalog } from '@/lib/strategy/catalog';
@@ -47,8 +53,9 @@ export function Strategies() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // A shared plan comes after the "#": it is copied into this browser's list, never over one of
-  // the plans here, and the address is cleaned so a reload does not copy it again.
-  useEffect(() => {
+  // the plans here, and the address is cleaned so a reload does not copy it again. A layout effect,
+  // so the plan and the note about it are drawn together.
+  useLayoutEffect(() => {
     const take = () => {
       const w = window as unknown as Record<string, unknown>;
       const kept = w[PLAN_GLOBAL];
@@ -71,7 +78,6 @@ export function Strategies() {
     return () => window.removeEventListener('hashchange', take);
   }, []);
 
-  if (!saved || catalog.status === 'loading') return <StrategiesSkeleton />;
   if (catalog.status === 'failed')
     return (
       <Card className="p-4 sm:p-5 lg:p-7">
@@ -84,14 +90,24 @@ export function Strategies() {
         </button>
       </Card>
     );
-  const open = saved.list.find((s) => s.id === saved.open) ?? null;
+  const cat = catalog.status === 'ready' ? catalog.cat : null;
+  const open = saved?.list.find((s) => s.id === saved.open) ?? null;
+  // The server does not know which plans are saved here, so it sends both first screens. A script
+  // in <head> (saved-lists-boot.tsx) has marked the page by then, and globals.css shows one.
   return (
     <>
       {notice ? <Notice text={notice} onClose={() => setNotice(null)} /> : null}
-      {open ? (
-        <Workspace key={open.id} s={open} list={saved.list} cat={catalog.cat} />
-      ) : (
-        <Begin cat={catalog.cat} />
+      {saved || notice ? null : <NoticeSkeleton />}
+      {open && cat ? <Workspace key={open.id} s={open} list={saved!.list} cat={cat} /> : null}
+      {(open && !cat) || !saved ? (
+        <div className={`flex flex-col gap-6 ${saved ? '' : 'plan-saved'}`}>
+          <StrategiesSkeleton />
+        </div>
+      ) : null}
+      {open ? null : (
+        <div className={`flex flex-col gap-6 ${saved ? '' : 'plan-none'}`}>
+          <Begin cat={cat} />
+        </div>
       )}
     </>
   );
@@ -122,7 +138,7 @@ function startWith(t: Token, amount: number) {
 }
 
 /** The first visit: name what you hold, or open an example. */
-function Begin({ cat }: { cat: Catalog }) {
+function Begin({ cat }: { cat: Catalog | null }) {
   const [starting, setStarting] = useState(false);
   return (
     <>
@@ -141,15 +157,29 @@ function Begin({ cat }: { cat: Catalog }) {
           <Plus size={16} aria-hidden /> Start a strategy
         </button>
       </Card>
-      <Card className="p-4 sm:p-5 lg:p-7">
-        <CardHeader
-          title="Or open an example"
-          subtitle="Examples, not recommendations: they use the largest place of each kind in our data, whatever its rate"
-        />
-        <Examples cat={cat} />
-      </Card>
-      {starting ? (
+      {cat ? (
+        <Card className="p-4 sm:p-5 lg:p-7">
+          <CardHeader {...EXAMPLES_HEAD} />
+          <Examples cat={cat} />
+        </Card>
+      ) : (
+        <ExamplesSkeleton />
+      )}
+      {starting && cat ? (
         <StartPicker cat={cat} onPick={startWith} onClose={() => setStarting(false)} />
+      ) : null}
+      {starting && !cat ? (
+        <Sheet
+          title="Money you start with"
+          subtitle="Loading the list of tokens"
+          onClose={() => setStarting(false)}
+        >
+          <div aria-busy className="flex flex-col gap-3 px-4 pb-6 sm:px-6">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Bone key={i} className="h-11 w-full" />
+            ))}
+          </div>
+        </Sheet>
       ) : null}
     </>
   );
