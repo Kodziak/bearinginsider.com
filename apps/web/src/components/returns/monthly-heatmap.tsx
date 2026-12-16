@@ -1,4 +1,4 @@
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { Card, CardHeader } from '@/components/ui';
 import { date } from '@/lib/format';
 import type { MonthReturn } from '@bearing/core';
@@ -124,28 +124,12 @@ export function MonthlyHeatmap({
           </tbody>
         </table>
       </div>
-      <MethodNote
-        summary={`${hasPartial ? '* Partial month. ' : ''}Change per calendar month, not annualised.`}
-        title="How monthly returns are measured"
-        items={[
-          {
-            label: 'Month',
-            text: 'Each month runs from the last observation of the previous month to the last observation of the month.',
-          },
-          ...(hasPartial
-            ? [
-                {
-                  label: 'Partial month',
-                  text: `The first month runs from the first ${measure} observation${first?.fromT ? ` (${date(first.fromT)})` : ''}, the current month to the latest one.`,
-                },
-              ]
-            : []),
-          {
-            label: 'Gaps',
-            text: 'A month whose previous month has no observation is left blank rather than measured from further back. Nothing is interpolated.',
-          },
-        ]}
-      />
+      <p className="mt-4 text-[13px] leading-relaxed text-muted">
+        {`${hasPartial ? '* Partial month. ' : ''}Change per calendar month, not annualised.`}{' '}
+        <MethodLink anchor="returns" inline>
+          How this is measured
+        </MethodLink>
+      </p>
     </Card>
   );
 }

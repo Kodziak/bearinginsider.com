@@ -14,7 +14,7 @@ import { addressHref } from '@/lib/address-href';
 import { stockHref, type EquityGroup } from '@/lib/equity-groups';
 import type { EquityUsage } from '@/lib/equity-usage';
 import { WhereUsed } from '@/components/equities/where-used';
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { SegmentedPanels } from '@/components/segmented-panels';
 import { JsonLd, breadcrumbJsonLd } from '@/lib/seo';
 import { equityTokenDataset } from '@/lib/equity-seo';
@@ -423,46 +423,26 @@ export function IssuerAsset({
           ]}
         />
         {ondo ? (
-          <MethodNote
-            summary="Each chain is shown on its own; adding them up could count a token twice."
-            title="Why Ondo chains are not added up"
-            items={[
-              {
-                label: 'Bridging',
-                text: 'Ondo deploys a separate contract on each chain and moves tokens between chains by bridge. Whether a bridge locks or burns the source token is not documented, so adding the chains up could count the same token twice.',
-              },
-            ]}
-          />
+          <p className="mt-4 text-[13px] leading-relaxed text-muted">
+            Each chain is shown on its own; adding them up could count a token twice.{' '}
+            <MethodLink anchor="equities" inline>
+              How this is measured
+            </MethodLink>
+          </p>
         ) : backpack ? (
-          <MethodNote
-            summary="Mint supply, without the multiplier applied."
-            title="How supply is read"
-            items={[
-              {
-                label: 'Supply',
-                text: 'The mint’s supply as Solana reports it, divided by its 6 decimals. Tokens held by Backpack Exchange count: they are not removed.',
-              },
-              {
-                label: 'Multiplier',
-                text: 'Not applied. Token-2022 mints can carry a scaled-UI multiplier that changes the amount a wallet shows; we read it from the mint and show it on its own.',
-              },
-            ]}
-          />
+          <p className="mt-4 text-[13px] leading-relaxed text-muted">
+            Mint supply, without the multiplier applied.{' '}
+            <MethodLink anchor="equities" inline>
+              How this is measured
+            </MethodLink>
+          </p>
         ) : (
-          <MethodNote
-            summary="Token supply, without the multiplier applied."
-            title="How supply is read"
-            items={[
-              {
-                label: 'Supply',
-                text: 'Total supply as the contract reports it, divided by its decimals.',
-              },
-              {
-                label: 'Multiplier',
-                text: 'Not applied: share-equivalent supply is token supply × multiplier. The multiplier is read from the token contract (uiMultiplier); dividends raise it.',
-              },
-            ]}
-          />
+          <p className="mt-4 text-[13px] leading-relaxed text-muted">
+            Token supply, without the multiplier applied.{' '}
+            <MethodLink anchor="equities" inline>
+              How this is measured
+            </MethodLink>
+          </p>
         )}
       </Section>
 

@@ -1,16 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { METHODOLOGY_PUBLIC } from '@/lib/site';
+import { MethodLink } from '@/components/method-link';
 import { Suspense } from 'react';
-import { CURATED_INCIDENTS, INCIDENT_REVIEWS } from '@bearing/core';
+import { CURATED_INCIDENTS } from '@bearing/core';
 import { CuratedIncidentItem } from '@/components/events/curated';
 import { OpenOnHash } from '@/components/events/open-on-hash';
 import { IncidentsHeader, IncidentsSkeleton } from '@/components/skeletons/incidents';
 import { FilterMenus, type Menu } from '@/components/filter-menus';
 import { Card } from '@/components/ui';
 import { getUniverse } from '@/lib/data';
-import { providerCoverage } from '@/lib/events';
-import { date, PROVIDER_NAME } from '@/lib/format';
+import { PROVIDER_NAME } from '@/lib/format';
 import { productLogo, providerLogo } from '@/lib/logos';
 import { PROVIDER_ORDER } from '@/lib/providers';
 import { pageMetadata } from '@/lib/seo';
@@ -30,8 +29,7 @@ export const metadata: Metadata = {
   },
 };
 
-/** Coverage lists every provider we show; the filter only offers providers an incident names. */
-const COVERED = PROVIDER_ORDER;
+/** The filter only offers providers an incident names. */
 const PROVIDERS = PROVIDER_ORDER.filter((p) =>
   CURATED_INCIDENTS.some((i) => (i.providers as readonly string[]).includes(p)),
 );
@@ -42,13 +40,6 @@ const SINCE = [
   { id: '90d', label: 'Last 90 days', days: 90 },
   { id: 'all', label: 'All time', days: null },
 ] as const;
-/** How many incidents name the provider and when it was last searched for them. */
-function documented(p: (typeof PROVIDER_ORDER)[number]): string {
-  const n = CURATED_INCIDENTS.filter((i) => (i.providers as readonly string[]).includes(p)).length;
-  const found = n === 0 ? 'none found' : `${n} listed`;
-  return `Documented incidents: ${found}, last searched ${date(`${INCIDENT_REVIEWS[p]}T00:00:00Z`)}.`;
-}
-
 const DISPUTE_MAIL = 'mailto:contact@syncra.xyz?subject=BearingInsider%20incident%20entry';
 
 export default function IncidentsPage({ searchParams }: PageProps<'/incidents'>) {
@@ -235,74 +226,7 @@ async function Incidents({
         )}
       </Card>
 
-      <Card className="p-4 sm:p-5 lg:p-7">
-        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
-          Sources and coverage
-        </h2>
-        <dl className="mt-4 grid gap-4 text-[14px] leading-relaxed">
-          <div>
-            <dt className="font-medium text-ink">Midas, on-chain</dt>
-            <dd className="mt-0.5 text-muted">
-              NAV feed updates, pauses and unpauses, and fee, limit and minimum-amount changes, read
-              from contract events. Complete from each contract&apos;s deployment block.
-              Rule-detected NAV falls are listed under Changes as detected, unverified, and runs of
-              near-identical updates of one feed are shown as one entry. Midas pauses single
-              functions as routine operations, so an on-chain pause is a change.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-ink">Every other provider, from snapshots</dt>
-            <dd className="mt-0.5 text-muted">
-              Changes are seen by comparing stored snapshots of the provider API or of on-chain
-              reads, so we only see what changed after we started storing them, and only to the
-              precision of the snapshot interval. The first 7 days of each source are held back as a
-              baseline, and an Accountable APY drop is only recorded after it has held for 3
-              snapshots in a row. Share price drops of Morpho, Nest, Ember and Pareto and Concrete
-              vaults and the savings tokens read on-chain come from 90 days of daily history, so
-              they reach further back.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-ink">Providers and what we detect</dt>
-            <dd className="mt-0.5">
-              <ul className="grid gap-1 text-muted">
-                {COVERED.map((p) => (
-                  <li key={p}>
-                    <span className="text-ink">{PROVIDER_NAME[p] ?? p}:</span>{' '}
-                    {providerCoverage(p) ? (
-                      <>
-                        {providerCoverage(p)!.how} Watches: {providerCoverage(p)!.tracks.join(', ')}
-                        .
-                      </>
-                    ) : (
-                      'not covered, no events are detected for this provider.'
-                    )}{' '}
-                    {documented(p)}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-ink">What an empty list means</dt>
-            <dd className="mt-0.5 text-muted">
-              No entry means nothing matching these rules was observed in the covered period. It
-              does not mean nothing happened outside it.
-            </dd>
-          </div>
-        </dl>
-        {METHODOLOGY_PUBLIC ? (
-          <p className="mt-4 text-[13px] text-muted">
-            Definitions:{' '}
-            <Link
-              href="/methodology#events"
-              className="text-ink underline decoration-s3 underline-offset-2 hover:decoration-ink"
-            >
-              Methodology, events and facts
-            </Link>
-          </p>
-        ) : null}
-      </Card>
+      <MethodLink anchor="events">How incidents and events are recorded</MethodLink>
     </>
   );
 }

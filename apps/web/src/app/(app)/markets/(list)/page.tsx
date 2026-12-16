@@ -1,8 +1,8 @@
+import { MethodLink } from '@/components/method-link';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import {
   MarketFilters,
-  type Venue,
   matchesAsset,
   matchesQuery,
   parseMarketQuery,
@@ -118,7 +118,6 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     !aave && (query.venue === null || query.venue === 'tydro') ? 'Tydro' : null,
     !euler && (query.venue === null || query.venue === 'euler') ? 'Euler' : null,
   ].filter(Boolean);
-  const shown = (v: Venue) => query.venue === null || query.venue === v;
   const summary = 'border-t border-rule';
   return (
     <>
@@ -183,203 +182,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
           </details>
         ) : null}
       </Card>
-      <section className="text-[13px] leading-relaxed text-muted">
-        <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
-        <p className="mt-2">
-          Rates, utilization and LTV are shown the way each platform states them. The platform
-          column says where a market is; &ldquo;–&rdquo; means that platform does not give the
-          figure. A borrow APY marked &ldquo;open loans only&rdquo; is on a reserve closed to new
-          borrows: only loans already open pay it.
-        </p>
-        <p className="mt-2">
-          LTV limit: each platform states one figure. Morpho&rsquo;s LLTV is both the most you can
-          borrow and the level where liquidation starts, and is fixed when the market is created.
-          Tydro&rsquo;s max LTV is the most you can borrow against the asset; its liquidation
-          threshold is higher. Euler&rsquo;s max borrow LTV is the highest the vault&rsquo;s
-          governor set for any accepted collateral.
-          {others.length
-            ? ' The Aave v3 pools and SparkLend state max LTV the way Tydro does.'
-            : ''}
-          {compound
-            ? ' On Compound v3 the figure is the highest borrow collateral factor of the collateral the market accepts; its liquidation factor is higher.'
-            : ''}
-          {curvance
-            ? ' On Curvance the figure is the collateral token’s maximum LTV; liquidation starts higher.'
-            : ''}{' '}
-          The label under each figure says which it is.
-        </p>
-        {shown('morpho') && morpho ? (
-          <div className="mt-4">
-            <h3 className="text-[13px] font-medium text-ink">Morpho</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                {morpho.apiAt ? (
-                  <>
-                    Supply, borrow, fee and rate at target: read on-chain from Morpho Blue and the
-                    market&rsquo;s rate model, with interest accrued. Market list, token names, USD
-                    prices and reallocatable liquidity: Morpho&rsquo;s public market data, so a
-                    market created very recently can be missing.
-                  </>
-                ) : (
-                  <>
-                    Market configuration, supply, borrow, fee and rate at target: Morpho&rsquo;s
-                    public market data.
-                  </>
-                )}
-              </li>
-              <li>
-                Supply and borrow APY are computed here from rate at target and utilization with the
-                AdaptiveCurveIRM formula, which we checked against the IRM contracts on Ethereum and
-                Monad. Markets on any other rate model show no APY. Rewards and incentives are not
-                included: Morpho&rsquo;s market data does not carry them.
-              </li>
-              <li>
-                Net APY at max leverage uses the collateral yield from our own data (30-day NAV
-                change for Midas, API net APY for Accountable) and shows a dash when the collateral
-                is not ours, has no yield yet, or is quoted in a different unit than the loan.
-              </li>
-              <li>
-                USD values use token prices that Morpho&rsquo;s data takes from DefiLlama. The bar
-                marks the 90% target utilization.
-              </li>
-            </ul>
-          </div>
-        ) : null}
-        {shown('tydro') && aave ? (
-          <div className="mt-4">
-            <h3 className="flex flex-wrap items-center gap-x-3 text-[13px] font-medium text-ink">
-              Tydro (Aave v3 on Ink)
-            </h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                Reserves, supply, debt, rates, caps and risk parameters are read on-chain on Ink
-                from Tydro&rsquo;s pool. USD values use the pool&rsquo;s own oracle price.
-                {tydroMore.map(
-                  (p) =>
-                    ` ${p.name} is a separate pool, read the same way: collateral there backs loans there only.`,
-                )}
-              </li>
-              <li>
-                Supply and borrow APY are the pool’s variable rates, compounded per second to a
-                yearly figure, without incentives. The Merkl figure is a live campaign APR for
-                suppliers, a simple rate, shown beside the APY and not added to it.
-              </li>
-              <li>
-                State is what the pool stores: frozen, paused, new borrows disabled (existing debt
-                stays and keeps accruing), LTV 0% (the asset cannot back new borrows; its
-                liquidation threshold still applies to positions already open). The bar marks the
-                reserve’s optimal utilization.
-              </li>
-            </ul>
-          </div>
-        ) : null}
-        {shown('euler') && euler ? (
-          <div className="mt-4">
-            <h3 className="flex flex-wrap items-center gap-x-3 text-[13px] font-medium text-ink">
-              Euler v2
-            </h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                Euler v2 vaults that accept at least one collateral with a borrow LTV above zero,
-                from Euler&rsquo;s public vault data. Deprecated vaults, vaults Euler lists as not
-                for lending and collateral-only vaults are left out.
-              </li>
-              <li>
-                Supply and borrow APY are the current rates from each vault&rsquo;s interest rate
-                model, without rewards. Max borrow LTV is the highest borrow LTV the vault&rsquo;s
-                governor set for an accepted collateral.
-              </li>
-            </ul>
-          </div>
-        ) : null}
-        {others.some((p) => shown(p.platform)) ? (
-          <div className="mt-4">
-            <h3 className="text-[13px] font-medium text-ink">Aave v3 on Ethereum and SparkLend</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                {listJoin(others.filter((p) => shown(p.platform)).map((p) => p.name))}: reserves,
-                supply, debt, rates, caps, e-mode categories and risk parameters read on-chain from
-                each pool. Pool addresses come from Aave&rsquo;s and Spark&rsquo;s address books and
-                were checked on-chain against the pool&rsquo;s addresses provider. USD values use
-                each pool&rsquo;s own oracle price.
-              </li>
-              <li>
-                Supply and borrow APY are the variable rates, compounded per second, without
-                incentives. Incentive campaigns are not read for these pools, so a reward a pool
-                pays is not shown anywhere here.
-              </li>
-              <li>
-                Listing: an inactive reserve, or a frozen or paused one with under{' '}
-                {usd(MARKET_FLOOR_USD)} supplied (a wind-down, such as an expired Pendle PT), is
-                left out; every other reserve is listed, frozen ones with their state.
-                {(() => {
-                  const out = others
-                    .filter((p) => shown(p.platform) && p.leftOut.count > 0)
-                    .map((p) => `${p.leftOut.count} in ${p.name}`);
-                  return out.length ? ` Left out now: ${listJoin(out)}.` : ' None is left out now.';
-                })()}
-              </li>
-            </ul>
-          </div>
-        ) : null}
-        {shown('compound') && compound ? (
-          <div className="mt-4">
-            <h3 className="text-[13px] font-medium text-ink">Compound v3</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                One row per Comet market on Ethereum and Arbitrum: the base asset is what lenders
-                supply and borrowers take. Collateral earns nothing and is not lent, so it is not in
-                supplied. Read on-chain from each Comet contract, addresses from Compound&rsquo;s
-                deployment files, checked on-chain.
-              </li>
-              <li>
-                Compound&rsquo;s app shows APR. Here the same per-second rates are compounded to an
-                APY so they compare with the other platforms; each market page shows both. COMP
-                rewards are not read and not included.
-              </li>
-              <li>
-                USD values use the Comet&rsquo;s own price feeds. The WETH, wstETH and WBTC markets
-                price in their base asset, so their USD figures use the price the USDC Comet on the
-                same chain uses for that token. A collateral with a supply cap of 0 takes no new
-                supply and is not counted as open.
-                {compound.leftOut
-                  ? ` ${compound.leftOut} ${compound.leftOut === 1 ? 'market' : 'markets'} with supply paused and under ${usd(MARKET_FLOOR_USD)} supplied left out.`
-                  : ''}
-              </li>
-            </ul>
-          </div>
-        ) : null}
-        {shown('curvance') && curvance ? (
-          <div className="mt-4">
-            <h3 className="text-[13px] font-medium text-ink">Curvance</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                One row per token lenders can deposit in Curvance&rsquo;s isolated markets on Monad.
-                Each market has two tokens. A token that has a debt cap or open debt is lent out and
-                has a row. One with neither is collateral only: it earns nothing, so it has no row
-                and is not in supplied ({usd(curvance.collateralUsd)} sits in such tokens in open
-                markets). Supplied counts deposits including what is lent out. Read on-chain from
-                the registry&rsquo;s market managers.
-              </li>
-              <li>
-                Rates are what the rate model gives now, read from the contract, as an APR and the
-                APY compounded every 10 minutes. The rate a token stores is only updated when
-                someone uses it, so it can be old; each market page shows both. Incentive rewards
-                are not read and not included.
-              </li>
-              {curvance.paused.markets.length ? (
-                <li>
-                  Paused: {curvance.paused.markets.join(', ')}. The manager has paused redemptions
-                  and liquidations. Its {usd(curvance.paused.suppliedUsd)} supplied is not in the
-                  totals, shown on its market page, and it has no rates here. Markets whose
-                  principal-token collateral is past maturity are listed without rates and are not
-                  offered as open.
-                </li>
-              ) : null}
-            </ul>
-          </div>
-        ) : null}
-      </section>
+      <MethodLink anchor="markets" />
     </>
   );
 }

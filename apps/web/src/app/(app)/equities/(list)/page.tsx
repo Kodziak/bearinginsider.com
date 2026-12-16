@@ -4,12 +4,11 @@ import { EquityExplorer } from '@/components/equities/equity-explorer';
 import { EquitiesHeader, EquitiesSkeleton } from '@/components/skeletons/equities';
 import { Card } from '@/components/ui';
 import { firstEquities, getEquityList } from '@/lib/equities-rows.server';
-import { DEX_RULE } from '@bearing/core';
 import { countStocksWithSupply, hasSupply, pickEquityParams } from '@/lib/equities-list';
 
 import { usd } from '@/lib/format';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { LEAN_GRID } from '@/components/overview/kpi-strip';
 
 const DESCRIPTION =
@@ -43,7 +42,7 @@ export default function EquitiesPage({ searchParams }: PageProps<'/equities'>) {
 async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['searchParams'] }) {
   const params = pickEquityParams(await searchParams);
   const list = await getEquityList();
-  const { d, g, prices, rows, columns, usedInDefi, issuerFacets, chainFacets } = list;
+  const { d, g, rows, columns, issuerFacets, chainFacets } = list;
   if (!d.equities.length) {
     return (
       <Card className="p-4 sm:p-5 lg:p-7">
@@ -63,7 +62,6 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
   const multi = g.groups.filter((x) => x.tokens.length > 1).length;
   // The table lists a stock when at least one of its tokens has supply (see queryEquities).
   const stocksWithSupply = countStocksWithSupply(g.groups, rows);
-  const tvlBy = (id: string) => tvlAssets.filter((e) => e.issuer === id).length;
   return (
     <>
       <Card className="p-4 sm:p-5 lg:p-7">
@@ -98,69 +96,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
           {n(g.groups.length - stocksWithSupply)} have only tokens with no supply and are hidden
           until you ask for them.
         </p>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted">
-          The TVL leaves Ondo out: Ondo gives no price without an API key, so its tokens show supply
-          but no value. xStocks supply held outside Backed&apos;s wallets is an upper bound: it is
-          on-chain total supply minus only the system wallets Backed lists, while Backed&apos;s own
-          circulating figure leaves out more than those. The xStocks TVL uses Backed&apos;s
-          circulating figure.
-        </p>
-        {d.backpack ? (
-          <p className="mt-2 text-[13px] leading-relaxed text-muted">
-            Backpack Securities (Trek Nexus Markets Ltd) is read from Solana only, with no price and
-            no value. Its tokens are found in one wallet that holds an account for each, and only
-            mints with supply above zero are listed. A token is placed on a stock by ticker alone.
-          </p>
-        ) : null}
-        <p className="mt-2 text-[13px] leading-relaxed text-muted">
-          Price per token is the issuer&apos;s reference price (Backed&apos;s quote,
-          Robinhood&apos;s bid/ask midpoint, Coinbase&apos;s NAV), which is not a trade.
-          {columns.dex
-            ? ` Where a Uniswap v3 pool passes our liquidity rule, the row shows the price the token trades at there instead: ${n(prices!.traded)} tokens, pools read on-chain by us.`
-            : ''}
-          {columns.premium
-            ? ` ${n(prices!.withPremium)} have a premium or discount to the reference, computed only when both prices are within 30 minutes of each other during the underlying's regular session.`
-            : ''}
-          {columns.defi
-            ? ` ${n(usedInDefi)} tokens are taken by a lending market or vault we track, matched by contract address.`
-            : ''}
-        </p>
-        <MethodNote
-          summary="Each issuer counts supply and price its own way."
-          title="How supply and TVL are counted"
-          items={[
-            {
-              label: 'xStocks',
-              provider: 'xstocks',
-              text: `${tvlBy('xstocks').toLocaleString('en-US')} tokens in the TVL: Backed's circulating supply × its quote. Supply outside Backed wallets is total supply minus Backed's listed system wallets on the EVM chains we read, an upper bound.`,
-            },
-            {
-              label: 'Robinhood',
-              provider: 'robinhood',
-              text: `${tvlBy('robinhood').toLocaleString('en-US')} tokens in the TVL: our on-chain supply on its one chain × the token bid/ask midpoint.`,
-            },
-            {
-              label: 'Coinbase',
-              provider: 'coinbase',
-              text: `${tvlBy('coinbase').toLocaleString('en-US')} tokens in the TVL: our on-chain supply × NAV, only where Coinbase has a feed.`,
-            },
-            {
-              label: 'Ondo',
-              provider: 'ondo',
-              text: 'A separate contract per chain, bridged between them, so supply is shown per chain on each asset page and never added up. Ondo gives no keyless price, so no Ondo value is in the TVL.',
-            },
-            {
-              label: 'Backpack Securities',
-              provider: 'backpack',
-              text: 'Each token is a receipt for a pro rata entitlement under a bare trust of Trek Nexus Markets Ltd; supply is the mint’s own supply on Solana. We read no price, so no Backpack value is in the TVL.',
-            },
-          ]}
-          notes={[
-            ...(columns.dex ? [`Trading price: ${DEX_RULE}`] : []),
-            "Stocks are matched on the underlying ticker, and the ISIN from xStocks, Robinhood and Coinbase. Ondo's published ISINs are not used, as some point at another company. A Backpack token has no ISIN on chain: it joins a stock by ticker only when that ticker matches exactly one ISIN at the other issuers.",
-            'Tokens with no supply are hidden unless you ask for them.',
-          ]}
-        />
+        <MethodLink anchor="equities" className="mt-3" />
       </Card>
       <Card>
         <EquityExplorer

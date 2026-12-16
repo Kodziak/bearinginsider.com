@@ -1,4 +1,5 @@
 import { RollNumber } from '@/components/roll-number';
+import { MethodLink } from '@/components/method-link';
 import { ArrowUpRight, ChevronRight, ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -484,17 +485,7 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
         </p>
       </Card>
 
-      <section className="text-[13px] leading-relaxed text-muted">
-        <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>Everything above is read on-chain from the Comet contract and its price feeds.</li>
-          <li>
-            Compound&rsquo;s app states APR. The APY here is the same per-second rate compounded per
-            second, the conversion used for every lending market on this site. It is the current
-            rate, not an average.
-          </li>
-        </ul>
-      </section>
+      <MethodLink anchor="markets" />
     </div>
   );
 }

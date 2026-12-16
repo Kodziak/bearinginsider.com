@@ -13,7 +13,7 @@ import { RollNumber } from '@/components/roll-number';
 import { TokenPair } from '@/components/markets/token-pair';
 import { RateCurve } from '@/components/rate-curve';
 import { MarketOracleCard } from '@/components/risk/price-oracles';
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { MarketSkeleton } from '@/components/skeletons/market-detail';
 import { Avatar, Card, CardHeader, ChainTag, CuratorMark, Pill } from '@/components/ui';
 import { getUniverse, type VaultSummary } from '@/lib/data';
@@ -251,22 +251,7 @@ async function Market({ params }: { params: PageProps<'/markets/[id]'>['params']
               })}
               target={TARGET_UTILIZATION}
             />
-            <MethodNote
-              summary="The curve keeps its shape; only its height moves over time."
-              title="How the rate curve works"
-              items={[
-                {
-                  label: 'Shape',
-                  text: 'The rate is 4× the target-utilization rate at 100%, 2.5× at 95% and a quarter of it at 0%. Only its height moves, as the market adjusts the rate at target over time toward its own equilibrium.',
-                },
-                {
-                  label: 'Ticks',
-                  text: data.history
-                    ? `The ticks along the bottom are the market's utilization at each hour of the last 7 days.`
-                    : 'No hourly history recorded yet, so no observed hours.',
-                },
-              ]}
-            />
+            <MethodLink anchor="markets" className="mt-3" />
           </>
         ) : null}
       </Card>

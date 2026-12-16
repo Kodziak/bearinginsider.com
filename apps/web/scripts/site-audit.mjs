@@ -77,6 +77,9 @@ const CONFIG = {
   statusText:
     /\bas of [^.]{0,40}\d\d:\d\d UTC\b|\bread \d{4}-\d\d-\d\d \d\d:\d\d|\bread at block\b|\bnot refreshed since\b|\bless than an hour ago\b|\boldest input\b/i,
   statusTextExempt: ['/methodology', '/docs'], // prefixes: pages that explain sources on purpose
+  // Definitions and sources of figures live on /methodology; a page links there in one line.
+  definitionsBlock:
+    /\bSources and definitions\b|\bFormula, sources and limits\b|\bHow to read the yield breakdown\b|\bSources and coverage\b/,
   placeholderMax: { Soon: 0, 'Not read yet': 3 },
 
   // Tailwind classes banned by the design rules (variants like sm: are stripped before matching).
@@ -293,6 +296,7 @@ const CHECKS = [
   'forbidden-text',
   'raw-api-path',
   'status-text',
+  'definitions-block',
   'placeholders',
   'uppercase-labels',
   'search-meta',
@@ -390,6 +394,10 @@ function checkPage(p) {
       path,
       `read time or source state in the page: "…${text.slice(Math.max(0, i - 40), i + 50)}…"`,
     );
+  }
+  const defs = CONFIG.definitionsBlock.exec(text);
+  if (defs && !CONFIG.statusTextExempt.some((p) => path.startsWith(p))) {
+    fail('definitions-block', path, `"${defs[0]}" in the page: definitions go on /methodology`);
   }
   for (const [word, max] of Object.entries(CONFIG.placeholderMax)) {
     const n = (text.match(new RegExp(`\\b${word}\\b`, 'g')) || []).length;

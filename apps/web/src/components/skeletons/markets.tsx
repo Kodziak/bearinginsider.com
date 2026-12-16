@@ -1,7 +1,7 @@
 import { RowBones, SizedCard, FilterBone, TextBlock } from './parts';
 
 /**
- * The unified markets page: the filter card, the first two table cards and the sources note under it.
+ * The unified markets page: the filter card, the first two table cards and the methodology link under it.
  * Heights are measured on the loaded page; the table card is clipped, the rows are generous.
  */
 export function MorphoMarketsSkeleton() {
@@ -16,7 +16,7 @@ export function MorphoMarketsSkeleton() {
       <SizedCard label="Loading more lending markets" h={[4037, 3092, 2055, 2055]}>
         <RowBones n={28} h={[170, 111, 72, 72]} cols={3} />
       </SizedCard>
-      <TextBlock h={[1034, 613, 613, 613]} lines={14} />
+      <TextBlock h={[20, 20, 20, 20]} lines={1} />
     </>
   );
 }

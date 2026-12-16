@@ -1,4 +1,5 @@
 import { RollNumber } from '@/components/roll-number';
+import { MethodLink } from '@/components/method-link';
 import { ArrowUpRight, ChevronRight, ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -635,19 +636,7 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
         ) : null}
       </Card>
 
-      <section className="text-[13px] leading-relaxed text-muted">
-        <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>
-            Everything above except incentives is read on-chain from {venue}&apos;s pool and its
-            price oracle.
-          </li>
-          <li>
-            APY is the pool’s annual rate compounded per second. It is the current rate, not an
-            average.
-          </li>
-        </ul>
-      </section>
+      <MethodLink anchor="markets" />
     </div>
   );
 }

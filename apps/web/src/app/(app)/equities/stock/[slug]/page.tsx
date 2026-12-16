@@ -7,7 +7,7 @@ import { ChainRow, type ChainRef } from '@/components/chain-row';
 import { StockNews } from '@/components/equities/stock-news';
 import { Section, Tile, supplyText } from '@/components/equities/issuer-asset';
 import { EquityStatus } from '@/components/equities/equity-table';
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { tokens } from '@/lib/equities-list';
 import { StockSkeleton } from '@/components/skeletons/stock';
 import { Avatar, Chip, ProviderMark } from '@/components/ui';
@@ -227,41 +227,7 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
         subtitle="Supply, price and TVL as each issuer gives them. Open a token for its chains and history."
       >
         <TokenTable rows={rows} group={group} pricedTotal={pricedTotal} prices={prices} />
-        <MethodNote
-          summary="Each issuer counts supply and price its own way, so tokens are not added up."
-          title="How each issuer's figures are read"
-          items={[
-            {
-              label: 'xStocks',
-              provider: 'xstocks',
-              text: "Supply is Backed's reported circulating supply. Price is Backed's quote.",
-            },
-            {
-              label: 'Robinhood',
-              provider: 'robinhood',
-              text: 'Supply is our on-chain total supply on its one chain. Price is the bid/ask midpoint.',
-            },
-            {
-              label: 'Coinbase',
-              provider: 'coinbase',
-              text: 'Supply is our on-chain total supply on its one chain. Price is the NAV Coinbase publishes.',
-            },
-            {
-              label: 'Ondo',
-              provider: 'ondo',
-              text: 'A separate contract on each chain, so supply is never added up and the largest single chain is shown. Ondo gives no price we read.',
-            },
-            {
-              label: 'Backpack Securities',
-              provider: 'backpack',
-              text: 'Supply is the mint’s own supply on Solana, read by us. There is no price. A Backpack token is placed on a stock by ticker only, as the chain gives no ISIN.',
-            },
-          ]}
-          notes={[
-            'Where a multiplier is not 1, one token is not one share.',
-            'The price column is the issuer’s reference price. Under it, where a Uniswap v3 pool passes our liquidity rule, the price the token trades at and the premium or discount when both prices are close in time during the regular session. Open a token for the rule and the pools.',
-          ]}
-        />
+        <MethodLink anchor="equities" className="mt-3" />
         <p className="mt-2 text-[13px] text-muted">
           Issuer figures are not audited by us. Not investment advice.
         </p>

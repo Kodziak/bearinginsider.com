@@ -1,5 +1,5 @@
 import { SegmentedPanels } from '@/components/segmented-panels';
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -421,24 +421,7 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
             ))}
           </div>
         ) : null}
-        <MethodNote
-          summary="Outside system wallets is an upper bound on what holders have, not circulating supply."
-          title="How supply by chain is read"
-          items={[
-            {
-              label: 'System wallets',
-              text: 'The addresses Backed lists as its own, for example pre-minted inventory.',
-            },
-            {
-              label: 'Outside them',
-              text: `Total supply on the chain minus the balances of those wallets. Backed's own circulating figure${e.circulating !== null ? ` (${tokens(e.circulating)} for ${e.symbol})` : ''} excludes more than the listed wallets, so the two differ.`,
-            },
-            {
-              label: 'Not tracked',
-              text: 'Chains we do not read are listed under the table with their contract. No remainder is inferred for them.',
-            },
-          ]}
-        />
+        <MethodLink anchor="equities" className="mt-3" />
       </Section>
 
       {historyPanels.length ? (
@@ -470,20 +453,7 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
         <div className="mt-6">
           <ActionsTable title="Past" rows={actions.past} />
         </div>
-        <MethodNote
-          summary="A cash dividend is reinvested by raising the multiplier, so balances grow with no transfer."
-          title="How corporate actions work"
-          items={[
-            {
-              label: 'Multiplier',
-              text: 'The number of underlying shares one token stands for. Balances are scaled by it, so supply steps on a corporate action with no mint or transfer.',
-            },
-            {
-              label: 'Status',
-              text: "Copied from Backed's API and not interpreted by us.",
-            },
-          ]}
-        />
+        <MethodLink anchor="equities" className="mt-3" />
       </Section>
 
       <WhereUsed usage={usage} />

@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.16.0';
+export const METHODOLOGY_VERSION = '1.17.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.17.0',
+    date: '2026-12-16',
+    changes: [
+      'Read times and source state are shown in one place, the data status in the corner of every page, instead of beside each figure. A late source is marked there.',
+      'How lending markets, leveraged yield, the yield breakdown, monthly returns, tokenized equities and incident detection are sourced and defined is written on this page; the pages that show them link here. No computation changed.',
+    ],
+  },
   {
     version: '1.16.0',
     date: '2026-12-16',

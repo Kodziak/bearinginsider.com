@@ -17,7 +17,7 @@ export function LeverageTableSkeleton() {
   );
 }
 
-/** The whole content block: a summary row, the controls and table, then the formula note. */
+/** The whole content block: a summary row, the controls and table, then the methodology link. */
 export function LeveragedSkeleton() {
   return (
     <>
@@ -32,7 +32,7 @@ export function LeveragedSkeleton() {
         </Sized>
         <LeverageTableSkeleton />
       </SizedCard>
-      <TextBlock h={[904, 439, 439, 439]} lines={8} />
+      <TextBlock h={[20, 20, 20, 20]} lines={1} />
     </>
   );
 }

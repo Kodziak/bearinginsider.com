@@ -1,6 +1,6 @@
-import { DEX_LIQUIDITY_FLOOR_USD, DEX_RULE } from '@bearing/core';
+import { DEX_LIQUIDITY_FLOOR_USD } from '@bearing/core';
 import { AddressCell, Section, Tile } from '@/components/equities/issuer-asset';
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { PREMIUM_MAX_GAP_MS, feeText, premiumText, priceText } from '@/lib/equity-price-rule';
 import type { TokenPrices } from '@/lib/equity-prices';
 import { chainLabel, usd } from '@/lib/format';
@@ -85,29 +85,14 @@ export function TokenPrice({ symbol, prices }: { symbol: string; prices: TokenPr
           </ul>
         </div>
       ) : null}
-      <MethodNote
-        summary={
-          dex
-            ? `A premium is shown only when both prices are within ${gapMin} minutes of each other and the underlying's exchange was in its regular session.`
-            : `A trading price needs a Uniswap v3 pool with at least ${usd(DEX_LIQUIDITY_FLOOR_USD)} on each side.`
-        }
-        title="How prices are read"
-        items={[
-          {
-            label: 'Reference price',
-            text: "The issuer's own price per token: Backed's indicative quote for xStocks (fetched by us, the time shown is our fetch), Robinhood's token bid/ask midpoint, Coinbase's NAV. A reference, not a price anyone traded at.",
-          },
-          { label: 'Trading price', text: `Read on-chain by us. ${DEX_RULE}` },
-          {
-            label: 'Premium or discount',
-            text: `Trading price ÷ reference price − 1, both per token, so the multiplier is already in both. Only when the two are at most ${gapMin} minutes apart, the underlying's exchange was in its regular session at both times (the session Backed's asset list gives, for Robinhood and Coinbase tokens the one of the xStock on the same stock), and the token is not halted. Otherwise both prices are shown and the reason is given.`,
-          },
-        ]}
-        notes={[
-          'Ondo gives no reference price we read, so Ondo tokens show a trading price at most.',
-          'Weekends and holidays: the token can trade while the underlying is closed, so no premium is computed then.',
-        ]}
-      />
+      <p className="mt-4 text-[13px] leading-relaxed text-muted">
+        {dex
+          ? `A premium is shown only when both prices are within ${gapMin} minutes of each other and the underlying's exchange was in its regular session.`
+          : `A trading price needs a Uniswap v3 pool with at least ${usd(DEX_LIQUIDITY_FLOOR_USD)} on each side.`}{' '}
+        <MethodLink anchor="equities" inline>
+          How this is measured
+        </MethodLink>
+      </p>
       {dex || ref ? <p className="mt-2 text-[13px] text-muted">Not investment advice.</p> : null}
     </Section>
   );

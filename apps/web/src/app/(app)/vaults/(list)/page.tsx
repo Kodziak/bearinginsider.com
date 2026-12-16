@@ -6,7 +6,8 @@ import { PageHeader } from '@/components/page-header';
 import { VaultsSkeleton } from '@/components/skeletons/vaults';
 import { Card } from '@/components/ui';
 import { ChevronDown, Search, X } from 'lucide-react';
-import { BenchmarkCard, HowToRead } from '@/components/yield-view-notes';
+import { MethodLink } from '@/components/method-link';
+import { BenchmarkCard } from '@/components/yield-view-notes';
 import { VaultTable } from '@/components/vault-table';
 import { QuickSortChip } from '@/components/quick-sort-chip';
 import { RememberListQuery } from '@/components/list-return';
@@ -283,7 +284,7 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
         list here), so the CSV has {u.vaults.length - csvListed} more rows than the default list.
       </p>
       {view === 'risk' && risk ? <RiskNote risk={risk} total={u.vaults.length} /> : null}
-      {view === 'yield' ? <HowToRead /> : null}
+      {view === 'yield' ? <MethodLink anchor="yield" className="px-1" /> : null}
     </>
   );
 }
@@ -306,8 +307,7 @@ function RiskNote({ risk, total }: { risk: RiskBySlug; total: number }) {
   return (
     <div className="flex flex-col gap-2 px-1 text-[13px] leading-relaxed text-muted">
       <p>
-        Risk facts are facts, not a score or a rating. Hover or tap a fact for its detail; each
-        product page has them with links to the section behind each. Recorded for:{' '}
+        Recorded for:{' '}
         {RISK_KEYS.map((k, i) => (
           <span key={k}>
             {i > 0 ? '; ' : ''}
@@ -316,15 +316,7 @@ function RiskNote({ risk, total }: { risk: RiskBySlug; total: number }) {
         ))}{' '}
         tracked products.
       </p>
-      <p>
-        “Not recorded” means we do not hold the fact, never that it is absent. Audits are the
-        reports each provider lists for its contracts, so they are per provider, not per product.
-        Admin and timelock come from our contract reads, which cover Morpho, Midas, Accountable,
-        Avant, Atoma and the savings tokens read on-chain; for the others the price source is the
-        provider’s API and the contract is not read. Top 10 holders needs an indexed share token
-        (Midas, Accountable, Avant, Atoma). Incidents count the entries of our curated incident
-        record that name the product.
-      </p>
+      <MethodLink anchor="facts" />
     </div>
   );
 }

@@ -73,6 +73,9 @@ import {
 } from '@/lib/house-apy';
 import { MIN_CATEGORY_PRODUCTS } from '@/lib/overview';
 import { PROVIDER_ORDER, PROVIDERS } from '@/lib/providers';
+import { equitiesSection, incidentCoverageEntries } from './sections/equities';
+import { marketsSection } from './sections/markets';
+import { leveragedSection, returnsSection, riskNoteEntries, yieldSection } from './sections/vaults';
 
 export interface Link {
   /** A site path (/providers/midas) or an absolute URL for an outside source. */
@@ -110,7 +113,7 @@ const listText = (xs: string[]) =>
 const checked = (iso: string) => `checked ${asOfLabel(`${iso}T00:00:00Z`)}`;
 
 export const INTRO =
-  'This page explains what each number on BearingInsider means, where it comes from and when we hold it back. It starts with the rules that apply everywhere, then the 30-day APY we rank by, how products get a category, where the data comes from and how incidents and changes are recorded. The dictionary at the end defines every metric one by one.';
+  'This page explains what each number on BearingInsider means, where it comes from and when we hold it back. It starts with the rules that apply everywhere, then the 30-day APY we rank by, the yield breakdown and returns, lending markets, leveraged yield and tokenized equities, how products get a category, where the data comes from and how incidents and changes are recorded. The dictionary at the end defines every metric one by one.';
 
 /* ------------------------------------------------------------------------------------------ *
  * In short
@@ -122,8 +125,8 @@ const PRINCIPLES: Entry[] = [
     body: 'We show what a source reported, or what we compute from it by a rule written on this page. Nothing is estimated to fill a gap, and nothing is rated, scored or called safe or risky.',
   },
   {
-    title: 'A source and a date beside every number',
-    body: 'Each figure names where it comes from and when it was read. A figure built from several inputs is dated by its oldest input, so it never looks fresher than it is.',
+    title: 'Sources here, read times in one place',
+    body: 'This page says where each figure comes from and how it is computed; product pages link here instead of repeating it. When each source was last read is shown in the data status in the corner of every page, and a source that is late is marked there. A figure built from several inputs is as old as its oldest input.',
   },
   {
     title: 'No interpolation',
@@ -136,6 +139,10 @@ const PRINCIPLES: Entry[] = [
   {
     title: 'Listed products',
     body: `Tables list a product when its measured TVL is at least ${usd(TVL_FLOOR_USD)}, or when its TVL is not known yet, so nothing is hidden silently. Totals include the smaller products too, as their own row.`,
+  },
+  {
+    title: 'Measured TVL by provider, chain or category',
+    body: `The overview splits Vault TVL by provider, chain or category, so its rows add up to the same total: the listed products plus those under ${usd(TVL_FLOOR_USD)} as their own row. A provider is one with at least one listed product; a lending market such as Tydro is not one, and supply to the lending markets we read is not included, because it is lending supply, not a product. A listed product with no TVL yet is counted in its row and adds nothing to it. Products deployed on several chains report one TVL figure, so they sit in a multi-chain row.`,
   },
   {
     title: 'Versioned definitions',
@@ -532,7 +539,7 @@ function sourcesSection(): Section {
   return {
     id: 'sources',
     title: 'Where the numbers come from',
-    lead: 'Each provider’s numbers come from its contracts, its public API, or both. A vault page names the source and the read time beside each figure.',
+    lead: 'Each provider’s numbers come from its contracts, its public API, or both. A product page’s Verify the data section links the contracts and reads behind its figures.',
     entries: [
       ...SHARED_SOURCES,
       ...providers.map((p) => ({
@@ -619,6 +626,7 @@ function eventsSection(): Section {
         title: 'Coverage',
         body: 'On-chain events are complete from each contract’s deployment block. Events found by comparing snapshots exist only from the first snapshot we stored and are dated to within the snapshot interval. A product with no events has none that match these rules in the covered period.',
       },
+      ...incidentCoverageEntries(),
     ],
   };
 }
@@ -659,7 +667,7 @@ function factsSection(): Section {
     id: 'facts',
     title: 'Contract facts',
     lead: 'What we read about the contracts behind each product, and how we say what we could not read.',
-    entries: FACTS,
+    entries: [...FACTS, ...riskNoteEntries()],
   };
 }
 
@@ -668,6 +676,11 @@ export function methodologySections(): Section[] {
   return [
     { id: 'principles', title: 'In short', lead: INTRO, entries: PRINCIPLES },
     apySection(),
+    yieldSection(),
+    returnsSection(),
+    marketsSection(),
+    leveragedSection(),
+    equitiesSection(),
     categoriesSection(),
     sourcesSection(),
     eventsSection(),

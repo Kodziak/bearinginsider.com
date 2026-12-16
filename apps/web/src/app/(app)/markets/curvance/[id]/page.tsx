@@ -1,4 +1,5 @@
 import { ChevronRight, ExternalLink } from 'lucide-react';
+import { MethodLink } from '@/components/method-link';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -496,25 +497,7 @@ async function Curvance({ params }: { params: Promise<{ id: string }> }) {
         </p>
       </Card>
 
-      <section className="text-[13px] leading-relaxed text-muted">
-        <h2 className="text-[14px] font-medium text-ink">Sources and definitions</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>
-            Everything above is read on-chain from the market manager, the cTokens, the rate model
-            and the oracle manager. The contract source is not verified on an explorer we can read;
-            the calls were checked against Curvance&rsquo;s public contract repository.
-          </li>
-          <li>
-            Supplied counts what lenders deposited in {sym}, including what is lent out. The
-            collateral token of an isolated market is counted only when it is also lent out, and
-            then in its own market.
-          </li>
-          <li>
-            The APY is the rate model&rsquo;s per-second rate compounded every accrual period. It is
-            the current rate, not an average, and excludes incentives.
-          </li>
-        </ul>
-      </section>
+      <MethodLink anchor="markets" />
     </div>
   );
 }

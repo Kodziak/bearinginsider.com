@@ -1,7 +1,6 @@
 import { TBILL_PAGE_URL } from '@bearing/core';
 import { ArrowUpRight } from 'lucide-react';
 import { MetricLabel } from '@/components/metric-label';
-import { Card } from '@/components/ui';
 import type { Tbill } from '@/lib/benchmarks';
 import { pct } from '@/lib/format';
 
@@ -41,50 +40,5 @@ export function BenchmarkCard({ tbill }: { tbill: Tbill | null }) {
         </a>
       </p>
     </div>
-  );
-}
-
-export function HowToRead() {
-  return (
-    <Card className="px-4 py-5 sm:px-5 lg:px-7">
-      <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
-        How to read the yield breakdown
-      </h2>
-      <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-[14px] text-muted">
-        <li>
-          The benchmark is the 13-week Treasury bill, coupon-equivalent yield, converted to an APY
-          by assuming the bill is rolled at the same rate. Vault yields are as reported: Accountable
-          net APY, for Morpho the realized 30-day APY after fees, and for Midas the 30-day NAV
-          change annualised.
-        </li>
-        <li>
-          Base yield is what the product earns without incentives. Incentives are listed beside it.
-          Hatched bars are incentives that count in the total. Points are an Accountable estimate in
-          dollar terms, not cash, so a product whose total is above the T-bill only because of
-          points is marked.
-        </li>
-        <li>
-          Morpho rewards come from Merkl, where vault campaigns are distributed. The total is the
-          realized base APY plus the live Merkl reward APR, a simple sum of an APY and an APR; a
-          vault with no live campaign counts 0. If the Merkl snapshot is older than 3 hours, Morpho
-          totals are not measured and those vaults are classed on base yield alone.
-        </li>
-        <li>
-          Midas products show an incentive only where Merkl has a campaign on the token; other Midas
-          programmes are not tracked, so the rest are classed on base yield alone. Accountable
-          already reports its Merkl rewards and says whether net APY counts them, so Merkl is not
-          added to Accountable a second time.
-        </li>
-        <li>
-          Products that earn in BTC, ETH, gold, EUR or another asset are not compared: a USD rate
-          says nothing about them. All bars share one scale, and the vertical line is the T-bill
-          APY. A › marks a yield beyond the scale; the exact figure is in the Total column.
-        </li>
-        <li>
-          A product deployed on several chains is one row. Its base, total and APY are weighted by
-          TVL across the chains; open the row for each deployment.
-        </li>
-      </ul>
-    </Card>
   );
 }

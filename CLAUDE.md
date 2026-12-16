@@ -15,6 +15,7 @@
 
 - No source, as-of, block or freshness lines next to figures, and no stale warnings in the page: read time and source state live only in the data-status widget in the bottom corner. Where each figure comes from is on the methodology page and in a detail page's "Verify the data" section. The site audit fails on status text in a page (`status-text`).
 - No detail page is a dead end: vaults, markets, equities, stocks and providers link to related vaults, markets, providers or addresses. Contract addresses link to `/address/<addr>`.
+- Pages don't explain how their figures are sourced or defined: that is on `/methodology`, and the page links to its section in one line (`components/method-link.tsx`). The site audit fails on a definitions block (`definitions-block`).
 - One value per metric per page: the headline, the sentence and the stat derive from the same number.
 - No placeholders ("Soon", "Not read yet" beyond the budget in the audit config). Empty states say which window was recorded.
 - Run `bun run --cwd apps/web audit:site` (dev server on :3000, or `BASE=https://bearinginsider.com`) before calling work done and before deploy. It must exit 0. A push to `main` deploys (`.github/workflows/deploy.yml`), so run it before pushing. Config (patterns, budgets) is at the top of `apps/web/scripts/site-audit.mjs`.
@@ -29,7 +30,7 @@ A provider is done when every place that describes providers knows it, in the sa
 - Launch dates: a stated date in `launchDate()` (`changes-launch.ts`), or the deployment block in `packages/core/src/deployments.ts`.
 - Name, order and card: `PROVIDERS`, `PROVIDER_ORDER`, `PROVIDER_NAME`, logo.
 - Contract checks: the share token in `buildTargets` (`apps/indexer/src/pipelines/contract-facts.ts`) when it is on a chain we read.
-- Compare page (`asOfOf`, `asOfNote`, `Fees`), wallet view, routes by asset, terms (exit, access), licence source, methodology changelog, and every text that lists providers (`grep` for the last one added).
+- Compare page (`Fees`), its methodology section (`app/(app)/methodology/sections/`), wallet view, routes by asset, terms (exit, access), licence source, methodology changelog, and every text that lists providers (`grep` for the last one added).
 - Rebuild the indexer on the VPS when core or the pipelines changed.
 
 ## Visibility switches

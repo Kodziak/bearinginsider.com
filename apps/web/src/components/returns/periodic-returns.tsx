@@ -1,4 +1,4 @@
-import { MethodNote } from '@/components/method-note';
+import { MethodLink } from '@/components/method-link';
 import { Card, CardHeader, Stat } from '@/components/ui';
 import { date, num } from '@/lib/format';
 import type { Apy, PeriodicReturns, Window } from '@bearing/core';
@@ -237,32 +237,7 @@ export function PeriodicReturnsCard({
         </div>
       </div>
 
-      <MethodNote
-        summary={`APY is compounded over the days actually elapsed.${benchmark ? ' Differences against SOFR are in percentage points.' : ''}`}
-        title="How returns by period are measured"
-        items={[
-          {
-            label: 'Windows',
-            text: `Each APY window ends on the last ${measure} observation and starts the stated number of days earlier, then annualises. The headline Net APY uses the same 30-day window for Midas products.`,
-          },
-          {
-            label: 'Formula',
-            text: `(end ${measure} / start ${measure})^(365 / elapsed days) − 1, using the days actually elapsed between the two observations. It is not the SEC 7-day yield of US money-market funds.`,
-          },
-          {
-            label: 'Missing data',
-            text: 'Each window starts at the latest observation on or before the calendar date, within 3 days; otherwise the cell is empty.',
-          },
-          ...(benchmark
-            ? [
-                {
-                  label: 'SOFR',
-                  text: `Compounded daily on act/360 from the published overnight rate. SOFR is published the next business day, so its windows end on its newest rate${benchBehind ? ` (${date(benchmark.asOf!)})` : ''} and run the same calendar length; the difference compares windows that can end a few days apart.`,
-                },
-              ]
-            : []),
-        ]}
-      />
+      <MethodLink anchor="returns" className="mt-4" />
     </Card>
   );
 }

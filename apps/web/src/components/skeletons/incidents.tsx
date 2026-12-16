@@ -1,8 +1,8 @@
 import { PageHeader } from '../page-header';
-import { Bone, TextBone } from '../skeleton';
-import { PAD, RowBones, SizedCard, TextBlock } from './parts';
+import { Bone } from '../skeleton';
+import { PAD, RowBones, SizedCard } from './parts';
 
-/** The three cards under the Incidents header, at their loaded heights (long lists are capped). */
+/** The two cards under the Incidents header, at their loaded heights (long lists are capped). */
 export function IncidentsSkeleton() {
   return (
     <>
@@ -43,13 +43,7 @@ export function IncidentsSkeleton() {
           <RowBones n={10} h={[130, 100, 100, 100]} headH={0} cols={1} />
         </div>
       </SizedCard>
-      <SizedCard label="Loading sources and coverage" h={[1365, 805, 821, 821]} className={PAD}>
-        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
-          Sources and coverage
-        </h2>
-        <TextBone w="90%" size={14} className="mt-4" />
-        <TextBlock h={[1000, 600, 600, 600]} lines={14} size={14} />
-      </SizedCard>
+      <div aria-hidden className="h-5" />
     </>
   );
 }
