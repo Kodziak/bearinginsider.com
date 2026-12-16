@@ -19,7 +19,7 @@ import { PROVIDER_ORDER, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'The issuers and platforms behind tokenized yield, from Morpho, Ethena, Sky and Maple to Midas, Ember and Pareto: TVL, median APY and data sources for each.';
+  'The issuers and platforms behind tokenized yield, from Morpho, Ethena, Sky and Maple to Midas, Pareto and Concrete: TVL, median APY and data sources for each.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/providers',

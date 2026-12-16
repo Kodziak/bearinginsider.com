@@ -265,7 +265,7 @@ const list = (xs: string[]) =>
  * Sources not read today that a reader is likely to look for. Checked against the product list on
  * 15 Dec 2026. Drop a name when its provider lands in the registry.
  */
-const NOT_COVERED = ['Jupiter Lend', 'Clearpool', 'Rysk', 'Concrete', 'Boros'];
+const NOT_COVERED = ['Jupiter Lend', 'Clearpool', 'Rysk', 'Boros'];
 
 /** What "every yield" covers today: providers from the registry, and what is not read. */
 function Coverage() {

@@ -1445,6 +1445,7 @@ export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
   nest: VERIFIED_DEC_15,
   ember: VERIFIED_DEC_16,
   pareto: VERIFIED_DEC_16,
+  concrete: VERIFIED_DEC_16,
   sky: VERIFIED_DEC_15,
   ethena: VERIFIED_DEC_15,
   spark: VERIFIED_DEC_15,

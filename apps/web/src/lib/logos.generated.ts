@@ -226,6 +226,7 @@ export const PROVIDER_LOGOS: readonly string[] = [
   'coinbase',
   'compound',
   'curvance',
+  'concrete',
   'ember',
   'ethena',
   'euler',

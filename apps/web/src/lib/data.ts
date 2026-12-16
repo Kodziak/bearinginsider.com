@@ -35,6 +35,9 @@ import {
   PARETO_VAULTS_SOURCE,
   paretoPriceMoved,
   paretoSnapshotSchema,
+  CONCRETE_VAULTS_SOURCE,
+  concretePriceMoved,
+  concreteSnapshotSchema,
   ONCHAIN_VAULTS_SOURCE,
   onchainProduct,
   onchainSnapshotSchema,
@@ -82,6 +85,8 @@ import {
   type EmberVault,
   type ParetoSnapshot,
   type ParetoVault,
+  type ConcreteSnapshot,
+  type ConcreteVault,
   type NestSnapshot,
   type NestVault,
   type YieldBreakdown,
@@ -100,6 +105,7 @@ import {
   emberCategory,
   paretoCategory,
   WILDCAT_CATEGORY,
+  concreteCategory,
   nestCategory,
   uniqueCurators,
   curatorById,
@@ -230,6 +236,8 @@ export interface VaultSummary {
   pareto?: ParetoFacts;
   /** Wildcat markets only: the market's contract reads from the wildcat:markets snapshot. */
   wildcat?: WildcatFacts;
+  /** Concrete vaults only: contract reads at one block plus the daily share price. */
+  concrete?: ConcreteFacts;
   /** Savings tokens read on-chain by the onchain-vaults pipeline only. */
   onchain?: OnchainFacts;
   /**
@@ -317,6 +325,8 @@ export type EmberFacts = EmberVault & { fetchedAt: string };
 export type ParetoFacts = ParetoVault & { fetchedAt: string };
 
 export type WildcatFacts = WildcatMarket & { fetchedAt: string };
+
+export type ConcreteFacts = ConcreteVault & { fetchedAt: string };
 
 /** A savings token read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge). */
 export type OnchainFacts = OnchainReading & {
@@ -477,6 +487,8 @@ export interface Universe {
   pareto: { snapshot: ParetoSnapshot; fetchedAt: string } | null;
   /** Latest wildcat:markets snapshot, null when there is none (provider then hidden). */
   wildcat: { snapshot: WildcatSnapshot; fetchedAt: string } | null;
+  /** Latest concrete:vaults snapshot, null when there is none (provider then hidden). */
+  concrete: { snapshot: ConcreteSnapshot; fetchedAt: string } | null;
   /** Latest onchain:vaults snapshot, null when there is none (its providers are then hidden). */
   onchain: { snapshot: OnchainSnapshot; fetchedAt: string } | null;
   updatedAt: string;
@@ -1261,6 +1273,80 @@ export function wildcatSummary(m: WildcatMarket, fetchedAt: string): VaultSummar
   };
 }
 
+const CONCRETE_BASE =
+  'Base is the realised 30-day change of the vault’s share price (convertToAssets), read on-chain once a day, annualised and compounded by us. The management and performance fees are paid in shares and are already taken out of it. No forward or stated rate is used.';
+
+/**
+ * Concrete vault from the snapshot. A vault's price moves when its strategies' value does, which
+ * for some vaults is in steps or not at all: a window in which it did not change says when it was
+ * last set, not what the vault earned, so that window has no figure (the rule Ember uses). A
+ * price fixed at exactly 1 is never turned into a 0% return.
+ */
+export function concreteSummary(v: ConcreteVault, fetchedAt: string): VaultSummary {
+  const head = Date.parse(v.blockAt);
+  const last = v.history.at(-1)?.[0] ?? 0;
+  const series: [number, number][] =
+    v.sharePrice !== null && Number.isFinite(head) && head > last
+      ? [...v.history, [head, v.sharePrice]]
+      : v.history;
+  const points = series.map(([t, nav]) => ({ t, nav }));
+  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
+  const all = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
+  const moved = (days: number) => concretePriceMoved(series, days);
+  const windows: ApyWindows = {
+    d1: moved(1) && concretePriceMoved(series.slice(0, -1), 1) ? all.d1 : null,
+    d7: moved(7) ? all.d7 : null,
+    d30: moved(30) ? all.d30 : null,
+    ...(all.spans
+      ? {
+          spans: {
+            d7: moved(7) ? all.spans.d7 : null,
+            d30: moved(30) ? all.spans.d30 : null,
+          },
+        }
+      : {}),
+  };
+  const netApy = windows.d30;
+  const total = v.totalAssets ?? v.cachedAssets;
+  return {
+    slug: v.slug,
+    provider: 'concrete',
+    name: v.name,
+    curator: null,
+    category: concreteCategory().category,
+    chains: [v.chainId],
+    denomination: denominationOfAsset(v.asset.symbol),
+    tvlUsd: v.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'share-price-30d',
+    apyWindows: windows,
+    ...(netApy === null && points.length > 1 && !moved(30)
+      ? { apyMissing: 'price-unchanged' as const }
+      : {}),
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: CONCRETE_BASE,
+            source: 'share-price-30d',
+          },
+    capacityUsed:
+      v.limits.depositMax !== null && v.limits.depositMax > 0 && total !== null
+        ? Math.min(1, total / v.limits.depositMax)
+        : null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: points.slice(-30).map((x) => x.nav),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'on-chain',
+    concrete: { ...v, fetchedAt },
+  };
+}
+
 const ONCHAIN_BASE =
   'Base is the realised 30-day change of the share price, read on-chain once a day, annualised and compounded by us. Fees taken in the price are already deducted.';
 
@@ -1338,6 +1424,7 @@ export const recordOnly = (v: VaultSummary) =>
     v.ember ||
     v.pareto ||
     v.wildcat ||
+    v.concrete ||
     v.euler ||
     v.lagoon ||
     v.upshift ||
@@ -1839,6 +1926,7 @@ function summaryAsOf(
     v.ember ??
     v.pareto ??
     v.wildcat ??
+    v.concrete ??
     v.kamino ??
     v.lagoon ??
     v.euler ??
@@ -2086,6 +2174,7 @@ async function loadUniverse(): Promise<Universe> {
     emberSnap,
     paretoSnap,
     wildcatSnap,
+    concreteSnap,
     onchainSnap,
     atomaNav,
     atomaFlows,
@@ -2131,6 +2220,7 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(EMBER_VAULTS_SOURCE, emberSnapshotSchema, 'EMBER_VAULTS_FIXTURE'),
     loadSnapshot(PARETO_VAULTS_SOURCE, paretoSnapshotSchema, 'PARETO_VAULTS_FIXTURE'),
     loadSnapshot(WILDCAT_MARKETS_SOURCE, wildcatSnapshotSchema, 'WILDCAT_MARKETS_FIXTURE'),
+    loadSnapshot(CONCRETE_VAULTS_SOURCE, concreteSnapshotSchema, 'CONCRETE_VAULTS_FIXTURE'),
     loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
@@ -2483,6 +2573,15 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
+  for (const e of concreteSnap?.snapshot.vaults ?? []) {
+    const v = concreteSummary(e, concreteSnap!.fetchedAt);
+    vaults.push(v);
+    navSeriesOf.set(v.slug, {
+      points: e.history.map(([t, nav]) => ({ t, v: nav })),
+      fromLaunch: false,
+    });
+  }
+
   for (const r of onchainSnap?.snapshot.products ?? []) {
     const p = onchainProduct(r.key);
     // A failed read leaves no supply or price: nothing to show.
@@ -2551,6 +2650,7 @@ async function loadUniverse(): Promise<Universe> {
     ember: emberSnap,
     pareto: paretoSnap,
     wildcat: wildcatSnap,
+    concrete: concreteSnap,
     onchain: onchainSnap,
     updatedAt: new Date(now).toISOString(),
     now,

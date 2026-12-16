@@ -114,6 +114,7 @@ export async function GET() {
     const addrs = [
       ...(v.ember?.chains ?? []),
       ...(v.pareto ? [{ address: v.pareto.address }, { address: v.pareto.token }] : []),
+      ...(v.concrete ? [v.concrete] : []),
       v.morpho,
       v.lagoon,
       v.euler,

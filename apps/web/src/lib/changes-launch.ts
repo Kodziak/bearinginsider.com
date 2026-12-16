@@ -19,6 +19,7 @@ type LaunchFacts = Pick<
   | 'ember'
   | 'pareto'
   | 'wildcat'
+  | 'concrete'
   | 'onchain'
 >;
 
@@ -47,7 +48,9 @@ export function launchDate(v: LaunchFacts, firstMint: number | null): LaunchDate
       ? tokenDeployment(PLUME_CHAIN_ID, v.nest.address)
       : v.pareto
         ? tokenDeployment(v.pareto.chainId, v.pareto.token)
-        : null;
+        : v.concrete
+          ? tokenDeployment(v.concrete.chainId, v.concrete.address)
+          : null;
   const stated: [number | null, string][] = [
     [epoch(v.morpho?.createdAt), 'Vault created, per the Morpho API'],
     [ms(v.euler?.createdAt), 'Vault created, per the Euler API'],

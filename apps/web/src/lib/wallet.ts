@@ -394,6 +394,7 @@ type Kind =
   | 'ember'
   | 'pareto'
   | 'wildcat'
+  | 'concrete'
   | 'onchain';
 type Read = 'balanceOf' | 'totalSupply' | 'decimals';
 
@@ -415,6 +416,7 @@ const KIND_NAME: Record<Kind, string> = {
   ember: 'Ember vault shares',
   pareto: 'Pareto vault shares',
   wildcat: 'Wildcat market tokens',
+  concrete: 'Concrete vault shares',
   onchain: 'Savings tokens',
 };
 
@@ -508,6 +510,13 @@ function onChainTargets(
       add(v.wildcat.chainId, {
         kind: 'wildcat',
         address: v.wildcat.address,
+        vault: v,
+        reads: ['balanceOf', 'decimals'],
+      });
+    if (v.concrete)
+      add(v.concrete.chainId, {
+        kind: 'concrete',
+        address: v.concrete.address.toLowerCase(),
         vault: v,
         reads: ['balanceOf', 'decimals'],
       });
@@ -902,6 +911,21 @@ export async function getWallet(
           valueBasis: `Balance read now (the token rebases, so it is already in ${w.asset.symbol}) × the USD price of ${w.asset.symbol}`,
           valueAsOf: unit === null ? null : oldest(at, w.fetchedAt),
           supplyShare: w.supply > 0 ? bal / w.supply : null,
+        });
+      } else if (t.kind === 'concrete') {
+        // The vault is its own share token: the address's share of the supply times the vault's value in USD.
+        const c = v.concrete!;
+        const shares = Number(raw) / 10 ** (got.decimals == null ? 18 : Number(got.decimals));
+        if (!(shares > 1e-9)) return;
+        const usd = c.tvlUsd !== null && c.totalSupply ? (shares / c.totalSupply) * c.tvlUsd : null;
+        positions.push({
+          ...common,
+          balance: shares,
+          usd,
+          usdNote: usd === null ? `No USD price for ${c.asset.symbol}` : null,
+          valueBasis: `Shares read now ÷ the share supply read at the vault’s last snapshot × the vault’s value in USD (${c.asset.symbol} at ${c.assetUsd?.source ?? 'no price source'})`,
+          valueAsOf: usd === null ? null : oldest(at, c.blockAt),
+          supplyShare: c.totalSupply ? shares / c.totalSupply : null,
         });
       } else if (t.kind === 'ember') {
         // Price of the deposit coin as Ember values it: this chain's deposits in USD ÷ in coins.

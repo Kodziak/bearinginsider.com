@@ -109,6 +109,7 @@ function headlineRead(
   if (v.ember) return { label: 'Ember API, vault state', asOf: v.ember.fetchedAt };
   if (v.wildcat)
     return { label: 'Wildcat market contract, on-chain reads', asOf: v.wildcat.fetchedAt };
+  if (v.concrete) return { label: 'vault contract, on-chain reads', asOf: v.concrete.blockAt };
   if (v.accountable)
     return { label: 'Accountable API, vault state', asOf: v.accountable.fetchedAt };
   if (v.atoma)

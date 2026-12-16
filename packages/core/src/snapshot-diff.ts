@@ -22,6 +22,7 @@ import {
   wildcatSnapshotSchema,
   type WildcatMarket,
 } from './wildcat';
+import { CONCRETE_VAULTS_SOURCE, concreteSnapshotSchema, type ConcreteVault } from './concrete';
 import {
   buildEvent,
   dailySharePriceDrops,
@@ -101,6 +102,7 @@ export const SNAPSHOT_DIFF_SOURCES = [
   PARETO_VAULTS_SOURCE,
   WILDCAT_MARKETS_SOURCE,
   CURVANCE_MARKETS_SOURCE,
+  CONCRETE_VAULTS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
 
@@ -794,6 +796,76 @@ export function diffWildcatMarket(pair: SnapshotPair<WildcatMarket>): ProductEve
   return out;
 }
 
+export function diffConcreteVault(pair: SnapshotPair<ConcreteVault>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const target = {
+    slug: cur.slug,
+    chainId: cur.chainId,
+    address: cur.address,
+    source: 'onchain-snapshot',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  if (
+    typeof prev.paused === 'boolean' &&
+    typeof cur.paused === 'boolean' &&
+    prev.paused !== cur.paused
+  )
+    emit('state-change', 'paused', {
+      from: prev.paused ? 'paused' : 'not paused',
+      to: cur.paused ? 'paused' : 'not paused',
+    });
+  if (bothSet(prev.performanceFee, cur.performanceFee))
+    fee(emit, 'performance', prev.performanceFee, cur.performanceFee);
+  if (bothSet(prev.managementFee, cur.managementFee))
+    fee(emit, 'management', prev.managementFee, cur.managementFee);
+  // Deposit limit: a move between none (null) and a number counts, an unread value does not.
+  const a = prev.limits;
+  const b = cur.limits;
+  if (
+    a.depositUnlimited !== null &&
+    b.depositUnlimited !== null &&
+    (a.depositUnlimited !== b.depositUnlimited || !sameAmount(a.depositMax, b.depositMax))
+  )
+    emit('limit-change', 'deposit-cap', {
+      limit: 'deposit-cap',
+      from: a.depositUnlimited ? null : a.depositMax,
+      to: b.depositUnlimited ? null : b.depositMax,
+      assetSymbol: cur.asset.symbol,
+    });
+  const text = (setting: string, label: string, from: string | null, to: string | null) => {
+    if (bothSet(from, to) && from !== to)
+      emit('setting-change', setting, { setting, label, from, to });
+  };
+  text('deposit-access', 'Who can deposit', prev.access.state, cur.access.state);
+  text(
+    'deposit-hook',
+    'Deposit hook contract',
+    prev.hooks ? (prev.hooks.target ?? 'none') : null,
+    cur.hooks ? (cur.hooks.target ?? 'none') : null,
+  );
+  text(
+    'withdrawal-queue',
+    'Withdrawal queue',
+    prev.exit.queueActive === null ? null : yesNo(prev.exit.queueActive),
+    cur.exit.queueActive === null ? null : yesNo(cur.exit.queueActive),
+  );
+  text(
+    'accounting-expired',
+    'Strategy accounting expired',
+    yesNo(prev.accountingExpired),
+    yesNo(cur.accountingExpired),
+  );
+  const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  out.push(
+    ...dailySharePriceDrops(
+      cur.history.filter(([t]) => t >= since),
+      target,
+      NAV_DROP_MIN,
+    ),
+  );
+  return out;
+}
+
 export function diffOnchainProduct(pair: SnapshotPair<OnchainReading>): ProductEventDraft[] {
   const { prev, cur } = pair;
   const target = {
@@ -1019,6 +1091,15 @@ export function diffSnapshots(
     for (const m of b.data.markets) {
       const was = before.get(`${m.chainId}:${m.address}`);
       if (was) out.push(...diffWildcatMarket(pairs(was, m)));
+    }
+  } else if (source === CONCRETE_VAULTS_SOURCE) {
+    const a = concreteSnapshotSchema.safeParse(prev.payload);
+    const b = concreteSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.vaults, (v) => v.key);
+    for (const v of b.data.vaults) {
+      const was = before.get(v.key);
+      if (was) out.push(...diffConcreteVault(pairs(was, v)));
     }
   } else if (source === ONCHAIN_VAULTS_SOURCE) {
     const a = onchainSnapshotSchema.safeParse(prev.payload);

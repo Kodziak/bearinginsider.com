@@ -10,6 +10,7 @@ import {
   dailyIndex,
   emberPriceMoved,
   paretoPriceMoved,
+  concretePriceMoved,
   type Apy,
   type MonthReturn,
   type NavPoint,
@@ -177,6 +178,14 @@ export async function getReturns(slug: string, loaded?: VaultDetail): Promise<Re
           unchanged: {
             d7: !paretoPriceMoved(summary.pareto.history, 7),
             d30: !paretoPriceMoved(summary.pareto.history, 30),
+          },
+        }
+      : {}),
+    ...(summary.concrete
+      ? {
+          unchanged: {
+            d7: !concretePriceMoved(summary.concrete.history, 7),
+            d30: !concretePriceMoved(summary.concrete.history, 30),
           },
         }
       : {}),

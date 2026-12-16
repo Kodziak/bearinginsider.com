@@ -9,6 +9,9 @@
  * provider in PROVIDERS has no category rule.
  */
 import {
+  CONCRETE_CHECKED_AT,
+  CONCRETE_DOCS,
+  CONCRETE_NOT_READ,
   APY_DROP_CONFIRM_SNAPSHOTS,
   APY_DROP_MIN_PP,
   APY_DROP_MIN_RELATIVE,
@@ -161,6 +164,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
   { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
   { provider: 'nest', from: 'the daily share price Nest’s API reports' },
+  {
+    provider: 'concrete',
+    from: 'convertToAssets of one share on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days or fewer than 30 days are stored (Stable has no archive node, so its days start at our first read)',
+  },
   {
     provider: 'ember',
     from: 'the daily share price Ember’s API reports, in the deposit coin; none while the price has not changed for 30 days',
@@ -406,6 +413,12 @@ export const CATEGORY_RULES: CategoryRule[] = [
     ],
   },
   {
+    provider: 'concrete',
+    how: `The vault contract states no strategy, so every Concrete vault is Other: the curator connects the strategies and Concrete’s app describes them, which we do not read. The vault list is fixed in our code, made on ${CONCRETE_CHECKED_AT} from the Earn V2 factory contracts: vaults above $100,000. ${CONCRETE_NOT_READ.v2Note} ${CONCRETE_NOT_READ.v1Note}`,
+    mappings: ['No strategy stated by the contract → Other'],
+    sources: [{ href: CONCRETE_DOCS, label: 'docs.concrete.xyz, checked 16 Dec 2026' }],
+  },
+  {
     provider: 'ember',
     how: 'The strategy line Ember’s API gives the vault. Where the vault’s description in the same API is more specific (“runs looping strategies”), the description decides. A line that names no source of yield we have a category for is Other.',
     mappings: [
@@ -568,7 +581,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Share price fall',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
       },
       {
         title: 'APY drop (Accountable)',

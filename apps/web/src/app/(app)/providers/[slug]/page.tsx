@@ -24,7 +24,7 @@ import { ReserveTable } from '@/components/markets/reserve-table';
 import { clip } from '@/lib/seo';
 import { isProvider, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/lib/providers';
 import { pageMetadata } from '@/lib/seo';
-import { CURATED_INCIDENTS, PARETO_NOT_READ } from '@bearing/core';
+import { CONCRETE_NOT_READ, CURATED_INCIDENTS, PARETO_NOT_READ } from '@bearing/core';
 import { providerCoverage } from '@/lib/events';
 
 export async function generateMetadata({
@@ -163,6 +163,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                   slug === 'ember' ||
                   slug === 'pareto' ||
                   slug === 'wildcat' ||
+                  slug === 'concrete' ||
                   vaults.some((v) => v.onchain)
                     ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
                     : [
@@ -299,6 +300,21 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 );
               })()
             : null}
+          {slug === 'concrete' && u.concrete ? (
+            <div className="mt-4 flex flex-col gap-2 text-[14px] text-muted">
+              <p>
+                This list is fixed: {u.concrete.snapshot.listed} Earn V2 vaults on Ethereum,
+                Arbitrum and Stable, chosen on {CONCRETE_NOT_READ.checkedAt} from the factory
+                contracts as those above $
+                {(u.concrete.snapshot.floorUsd / 1000).toLocaleString('en-US')}K. A vault Concrete
+                adds is not seen until it is added here. As of{' '}
+                {u.concrete.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+              </p>
+              <p>
+                Not listed: {CONCRETE_NOT_READ.v2Note} {CONCRETE_NOT_READ.v1Note}
+              </p>
+            </div>
+          ) : null}
           {slug === 'ember' && u.ember ? (
             <p className="mt-4 text-[14px] text-muted">
               Ember lists {u.ember.snapshot.listed} live vaults;{' '}

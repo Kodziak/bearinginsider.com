@@ -110,6 +110,7 @@ function asOfOf(v: VaultSummary, u: Universe): string | number {
     v.ember?.fetchedAt ??
     v.pareto?.blockAt ??
     v.wildcat?.fetchedAt ??
+    v.concrete?.blockAt ??
     v.onchain?.fetchedAt ??
     (v.morpho ? u.morphoFetchedAt : null) ??
     v.chains
@@ -630,7 +631,7 @@ function asOfNote(v: VaultSummary, u: Universe): string {
   if (v.nest) return 'Nest API snapshot';
   if (v.ember) return 'Ember API snapshot';
   if (v.wildcat) return 'Market contract, on-chain read';
-  if (v.atoma || v.onchain || v.pareto) return 'On-chain read';
+  if (v.atoma || v.onchain || v.pareto || v.concrete) return 'On-chain read';
   if (v.morpho) return u.morphoFetchedAt ? 'Morpho API snapshot' : 'No snapshot time';
   return 'Latest finalized block the indexer has for its chains';
 }
@@ -664,15 +665,20 @@ function Fees({ c }: { c: Col }) {
                   ['Performance', v.pareto.performanceFee],
                   ['Management', v.pareto.managementFee],
                 ]
-              : v.ember
+              : v.concrete
                 ? [
-                    ['Performance', v.ember.performanceFee],
-                    ['Management', v.ember.managementFee],
-                    ['Redemption', v.ember.redemptionFee],
+                    ['Performance', v.concrete.performanceFee],
+                    ['Management', v.concrete.managementFee],
                   ]
                 : v.wildcat
                   ? [['Protocol, paid by the borrower', v.wildcat.protocolFee]]
-                  : [];
+                  : v.ember
+                    ? [
+                        ['Performance', v.ember.performanceFee],
+                        ['Management', v.ember.managementFee],
+                        ['Redemption', v.ember.redemptionFee],
+                      ]
+                    : [];
   const shown = parts.filter(([, x]) => x !== null) as [string, number][];
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
   if (shown.length === 0 && !instant && v.onchain?.product.fees)
@@ -707,7 +713,7 @@ function Fees({ c }: { c: Col }) {
                 ? 'Accountable API'
                 : v.kamino
                   ? 'Kamino API'
-                  : v.pareto
+                  : v.pareto || v.concrete
                     ? 'Vault contract'
                     : v.ember
                       ? 'Ember API'

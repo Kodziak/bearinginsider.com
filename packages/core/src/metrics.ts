@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.14.0';
+export const METHODOLOGY_VERSION = '1.15.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,15 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.15.0',
+    date: '2026-12-16',
+    changes: [
+      'Added Concrete: 19 Earn V2 vaults on Ethereum, Arbitrum and Stable that held at least $100K when the list was made on 16 Dec 2026, read from the contracts only. The list is fixed in our code, made from the vault factories; a vault Concrete adds later is not seen until we add it. Not listed: Earn V2 vaults under $100K, empty or named as tests, and 17 whose strategy accounting has expired (together under $0.3M at DefiLlama prices), and Earn V1 (the older contracts), whose 178 vaults on Ethereum and Arbitrum hold about $11,000 in priced assets; its 49 vaults on Berachain are on a chain we do not read.',
+      'Net APY is the realised 30-day change of the share price (convertToAssets), and there is none where the price has not changed or fewer than 30 days are stored. Several vaults state a share price of exactly 1 on every day we read, including the weETH vault, which holds about half the listed deposits: they show no APY. Stable has no archive node, so its history starts at our first read.',
+      'Where the deposit asset has no USD price from a source we already use (BTCcx, WLFIcx, thBILL, CT), the vault is shown in its own asset with no USD value and is left out of USD totals. Who can deposit is read from the pause flag, the deposit limits and a dry run of the deposit hook; where the chain does not settle it the access is shown as not established, and routes by asset offer only vaults shown as open.',
+    ],
+  },
   {
     version: '1.14.0',
     date: '2026-12-16',
@@ -244,7 +253,7 @@ const defs = {
     label: 'TVL',
     definition: 'The USD value of the tokens held by depositors in one product.',
     formula:
-      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nPareto: getContractValue() × the USD price of the deposit asset, per vault.\nWildcat: lender supply (totalSupply, the debt owed to lenders) read on-chain × the asset’s USD price; the reserves a market holds are not added.\nSky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge and Curvance: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nPareto: getContractValue() × the USD price of the deposit asset, per vault.\nWildcat: lender supply (totalSupply, the debt owed to lenders) read on-chain × the asset’s USD price; the reserves a market holds are not added.\nConcrete: totalAssets of each vault read on-chain × the USD price of its deposit asset (Chainlink USDC/USD, USDT/USD and BTC/USD, CoinGecko for USD1, the Aave v3 oracle for weETH and wstETH); vaults whose asset has no price are left out of USD totals.\nSky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge and Curvance: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
     unit: 'USD',
     sources: [
       {
@@ -321,6 +330,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail:
           'tvl per vault from api.nest.credit/v1/vaults/tvl (USD, one reading per UTC day), every 6 hours. Where a vault holds shares of another listed Nest vault (positions endpoint), totals leave those dollars out so they are counted once.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Concrete',
+        detail:
+          'totalAssets() of each vault in its deposit asset, read on-chain every hour, × the USD price of the asset (Chainlink USDC/USD and USDT/USD, BTC/USD for the WBTC vault, CoinGecko for USD1, the Aave v3 oracle on Ethereum for weETH and wstETH). No price source here for BTCcx, WLFIcx, thBILL or CT.',
       },
       {
         kind: 'ember-api',
@@ -437,7 +452,7 @@ const defs = {
     label: 'Share price / NAV',
     definition: 'The value of one token or share, in the unit the product is quoted in.',
     formula:
-      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nWildcat: the market’s scale factor, read on-chain; it is the share price of its rebasing token and only grows. One point per UTC day, kept from our own hourly reads (no history before we started).\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest, Ember, Pareto and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
+      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nWildcat: the market’s scale factor, read on-chain; it is the share price of its rebasing token and only grows. One point per UTC day, kept from our own hourly reads (no history before we started).\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest, Ember, Pareto, Concrete and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
     unit: 'quote unit per token',
     window: 'One point per UTC day',
     sources: [
@@ -489,6 +504,12 @@ const defs = {
         kind: 'nest-api',
         scope: 'Nest (Plume)',
         detail: 'Daily share price on Plume (USD per share).',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Concrete',
+        detail:
+          'convertToAssets of one share at the last block before 00:00 UTC each day, in the deposit asset. Stable has no archive node: its days are recorded from our first read.',
       },
       {
         kind: 'ember-api',
@@ -550,6 +571,12 @@ const defs = {
         detail: 'Daily share price on Plume, compounded by us.',
       },
       {
+        kind: 'on-chain',
+        scope: 'Concrete',
+        detail:
+          'convertToAssets of one share at the last block before 00:00 UTC each day (our own 30-day growth, compounded).',
+      },
+      {
         kind: 'ember-api',
         scope: 'Ember',
         detail: 'Daily share price in the deposit coin, compounded by us.',
@@ -579,10 +606,10 @@ const defs = {
     definition:
       'The annualised yield after fees as each source defines it, without rewards except where the source counts them itself (Accountable). Shown as the provider’s figure; rankings use the 30-day APY instead.',
     formula:
-      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nPareto: the same, from the daily price of the AA token, which moves at epoch stops; no figure when it did not move within the 30 days.\nWildcat: the borrower’s stated annual rate, converted with per-second compounding, while the market is open and not delinquent (see APY, Wildcat borrower rate). The realised 30-day change of the scale factor once we hold about 30 days of readings.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
+      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nPareto: the same, from the daily price of the AA token, which moves at epoch stops; no figure when it did not move within the 30 days.\nConcrete: the same, from convertToAssets read at the last block of each UTC day. No figure when the price has not changed within the 30 days, or when fewer than 30 days are stored.\nWildcat: the borrower’s stated annual rate, converted with per-second compounding, while the market is open and not delinquent (see APY, Wildcat borrower rate). The realised 30-day change of the scale factor once we hold about 30 days of readings.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
     unit: 'percent per year',
     window:
-      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest and Ember: 30 days. Pareto: 30 days. Wildcat: none for the stated rate; 30 days for the realised one. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
+      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest and Ember: 30 days. Pareto: 30 days. Wildcat: none for the stated rate; 30 days for the realised one. Concrete: 30 days. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
     sources: [
       {
         kind: 'derived',
@@ -651,6 +678,12 @@ const defs = {
         scope: 'Wildcat',
         detail:
           'annualInterestBips from each market’s currentState(), the rate the borrower set, at the hourly read.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Concrete',
+        detail:
+          'convertToAssets of one share at the last block before 00:00 UTC each day (our own 30-day growth, compounded). The vault’s share price follows the value its strategies report, so it moves in steps; no rate is stated by the contracts.',
       },
       {
         kind: 'ember-api',

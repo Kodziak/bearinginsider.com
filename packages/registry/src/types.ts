@@ -14,6 +14,7 @@ export type Provider =
   | 'nest'
   | 'ember'
   | 'pareto'
+  | 'concrete'
   | 'sky'
   | 'ethena'
   | 'spark'

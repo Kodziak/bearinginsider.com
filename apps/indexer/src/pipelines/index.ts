@@ -3,6 +3,7 @@ import { rpcPool } from '../rpc/pool';
 import { AaveMarketsPipeline } from './aave-markets';
 import { CompoundMarketsPipeline } from './compound-markets';
 import { CurvanceMarketsPipeline } from './curvance-markets';
+import { ConcreteVaultsPipeline } from './concrete-vaults';
 import { JupiterLendPipeline } from './jupiter-lend';
 import { OnchainVaultsPipeline } from './onchain-vaults';
 import { AaveReserveHistoryPipeline } from './aave-reserve-history';
@@ -107,6 +108,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     ),
     new JupiterLendPipeline(deps),
     new CurvanceMarketsPipeline(deps),
+    new ConcreteVaultsPipeline(deps),
     new OnchainVaultsPipeline(
       deps,
       new Map([1, 42161, 143].map((id) => [id, rpcPool(id, deps.logger)])),

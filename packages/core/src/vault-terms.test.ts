@@ -407,3 +407,31 @@ describe('on-chain savings tokens', () => {
     expect(deriveTerms(v('centrifuge', 'centrifuge-jtrsy'), { now }).exit).toBe('unknown');
   });
 });
+
+describe('Concrete', () => {
+  const concrete = (state: 'open' | 'whitelist' | 'closed' | 'paused' | 'full' | 'unknown') =>
+    ({
+      slug: 'concrete-x',
+      provider: 'concrete',
+      concrete: {
+        access: { state, basis: 'read' },
+        exit: { queueActive: true, exitHook: false },
+      },
+    }) as unknown as TermsInput;
+  test('exit is never stated: it is by epoch', () => {
+    expect(deriveTerms(concrete('open'), { now: NOW }).exit).toBe('unknown');
+  });
+  test('a whitelist is gated access', () => {
+    expect(deriveTerms(concrete('whitelist'), { now: NOW }).access).toBe('gated');
+  });
+  test('open is not claimed as open access', () => {
+    expect(deriveTerms(concrete('open'), { now: NOW }).access).toBe('unknown');
+    expect(deriveTerms(concrete('unknown'), { now: NOW }).access).toBe('unknown');
+  });
+  test('status follows the contract', () => {
+    expect(deriveTerms(concrete('paused'), { now: NOW }).status).toBe('paused');
+    expect(deriveTerms(concrete('closed'), { now: NOW }).status).toBe('closed');
+    expect(deriveTerms(concrete('full'), { now: NOW }).status).toBe('capped');
+    expect(deriveTerms(concrete('unknown'), { now: NOW }).status).toBe('unknown');
+  });
+});

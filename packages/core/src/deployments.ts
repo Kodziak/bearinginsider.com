@@ -96,6 +96,42 @@ const rows: [chainId: number, address: string, block: number, at: string][] = [
   [1, '0x9372a533db980bd9591d3c7c457dc220bf1a0ab4', 24_735_559, '2026-03-25T15:48:35Z'],
   // pareto-axiom-wbtc (AA token, first block with code)
   [1, '0xd1624bb76743dd8dc8d8043246e7338a5cd23772', 25_947_704, '2026-09-10T14:51:47Z'],
+  // concrete-delta-weeth (share token, first block with code)
+  [1, '0xb9dc54c8261745cb97070cefbe3d3d815aee8f20', 23_996_053, '2025-12-12T10:48:23Z'],
+  // concrete-btcx-prime (share token, first block with code)
+  [1, '0xe0233ad35ab557979aa6394a34c5805eba7cf858', 26_191_213, '2026-10-14T14:03:23Z'],
+  // concrete-wsteth-plus (share token, first block with code)
+  [1, '0xd57588c73715b65e0ead36ae06c15644169501b7', 24_419_979, '2026-02-09T15:03:23Z'],
+  // concrete-epoch (share token, first block with code)
+  [1, '0xf84c687ddb43938984016ab3d4b740ab3f10f0ef', 26_197_274, '2026-10-15T10:19:59Z'],
+  // concrete-wlfi-prime (share token, first block with code)
+  [1, '0xf9256a7fbdc3266bbebe6d757b922df5460886d0', 25_645_019, '2026-07-30T10:17:11Z'],
+  // concrete-rwa-usd1 (share token, first block with code)
+  [1, '0x86a95dc16d05c62a6c22fa1697ca933ecca380b7', 25_481_623, '2026-07-07T15:39:23Z'],
+  // concrete-thusd-usdc-eth (share token, first block with code)
+  [1, '0x24b469be4021ad046f43cbc7e19d8d42786d3021', 24_586_594, '2026-03-04T20:50:47Z'],
+  // concrete-colb-usd1 (share token, first block with code)
+  [1, '0x7e7573e8ce6eeb7af207a4569733c49f87dcd9b6', 25_739_291, '2026-08-12T13:43:11Z'],
+  // concrete-zig-usd1 (share token, first block with code)
+  [1, '0x843033cfd7bc2b7573c67070991e87f97822759f', 25_732_944, '2026-08-11T16:27:35Z'],
+  // concrete-fypher-usd (share token, first block with code)
+  [1, '0x978c5a1840278ef6ae8ddacb46e51ec647ef764d', 26_149_153, '2026-10-08T17:24:11Z'],
+  // concrete-thusd-usdc-arb (share token, first block with code)
+  [42161, '0xc9ff325c09a20cf562ae5befefcbe1bce22d01b1', 438_467_582, '2026-03-05T03:56:14Z'],
+  // concrete-data-center-usd1 (share token, first block with code)
+  [1, '0x3bd52409c83d4d3a9b8e33915327cb592175fdec', 25_739_425, '2026-08-12T14:10:11Z'],
+  // concrete-thusd-thbill-arb (share token, first block with code)
+  [42161, '0x5865f90c6c2a91117bedfe2fd20276305317a255', 438_472_894, '2026-03-05T04:18:20Z'],
+  // concrete-wlfi-core (share token, first block with code)
+  [1, '0x26445aaf1c0c610766cea86d8a290f06f4763583', 25_645_271, '2026-07-30T11:07:47Z'],
+  // concrete-defi-usdt (share token, first block with code)
+  [1, '0x0e609b710da5e0aa476224b6c0e5445ccc21251e', 23_828_295, '2025-11-18T20:12:11Z'],
+  // concrete-sbyte (share token, first block with code)
+  [1, '0x2a6fa0eef8755ba685e199ca7508383f7de17249', 25_997_367, '2026-09-17T13:00:11Z'],
+  // concrete-wbtc (share token, first block with code)
+  [1, '0xf72bd5a56de97840f1fdd3641b556126c10aa1c4', 24_535_434, '2026-02-25T17:31:11Z'],
+  // concrete-staked-ct (share token, first block with code)
+  [1, '0x27a7ee42c398cd6d939d9776062d92b28b329079', 26_076_467, '2026-09-28T14:11:23Z'],
 ];
 
 const BY_KEY = new Map(

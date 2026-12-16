@@ -35,6 +35,8 @@ const GOLD = '#8f6b00';
 const WILDCAT = '#a23d86';
 // Curvance: a deep blue-violet near its mark, 8:1 on white.
 const CURVANCE = '#4f46a5';
+// Concrete: a slate teal, 5.6:1 on white.
+const SLATE_TEAL = '#35666b';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   tbill: NAVY,
@@ -78,6 +80,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   ember: EMBER,
   pareto: GOLD,
   wildcat: WILDCAT,
+  concrete: SLATE_TEAL,
   sky: STEEL,
   ethena: INDIGO,
   spark: SIENNA,

@@ -184,6 +184,7 @@ export function FilterBar({
           ['ember', 'Ember'],
           ['pareto', 'Pareto'],
           ['wildcat', 'Wildcat'],
+          ['concrete', 'Concrete'],
           ['kamino', 'Kamino'],
           ['sky', 'Sky'],
           ['ethena', 'Ethena'],

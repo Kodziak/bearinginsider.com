@@ -150,6 +150,7 @@ async function loadVaultDetail(slug: string, seriesOnly = false): Promise<VaultD
   if (summary.ember) return emberDetail(summary, summary.ember, universe.now);
   if (summary.pareto) return paretoDetail(summary, summary.pareto, universe.now);
   if (summary.wildcat) return wildcatDetail(summary, summary.wildcat, universe.now);
+  if (summary.concrete) return concreteDetail(summary, summary.concrete, universe.now);
   if (summary.onchain) return onchainDetail(summary, summary.onchain, universe.now);
 
   const isMidas = summary.provider === 'midas';
@@ -951,6 +952,47 @@ function paretoDetail(
     droppedPoints: 0,
     priceLabel: 'Share price',
     priceSource: `vault contract, tranchePrice (${p.asset.symbol} per AA token), last block of each UTC day, last 120 days`,
+    change30d: change30d(priceSeries, now),
+    now,
+    flows: [],
+    holders: null,
+    supply: null,
+    withdrawals: null,
+    liveSince: null,
+    contracts: [],
+    config: [],
+    feedUpdates: [],
+    midasFees: null,
+  };
+}
+
+/**
+ * A Concrete vault: the snapshot carries the share price (convertToAssets) at the last block of each
+ * UTC day plus the head read. Stable has no archive node, so its days start at our first run.
+ */
+function concreteDetail(
+  summary: VaultSummary,
+  c: NonNullable<VaultSummary['concrete']>,
+  now: number,
+): VaultDetail {
+  const priceSeries = c.history.map(([day, v]) => ({ day, v }));
+  const head = Date.parse(c.blockAt);
+  if (c.sharePrice !== null && Number.isFinite(head) && head > (priceSeries.at(-1)?.day ?? 0))
+    priceSeries.push({ day: head, v: c.sharePrice });
+  return {
+    summary,
+    product: null,
+    priceSeries,
+    priceSampling: [],
+    dailyFrom: priceSeries[0]?.day ?? null,
+    assetSeries: [],
+    priceUnavailable:
+      priceSeries.length >= 2
+        ? null
+        : 'Fewer than two days of this vault’s share price have been read.',
+    droppedPoints: 0,
+    priceLabel: 'Share price',
+    priceSource: `vault contract, convertToAssets (${c.asset.symbol} per share), ${c.historyKind === 'archive' ? 'last block of each UTC day, last 120 days' : 'recorded at each run of BearingInsider, no archive node on this chain'}`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

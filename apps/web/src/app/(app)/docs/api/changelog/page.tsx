@@ -77,6 +77,22 @@ export default function ChangelogPage() {
         </article>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            A new provider, Concrete
+            <time dateTime="2026-12-16" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-16')}
+            </time>
+          </h2>
+          <P>
+            <Mono>provider</Mono> has a new value, <Mono>concrete</Mono>. Its Earn V2 vaults on
+            Ethereum, Arbitrum and Stable are read on-chain and appear in the vault endpoints, the
+            overview totals and its history like any other product, so totals are higher from this
+            date. Vaults whose deposit asset has no USD price we read are listed without a USD
+            value. Clients should accept provider ids they do not know. No field was added or
+            removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Tydro’s Euro pool
             <time dateTime="2026-12-16" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-16')}

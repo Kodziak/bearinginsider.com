@@ -55,6 +55,7 @@ export const PEG_ASSETS: Record<string, string> = {
   '1:0x6b175474e89094c44da98b954eedeac495271d0f': 'dai',
   '1:0xc139190f447e929f090edeb554d95abb8b18ac1c': 'usdtb',
   '143:0x111111d2bf19e43c34263401e0cad979ed1cdb61': 'usd1-wlfi',
+  '1:0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d': 'usd1-wlfi',
   '143:0xaca92e438df0b2401ff60da7e4337b687a2435da': 'metamask-usd',
   '1:0xa0d69e286b938e21cbf7e51d71f6a4c8918f482f': 'electronic-usd',
   '1:0x1abaea1f7c830bd89acc67ec4af516284b1bc33c': 'euro-coin',

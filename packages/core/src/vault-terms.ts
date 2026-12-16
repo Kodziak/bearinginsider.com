@@ -294,6 +294,14 @@ export interface TermsInput {
       mode: 'open' | 'credential' | null;
     };
   };
+  /** Concrete: access, pause and queue state read from the vault contract (see concreteAccess). */
+  concrete?: {
+    access: {
+      state: 'paused' | 'closed' | 'whitelist' | 'role' | 'full' | 'open' | 'unknown';
+      basis: string;
+    };
+    exit: { queueActive: boolean | null; exitHook: boolean };
+  };
 }
 
 export interface TermsContext {
@@ -415,6 +423,16 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
         'Market contract: a withdrawal request is paid when its cycle ends, as far as the market’s reserves cover it; what they do not cover waits in a queue paid first-in first-out',
     };
   }
+  if (v.concrete) {
+    const c = v.concrete.exit;
+    return {
+      exit: 'unknown',
+      exitBasis:
+        c.queueActive === false
+          ? 'Vault contract: the withdrawal queue is off, so withdrawals are not queued by epoch; how long they take is not read'
+          : `Vault contract: withdrawals are queued by epoch and claimed after an operator processes the epoch; nothing on-chain sets how often${c.exitHook ? ', and a hook runs on withdrawal and redemption' : ''}`,
+    };
+  }
   if (v.ember) {
     const e = v.ember;
     if (e.withdrawalsDisabled)
@@ -531,6 +549,12 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
             'Market hooks: deposits need a credential from a provider that does not issue one to an arbitrary address',
         };
   }
+  if (v.concrete) {
+    const a = v.concrete.access.state;
+    return a === 'whitelist' || a === 'role'
+      ? { access: 'gated', accessBasis: `Vault contract: ${v.concrete.access.basis}` }
+      : { access: 'unknown', accessBasis: `Vault contract: ${v.concrete.access.basis}` };
+  }
   if (v.ember) {
     if (v.ember.kycRequired)
       return { access: 'kyc', accessBasis: 'Ember tags the vault “Kyc_Required”' };
@@ -622,6 +646,25 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
       status: 'unknown',
       statusBasis: 'Market contract: delinquent (reserves below the required ratio)',
     };
+  if (v.concrete) {
+    const a = v.concrete.access.state;
+    if (a === 'paused')
+      return { status: 'paused', statusBasis: 'Vault contract: paused() is true' };
+    if (a === 'closed')
+      return { status: 'closed', statusBasis: `Vault contract: ${v.concrete.access.basis}` };
+    if (a === 'full')
+      return { status: 'capped', statusBasis: `Vault contract: ${v.concrete.access.basis}` };
+    // A whitelist or role gate is access, not state: the vault itself takes deposits.
+    return a === 'open'
+      ? { status: 'open', statusBasis: `Vault contract: ${v.concrete.access.basis}` }
+      : a === 'unknown'
+        ? { status: 'unknown', statusBasis: `Vault contract: ${v.concrete.access.basis}` }
+        : {
+            status: 'open',
+            statusBasis:
+              'Vault contract: not paused, below its limit; the deposit hook admits listed addresses only',
+          };
+  }
   if (v.ember) {
     const states = v.ember.chains.map((c) => c.status?.toLowerCase() ?? null);
     if (states.length > 0 && states.every((s) => s === 'paused'))

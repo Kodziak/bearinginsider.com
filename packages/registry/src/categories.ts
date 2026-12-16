@@ -799,3 +799,16 @@ export const WILDCAT_CATEGORY: ProductCategory = {
   note: 'Wildcat docs: what the protocol is',
 };
 export const WILDCAT_CATEGORY_SOURCE = 'https://docs.wildcat.finance/overview/introduction';
+
+/**
+ * Concrete vaults: the vault contract states no strategy (each curator connects its own
+ * strategies), so every vault is 'other' with no stated wording. Concrete's app describes its
+ * vaults; Bearing does not read it.
+ */
+export function concreteCategory(): ProductCategory {
+  return {
+    category: 'other',
+    stated: null,
+    note: 'The vault contract states no strategy: the curator connects the strategies the vault allocates to, and Concrete’s app describes them (not read here)',
+  };
+}

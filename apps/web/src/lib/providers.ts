@@ -189,6 +189,21 @@ export const PROVIDERS: Record<
       'Left out: V1 markets (a different contract), markets under $100K of supply and markets whose asset has no price. Their count is on this page',
     ],
   },
+  concrete: {
+    name: 'Concrete',
+    role: 'ERC-4626 vaults that a curator fills and allocates; each vault holds one asset',
+    url: 'https://concrete.xyz',
+    about:
+      'Concrete, from Blueprint Finance, provides the vault contracts (Earn V2) that curators and institutions use to run a strategy on one asset. A depositor receives shares whose price rises or falls with the value of what the vault’s strategies hold, after a management and a performance fee that are paid in shares. Withdrawals are queued by epoch. Many vaults are closed to addresses on no list, and some hold a share price of exactly 1 because their strategies’ value is reported off-chain. We list the Earn V2 vaults on Ethereum, Arbitrum and Stable that held at least $100K at our review, and say for each what the contract shows about who can deposit.',
+    dataSources: [
+      'Vault list: Earn V2 vaults registered by Concrete’s factories (Deployed events) that held at least $100K on 2026-12-16, kept as config here. A vault created after that day is not seen until it is added',
+      'TVL, share price, fees, deposit and withdrawal limits, hooks, queue state, strategy accounting and pause flag: contract reads at one block per chain, hourly. No Concrete app, API or subgraph is used',
+      'Who can deposit: the vault’s pause flag and deposit limit, and a read-only call of its deposit hook for an address on no list. Where the contract does not settle it, access is shown as not established',
+      'APY: realised change of the share price (convertToAssets) over 30 days, from daily archive reads on Ethereum and Arbitrum. No figure for a window in which the price did not change. Stable’s public RPC keeps no old state, so its history starts at our first read',
+      'USD value: Chainlink USDC/USD, USDT/USD and BTC/USD on Ethereum, CoinGecko for USD1, and the Aave v3 oracle on Ethereum for weETH and wstETH. Vaults in BTCcx, WLFIcx, thBILL and CT have no USD price we read and are stated in their own asset',
+      'Left out: Earn V1 vaults, vaults under $100K, empty and test vaults and vaults whose strategy accounting has expired. The count and size are on the methodology page',
+    ],
+  },
   sky: {
     name: 'Sky',
     role: 'Savings rate on USDS, set by Sky governance',
@@ -394,6 +409,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'centrifuge',
   'avant',
   'pareto',
+  'concrete',
   'atoma',
   'tydro',
   'curvance',
@@ -417,5 +433,6 @@ export const SNAPSHOT_PROVIDERS: Provider[] = [
   'circle',
   'centrifuge',
   'pareto',
+  'concrete',
 ];
 export type { VaultSummary };

@@ -119,6 +119,9 @@ const UPSHIFT_ICON =
 const PLUME_ICON = 'https://www.plume.org/apple-icon-180x180.png';
 
 /** Ember's own mark: the apple-touch-icon ember.so declares (checked 2026-12-16). */
+/** Concrete's own mark: the icon concrete.xyz declares in <link rel="apple-touch-icon"> (checked 2026-12-16). */
+const CONCRETE_ICON =
+  'https://cdn.prod.website-files.com/65c338803ff9f9ad1759ab52/65c33c895ae02f516dd345d1_webclip.png';
 const EMBER_ICON = 'https://ember.so/favicon-ember-192x192.png';
 
 /** Pareto's own mark: the icon pareto.credit declares in <link rel="icon"> (checked 2026-12-16). */
@@ -276,6 +279,13 @@ if (!MAP_ONLY) {
   const path = await save('providers', 'curvance', CURVANCE_ICON).catch(() => null);
   if (path) providers.curvance = path;
   else console.error('Curvance provider logo failed');
+}
+
+// Concrete: the provider mark from concrete.xyz. Its vaults use it (no per-vault marks are read).
+if (!MAP_ONLY) {
+  const path = await save('providers', 'concrete', CONCRETE_ICON).catch(() => null);
+  if (path) providers.concrete = path;
+  else console.error('Concrete provider logo failed');
 }
 
 // Ember: the provider mark from ember.so, then each live vault's logo under its page slug and its

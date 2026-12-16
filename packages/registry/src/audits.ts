@@ -2000,4 +2000,202 @@ export const PROVIDER_AUDITS: Partial<Record<Provider, ProviderAudits>> = {
       },
     ],
   },
+  concrete: {
+    note: 'Contracts of the Earn V2 vaults and the earlier Earn V1, as listed on Concrete’s audits page (docs.concrete.xyz/Audits/). Each report link was opened on 2026-12-16 and answered with a PDF; titles, dates and auditors are the page’s. The page gives no date for 8 further reports (Earn V1 Halborn and Zellic among them); they are left out. The reports cover the vault framework, not each strategy a curator connects, and the page does not say which revision of the code each covers. Earn V1 reports are included because V1 contracts are the older product, but no V1 vault is listed here.',
+    checkedAt: '2026-12-16',
+    reports: [
+      {
+        scope: 'Earn v2 1.7 - Multi-Asset Deposit Vault',
+        auditor: 'Halborn',
+        date: '2026-09-05',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn-v2-1.7-Multi-Asset-Deposit-Vault-55d652479fc01e1634ca3412c66b89b7.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'AssetCX OFT & OFT Adapter',
+        auditor: 'Halborn',
+        date: '2026-08-25',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/AssetCX-OFT-and-OFT-Adapter-fb6a1ac601e3663ef3e299bdef2e1326.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn v2 1.6 & AssetCx 1.4',
+        auditor: 'Halborn',
+        date: '2026-08-19',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn-v2-1.6-and-AssetCx-1.4-b47cf30fc67e000e6d132db046202f62.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn v2 1.5 & AssetCx 1.3',
+        auditor: 'Halborn',
+        date: '2026-07-13',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn_V2_1.5__AssetCx_1.3-9480156f741f983fcce510faa05b2780.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn v2 1.4 & AssetCx 1.2',
+        auditor: 'Halborn',
+        date: '2026-05-19',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn_1.4__AssetCx_1.2___SSC-db27e3addae7980abcd5cf487e3aeb42.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn v2 - Hurdle Rate',
+        auditor: 'Halborn',
+        date: '2026-04-22',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn_v2__Hurdle_Rate___SSC-7749905e28d2e5d6ff0e6659c3f51bbe.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn V2 - Position Management Helper',
+        auditor: 'Halborn',
+        date: '2026-04-17',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Position_Management_Helper_-_Standalone_Contract___SSC-8b51c9f1a8001e2357126f925b2b30dd.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn v2 - Improvements & priority withdrawal mechanism',
+        auditor: 'Halborn',
+        date: '2026-03-02',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn_V2_Improvements___SSC-e7d51aeb9e8f70e00e62ad64ebb12b53.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn V2 Core',
+        auditor: 'Cantina',
+        date: '2026-02-20',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/cantinacode-concrete-finance-813b45d86d6450723139b0cc55857c4d.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Looping Strategy Swapper Contract',
+        auditor: 'Halborn',
+        date: '2026-02-13',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Looping-Strategy-Swapper-Contract-7b5478130ca69a0d510c2d4c5f5f6513.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'AssetCX',
+        auditor: 'Halborn',
+        date: '2026-01-09',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/AssetCT-0d3b5ed1adb605424abba6df5dbbeaf7.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn V2 - Whitelisting Hook',
+        auditor: 'Halborn',
+        date: '2025-12-18',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Earn-v2-Whitelisting-Hook-9c0a6f9ca112b3834bd6badee6409428.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn V2 - Predeposit Vault',
+        auditor: 'Halborn',
+        date: '2025-10-23',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Predeposit-Vault-9b19a4699a781f194a83080a724d8d1f.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn V2 Core - Async Implementation',
+        auditor: 'Halborn',
+        date: '2025-10-10',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Async-Implementation-8515203dee5f879ea6f626a7f8f5ac72.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Earn V2 Core - Standard Implementation',
+        auditor: 'Halborn',
+        date: '2025-10-10',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Standard-Implementation-9948d7fcebb518e5c29051bc2326b5ec.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Morpho Strategy - Auto Compounding',
+        auditor: 'Halborn',
+        date: '2025-03-28',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Morpho-Strategy-Auto-Compounding-SSC-64cdb79469c3811357df13d2b2c3c322.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Code4rena Earn V1 Competition',
+        auditor: 'Code4rena',
+        date: '2025-02-10',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Code4rena-Review-Part-1-SSC-d7e272cdd300f7eff0bbc49185a067f0.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Withdrawal Pause',
+        auditor: 'Halborn',
+        date: '2025-01-07',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Preview-Withdrawal-Pause-SSC-38644c89eda9ffbbfbe459e7292ba1ce.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Harvest Rewards Function',
+        auditor: 'Halborn',
+        date: '2024-11-25',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/harvestRewards-Function-Improvements-SSC-1f9a5bc7c52a568e77f235521f0a08ef.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Morpho V1 Lender Integration',
+        auditor: 'Halborn',
+        date: '2024-11-22',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Morpho-V1-Lender-Integration-SSC-9cf942079f67355a3d7b19b6016c52eb.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Morpho Vault Strategy',
+        auditor: 'Halborn',
+        date: '2024-11-07',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Morpho-Vault-Strategy-SSC-f55886a82b222e28047081b6dfc1780d.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'HUB v1',
+        auditor: 'Halborn',
+        date: '2024-10-15',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/HUB-v1-4b830fe8d31783c76a3fa539fb11ea15.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Spokes v1',
+        auditor: 'Halborn',
+        date: '2024-09-10',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Spokes-V1-3011df6cc76d4f09197fe81f75a55b09.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+      {
+        scope: 'Strategies',
+        auditor: 'Halborn',
+        date: '2024-07-19',
+        reportUrl:
+          'https://docs.concrete.xyz/assets/files/Strategies-0b57ce53a88992ea007ed04e6ec881dd.pdf',
+        listedAt: 'https://docs.concrete.xyz/Audits/',
+      },
+    ],
+  },
 };

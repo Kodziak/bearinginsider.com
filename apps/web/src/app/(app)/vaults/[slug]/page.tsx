@@ -98,7 +98,13 @@ import {
   UpshiftExposureColumn,
   UpshiftFactsCard,
 } from '@/components/vault/upshift';
-import { emberAppUrl, nestAppUrl, PARETO_LIVE_VAULTS } from '@bearing/core';
+import { CONCRETE_APP, emberAppUrl, nestAppUrl, PARETO_LIVE_VAULTS } from '@bearing/core';
+import {
+  ConcreteAboutCard,
+  ConcreteExitColumn,
+  ConcreteExposureColumn,
+  ConcreteFactsCard,
+} from '@/components/vault/concrete';
 import {
   EmberAboutCard,
   EmberExitColumn,
@@ -219,6 +225,7 @@ function openUrl(v: VaultSummary): string {
   if (v.ember) return emberAppUrl(v.ember.symbol);
   if (v.pareto) return PARETO_LIVE_VAULTS;
   if (v.wildcat) return PROVIDER_URL.wildcat.url;
+  if (v.concrete) return CONCRETE_APP;
   if (v.onchain) return v.onchain.product.docsUrl;
   if (v.atoma) return ATOMA_VAULTS.find((x) => x.slug === v.slug)?.app ?? PROVIDER_URL.atoma.url;
   return PROVIDER_URL[v.provider].url;
@@ -455,18 +462,20 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                     ? 'Nest vault on Plume (share token bridged to other chains)'
                     : v.ember
                       ? 'Ember vault (receipt token)'
-                      : v.pareto
-                        ? 'Pareto credit vault (IdleCDOEpochVariant, AA tranche token)'
-                        : v.wildcat
-                          ? 'Wildcat market (rebasing token)'
-                          : v.onchain
-                            ? v.onchain.product.price.kind === 'oracle'
-                              ? 'Fund token priced by an on-chain oracle'
-                              : v.onchain.product.price.kind === 'centrifuge-vault'
-                                ? 'Fund share token (ERC-7540 vaults)'
-                                : 'Savings token (ERC-4626)'
-                            : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
-                              v.accountable?.implementation);
+                      : v.concrete
+                        ? 'Concrete Earn V2 vault (ERC-4626, share token is the vault)'
+                        : v.pareto
+                          ? 'Pareto credit vault (IdleCDOEpochVariant, AA tranche token)'
+                          : v.wildcat
+                            ? 'Wildcat market (rebasing token)'
+                            : v.onchain
+                              ? v.onchain.product.price.kind === 'oracle'
+                                ? 'Fund token priced by an on-chain oracle'
+                                : v.onchain.product.price.kind === 'centrifuge-vault'
+                                  ? 'Fund share token (ERC-7540 vaults)'
+                                  : 'Savings token (ERC-4626)'
+                              : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
+                                v.accountable?.implementation);
   const asset =
     m?.asset.symbol ??
     v.accountable?.assetSymbol ??
@@ -478,6 +487,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     v.ember?.deposit.symbol ??
     v.pareto?.asset.symbol ??
     v.wildcat?.asset.symbol ??
+    v.concrete?.asset.symbol ??
     v.onchain?.product.asset.symbol ??
     v.denomination;
   const assetRef = assetRefOf(v);
@@ -506,7 +516,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               logo: curatorLogo(v.curator),
             }
           : { label: 'Curator', name: 'Not listed' }
-        : v.kamino || v.nest || v.onchain || v.pareto || v.wildcat
+        : v.kamino || v.nest || v.onchain || v.pareto || v.wildcat || v.concrete
           ? {
               label: 'Protocol',
               name: PROVIDERS[v.provider].name,
@@ -740,6 +750,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <ParetoExposureColumn p={v.pareto} />
             ) : v.wildcat ? (
               <WildcatExposureColumn w={v.wildcat} v={v} />
+            ) : v.concrete ? (
+              <ConcreteExposureColumn c={v.concrete} />
             ) : v.onchain ? (
               <OnchainExposureColumn o={v.onchain} />
             ) : (
@@ -769,6 +781,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <ParetoExitColumn p={v.pareto} now={d.now} />
             ) : v.wildcat ? (
               <WildcatExitColumn w={v.wildcat} />
+            ) : v.concrete ? (
+              <ConcreteExitColumn c={v.concrete} />
             ) : v.onchain ? (
               <OnchainExitColumn v={v} o={v.onchain} now={d.now} />
             ) : (
@@ -901,6 +915,14 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                 w={v.wildcat}
                 siblings={universe.vaults.filter((x) => x.wildcat && x.slug !== v.slug)}
               />
+              {eventsCard}
+            </div>
+          </>
+        ) : v.concrete ? (
+          <>
+            <ReturnsSection result={await getReturns(v.slug, d)} />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <ConcreteAboutCard c={v.concrete} />
               {eventsCard}
             </div>
           </>
@@ -1449,6 +1471,7 @@ function PerformanceChart({
           v.ember ||
           v.pareto ||
           v.wildcat ||
+          v.concrete ||
           v.morpho ||
           v.onchain
             ? `Source: ${plain(d.priceSource)}. `
@@ -1809,6 +1832,8 @@ function ProviderFactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExt
       return v.pareto ? <ParetoFactsCard v={v} p={v.pareto} /> : null;
     case 'wildcat':
       return v.wildcat ? <WildcatFactsCard v={v} w={v.wildcat} /> : null;
+    case 'concrete':
+      return v.concrete ? <ConcreteFactsCard v={v} c={v.concrete} /> : null;
     case 'sky':
     case 'ethena':
     case 'spark':

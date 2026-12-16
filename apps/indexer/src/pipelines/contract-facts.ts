@@ -13,6 +13,9 @@ import {
   EMBER_VAULTS_SOURCE,
   PARETO_VAULTS_SOURCE,
   paretoSnapshotSchema,
+  CONCRETE_VAULTS_SOURCE,
+  concreteSnapshotSchema,
+  type ConcreteSnapshot,
   emberSnapshotSchema,
   emberVaultSlug,
   WILDCAT_MARKETS_SOURCE,
@@ -184,6 +187,8 @@ export interface CollectOptions {
   pareto?: ParetoSnapshot | null;
   /** Wildcat markets (Ethereum), from the newest wildcat:markets row. */
   wildcat?: WildcatSnapshot | null;
+  /** Concrete vaults (the vault is its own share token), from the newest concrete:vaults row. */
+  concrete?: ConcreteSnapshot | null;
   previous?: Map<string, PreviousFacts>;
   now?: Date;
   /** Narrow the run (dry runs). Unset = everything. */
@@ -332,6 +337,20 @@ export function buildTargets(opts: CollectOptions) {
       kind: 'vault',
       role: 'wildcat.market',
       productSlug: wildcatSlug(m.chainId, address),
+      morphoVersion: null,
+    });
+  }
+
+  // Concrete: the vault contract is the ERC-4626 share token on a chain we read.
+  for (const v of opts.concrete?.vaults ?? []) {
+    if (!chainOk(v.chainId) || !opts.pools.has(v.chainId)) continue;
+    const address = v.address as Addr;
+    contracts.set(key(v.chainId, address), {
+      chainId: v.chainId,
+      address,
+      kind: 'token',
+      role: 'concrete.vault',
+      productSlug: v.slug,
       morphoVersion: null,
     });
   }
@@ -1258,6 +1277,9 @@ export class ContractFactsPipeline extends Pipeline {
     const wildcat = wildcatSnapshotSchema.safeParse(
       await latestPayload(this.deps, WILDCAT_MARKETS_SOURCE),
     );
+    const concrete = concreteSnapshotSchema.safeParse(
+      await latestPayload(this.deps, CONCRETE_VAULTS_SOURCE),
+    );
     const previousRows = await this.db.select().from(contractFacts);
     const previous = new Map<string, PreviousFacts>();
     const previousSlugs = new Map<string, string | null>();
@@ -1277,6 +1299,7 @@ export class ContractFactsPipeline extends Pipeline {
       ember: ember.success ? ember.data : null,
       pareto: pareto.success ? pareto.data : null,
       wildcat: wildcat.success ? wildcat.data : null,
+      concrete: concrete.success ? concrete.data : null,
       previous,
     });
     // Events first: the old rows are what they are diffed against, and the dedupe key carries the old

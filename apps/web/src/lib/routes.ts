@@ -106,6 +106,7 @@ export function depositAssetsOf(
       .flatMap((c) => at(v.ember!.deposit.symbol, c.chainId, c.depositAddress));
   if (v.pareto) return at(v.pareto.asset.symbol, v.pareto.chainId, v.pareto.asset.address);
   if (v.wildcat) return at(v.wildcat.asset.symbol, v.wildcat.chainId, v.wildcat.asset.address);
+  if (v.concrete) return at(v.concrete.asset.symbol, v.concrete.chainId, v.concrete.asset.address);
   if (v.upshift) return at(v.upshift.depositSymbol, v.upshift.chainId);
   // Only tokens with a deposit asset: USYC is priced by an oracle in USD.
   if (v.onchain?.product.asset.address)
@@ -168,7 +169,12 @@ async function load(): Promise<RoutesData> {
       noDeposit.set(v.provider, (noDeposit.get(v.provider) ?? 0) + 1);
       continue;
     }
-    if (status === 'closed' || status === 'paused') {
+    // Concrete: offered only where the chain shows the vault takes deposits from anyone.
+    if (
+      status === 'closed' ||
+      status === 'paused' ||
+      (v.concrete && v.concrete.access.state !== 'open')
+    ) {
       hidden.closed += 1;
       continue;
     }

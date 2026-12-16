@@ -66,6 +66,8 @@ export interface TvlHistory {
   ember: DayPoint[];
   /** Pareto vaults' daily TVL in USD, read on-chain once a day (120 days), at the feed's price of that block. */
   pareto: DayPoint[];
+  /** Concrete vaults' daily TVL, read on-chain once a day (120 days) in the asset, at today's USD price; vaults with no USD price left out. */
+  concrete: DayPoint[];
   /**
    * Savings tokens read on-chain (the onchain:vaults snapshot): supply times share price once a
    * day, at today's USD price of the deposit asset, less shares held by another listed one. Our
@@ -92,6 +94,7 @@ export interface TvlHistory {
     nest: number;
     ember: number;
     pareto: number;
+    concrete: number;
   };
   /**
    * Where the Upshift days come from: 'history' is the daily readings Upshift's API carries (from
@@ -478,6 +481,19 @@ function paretoDaily(u: Universe): { points: DayPoint[]; vaults: number } {
   return { points: sumSteps(series), vaults: series.length };
 }
 
+/** Concrete: daily total assets per vault (asset units, on-chain) at today's USD price; unpriced vaults are left out. */
+function concreteDaily(u: Universe): { points: DayPoint[]; vaults: number } {
+  const series: DayPoint[][] = [];
+  for (const v of u.vaults) {
+    const c = v.concrete;
+    if (!c || !c.assetUsd || c.tvlHistory.length === 0) continue;
+    series.push(
+      c.tvlHistory.map(([day, units]) => ({ day: dayOf(day), usd: units * c.assetUsd!.price })),
+    );
+  }
+  return { points: sumSteps(series), vaults: series.length };
+}
+
 /**
  * Kamino: daily `tvlUsd` of every vault in the universe from the stored 90-day history, summed per
  * day. Empty while the history snapshot is missing.
@@ -555,6 +571,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
     const nest = nestDaily(u);
     const ember = emberDaily(u);
     const pareto = paretoDaily(u);
+    const concrete = concreteDaily(u);
     const onchain = onchainDaily(u);
     // A bad read (a NAV posted at the wrong scale, say) must not flatten the chart: spikes are
     // rejected per provider before the series are stacked.
@@ -572,6 +589,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       nest: rejectSpikes(nest.points),
       ember: rejectSpikes(ember.points),
       pareto: rejectSpikes(pareto.points),
+      concrete: rejectSpikes(concrete.points),
       sky: rejectSpikes(onchain.sky ?? []),
       ethena: rejectSpikes(onchain.ethena ?? []),
       spark: rejectSpikes(onchain.spark ?? []),
@@ -598,6 +616,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       nest: anchored('nest'),
       ember: anchored('ember'),
       pareto: anchored('pareto'),
+      concrete: anchored('concrete'),
       sky: anchored('sky'),
       ethena: anchored('ethena'),
       spark: anchored('spark'),
@@ -625,6 +644,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
         nest: nest.vaults,
         ember: ember.vaults,
         pareto: pareto.vaults,
+        concrete: concrete.vaults,
       },
       upshiftFrom: upshift.from,
       morphoWithoutLongHistory: morpho.withoutLong,
@@ -822,6 +842,16 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
         method: `Value of the vault in ${v.pareto.asset.symbol}, net of unclaimed fees, at the Chainlink ${v.pareto.asset.symbol === 'WBTC' ? 'BTC' : v.pareto.asset.symbol} / USD price of that block.`,
         asOf: v.pareto.tvlHistory.at(-1)![0],
         statedUsd: 'In USD at the Chainlink price read at each block.',
+      };
+    if (v.concrete && v.concrete.tvlHistory.length >= 2)
+      return {
+        status: 'ready',
+        points: v.concrete.tvlHistory.map(([day, units]) => ({ day, v: units })),
+        kind: 'units',
+        unit: v.concrete.asset.symbol,
+        source: `vault contract, totalAssets at the last block of each UTC day${v.concrete.historyKind === 'recorded' ? ', recorded from the first run of BearingInsider' : ', last 120 days'}`,
+        method: `Total assets in ${v.concrete.asset.symbol}, strategy-reported value included.`,
+        asOf: v.concrete.tvlHistory.at(-1)![0],
       };
     if (v.provider === 'midas') return await midasTvl(d, u, finish);
   } catch {
