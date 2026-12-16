@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { getAaveMarkets } from '@/lib/aave';
 import { getCompound } from '@/lib/compound';
+import { getCurvance } from '@/lib/curvance';
 import { stockHref } from '@/lib/equity-groups';
 import { getEquities, getEquityGroups } from '@/lib/equities';
 import { getUniverse } from '@/lib/data';
@@ -18,15 +19,18 @@ const PROVIDER_SLUGS = Object.keys(PROVIDERS) as (keyof typeof PROVIDERS)[];
 const EQUITY_SITEMAP_FLOOR_USD = 100_000;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [universe, morpho, pools, compound, equities, stocks, pendle] = await Promise.all([
-    getUniverse().catch(() => null),
-    getMorpho().catch(() => null),
-    getAaveMarkets().catch(() => []),
-    getCompound().catch(() => null),
-    getEquities().catch(() => null),
-    getEquityGroups().catch(() => null),
-    getPendleSnapshot().catch(() => null),
-  ]);
+  const [universe, morpho, pools, compound, curvance, equities, stocks, pendle] = await Promise.all(
+    [
+      getUniverse().catch(() => null),
+      getMorpho().catch(() => null),
+      getAaveMarkets().catch(() => []),
+      getCompound().catch(() => null),
+      getCurvance().catch(() => null),
+      getEquities().catch(() => null),
+      getEquityGroups().catch(() => null),
+      getPendleSnapshot().catch(() => null),
+    ],
+  );
   const fixedRates = pendle ? fixedRateRows(pendle.snapshot, null, new Map()) : [];
   const updated = universe ? new Date(universe.updatedAt) : undefined;
   const pendleAt = pendle ? new Date(pendle.fetchedAt) : updated;
@@ -95,9 +99,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // A snapshot-sourced provider has no page until its first snapshot exists.
     ...PROVIDER_SLUGS.filter(
       (s) =>
-        !SNAPSHOT_PROVIDERS.includes(s) ||
-        !universe ||
-        universe.vaults.some((v) => v.provider === s),
+        (!SNAPSHOT_PROVIDERS.includes(s) ||
+          !universe ||
+          universe.vaults.some((v) => v.provider === s)) &&
+        (s !== 'curvance' || curvance || universe?.vaults.some((v) => v.provider === s)),
     ).map((s) => ({
       url: url(`/providers/${s}`),
       lastModified: updated,
@@ -144,6 +149,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .map((m) => ({
         url: url(`/markets/compound/${m.id}`),
         lastModified: new Date(compound!.snapshotAt),
+        changeFrequency: 'hourly' as const,
+        priority: 0.4,
+      })),
+    ...(curvance?.rows ?? [])
+      .filter((r) => !r.small)
+      .map((r) => ({
+        url: url(`/markets/curvance/${r.id}`),
+        lastModified: new Date(curvance!.snapshotAt),
         changeFrequency: 'hourly' as const,
         priority: 0.4,
       })),

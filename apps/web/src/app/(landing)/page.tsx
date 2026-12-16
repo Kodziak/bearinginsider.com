@@ -29,6 +29,7 @@ import {
 import { PROVIDERS } from '@/lib/providers';
 import { rankable } from '@/lib/rankable';
 import { getCompound } from '@/lib/compound';
+import { curvanceLending, getCurvance } from '@/lib/curvance';
 import { pageMetadata } from '@/lib/seo';
 import { getTerms } from '@/lib/terms';
 import { getVaultDetail } from '@/lib/vault';
@@ -264,18 +265,18 @@ const list = (xs: string[]) =>
  * Sources not read today that a reader is likely to look for. Checked against the product list on
  * 15 Dec 2026. Drop a name when its provider lands in the registry.
  */
-const NOT_COVERED = ['Jupiter Lend', 'Clearpool', 'Rysk', 'Concrete', 'Curvance', 'Boros'];
+const NOT_COVERED = ['Jupiter Lend', 'Clearpool', 'Rysk', 'Concrete', 'Boros'];
 
 /** What "every yield" covers today: providers from the registry, and what is not read. */
 function Coverage() {
   const products = Object.entries(PROVIDERS)
-    .filter(([k]) => k !== 'tydro')
+    .filter(([k]) => k !== 'tydro' && k !== 'curvance')
     .map(([, p]) => p.name);
   return (
     <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-chrome-faint">
-      Covers products from {list(products)}, and the Aave v3 (Ethereum), SparkLend, Compound v3 and{' '}
-      {PROVIDERS.tydro.name} lending markets, and the fixed rates of Pendle principal tokens. Not
-      covered: {list(NOT_COVERED)}.{' '}
+      Covers products from {list(products)}, and the Aave v3 (Ethereum), SparkLend, Compound v3,{' '}
+      {PROVIDERS.curvance.name} and {PROVIDERS.tydro.name} lending markets, and the fixed rates of
+      Pendle principal tokens. Not covered: {list(NOT_COVERED)}.{' '}
       <Link href="/providers" className="text-chrome-muted underline-offset-2 hover:underline">
         Providers
       </Link>
@@ -377,7 +378,11 @@ async function ScaleBody() {
 }
 
 async function Kpis() {
-  const [{ u, tb, tbill }, compound] = await Promise.all([load(), getCompound().catch(() => null)]);
+  const [{ u, tb, tbill }, compound, curvance] = await Promise.all([
+    load(),
+    getCompound().catch(() => null),
+    getCurvance().catch(() => null),
+  ]);
   return (
     <PlayInView>
       <KpiStrip
@@ -385,6 +390,7 @@ async function Kpis() {
         tbillApy={tb}
         tbillDate={tbill ? asOfLabel(tbill.date) : null}
         compound={compound}
+        curvance={curvanceLending(curvance)}
         animate
       />
     </PlayInView>

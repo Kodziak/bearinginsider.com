@@ -78,6 +78,7 @@ export interface TvlHistory {
   fluid: DayPoint[];
   circle: DayPoint[];
   centrifuge: DayPoint[];
+  curvance: DayPoint[];
   /** Vaults behind each series, for the caption. */
   counts: {
     morpho: number;
@@ -578,6 +579,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       fluid: rejectSpikes(onchain.fluid ?? []),
       circle: rejectSpikes(onchain.circle ?? []),
       centrifuge: rejectSpikes(onchain.centrifuge ?? []),
+      curvance: rejectSpikes(onchain.curvance ?? []),
     };
     // Today's point of every series is that provider's live figure, the one the headline sums, so
     // the stack ends at the headline. Tydro is not in the headline and keeps its own live point.
@@ -603,6 +605,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       fluid: anchored('fluid'),
       circle: anchored('circle'),
       centrifuge: anchored('centrifuge'),
+      curvance: anchored('curvance'),
       lagoon: anchored('lagoon'),
       euler: anchored('euler'),
       rejected: Object.fromEntries(

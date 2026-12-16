@@ -45,6 +45,7 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   circle: 'on-chain',
   centrifuge: 'on-chain',
   wildcat: 'wildcat-onchain',
+  curvance: 'on-chain',
 };
 
 /** ApySource values to the licence source they belong to. */

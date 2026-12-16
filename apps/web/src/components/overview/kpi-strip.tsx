@@ -132,6 +132,7 @@ export function KpiStrip({
   animate = false,
   lean = false,
   compound = null,
+  curvance = null,
 }: {
   u: Universe;
   tbillApy: number | null;
@@ -142,6 +143,8 @@ export function KpiStrip({
   lean?: boolean;
   /** Compound v3 markets (getCompound()), added to lending market supply when given. */
   compound?: Parameters<typeof lendingSupply>[1];
+  /** Curvance (getCurvance()): deposits in markets that are not paused. */
+  curvance?: Parameters<typeof lendingSupply>[2];
 }) {
   const roll = (n: number) => (animate ? n * 80 : undefined);
   const t = totals(u);
@@ -149,7 +152,7 @@ export function KpiStrip({
   const flows = netFlows(u);
   const lendingAsOf = u.aave?.fetchedAt ? asOfLabel(u.aave.fetchedAt) : null;
   // More than Tydro once the other pools (or Compound) are read: the figure names what it sums.
-  const lending = lendingSupply(u, compound);
+  const lending = lendingSupply(u, compound, curvance);
   const lendingMany = lending.parts.some((p) => p.name !== 'Tydro');
   const lendingNames = joinNames([...new Set(lending.parts.map((p) => p.name))]);
   // A figure is as old as its oldest input: the oldest read behind any measured product's TVL
@@ -184,7 +187,7 @@ export function KpiStrip({
               .map((p) => `${p.name} on ${chainLabel(p.chainId)} ${usd(p.suppliedUsd)}`)
               .join(
                 ', ',
-              )}. It is lending supply, not the TVL of a product. Dated by its oldest input.`}
+              )}. It is lending supply, not the TVL of a product.${curvance ? ' Curvance counts deposits in lend tokens of markets that are not paused, not collateral-only tokens; its Earn vault’s deposits are inside it and also in Vault TVL.' : ''} Dated by its oldest input.`}
           />
         ) : (
           <Kpi

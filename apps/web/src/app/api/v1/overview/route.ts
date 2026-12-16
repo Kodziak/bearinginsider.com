@@ -49,7 +49,16 @@ function licensedHistory(h: TvlHistory, keys: (keyof TvlHistory)[]): TvlHistory 
   return out as unknown as TvlHistory;
 }
 
-const ONCHAIN_KEYS = ['sky', 'ethena', 'spark', 'maple', 'fluid', 'circle', 'centrifuge'] as const;
+const ONCHAIN_KEYS = [
+  'sky',
+  'ethena',
+  'spark',
+  'maple',
+  'fluid',
+  'circle',
+  'centrifuge',
+  'curvance',
+] as const;
 
 const RANGE = { '90d': '90D', '1y': '1Y', all: 'All' } as const;
 

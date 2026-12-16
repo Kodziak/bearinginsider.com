@@ -1380,6 +1380,32 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     morphoVaults: [],
     providers: ['wildcat'],
   },
+  {
+    id: 'echo-ebtc-exploit-curvance-market-paused',
+    date: '2026-05-18',
+    title: 'Echo eBTC mint exploit on Monad; Curvance pauses its eBTC market',
+    summary:
+      'Echo Protocol, a bitcoin DeFi protocol, was exploited on Monad on May 18, 2026: an attacker minted 1,000 eBTC, deposited 45 eBTC on Curvance as collateral and borrowed about 11.29 WBTC, worth roughly $867,700 at the time (The Block, citing onchain analysts). Echo said a compromised admin key hit its Monad deployment (as stated by Echo, per The Block). Curvance said its isolated market design shielded its other markets, that there was no indication of any compromise of its smart contracts, and that it paused the affected eBTC market as a precaution (as stated by Curvance, per The Block). On-chain, the redemption and liquidation switches of the eBTC | WBTC market manager first read as paused at Monad block 75,486,378, 2026-05-18 22:19:09 UTC (our bisection of archive reads between blocks 70,000,000 and today; it assumes the switches were not flipped back and forth in between).',
+    impact:
+      'Monad co-founder Keone Hon stated that about $816,000 appears to have been stolen (as stated, per The Block). The sources do not state whether Curvance lenders lost money, and we do not claim bad debt. Read from the chain on 2026-12-16: the market’s cWBTC token has 32.4651 of its 32.4659 WBTC deposited borrowed out, and its ceBTC token holds 551.33 of the 554.49 eBTC in existence, valued at the market oracle’s price.',
+    status:
+      'Echo said it regained control of the keys and burned the 955 eBTC the attacker still held (as stated by Echo, per The Block). As of 2026-12-16 the eBTC | WBTC market still reads redemptions and liquidations paused on-chain, and this site keeps it out of its headline supply, routes and leverage rows.',
+    sources: [
+      {
+        label: 'The Block: BTCFi protocol Echo exploited, targeting eBTC market on Monad',
+        url: 'https://www.theblock.co/news/ecosystems/2026-05-18-echo-protocol-monad-exploit-401771',
+      },
+      {
+        label: 'Curvance docs: Monad contract addresses (eBTC | WBTC market)',
+        url: 'https://docs.curvance.com/app/protocol-overview/monad-contract-addresses',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_16,
+    productSlugs: [],
+    curators: [],
+    morphoVaults: [],
+    providers: ['curvance'],
+  },
 ]);
 
 export const curatedIncidentsForProduct = (slug: string) =>
@@ -1428,4 +1454,5 @@ export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
   centrifuge: VERIFIED_DEC_15,
   tydro: VERIFIED,
   wildcat: VERIFIED_DEC_16,
+  curvance: VERIFIED_DEC_16,
 };

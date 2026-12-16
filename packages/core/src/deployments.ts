@@ -58,6 +58,10 @@ const rows: [chainId: number, address: string, block: number, at: string][] = [
   [1, '0x8c213ee79581ff4984583c6a801e5263418c4b86', 20_460_672, '2024-08-05T06:47:59Z'],
   // centrifuge-jaaa
   [1, '0x5a0f93d040de44e78f251b03c43be9cf317dcf64', 22_297_839, '2025-04-18T19:01:23Z'],
+  // curvance-hyausd
+  [143, '0xad663ac84052b52be4ed1b27ba416505e84a00bf', 83_204_988, '2026-06-23T16:28:34Z'],
+  // curvance central registry (the markets)
+  [143, '0x1310f352f1389969ece6741671c4b919523912ff', 37_832_219, '2025-11-25T04:46:12Z'],
   // nest-alpha-vault
   [98866, '0x593ccca4c4bf58b7526a4c164ceef4003c6388db', 44_009, '2025-04-03T21:28:58Z'],
   // nest-treasury-vault

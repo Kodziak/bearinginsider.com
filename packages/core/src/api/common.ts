@@ -45,6 +45,7 @@ export const PROVIDER_IDS = [
   'centrifuge',
   'tydro',
   'wildcat',
+  'curvance',
 ] as const;
 export const CATEGORY_IDS = [
   'tbill',

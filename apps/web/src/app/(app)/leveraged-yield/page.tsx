@@ -14,7 +14,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/leveraged-yield',
   title: 'Leveraged yield loops: net APY by market and leverage',
   description:
-    'Net APY of looping a yield token on Morpho, Euler, Aave, Spark and Compound at the leverage you pick, with break-even borrow rate and liquidation buffer.',
+    'Net APY of looping a yield token on Morpho, Euler, Aave, Spark, Compound and Curvance at the leverage you pick, with break-even rate and liquidation buffer.',
 });
 
 export default function LeveragedYieldPage() {
@@ -42,7 +42,7 @@ async function Content() {
     h.loanTracked ? `${h.loanTracked} borrowing another product we track` : null,
     h.disabled
       ? d.onchainSources.length
-        ? `${h.disabled} pairs with a frozen, paused or inactive reserve or isolated collateral on the Aave style pools, Euler collaterals that cannot be borrowed against or whose LTV is ramping down, or Compound collateral closed to new supply`
+        ? `${h.disabled} pairs with a frozen, paused or inactive reserve or isolated collateral on the Aave style pools, Euler collaterals that cannot be borrowed against or whose LTV is ramping down, Compound collateral closed to new supply, or Curvance markets that are paused or past maturity and collateral closed to new posts or borrows`
         : `${h.disabled} Tydro pairs with a frozen, paused or inactive reserve, or Euler collaterals that cannot be borrowed against or whose LTV is ramping down`
       : null,
   ].filter(Boolean);
@@ -56,6 +56,7 @@ async function Content() {
       ['Aave', 'aave'],
       ['SparkLend', 'spark'],
       ['Compound', 'compound'],
+      ['Curvance', 'curvance'],
     ] as const
   )
     .map(([label, id]) => ({ label, id, count: count(id) }))
@@ -163,7 +164,7 @@ async function Content() {
             category. Euler does the same per collateral: the borrow LTV and the higher liquidation
             LTV the lending vault&apos;s governor set.
             {d.onchainSources.length
-              ? ' The Aave v3 pools on Ethereum and SparkLend work like Tydro; their e-mode categories are also used where the category LTV is above the collateral’s own: one row per collateral and loan pair, at the highest LTV a category allows, and the row names the category. Isolated collateral is only paired with a loan the pool lets you borrow in isolation. On Compound v3 the borrow collateral factor is the limit and the liquidation collateral factor is higher. A loop is always inside one pool or Comet.'
+              ? ' The Aave v3 pools on Ethereum and SparkLend work like Tydro; their e-mode categories are also used where the category LTV is above the collateral’s own: one row per collateral and loan pair, at the highest LTV a category allows, and the row names the category. Isolated collateral is only paired with a loan the pool lets you borrow in isolation. On Compound v3 the borrow collateral factor is the limit and the liquidation collateral factor is higher. On Curvance the max LTV is the limit and liquidation starts higher; its paused and matured markets are not listed. A loop is always inside one pool, Comet or Curvance market.'
               : ''}
           </li>
           <li>
@@ -185,7 +186,7 @@ async function Content() {
             and net APY uses the higher of the two; switch to spot only in the Borrow rate menu.
             Euler and any market without samples show spot only
             {d.onchainSources.length
-              ? ', as do the Aave v3 pools on Ethereum, SparkLend and Compound, whose history we do not store yet. Their rates are read on-chain like Tydro’s; Compound’s per-second rate is compounded to an APY (Compound’s app shows APR)'
+              ? ', as do the Aave v3 pools on Ethereum, SparkLend, Compound and Curvance, whose history we do not store yet. Their rates are read on-chain like Tydro’s; Compound’s per-second rate is compounded to an APY (Compound’s app shows APR); Curvance’s is the rate model’s rate now, compounded every 10 minutes'
               : ''}
             . Rates exclude incentives. Morpho rates are computed from the verified adaptive curve,
             so a market on another rate model is not listed. Tydro rates are the pool&apos;s

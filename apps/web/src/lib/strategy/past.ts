@@ -4,7 +4,7 @@
  * figures can be set side by side.
  *
  * Keys name a stored series: `v:<product>` a share price, `s:` and `b:` the supply and borrow rate
- * of a market (`reserve:<id>`, `pool:<pool>:<asset>`, `morpho:<id>`, `compound:<id>`,
+ * of a market (`reserve:<id>`, `pool:<pool>:<asset>`, `morpho:<id>`, `compound:<id>`, `curvance:<id>`,
  * `euler:<chain>:<vault>`). past.server.ts reads them.
  */
 import type { Catalog } from './catalog';
@@ -33,7 +33,7 @@ export interface PastSeries {
 export type Past = Record<string, PastSeries | null>;
 
 const KEY =
-  /^(v:[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}|[sb]:(reserve|morpho|compound|pool|euler):[a-zA-Z0-9._:-]{1,160})$/;
+  /^(v:[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}|[sb]:(reserve|morpho|compound|curvance|pool|euler):[a-zA-Z0-9._:-]{1,160})$/;
 export const isPastKey = (k: string) => KEY.test(k);
 
 export const placeKey = (p: Place) => (p.slug ? `v:${p.slug}` : `s:${p.id}`);

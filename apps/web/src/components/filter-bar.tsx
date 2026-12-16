@@ -192,6 +192,7 @@ export function FilterBar({
           ['fluid', 'Fluid'],
           ['circle', 'Circle'],
           ['centrifuge', 'Centrifuge'],
+          ['curvance', 'Curvance'],
           ['tydro', 'Tydro'],
         ] as const
       )

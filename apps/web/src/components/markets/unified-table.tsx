@@ -159,7 +159,7 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
                 rows.some((m) => m.platform === 'compound')
                   ? ', borrow collateral factor on Compound'
                   : ''
-              }. The label under each figure says which.`}
+              }${rows.some((m) => m.platform === 'curvance') ? ', max LTV on Curvance' : ''}. The label under each figure says which.`}
               className={`hidden ${TH} ${SHOW.risk}`}
             >
               LTV limit

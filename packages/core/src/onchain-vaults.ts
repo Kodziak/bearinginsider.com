@@ -30,6 +30,7 @@ export const ONCHAIN_PROVIDERS = [
   'fluid',
   'circle',
   'centrifuge',
+  'curvance',
 ] as const;
 export type OnchainProviderKey = (typeof ONCHAIN_PROVIDERS)[number];
 
@@ -518,6 +519,49 @@ export const ONCHAIN_PRODUCTS: OnchainProduct[] = [
     addressSource: { url: CIRCLE_USYC_CONTRACTS, checkedAt: ONCHAIN_VAULTS_CHECKED_AT },
     supplyRule:
       'Ethereum only. Circle lists USYC on BNB Chain, Arc and Solana too; those chains are not read, so their supply (most of USYC on BNB Chain) is not in this figure. It is the Ethereum supply, not the fund size.',
+  },
+  {
+    key: 'curvance-hyausd',
+    provider: 'curvance',
+    name: 'Curvance High Yield AUSD',
+    symbol: 'hyAUSD',
+    chainId: 143,
+    address: '0xaD663aC84052b52BE4ed1b27BA416505e84a00Bf',
+    shareDecimals: 6,
+    asset: {
+      symbol: 'AUSD',
+      address: '0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a',
+      decimals: 6,
+      usd: { kind: 'fallback' },
+    },
+    price: { kind: 'erc4626' },
+    category: {
+      value: 'lending',
+      basis:
+        'Curvance docs: an Earn Vault takes one asset and routes it across approved Curvance lending markets that use it',
+      source: 'https://docs.curvance.com/app/protocol-overview/earn-vaults',
+    },
+    docsUrl: 'https://docs.curvance.com/app/protocol-overview/earn-vaults',
+    pause: {
+      value: 'unknown',
+      basis:
+        'Curvance docs: the vault rejects deposits when its own deposit switch is paused or any approved market has minting paused, and exits while any approved market has redemptions paused. We read none of these switches for the vault.',
+      source: 'https://docs.curvance.com/app/developer-docs/earn-vaults',
+    },
+    fees: {
+      value: 'performance',
+      basis:
+        'Curvance docs: a performance fee is charged on gains above the vault’s exchange-rate high watermark, paid as shares to the DAO. The rate is not read here; the share price we show is after it.',
+      source: 'https://docs.curvance.com/app/developer-docs/earn-vaults',
+    },
+    addressSource: {
+      url: 'https://docs.curvance.com/app/protocol-overview/monad-contract-addresses (Earn Vaults, AUSD); symbol(), asset() and totalAssets() confirmed on-chain',
+      checkedAt: '2026-12-16',
+    },
+    supplyRule:
+      'Monad only: the vault is deployed there and its shares are not read on another chain. Its sister vault hyUSDC holds about $57,000 and is under the 100,000 USD listing floor, so it is not tracked.',
+    overlapNote:
+      'On 2026-12-16 all of the vault’s AUSD sat as deposits in Curvance’s own AUSD markets (savUSD, PT-AUSD-17DEC2026 and PT-USDat-14JAN2027). That AUSD is also inside those markets’ supply on Bearing’s markets pages; the two figures are never added together.',
   },
   // Centrifuge V3 share classes, Ethereum spoke (Centrifuge API, vaults confirmed on-chain).
   ...(

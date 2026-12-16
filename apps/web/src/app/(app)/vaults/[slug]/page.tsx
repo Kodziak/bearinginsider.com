@@ -1816,6 +1816,7 @@ function ProviderFactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExt
     case 'fluid':
     case 'circle':
     case 'centrifuge':
+    case 'curvance':
       return v.onchain ? <OnchainFactsCard v={v} o={v.onchain} /> : null;
     case 'midas':
     case 'accountable':

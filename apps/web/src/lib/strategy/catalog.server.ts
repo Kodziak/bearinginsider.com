@@ -4,6 +4,7 @@ import { aaveEModePairs, getAaveMarkets, type AaveReserveRow } from '../aave';
 import { oldest } from '../as-of';
 import { LOOP_LEVERAGE } from '../asset-routes';
 import { getCompound } from '../compound';
+import { getCurvance } from '../curvance';
 import { getUniverse } from '../data';
 import { accessLabel } from '../filters';
 import { NET_APY_METHOD_LABEL, statedApy } from '../house-apy';
@@ -38,12 +39,13 @@ interface Seen {
 }
 
 async function load(): Promise<CatalogWire> {
-  const [u, routes, morpho, pools, compound, lev] = await Promise.all([
+  const [u, routes, morpho, pools, compound, curvance, lev] = await Promise.all([
     getUniverse(),
     getRoutes(),
     getMorpho().catch(() => null),
     getAaveMarkets(),
     getCompound(),
+    getCurvance(),
     getLeverageData().catch(() => null),
   ]);
   const terms = await getTerms(u).catch(() => ({}) as Awaited<ReturnType<typeof getTerms>>);
@@ -115,6 +117,28 @@ async function load(): Promise<CatalogWire> {
         'Compound v3 price feed',
         c.totalSuppliedUsd,
       );
+  }
+  // Curvance: the oracle price of each token's asset, at the block the markets were read.
+  for (const r of curvance?.rows ?? []) {
+    const at = blockTime(curvance!.blockTimestamp);
+    see(
+      r.token.asset.symbol,
+      r.chainId,
+      r.token.asset.address,
+      r.token.asset.priceUsd,
+      at,
+      'Curvance OracleManager',
+      r.suppliedUsd,
+    );
+    see(
+      r.collateral.asset.symbol,
+      r.chainId,
+      r.collateral.asset.address,
+      r.collateral.asset.priceUsd,
+      at,
+      'Curvance OracleManager',
+      r.collateral.totalAssetsUsd,
+    );
   }
   const eulerVaults = u.euler?.snapshot.vaults ?? [];
   for (const v of eulerVaults) {
@@ -225,6 +249,7 @@ async function load(): Promise<CatalogWire> {
   const reserves = new Map(pools.flatMap((p) => p.reserves.map((r) => [r.id, r] as const)));
   const morphoById = new Map((morpho?.markets ?? []).map((m) => [m.id, m]));
   const cometById = new Map((compound?.markets ?? []).map((m) => [m.id, m]));
+  const curvanceById = new Map((curvance?.rows ?? []).map((r) => [r.id, r]));
   const places: Place[] = [];
   for (const r of routes.routes) {
     if (r.kind === 'loop') continue;
@@ -238,6 +263,7 @@ async function load(): Promise<CatalogWire> {
       rewardsApr = reserves.get(id)?.incentivesApr ?? null;
     } else if (kind === 'morpho') address = morphoById.get(id)?.loan.address;
     else if (kind === 'compound') address = cometById.get(id)?.base.address;
+    else if (kind === 'curvance') address = curvanceById.get(id)?.token.asset.address;
     else if (kind === 'euler') {
       const v = bySlug.get(id);
       address = v?.euler?.asset.address;
@@ -392,6 +418,34 @@ async function load(): Promise<CatalogWire> {
         source: 'Compound v3 contract reads, on-chain',
         asOf: blockTime(m.blockTimestamp),
       });
+  }
+  // Curvance: an open market lends one token against the other; paused, matured and closed ones
+  // are not offered, so the simulator never borrows from them.
+  for (const r of curvance?.rows ?? []) {
+    const t = r.token;
+    if (r.state !== 'open' || r.small || !r.borrowable) continue;
+    if (t.borrowApy === null || r.liquidityUsd === null || !(r.collateral.maxLtv > 0)) continue;
+    const roomUsd = t.asset.priceUsd === null ? null : r.borrowRoom * t.asset.priceUsd;
+    pairs.push({
+      id: `curvance:${r.id}`,
+      venue: 'Curvance',
+      href: `/markets/curvance/${r.id}`,
+      collateral: keyOf(r.collateral.asset.symbol, r.chainId, r.collateral.asset.address),
+      reserve: null,
+      loan: keyOf(t.asset.symbol, r.chainId, t.asset.address),
+      maxLtv: r.collateral.maxLtv,
+      liqLtv: r.collateral.liquidationLtv,
+      eMode: null,
+      borrowKey: `b:curvance:${r.id}`,
+      supplyKey: null,
+      borrowApy: t.borrowApy,
+      supplyApy: 0,
+      availableUsd: Math.round(
+        roomUsd === null ? r.liquidityUsd : Math.min(r.liquidityUsd, roomUsd),
+      ),
+      source: 'Curvance market contracts, read on-chain',
+      asOf: blockTime(curvance!.blockTimestamp),
+    });
   }
   for (const l of eulerVaults) {
     if (l.borrowApy === null || l.cashUsd === null || !l.tvlUsd || !l.totalAssets) continue;

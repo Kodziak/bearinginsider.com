@@ -124,6 +124,10 @@ const EMBER_ICON = 'https://ember.so/favicon-ember-192x192.png';
 /** Pareto's own mark: the icon pareto.credit declares in <link rel="icon"> (checked 2026-12-16). */
 const PARETO_ICON = 'https://pareto.credit/favicon.svg';
 
+/** Curvance's own mark: the icon docs.curvance.com declares for the site (checked 2026-12-16). */
+const CURVANCE_ICON =
+  'https://4091724113-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2FsJ5CLOxFjcZYTs5pEZoN%2Ficon%2FkQROyCtfSQXOGpIytGXZ%2Fcurvance-logo-disk.svg?alt=media&token=8c3931ab-c0bc-4b75-8fef-bc2bf7c9b563';
+
 /** xStocks' own mark: the apple-touch-icon xstocks.fi declares (checked 2026-12-08). */
 const XSTOCKS_ICON = 'https://xstocks.fi/apple-touch-icon.png';
 
@@ -265,6 +269,13 @@ if (!MAP_ONLY) {
   else console.error('Pareto provider logo failed');
   // Pareto curates its own vaults: its curator mark is the provider's.
   await save('curators', 'pareto', PARETO_ICON).catch(() => null);
+}
+
+// Curvance: the provider mark from the icon its docs declare.
+if (!MAP_ONLY) {
+  const path = await save('providers', 'curvance', CURVANCE_ICON).catch(() => null);
+  if (path) providers.curvance = path;
+  else console.error('Curvance provider logo failed');
 }
 
 // Ember: the provider mark from ember.so, then each live vault's logo under its page slug and its

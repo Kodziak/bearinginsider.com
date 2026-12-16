@@ -6,6 +6,7 @@ import {
   type AaveReserve,
 } from './aave';
 import { ATOMA_VAULTS_SOURCE, atomaSnapshotSchema, type AtomaVault } from './atoma';
+import { CURVANCE_MARKETS_SOURCE, curvanceSnapshotSchema, type CurvanceMarket } from './curvance';
 import {
   EMBER_CHAIN_KEYS,
   EMBER_VAULTS_SOURCE,
@@ -99,6 +100,7 @@ export const SNAPSHOT_DIFF_SOURCES = [
   ONCHAIN_VAULTS_SOURCE,
   PARETO_VAULTS_SOURCE,
   WILDCAT_MARKETS_SOURCE,
+  CURVANCE_MARKETS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
 
@@ -842,6 +844,77 @@ export function diffOnchainProduct(pair: SnapshotPair<OnchainReading>): ProductE
 }
 
 /* ------------------------------------------------------------------------------------------ *
+ * Curvance markets
+ * ------------------------------------------------------------------------------------------ */
+
+/** Event slug of a Curvance cToken. Not `curvance-…`: that prefix belongs to the Earn vault product. */
+export const curvanceMarketSlug = (chainId: number, token: string) =>
+  `curvancemarket-${chainId}-${token.toLowerCase()}`;
+
+export function diffCurvanceMarket(
+  pair: SnapshotPair<CurvanceMarket>,
+  chainId: number,
+): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const out: ProductEventDraft[] = [];
+  const before = new Map(prev.tokens.map((t) => [t.address.toLowerCase(), t]));
+  for (const t of cur.tokens) {
+    const was = before.get(t.address.toLowerCase());
+    if (!was) continue;
+    const { out: drafts, emit } = collector(pair, {
+      slug: curvanceMarketSlug(chainId, t.address),
+      chainId,
+      address: t.address.toLowerCase(),
+      source: 'onchain-snapshot',
+      subject: `${t.asset.symbol} in the ${cur.name} market`,
+    });
+    for (const [limit, from, to] of [
+      ['supply-cap', was.collateralCap, t.collateralCap],
+      ['borrow-cap', was.debtCap, t.debtCap],
+    ] as const) {
+      if (!sameAmount(from, to))
+        emit('limit-change', limit, { limit, from, to, assetSymbol: t.asset.symbol });
+    }
+    // Risk limits are set per token as collateral: they move when governance sets them.
+    for (const [param, from, to] of [
+      ['ltv', was.maxLtv, t.maxLtv],
+      ['liquidation-threshold', was.liquidationLtv, t.liquidationLtv],
+      ['liquidation-bonus', was.liquidationBonus, t.liquidationBonus],
+    ] as const) {
+      if (bothSet(from, to)) risk(emit, param, from, to);
+    }
+    if (bothSet(was.interestFee, t.interestFee))
+      fee(emit, 'reserve-factor', was.interestFee, t.interestFee);
+    flag(emit, 'deposits', 'Deposits', !was.mintPaused, !t.mintPaused);
+    flag(
+      emit,
+      'collateral-posts',
+      'Posting as collateral',
+      !was.collateralizationPaused,
+      !t.collateralizationPaused,
+    );
+    flag(emit, 'borrowing', 'Borrowing', !was.borrowPaused, !t.borrowPaused);
+    out.push(...drafts);
+  }
+  // The market manager's switches apply to both tokens: one event per market, on the first token.
+  const first = cur.tokens[0];
+  if (first) {
+    const { out: drafts, emit } = collector(pair, {
+      slug: curvanceMarketSlug(chainId, first.address),
+      chainId,
+      address: first.address.toLowerCase(),
+      source: 'onchain-snapshot',
+      subject: `${cur.name} market`,
+    });
+    flag(emit, 'redemptions', 'Redemptions', !prev.redeemPaused, !cur.redeemPaused);
+    flag(emit, 'liquidations', 'Liquidations', !prev.liquidationPaused, !cur.liquidationPaused);
+    flag(emit, 'transfers', 'Transfers', !prev.transferPaused, !cur.transferPaused);
+    out.push(...drafts);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------ *
  * Whole snapshots
  * ------------------------------------------------------------------------------------------ */
 
@@ -955,6 +1028,16 @@ export function diffSnapshots(
     for (const p of b.data.products) {
       const was = before.get(p.key);
       if (was) out.push(...diffOnchainProduct(pairs(was, p)));
+    }
+  } else if (source === CURVANCE_MARKETS_SOURCE) {
+    const a = curvanceSnapshotSchema.safeParse(prev.payload);
+    const b = curvanceSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.markets, (m) => m.manager.toLowerCase());
+    // A market carried forward after a failed read is the same object twice: no change in it.
+    for (const m of b.data.markets) {
+      const was = before.get(m.manager.toLowerCase());
+      if (was) out.push(...diffCurvanceMarket(pairs(was, m), b.data.chainId));
     }
   } else {
     const a = aaveSnapshotSchema.safeParse(prev.payload);

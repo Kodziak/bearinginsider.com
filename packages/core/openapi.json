@@ -4,7 +4,7 @@
     "title": "BearingInsider API",
     "version": "1.0.0",
     "summary": "Read-only facts about tokenized yield products and lending markets.",
-    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.13.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
+    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.14.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
     "license": {
       "name": "Free to use with attribution",
       "url": "https://bearinginsider.com/docs/api#attribution"
@@ -83,7 +83,8 @@
                 "circle",
                 "centrifuge",
                 "tydro",
-                "wildcat"
+                "wildcat",
+                "curvance"
               ]
             }
           },
@@ -758,7 +759,8 @@
                 "circle",
                 "centrifuge",
                 "tydro",
-                "wildcat"
+                "wildcat",
+                "curvance"
               ]
             }
           },
@@ -893,7 +895,8 @@
                 "circle",
                 "centrifuge",
                 "tydro",
-                "wildcat"
+                "wildcat",
+                "curvance"
               ]
             }
           },
@@ -1510,7 +1513,8 @@
               "circle",
               "centrifuge",
               "tydro",
-              "wildcat"
+              "wildcat",
+              "curvance"
             ],
             "description": "Provider that issues or runs the product."
           },
@@ -3362,7 +3366,8 @@
               "circle",
               "centrifuge",
               "tydro",
-              "wildcat"
+              "wildcat",
+              "curvance"
             ],
             "description": "Provider that issues or runs the product."
           },
@@ -5836,7 +5841,8 @@
                 "circle",
                 "centrifuge",
                 "tydro",
-                "wildcat"
+                "wildcat",
+                "curvance"
               ]
             },
             "description": "Providers the incident is listed under."
@@ -5945,7 +5951,8 @@
               "circle",
               "centrifuge",
               "tydro",
-              "wildcat"
+              "wildcat",
+              "curvance"
             ],
             "description": "Provider id."
           },

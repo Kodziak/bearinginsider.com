@@ -1,7 +1,7 @@
 import { providerLogo } from '@/lib/logos';
 import { Avatar } from '../ui';
 
-export type Platform = 'morpho' | 'tydro' | 'euler' | 'aave' | 'spark' | 'compound';
+export type Platform = 'morpho' | 'tydro' | 'euler' | 'aave' | 'spark' | 'compound' | 'curvance';
 
 /** Label shown for the platform a market is on, and the short name used in link text. */
 export const PLATFORM_LABEL: Record<Platform, string> = {
@@ -11,6 +11,7 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
   aave: 'Aave v3',
   spark: 'SparkLend',
   compound: 'Compound v3',
+  curvance: 'Curvance',
 };
 export const PLATFORM_SHORT: Record<Platform, string> = {
   morpho: 'Morpho',
@@ -19,6 +20,7 @@ export const PLATFORM_SHORT: Record<Platform, string> = {
   aave: 'Aave',
   spark: 'SparkLend',
   compound: 'Compound',
+  curvance: 'Curvance',
 };
 const INITIALS: Record<Platform, string> = {
   morpho: 'Mo',
@@ -27,6 +29,7 @@ const INITIALS: Record<Platform, string> = {
   aave: 'Aa',
   spark: 'Sp',
   compound: 'Co',
+  curvance: 'Cu',
 };
 
 const MORPHO_APP = 'https://app.morpho.org';

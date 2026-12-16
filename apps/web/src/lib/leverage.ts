@@ -11,6 +11,7 @@ import {
   type AaveReserveRow,
 } from './aave';
 import { getCompound, type CompoundData } from './compound';
+import { getCurvance, type CurvanceData } from './curvance';
 import { denominationOfAsset, getUniverse, type Denomination, type VaultSummary } from './data';
 import { CATEGORY_LABEL, chainLabel, pct } from './format';
 import { statedApy } from './house-apy';
@@ -25,7 +26,8 @@ import { whyNoApy } from './vault-position';
 export { MARKET_FLOOR_USD };
 
 /** Venues a loop can be on. Aave and SparkLend are the Aave v3 style pools on Ethereum. */
-export type LeverageProtocol = 'morpho' | 'tydro' | 'euler' | 'aave' | 'spark' | 'compound';
+export type LeverageProtocol =
+  'morpho' | 'tydro' | 'euler' | 'aave' | 'spark' | 'compound' | 'curvance';
 
 /** One market where a tracked product can be supplied as collateral against a borrowable asset. */
 export interface LeverageRow {
@@ -115,7 +117,8 @@ export interface HiddenCounts {
   /**
    * Aave style pools: collateral or borrowing switched off, frozen or paused, or isolated collateral
    * against a loan not borrowable in isolation. Euler: LTV ramping down. Compound: collateral
-   * factor 0, supply cap 0 or supply paused.
+   * factor 0, supply cap 0 or supply paused. Curvance: market paused or past maturity, collateral
+   * cap 0, or borrows paused.
    */
   disabled: number;
   /** Markets whose collateral is not a product we track, so there is no collateral APY. Not listed. */
@@ -622,6 +625,81 @@ function compoundCandidates(
 }
 
 /**
+ * Curvance: an isolated market lends one token against the other. A row is a tracked product
+ * posted as collateral, borrowing the lend token up to the collateral's max LTV. A paused or
+ * matured market, or one whose borrows or collateral are closed, is not offered. Spot rates only.
+ */
+function curvanceCandidates(
+  curvance: CurvanceData,
+  { productAt, hidden, untracked }: Ctx,
+): Candidate[] {
+  const out: Candidate[] = [];
+  const asOf = new Date(curvance.blockTimestamp * 1000).toISOString();
+  for (const r of curvance.rows) {
+    const t = r.token;
+    const c = r.collateral;
+    const product = productAt(r.chainId, c.asset.address);
+    if (!product) {
+      hidden.untracked++;
+      untracked.push({
+        protocol: 'curvance',
+        chainId: r.chainId,
+        symbol: c.asset.symbol,
+        address: c.asset.address,
+        loanSymbol: t.asset.symbol,
+        supplyUsd: r.suppliedUsd,
+        liquidityUsd: r.liquidityUsd,
+      });
+      continue;
+    }
+    if (r.state === 'paused' || r.state === 'matured' || !r.borrowable) {
+      hidden.disabled++;
+      continue;
+    }
+    if (r.small || t.totalAssets <= 0) {
+      hidden.floor++;
+      continue;
+    }
+    if (r.liquidityUsd === null || t.borrowApy === null || !Number.isFinite(t.borrowApy)) {
+      hidden.borrowUnknown++;
+      continue;
+    }
+    if (productAt(r.chainId, t.asset.address)) {
+      hidden.loanTracked++;
+      continue;
+    }
+    if (denominationOfAsset(t.asset.symbol) !== product.denomination) {
+      hidden.unit++;
+      continue;
+    }
+    const roomUsd = t.asset.priceUsd === null ? null : r.borrowRoom * t.asset.priceUsd;
+    out.push({
+      id: `curvance-${r.id}`,
+      protocol: 'curvance',
+      protocolLabel: 'Curvance',
+      chainId: r.chainId,
+      href: `/markets/curvance/${r.id}`,
+      product,
+      collateralSymbol: c.asset.symbol,
+      loanSymbol: t.asset.symbol,
+      loanAddress: t.asset.address,
+      eMode: null,
+      maxLtv: c.maxLtv,
+      liquidationLtv: c.liquidationLtv,
+      borrowApy: t.borrowApy,
+      borrowKey: `b:curvance:${r.id}`,
+      borrowAvg: null,
+      availableUsd: roomUsd === null ? r.liquidityUsd : Math.min(r.liquidityUsd, roomUsd),
+      totalSuppliedUsd: r.suppliedUsd,
+      utilization: t.utilization,
+      asOf,
+      source: 'Curvance market contracts, read on-chain',
+    });
+  }
+  return out;
+}
+
+/**
  * Euler: a listed lending vault (the loan side) that accepts a product we track as collateral.
  * The collateral sits in its own Euler collateral vault, which holds the product's token.
  * We store no Euler rate history, so these rows are spot only.
@@ -705,11 +783,12 @@ export function getLeverageData(): Promise<LeverageData> {
 }
 
 async function loadLeverageData(): Promise<LeverageData> {
-  const [universe, morpho, pools, compound] = await Promise.all([
+  const [universe, morpho, pools, compound, curvance] = await Promise.all([
     getUniverse(),
     getMorpho(),
     getAaveMarkets(),
     getCompound(),
+    getCurvance(),
   ]);
   const aave = pools.find((p) => p.key === TYDRO_KEY) ?? null;
   const others = pools.filter((p) => p.key !== TYDRO_KEY);
@@ -726,6 +805,7 @@ async function loadLeverageData(): Promise<LeverageData> {
     ...(universe.euler ? eulerCandidates(universe.euler, ctx) : []),
     ...(await Promise.all(others.map((p) => aaveCandidates(p, ctx)))).flat(),
     ...(compound ? compoundCandidates(compound, ctx) : []),
+    ...(curvance ? curvanceCandidates(curvance, ctx) : []),
   ];
 
   const slugs = [...new Set(found.map((f) => f.product.slug))];
@@ -822,6 +902,15 @@ async function loadLeverageData(): Promise<LeverageData> {
           block: first.blockNumber,
         };
       }),
+      ...(curvance
+        ? [
+            {
+              name: `Curvance on ${chainLabel(curvance.chainId)}`,
+              asOf: new Date(curvance.blockTimestamp * 1000).toISOString(),
+              block: curvance.blockNumber,
+            },
+          ]
+        : []),
     ],
     now: universe.now,
   };

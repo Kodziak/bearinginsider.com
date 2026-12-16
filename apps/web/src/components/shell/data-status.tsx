@@ -1,5 +1,6 @@
 import { getTbill, tbillIsStale } from '@/lib/benchmarks';
 import { getCompound } from '@/lib/compound';
+import { getCurvance } from '@/lib/curvance';
 import { getUniverse } from '@/lib/data';
 import { getPendleSnapshot } from '@/lib/fixed-rates.server';
 import { chainLabel, utcStamp } from '@/lib/format';
@@ -46,10 +47,11 @@ const partly = (rows: SourceRow[], failed: number, what: string): SourceRow[] =>
 
 /** Per-source freshness and a status headline, in the sidebar and the menu sheet. */
 export async function DataStatus() {
-  const [u, tbill, compound, pendle] = await Promise.all([
+  const [u, tbill, compound, curvance, pendle] = await Promise.all([
     getUniverse(),
     getTbill().catch(() => null),
     getCompound(),
+    getCurvance(),
     getPendleSnapshot().catch(() => null),
   ]);
   const chains = [
@@ -57,6 +59,7 @@ export async function DataStatus() {
       ...u.vaults.flatMap((v) => v.chains),
       ...(u.aave?.snapshot.markets.map((m) => m.chainId) ?? []),
       ...(compound?.markets.map((m) => m.chainId) ?? []),
+      ...(curvance ? [curvance.chainId] : []),
     ]),
   ];
   // aave:markets holds Tydro and Avant, and since the pool list grew also Aave v3 on Ethereum and
@@ -108,6 +111,7 @@ export async function DataStatus() {
       compoundFailed,
       'markets',
     ),
+    ...timed('Curvance, on-chain', curvance?.snapshotAt, API_STALE_MS),
     ...timed('Pendle, on-chain', pendle?.fetchedAt, API_STALE_MS),
     ...(u.rewardsFetchedAt
       ? timed('Merkl rewards', u.rewardsFetchedAt, Number.POSITIVE_INFINITY).map((r) => ({

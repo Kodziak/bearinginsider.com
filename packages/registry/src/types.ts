@@ -21,7 +21,8 @@ export type Provider =
   | 'fluid'
   | 'circle'
   | 'centrifuge'
-  | 'wildcat';
+  | 'wildcat'
+  | 'curvance';
 
 /**
  * What the product's yield comes from, as its issuer or curator describes it. Labels, not ratings.

@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.13.0';
+export const METHODOLOGY_VERSION = '1.14.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.14.0',
+    date: '2026-12-16',
+    changes: [
+      'Added Curvance: its isolated lending markets on Monad as lending market supply, and its High Yield AUSD Earn vault as a product. Markets are read on-chain at one block from the central registry’s market managers. Supplied counts what lenders deposit in tokens that have a debt cap or open debt, including what is lent out; collateral-only tokens earn nothing and are shown apart, never counted as supplied. Supply and borrow APY come from the rate model now (the rate a token stores is only updated when someone uses it), compounded every 10 minutes, without incentives, which are not read.',
+      'A market whose manager has paused redemptions and liquidations (eBTC, after the May 2026 Echo exploit) is left out of the supplied totals and shown on its own; markets with principal-token collateral past maturity are not offered as open. The Earn vault’s deposits sit inside Curvance’s own AUSD markets, so they are in Vault TVL and in lending market supply, two figures that are not added.',
+    ],
+  },
   {
     version: '1.13.0',
     date: '2026-12-16',
@@ -236,7 +244,7 @@ const defs = {
     label: 'TVL',
     definition: 'The USD value of the tokens held by depositors in one product.',
     formula:
-      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nPareto: getContractValue() × the USD price of the deposit asset, per vault.\nWildcat: lender supply (totalSupply, the debt owed to lenders) read on-chain × the asset’s USD price; the reserves a market holds are not added.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nPareto: getContractValue() × the USD price of the deposit asset, per vault.\nWildcat: lender supply (totalSupply, the debt owed to lenders) read on-chain × the asset’s USD price; the reserves a market holds are not added.\nSky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge and Curvance: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
     unit: 'USD',
     sources: [
       {
@@ -328,7 +336,7 @@ const defs = {
       },
       {
         kind: 'on-chain',
-        scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
+        scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge and Curvance’s Earn vault',
         detail:
           'totalSupply and convertToAssets of one share, read on-chain at one block every hour (USYC: its price oracle; Centrifuge funds: the fund’s vault contract), × the deposit asset’s USD price (Chainlink, else our stored fallback price).',
       },

@@ -217,6 +217,17 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       sources: ['onchain-snapshot'],
       tracks: ['cooldown'],
     },
+    curvance: {
+      sources: ['onchain-snapshot'],
+      tracks: [
+        'collateral and debt caps per token',
+        'borrow limit, liquidation level and liquidation bonus per collateral',
+        'interest fee',
+        'deposit, collateral and borrow switches per token',
+        'redemption, liquidation and transfer switches per market',
+        'Earn vault hyAUSD: share price drops in 90 days of daily history',
+      ],
+    },
     kamino: {
       sources: ['kamino-api'],
       tracks: [

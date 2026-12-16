@@ -254,6 +254,7 @@ export const PROVIDER_NAME: Record<string, string> = {
   centrifuge: 'Centrifuge',
   tydro: 'Tydro',
   pareto: 'Pareto',
+  curvance: 'Curvance',
 };
 
 /** Block explorer page for a transaction on a chain we track, or null for an unknown chain. */

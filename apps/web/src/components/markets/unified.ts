@@ -2,6 +2,7 @@ import { productLogo } from '@/lib/logos';
 import { tokenLogo } from '@/lib/token-logo';
 import type { AaveReserveRow } from '@/lib/aave';
 import type { CometRow } from '@/lib/compound';
+import type { CurvanceRow } from '@/lib/curvance';
 import { chainLabel, pct, usd } from '@/lib/format';
 import type { EulerMarketRow } from '@/lib/markets';
 import type { MorphoMarket } from '@/lib/morpho';
@@ -337,5 +338,80 @@ export function fromEuler(r: EulerMarketRow, snapshotAt: string): UnifiedMarket 
     symbols: [r.assetSymbol, ...cols],
     loanSymbol: r.assetSymbol,
     source: `Source: Euler data, the vault's rate model. As of ${stamp(snapshotAt)}.`,
+  };
+}
+
+/** Curvance state in two or three words, from the market manager's pause flags and maturity. */
+export function curvanceStatus(r: CurvanceRow): UnifiedMarket['status'] {
+  if (r.state === 'paused') return { tone: 'off', label: 'Paused' };
+  if (r.state === 'matured') return { tone: 'off', label: 'Collateral matured' };
+  if (r.state === 'deposits-paused') return { tone: 'limited', label: 'Deposits paused' };
+  return null;
+}
+
+/** One plain sentence on what the state means for someone looking at the row. */
+export function curvanceStateNote(r: CurvanceRow): string | null {
+  const m = r.market;
+  if (r.state === 'paused') {
+    return `Redemptions${m.liquidationPaused ? ' and liquidations' : ''} are paused by the market manager. Deposits cannot be withdrawn while it is paused, so no rate is shown as an offer.`;
+  }
+  if (r.state === 'matured') {
+    return `The ${r.collateral.asset.symbol} collateral matured on ${new Date((m.expiry ?? 0) * 1000).toISOString().slice(0, 10)}. The market is not offered as open.`;
+  }
+  if (r.state === 'deposits-paused') return 'New deposits are paused; withdrawals work.';
+  return null;
+}
+
+/**
+ * A Curvance lend token: the asset lenders deposit and borrowers take, against the other token of
+ * its isolated market as collateral. Collateral-only tokens have no row and are not in supplied.
+ * Rates are the rate model's rate now, without incentives, and are not shown for a paused or
+ * matured market.
+ */
+export function fromCurvance(r: CurvanceRow, blockAt: string): UnifiedMarket {
+  const t = r.token;
+  const sym = t.asset.symbol;
+  const status = curvanceStatus(r);
+  const closed = r.state === 'paused' || r.state === 'matured';
+  const hide = r.small || closed;
+  return {
+    key: `curvance-${r.id}`,
+    platform: 'curvance',
+    href: `/markets/curvance/${r.id}`,
+    chainId: r.chainId,
+    label: r.label,
+    sub: status ? status.label : `Collateral: ${r.collateral.asset.symbol}`,
+    mark: {
+      kind: 'pair',
+      main: {
+        symbol: r.collateral.asset.symbol,
+        logo: tokenLogo(r.chainId, r.collateral.asset.address),
+      },
+      second: { symbol: sym, logo: tokenLogo(r.chainId, t.asset.address) },
+    },
+    suppliedUsd: r.suppliedUsd,
+    suppliedText: fmtMoney(r.suppliedUsd, t.totalAssets, sym),
+    suppliedTitle: `${t.totalAssets.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${sym} deposited, including what is lent out. The collateral token of the market is not counted.${r.suppliedUsd === null ? ` No USD price for ${sym}.` : ''}`,
+    borrowedUsd: r.borrowedUsd,
+    supplyApy: hide ? null : t.supplyApy,
+    borrowApy: hide ? null : t.borrowApy,
+    supplyNote: r.state === 'deposits-paused' ? 'deposits paused' : null,
+    borrowNote: null,
+    utilization: t.totalAssets > 0 ? t.utilization : null,
+    utilizationTick: null,
+    liquidityUsd: r.liquidityUsd,
+    liquidityText: fmtMoney(r.liquidityUsd, t.liquidity ?? 0, sym),
+    limit: { label: 'Max LTV', value: pct(r.collateral.maxLtv, 0), note: null },
+    limitTitle: `Most a borrower can borrow of ${sym} against ${r.collateral.asset.symbol} as collateral, as a share of its value (${pct(r.collateral.maxLtv, 0)}). Liquidation starts at ${pct(r.collateral.liquidationLtv, 1)}.`,
+    riskValue: r.collateral.maxLtv || null,
+    oracle: null,
+    flags: [],
+    stateNote: curvanceStateNote(r),
+    status,
+    small: r.small,
+    empty: t.totalAssets === 0,
+    symbols: [sym, r.collateral.asset.symbol],
+    loanSymbol: sym,
+    source: `Source: read on-chain from Curvance's market manager and cToken contracts on Monad. As of ${stamp(blockAt)}.`,
   };
 }

@@ -33,6 +33,8 @@ const EMBER = '#b85c1e';
 const GOLD = '#8f6b00';
 // Wildcat: a magenta, 5.7:1 on white; no other entity uses it.
 const WILDCAT = '#a23d86';
+// Curvance: a deep blue-violet near its mark, 8:1 on white.
+const CURVANCE = '#4f46a5';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   tbill: NAVY,
@@ -83,6 +85,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   fluid: VIOLET,
   circle: MOSS,
   centrifuge: TAUPE,
+  curvance: CURVANCE,
 };
 
 /** Ordered series for entities without a fixed colour (curators). Last is "Other". */

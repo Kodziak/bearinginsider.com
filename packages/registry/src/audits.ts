@@ -1946,4 +1946,58 @@ export const PROVIDER_AUDITS: Partial<Record<Provider, ProviderAudits>> = {
       },
     ],
   },
+  curvance: {
+    note: 'From the audit list on Curvance’s docs and the audits folder of curvance/curvance-contracts (pinned commit); each file exists at that commit. Dates are those in the file names. The newest report is dated 2025-11-22; which of the contracts and later markets each report covers is not read here.',
+    checkedAt: '2026-12-16',
+    reports: [
+      {
+        scope: 'Curvance contracts',
+        auditor: 'TrustSec',
+        date: '2025-11-22',
+        reportUrl:
+          'https://github.com/curvance/curvance-contracts/blob/0a84e5ecf3341eb18993b55d3c6874b6182040dd/contracts/audits/TrustSec%20Audit%202%20-%202025.11.22.pdf',
+        listedAt: 'https://docs.curvance.com/app/security/bug-bounty-and-audits',
+      },
+      {
+        scope: 'Curvance contracts',
+        auditor: 'TrustSec',
+        date: '2025-10-17',
+        reportUrl:
+          'https://github.com/curvance/curvance-contracts/blob/0a84e5ecf3341eb18993b55d3c6874b6182040dd/contracts/audits/TrustSec%20Audit%201%20-%202025.10.17.pdf',
+        listedAt: 'https://docs.curvance.com/app/security/bug-bounty-and-audits',
+      },
+      {
+        scope: 'Curvance contracts',
+        auditor: 'Sherlock',
+        date: '2025-09-29',
+        reportUrl:
+          'https://github.com/curvance/curvance-contracts/blob/0a84e5ecf3341eb18993b55d3c6874b6182040dd/contracts/audits/Sherlock%20Audit%20-%202025.9.29.pdf',
+        listedAt: 'https://docs.curvance.com/app/security/bug-bounty-and-audits',
+      },
+      {
+        scope: 'Curvance contracts',
+        auditor: 'Trail of Bits',
+        date: '2025-05-23',
+        reportUrl:
+          'https://github.com/curvance/curvance-contracts/blob/0a84e5ecf3341eb18993b55d3c6874b6182040dd/contracts/audits/Trail%20of%20Bits%201%20-%202025.5.23.pdf',
+        listedAt: 'https://docs.curvance.com/app/security/bug-bounty-and-audits',
+      },
+      {
+        scope: 'Curvance contracts',
+        auditor: 'Cantina',
+        date: '2025-04-16',
+        reportUrl:
+          'https://github.com/curvance/curvance-contracts/blob/0a84e5ecf3341eb18993b55d3c6874b6182040dd/contracts/audits/Cantina%201%202025.4.16.pdf',
+        listedAt: 'https://docs.curvance.com/app/security/bug-bounty-and-audits',
+      },
+      {
+        scope: 'Invariant development for Curvance contracts',
+        auditor: 'Trail of Bits',
+        date: '2024-03-13',
+        reportUrl:
+          'https://github.com/curvance/curvance-contracts/blob/0a84e5ecf3341eb18993b55d3c6874b6182040dd/contracts/audits/Trail%20of%20Bits%20Invariant%20Development%201%20-%202024.3.13.pdf',
+        listedAt: 'https://docs.curvance.com/app/security/bug-bounty-and-audits',
+      },
+    ],
+  },
 };

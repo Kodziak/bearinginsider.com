@@ -443,6 +443,10 @@ export const CATEGORY_RULES: CategoryRule[] = [
   onchainRule('fluid', 'fTokens are the deposit side of Fluid’s lending protocol.'),
   onchainRule('circle', 'What Circle’s docs say the fund behind USYC invests in.'),
   onchainRule('centrifuge', 'What Centrifuge and the fund’s manager say each fund holds.'),
+  onchainRule(
+    'curvance',
+    'Curvance’s isolated lending markets are not products: they are shown as lending market supply and never added to product totals or categories. Only its Earn vault is a product, and it supplies to those markets.',
+  ),
   {
     provider: 'tydro',
     how: 'Tydro is a lending market, not a product: its reserves are shown as lending market supply and never added to product totals or categories.',

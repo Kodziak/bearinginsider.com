@@ -9,6 +9,7 @@ export const VENUES = [
   ['aave', 'Aave v3'],
   ['spark', 'SparkLend'],
   ['compound', 'Compound v3'],
+  ['curvance', 'Curvance'],
 ] as const;
 /** Always in the venue menu; the others only once they have a listed market (or are selected). */
 const CORE_VENUES = new Set<string>(['morpho', 'tydro', 'euler']);

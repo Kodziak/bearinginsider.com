@@ -39,3 +39,4 @@ export * from './deployments';
 export * from './onchain-vaults';
 export * from './pendle';
 export * from './pendle-seed';
+export * from './curvance';

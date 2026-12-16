@@ -19,6 +19,7 @@ import { VaultTable } from '@/components/vault-table';
 import { getUniverse, TVL_FLOOR_USD, type VaultSummary } from '@/lib/data';
 import { chainLabel, date, pct, usd } from '@/lib/format';
 import { getAave, tydroStats } from '@/lib/aave';
+import { getCurvance } from '@/lib/curvance';
 import { ReserveTable } from '@/components/markets/reserve-table';
 import { clip } from '@/lib/seo';
 import { isProvider, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/lib/providers';
@@ -59,14 +60,20 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
   const { slug } = await params;
   if (!isProvider(slug)) notFound();
   const p = PROVIDERS[slug];
-  const [u, aave] = await Promise.all([getUniverse(), slug === 'tydro' ? getAave() : null]);
+  const [u, aave, cv] = await Promise.all([
+    getUniverse(),
+    slug === 'tydro' ? getAave() : null,
+    slug === 'curvance' ? getCurvance().catch(() => null) : null,
+  ]);
   if (slug === 'tydro' && !aave) notFound();
   const s = providerStats(u, slug);
   const ts = aave ? tydroStats(aave) : null;
   if (ts) s.chains = ts.chains;
+  if (cv && !s.chains.includes(cv.chainId)) s.chains = [...s.chains, cv.chainId];
   const vaults = u.vaults.filter((v) => v.provider === slug);
   // Snapshot-sourced providers have no page until their first snapshot exists.
   if (SNAPSHOT_PROVIDERS.includes(slug) && vaults.length === 0) notFound();
+  if (slug === 'curvance' && !cv && vaults.length === 0) notFound();
   const listed = vaults.filter((v) => v.tvlUsd === null || v.tvlUsd >= TVL_FLOOR_USD);
   // Same rule as the Incidents provider filter, so the count matches the list it links to.
   const incidents = CURATED_INCIDENTS.filter((i) =>
@@ -105,58 +112,71 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
 
       <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         {(
-          (ts && aave
+          (cv
             ? [
-                ['Supplied', usd(ts.suppliedUsd), 'All reserves, at oracle prices'],
-                ['Borrowed', usd(ts.borrowedUsd), 'Variable-rate debt'],
-                ['Reserves', `${ts.listed} of ${ts.reserves}`, 'With $10K or more supplied'],
-                ['Chains', chainLabel(aave.market.chainId), null],
+                ['Supplied', usd(cv.suppliedUsd), 'Lend tokens, markets not paused'],
+                ['Borrowed', usd(cv.borrowedUsd), 'Markets not paused'],
+                [
+                  'Markets',
+                  String(cv.markets.length),
+                  cv.paused.markets.length
+                    ? `${cv.paused.markets.length} paused, not in supplied`
+                    : 'Isolated, two tokens each',
+                ],
+                ['Chains', chainLabel(cv.chainId), null],
               ]
-            : [
-                s.backfill < 1
-                  ? [
-                      'Tracked TVL',
-                      `Backfill ${pct(s.backfill, 0)}`,
-                      'TVL counts once contract history is complete',
-                    ]
-                  : ['Tracked TVL', usd(s.tvl), 'Products with known TVL'],
-                [
-                  'Products',
-                  `${listed.length} of ${s.products}`,
-                  listed.length > s.listed
-                    ? `Above the $100K TVL floor, plus ${listed.length - s.listed} not yet measured`
-                    : 'Above the $100K TVL floor',
-                ],
-                [
-                  'Median 30-day APY',
-                  pct(s.houseMedianApy),
-                  s.houseApyCount > 0
-                    ? `Realised, after fees, ${slug === 'fluid' ? 'any Fluid rewards included' : 'no rewards'}. ${s.houseApyCount} of ${s.listed} products have one`
-                    : 'No product has a comparable 30-day figure; each row shows what its source reports',
-                ],
-                slug === 'midas' ||
-                slug === 'avant' ||
-                slug === 'atoma' ||
-                slug === 'kamino' ||
-                slug === 'upshift' ||
-                slug === 'nest' ||
-                slug === 'ember' ||
-                slug === 'pareto' ||
-                slug === 'wildcat' ||
-                vaults.some((v) => v.onchain)
-                  ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
-                  : [
-                      'Curators',
-                      String(s.curators.length),
-                      <Link
-                        key="curators"
-                        href={`/vaults?provider=${slug}&all=1`}
-                        className="underline-offset-2 hover:text-ink hover:underline"
-                      >
-                        List the products by curator
-                      </Link>,
-                    ],
-              ]) satisfies [string, string, ReactNode][]
+            : ts && aave
+              ? [
+                  ['Supplied', usd(ts.suppliedUsd), 'All reserves, at oracle prices'],
+                  ['Borrowed', usd(ts.borrowedUsd), 'Variable-rate debt'],
+                  ['Reserves', `${ts.listed} of ${ts.reserves}`, 'With $10K or more supplied'],
+                  ['Chains', chainLabel(aave.market.chainId), null],
+                ]
+              : [
+                  s.backfill < 1
+                    ? [
+                        'Tracked TVL',
+                        `Backfill ${pct(s.backfill, 0)}`,
+                        'TVL counts once contract history is complete',
+                      ]
+                    : ['Tracked TVL', usd(s.tvl), 'Products with known TVL'],
+                  [
+                    'Products',
+                    `${listed.length} of ${s.products}`,
+                    listed.length > s.listed
+                      ? `Above the $100K TVL floor, plus ${listed.length - s.listed} not yet measured`
+                      : 'Above the $100K TVL floor',
+                  ],
+                  [
+                    'Median 30-day APY',
+                    pct(s.houseMedianApy),
+                    s.houseApyCount > 0
+                      ? `Realised, after fees, ${slug === 'fluid' ? 'any Fluid rewards included' : 'no rewards'}. ${s.houseApyCount} of ${s.listed} products have one`
+                      : 'No product has a comparable 30-day figure; each row shows what its source reports',
+                  ],
+                  slug === 'midas' ||
+                  slug === 'avant' ||
+                  slug === 'atoma' ||
+                  slug === 'kamino' ||
+                  slug === 'upshift' ||
+                  slug === 'nest' ||
+                  slug === 'ember' ||
+                  slug === 'pareto' ||
+                  slug === 'wildcat' ||
+                  vaults.some((v) => v.onchain)
+                    ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
+                    : [
+                        'Curators',
+                        String(s.curators.length),
+                        <Link
+                          key="curators"
+                          href={`/vaults?provider=${slug}&all=1`}
+                          className="underline-offset-2 hover:text-ink hover:underline"
+                        >
+                          List the products by curator
+                        </Link>,
+                      ],
+                ]) satisfies [string, string, ReactNode][]
         ).map(([label, value, hint], i) => (
           <Card key={label} className="min-w-0 p-4 sm:p-5 lg:p-6">
             <div className="text-[14px] text-muted">
@@ -417,6 +437,8 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
 
       {slug === 'atoma' ? <AtomaSection vaults={vaults} /> : null}
 
+      {cv ? <CurvanceSection cv={cv} /> : null}
+
       {ts && aave ? (
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-5 sm:px-5 lg:px-7">
@@ -430,7 +452,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
             snapshotAt={aave.snapshotAt}
           />
         </Card>
-      ) : (
+      ) : cv && listed.length === 0 ? null : (
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-5 sm:px-5 lg:px-7">
             <h2 className="text-[17px] font-medium tracking-[-0.01em]">Products</h2>
@@ -461,9 +483,67 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
       ) : null}
       <AsOf
         source="provider APIs and on-chain reads, see How we source this provider"
-        at={ts && aave ? aave.snapshotAt : u.updatedAt}
+        at={ts && aave ? aave.snapshotAt : cv ? cv.snapshotAt : u.updatedAt}
       />
     </div>
+  );
+}
+
+/** Curvance: what its lending markets hold, which count in the headline and which do not. */
+function CurvanceSection({ cv }: { cv: NonNullable<Awaited<ReturnType<typeof getCurvance>>> }) {
+  const blockAt = new Date(cv.blockTimestamp * 1000).toISOString();
+  const top = cv.rows.filter((r) => !r.inPausedMarket && !r.small).slice(0, 8);
+  return (
+    <Card className="p-4 sm:p-5 lg:p-7">
+      <CardHeader
+        title="Lending markets"
+        subtitle={`Isolated markets on ${chainLabel(cv.chainId)}, read on-chain at block ${cv.blockNumber.toLocaleString('en-US')}, ${blockAt.slice(0, 16).replace('T', ' ')} UTC`}
+      />
+      <ul className="mt-4">
+        {top.map((r) => (
+          <li key={r.id} className="border-b border-rule last:border-0">
+            <Link
+              href={`/markets/curvance/${r.id}`}
+              className="flex flex-col gap-0.5 py-2.5 text-[14px] hover:underline sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span className="flex items-center gap-2.5">
+                <TokenMark
+                  chain={r.chainId}
+                  address={r.token.asset.address}
+                  symbol={r.token.asset.symbol}
+                  size={20}
+                />
+                {r.label}
+              </span>
+              <span className="font-mono text-muted">
+                {r.suppliedUsd === null ? '—' : usd(r.suppliedUsd)} supplied
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-muted">
+        <li>
+          Supplied, {usd(cv.suppliedUsd)}, counts deposits in tokens that are lent out, including
+          what is lent out, in markets that are not paused. {usd(cv.collateralUsd)} sits in
+          collateral-only tokens: it backs borrows, earns nothing and is not counted as supplied.
+        </li>
+        {cv.paused.markets.length ? (
+          <li>
+            Paused by the market manager, so left out of supplied: {cv.paused.markets.join(', ')} (
+            {usd(cv.paused.suppliedUsd)} lend-token deposits and {usd(cv.paused.collateralUsd)}{' '}
+            collateral-only). The incident is linked under Changes and incidents.
+          </li>
+        ) : null}
+        <li>
+          Rates are the rate model&rsquo;s rate now, read from the contracts; incentives are not
+          read.{' '}
+          <Link href="/markets?venue=curvance" className="text-accent hover:underline">
+            All Curvance markets
+          </Link>
+        </li>
+      </ul>
+    </Card>
   );
 }
 

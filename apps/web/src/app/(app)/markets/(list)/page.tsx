@@ -12,6 +12,7 @@ import {
 import {
   fromAaveReserve,
   fromComet,
+  fromCurvance,
   fromEuler,
   fromMorpho,
   fromTydro,
@@ -26,6 +27,7 @@ import { Card } from '@/components/ui';
 import { ageText, isOld, utcStamp } from '@/components/markets/format';
 import { getAave, getAaveMarkets, TYDRO_KEY, type AaveData } from '@/lib/aave';
 import { getCompound } from '@/lib/compound';
+import { getCurvance } from '@/lib/curvance';
 import { getTbill } from '@/lib/benchmarks';
 import { MarketOverview } from '@/components/markets/market-overview';
 import { asOfLabel, oldest } from '@/lib/as-of';
@@ -37,11 +39,11 @@ import { PAGE_HEADS } from '@/lib/page-heads';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'Lending markets on Morpho, Euler v2, Aave v3, Tydro, SparkLend and Compound v3: supply and borrow APY, utilization, liquidity, collateral and oracles.';
+  'Lending markets on Morpho, Euler v2, Aave v3, Tydro, SparkLend, Compound v3 and Curvance: supply and borrow APY, utilization, liquidity, collateral and oracles.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/markets',
-  title: 'Lending rates: Morpho, Euler, Aave, Spark and Compound',
+  title: 'Lending rates: Morpho, Euler, Aave, Compound, Curvance',
   description: DESCRIPTION,
 });
 
@@ -69,7 +71,7 @@ const blockAt = (p: AaveData) => new Date(p.market.blockTimestamp * 1000).toISOS
 
 async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['searchParams'] }) {
   const query = parseMarketQuery(await searchParams);
-  const [morpho, aave, euler, universe, tbill, pools, compound] = await Promise.all([
+  const [morpho, aave, euler, universe, tbill, pools, compound, curvance] = await Promise.all([
     getMorpho(),
     getAave(),
     getEulerMarkets(),
@@ -77,6 +79,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     getTbill().catch(() => null),
     getAaveMarkets(),
     getCompound(),
+    getCurvance(),
   ]);
   const now = universe.now;
   // Tydro's figures are as of the block they were read at, which can be older than the fetch.
@@ -92,6 +95,8 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     const prev = cometAt.get(m.chainId);
     if (!prev || at < prev) cometAt.set(m.chainId, at);
   }
+  // Curvance: one block for every market, read together.
+  const curvanceAt = curvance ? new Date(curvance.blockTimestamp * 1000).toISOString() : null;
   const all: UnifiedMarket[] = [
     ...(morpho?.markets ?? []).map((m) => fromMorpho(m, morpho!.snapshotAt, morpho!.apiAt)),
     ...(aave?.reserves ?? [])
@@ -101,6 +106,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     ...(euler?.rows ?? []).map((r) => fromEuler(r, euler!.snapshotAt)),
     ...others.flatMap((p) => p.reserves.map((r) => fromAaveReserve(r, blockAt(p)))),
     ...(compound?.markets ?? []).map(fromComet),
+    ...(curvance?.rows ?? []).map((r) => fromCurvance(r, curvanceAt!)),
   ];
   // Menus count listed markets only: above the floor and with supply.
   const facets: FacetRow[] = all
@@ -122,7 +128,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
   const live = scoped.filter((m) => !m.small && !m.empty);
   const small = scoped.filter((m) => m.small && !m.empty);
   const empty = scoped.filter((m) => m.empty);
-  const totals = marketTotals(live);
+  // A paused Curvance market holds deposits nobody can withdraw: listed, but not in the totals.
+  const counted = live.filter((m) => !(m.platform === 'curvance' && m.status?.label === 'Paused'));
+  const totals = marketTotals(counted);
   // Only chains that have a row here: the sidebar's chain list is site-wide.
   const chains = totals.chainIds.map(chainLabel);
   const filtered = Boolean(query.venue || query.chain || query.asset || query.q);
@@ -162,6 +170,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
           note: 'read on-chain',
         }))
       : []),
+    shown('curvance') && curvance && curvanceAt
+      ? { name: 'Curvance on Monad', at: curvanceAt, note: 'read on-chain' }
+      : null,
   ].filter((x) => x !== null);
   // The totals add rows from every platform listed, so they are as old as the oldest input behind
   // them: on Morpho rows the USD prices, which are read on their own, slower schedule.
@@ -177,6 +188,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     ...[...cometAt]
       .filter(([chainId]) => live.some((m) => m.platform === 'compound' && m.chainId === chainId))
       .map(([chainId, at]) => ({ name: `Compound v3 on ${chainLabel(chainId)}`, at })),
+    has('curvance') && curvanceAt ? { name: 'Curvance on Monad', at: curvanceAt } : null,
   ].filter((x) => x !== null);
   const totalsAt = oldest(...totalsInputs.map((x) => x.at));
   const totalsFrom =
@@ -194,7 +206,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
         </p>
       </Card>
       <MarketOverview
-        rows={live}
+        rows={counted}
         suppliedAsOf={totalsAt ? { label: asOfLabel(totalsAt), stale: totalsOld } : null}
         tbill={tbill ? { apy: tbill.apy, asOf: asOfLabel(`${tbill.date}T00:00:00Z`) } : null}
       />
@@ -293,6 +305,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
             : ''}
           {compound
             ? ' On Compound v3 the figure is the highest borrow collateral factor of the collateral the market accepts; its liquidation factor is higher.'
+            : ''}
+          {curvance
+            ? ' On Curvance the figure is the collateral token’s maximum LTV; liquidation starts higher.'
             : ''}{' '}
           The label under each figure says which it is.
         </p>
@@ -447,6 +462,36 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
                   ? ` ${compound.leftOut} ${compound.leftOut === 1 ? 'market' : 'markets'} with supply paused and under ${usd(MARKET_FLOOR_USD)} supplied left out.`
                   : ''}
               </li>
+            </ul>
+          </div>
+        ) : null}
+        {shown('curvance') && curvance ? (
+          <div className="mt-4">
+            <h3 className="text-[13px] font-medium text-ink">Curvance</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>
+                One row per token lenders can deposit in Curvance&rsquo;s isolated markets on Monad.
+                Each market has two tokens. A token that has a debt cap or open debt is lent out and
+                has a row. One with neither is collateral only: it earns nothing, so it has no row
+                and is not in supplied ({usd(curvance.collateralUsd)} sits in such tokens in open
+                markets). Supplied counts deposits including what is lent out. Read on-chain from
+                the registry&rsquo;s market managers, at one block.
+              </li>
+              <li>
+                Rates are what the rate model gives now, read from the contract, as an APR and the
+                APY compounded every 10 minutes. The rate a token stores is only updated when
+                someone uses it, so it can be old; each market page shows both. Incentive rewards
+                are not read and not included.
+              </li>
+              {curvance.paused.markets.length ? (
+                <li>
+                  Paused: {curvance.paused.markets.join(', ')}. The manager has paused redemptions
+                  and liquidations. Its {usd(curvance.paused.suppliedUsd)} supplied is not in the
+                  totals, shown on its market page, and it has no rates here. Markets whose
+                  principal-token collateral is past maturity are listed without rates and are not
+                  offered as open.
+                </li>
+              ) : null}
             </ul>
           </div>
         ) : null}

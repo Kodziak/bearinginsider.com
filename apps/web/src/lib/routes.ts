@@ -4,6 +4,7 @@ import { oldest } from './as-of';
 import { collateralOnlyNote, LOOP_LEVERAGE, type Family, type Route } from './asset-routes';
 import { figures, fmtX, NO_LIQUIDITY_USD } from '@/components/leverage/figures';
 import { getCompound } from './compound';
+import { curvanceOffer, getCurvance } from './curvance';
 import { denominationOfAsset, getUniverse, type VaultSummary } from './data';
 import { apyMethodOf, EXIT_LABEL } from './filters';
 import { TVL_FLOOR_USD } from './floor';
@@ -35,7 +36,7 @@ const DOLLAR_TOKENS = new Set(['USD₮0', 'pUSD', 'CASH']);
  *    `depositSymbol` on Solana, Stellar and Sui). Midas and Upshift EVM vaults state none, so they
  *    are counted, not matched by their unit.
  *  - Lending markets: Morpho markets by loan token, the reserves of every Aave v3 style pool we read
- *    (Tydro, Aave on Ethereum, SparkLend), Compound v3 markets by base asset, Euler lending vaults.
+ *    (Tydro, Aave on Ethereum, SparkLend), Compound v3 markets by base asset, Curvance lend tokens, Euler lending vaults.
  *    A reserve that takes a token as collateral only (not lent, so it pays no rate) is listed with
  *    no APY and what can be borrowed against it. Collateral of Morpho and Compound markets is not.
  *  - Loops: leveraged-yield pairings whose loan token is the asset and whose collateral product
@@ -130,11 +131,12 @@ const unrankedOf = (v: VaultSummary): string | null =>
       : 'left out of rankings, see the product page';
 
 async function load(): Promise<RoutesData> {
-  const [u, morpho, pools, compound, lev] = await Promise.all([
+  const [u, morpho, pools, compound, curvance, lev] = await Promise.all([
     getUniverse(),
     getMorpho().catch(() => null),
     getAaveMarkets(),
     getCompound(),
+    getCurvance(),
     getLeverageData().catch(() => null),
   ]);
   const terms = await getTerms(u).catch(() => ({}) as Awaited<ReturnType<typeof getTerms>>);
@@ -399,6 +401,49 @@ async function load(): Promise<RoutesData> {
       roomLabel: null,
       source: 'Compound v3 contract reads, on-chain',
       asOf: blockTime(m.blockTimestamp),
+    });
+  }
+
+  // Curvance: lend tokens only. A paused, matured or deposit-paused token is not offered; a
+  // collateral-only token earns nothing and has no row at all.
+  for (const r of curvance?.rows ?? []) {
+    if (r.state !== 'open') {
+      hidden.closed += 1;
+      continue;
+    }
+    if (r.small) {
+      hidden.smallMarkets += 1;
+      continue;
+    }
+    if (!curvanceOffer(r)) continue;
+    const t = r.token;
+    mark(t.asset.symbol, r.chainId, t.asset.address, r.suppliedUsd);
+    routes.push({
+      kind: 'supply',
+      id: `curvance:${r.id}`,
+      asset: t.asset.symbol,
+      name: `${r.label} on Curvance`,
+      detail: `Curvance isolated market, lend ${t.asset.symbol}`,
+      href: `/markets/curvance/${r.id}`,
+      logo: tokenLogo(r.chainId, t.asset.address),
+      chainId: r.chainId,
+      apy: t.supplyApy,
+      apyLabel: NET_APY_METHOD_LABEL.spot,
+      unranked: null,
+      apyNote:
+        'Supply rate now from the rate model, compounded every 10 minutes, without incentives. Not a trailing average.',
+      exit: {
+        label: 'Up to market liquidity',
+        basis:
+          r.liquidityUsd === null
+            ? null
+            : `Deposited and not borrowed: ${Math.round(r.liquidityUsd).toLocaleString('en-US')} USD`,
+      },
+      tvlUsd: r.suppliedUsd,
+      roomUsd: null,
+      roomLabel: null,
+      source: 'Curvance contract reads, on-chain',
+      asOf: blockTime(curvance!.blockTimestamp),
     });
   }
 

@@ -37,13 +37,15 @@ function hrefFor(dim: Dimension, key: string): string | undefined {
 export function Composition({
   u,
   compound = null,
+  curvance = null,
 }: {
   u: Universe;
   compound?: Parameters<typeof lendingSupply>[1];
+  curvance?: Parameters<typeof lendingSupply>[2];
 }) {
   const t = totals(u);
   const tydro = trackedTvl(u).tydro;
-  const lending = lendingSupply(u, compound);
+  const lending = lendingSupply(u, compound, curvance);
   // Compound v3 is one part per chain: a name that repeats says which chain it is.
   const partName = (p: (typeof lending.parts)[number]) =>
     lending.parts.filter((q) => q.name === p.name).length > 1

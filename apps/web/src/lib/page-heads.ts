@@ -15,7 +15,7 @@ export const PAGE_HEADS = {
   markets: {
     title: 'Lending markets',
     subtitle:
-      'Aave v3, SparkLend, Tydro and Euler reserves, Compound v3 markets, and Morpho markets that use a tracked product',
+      'Aave v3, SparkLend, Tydro and Euler reserves, Compound v3 markets, Curvance markets, and Morpho markets that use a tracked product',
   },
   leveragedYield: {
     title: 'Leveraged yield',

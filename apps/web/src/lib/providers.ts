@@ -296,6 +296,19 @@ export const PROVIDERS: Record<
       'Contract addresses (Pool, PoolDataProvider, oracle): Tydro’s Aave v3 deployments on Ink, linked on every reserve page',
     ],
   },
+  curvance: {
+    name: 'Curvance',
+    role: 'Lending markets and an Earn vault',
+    url: 'https://curvance.com',
+    about:
+      'Isolated lending markets on Monad. Each market pairs two tokens under one market manager, with its own limits, caps and rate model. A token that borrowers can draw earns interest for its lenders; a token that cannot be borrowed is collateral only and earns nothing. Where both can be borrowed, each is its own row. Its Earn vault hyAUSD routes AUSD into the AUSD markets, so that AUSD is also counted in those markets’ supply. Incentive tokens are not read.',
+    dataSources: [
+      'Markets, rates, caps, risk parameters, pause flags and prices: read on-chain on Monad at one block (CentralRegistry, each market manager and cToken, the rate model and OracleManager), hourly',
+      'Rates: the rate model’s current per-second rate, compounded per 600-second accrual period; lenders’ rate is the borrow rate times the debt share of deposits, less the protocol fee. The rate stored with a token’s last accrual is rewritten only when someone touches the token, so it can be old; it is kept beside the current one on each market page',
+      'Earn vault hyAUSD: TVL and the realised 30-day change of its share price, read on-chain once a day',
+      'Contract addresses: Curvance’s Monad contract address page, confirmed on-chain through the CentralRegistry',
+    ],
+  },
 };
 
 /** Same median as the Overview: mean of the two middle values for an even count. */
@@ -383,6 +396,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'pareto',
   'atoma',
   'tydro',
+  'curvance',
 ];
 
 /** Providers whose products come from a snapshot that may not exist yet: hidden without products. */

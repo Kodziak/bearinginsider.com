@@ -217,8 +217,8 @@ async function Wallet({
             Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
             from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift, Nest
             Ember and Pareto share tokens, Wildcat market tokens, savings tokens (Sky, Ethena,
-            Spark, Maple, Fluid, Circle, Centrifuge) and Tydro supplied balances read from the chain
-            now (balanceOf), on{' '}
+            Spark, Maple, Fluid, Circle, Centrifuge, Curvance) and Tydro supplied balances read from
+            the chain now (balanceOf), on{' '}
             {wallet.checkedChains.length
               ? wallet.checkedChains.map(chainLabel).join(', ')
               : 'no chain this time'}

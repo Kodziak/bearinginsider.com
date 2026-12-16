@@ -1,5 +1,6 @@
 import { getAaveMarkets } from '@/lib/aave';
 import { getCompound } from '@/lib/compound';
+import { getCurvance } from '@/lib/curvance';
 import { assetOptions, routeHref } from '@/lib/asset-routes';
 import { familyOf, getRoutes } from '@/lib/routes';
 import { statedApy } from '@/lib/house-apy';
@@ -23,7 +24,11 @@ const PAGES: [string, string, string][] = [
   ['/vaults', 'Vaults', 'Every tracked product with TVL, APY and curator'],
   ['/vaults?view=yield', 'Yield breakdown', 'Base APY and incentives by vault'],
   ['/compare', 'Compare', 'Compare vaults side by side'],
-  ['/markets', 'Markets', 'Morpho, Euler, Aave, SparkLend, Compound and Tydro lending markets'],
+  [
+    '/markets',
+    'Markets',
+    'Morpho, Euler, Aave, SparkLend, Compound, Curvance and Tydro lending markets',
+  ],
   ['/equities', 'Equities', 'Tokenized stocks and funds by issuer'],
   [
     '/equities/actions',
@@ -52,11 +57,12 @@ const PAGES: [string, string, string][] = [
  * opens. Ordered by weight (TVL) inside each kind so ties in the match score keep the big ones first.
  */
 export async function GET() {
-  const [u, morpho, pools, compound, eq, routes, pendle] = await Promise.all([
+  const [u, morpho, pools, compound, curvance, eq, routes, pendle] = await Promise.all([
     getUniverse(),
     getMorpho(),
     getAaveMarkets().catch(() => []),
     getCompound().catch(() => null),
+    getCurvance().catch(() => null),
     getEquityGroups().catch(() => null),
     getRoutes().catch(() => null),
     getPendleSnapshot().catch(() => null),
@@ -228,6 +234,18 @@ export async function GET() {
       i: tokenLogo(m.chainId, m.base.address),
       a: initials(m.base.symbol),
       x: [m.id, m.symbol, m.base.address].join(' ').toLowerCase(),
+    });
+  }
+
+  for (const r of curvance?.rows ?? []) {
+    items.push({
+      k: 'market',
+      l: r.label,
+      s: `Curvance market · ${chainLabel(r.chainId)}`,
+      h: `/markets/curvance/${r.id}`,
+      i: tokenLogo(r.chainId, r.token.asset.address),
+      a: initials(r.token.asset.symbol),
+      x: [r.id, r.token.address, r.market.manager, r.token.asset.address].join(' ').toLowerCase(),
     });
   }
 

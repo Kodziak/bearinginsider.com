@@ -572,6 +572,7 @@ const STACK: {
   { key: 'fluid', label: 'Fluid' },
   { key: 'circle', label: 'Circle' },
   { key: 'centrifuge', label: 'Centrifuge' },
+  { key: 'curvance', label: 'Curvance' },
   { key: 'tydro', label: 'Tydro' },
 ];
 
@@ -692,6 +693,8 @@ export function lendingSupply(
   compound?: {
     markets: { chainId: number; totalSuppliedUsd: number | null; blockTimestamp: number }[];
   } | null,
+  /** Curvance (getCurvance()): lend-token deposits in markets that are not paused, one block. */
+  curvance?: { chainId: number; suppliedUsd: number; blockTimestamp: number } | null,
 ): { total: number; parts: LendingPart[]; asOf: string | null } {
   const parts: LendingPart[] = [];
   for (const m of u.aave?.snapshot.markets ?? []) {
@@ -717,6 +720,14 @@ export function lendingSupply(
       chainId,
       suppliedUsd: c.usd,
       asOf: new Date(c.ts * 1000).toISOString(),
+    });
+  }
+  if (curvance) {
+    parts.push({
+      name: 'Curvance',
+      chainId: curvance.chainId,
+      suppliedUsd: curvance.suppliedUsd,
+      asOf: new Date(curvance.blockTimestamp * 1000).toISOString(),
     });
   }
   const live = parts.filter((p) => p.suppliedUsd > 0);

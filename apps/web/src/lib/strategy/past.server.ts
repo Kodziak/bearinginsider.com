@@ -100,6 +100,14 @@ const SNAPSHOTS = {
             (m->>'supplyApy')::float8 as s, (m->>'borrowApy')::float8 as b
           from jsonb_array_elements(p.payload->'markets') m`,
     ),
+  curvance: () =>
+    daily(
+      'curvance:markets',
+      sql`select (p.payload->>'chainId') || '-' || lower(t->>'address') as k,
+            (t->>'supplyApy')::float8 as s, (t->>'borrowApy')::float8 as b
+          from jsonb_array_elements(p.payload->'markets') m, jsonb_array_elements(m->'tokens') t
+          where t->>'role' = 'lend'`,
+    ),
   euler: () =>
     daily(
       'euler:vaults',
@@ -111,6 +119,7 @@ const SNAPSHOTS = {
 const SNAPSHOT_SOURCE = {
   aave: 'Mean of one on-chain reserve read a day',
   compound: 'Mean of one on-chain Comet read a day',
+  curvance: 'Mean of one on-chain Curvance read a day',
   euler: 'Mean of one Euler Data API read a day',
 };
 
@@ -148,6 +157,7 @@ async function market(side: 's' | 'b', kind: string, id: string): Promise<PastSe
     };
   }
   if (kind === 'compound') return snapshot('compound', id.toLowerCase(), side);
+  if (kind === 'curvance') return snapshot('curvance', id.toLowerCase(), side);
   if (kind === 'euler') return snapshot('euler', id.toLowerCase(), side);
   const pools = await getAaveMarkets();
   const cut = id.lastIndexOf(':');

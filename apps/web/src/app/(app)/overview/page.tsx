@@ -21,6 +21,7 @@ import { CategoryYield } from '@/components/overview/category-yield';
 import { getTbill, type Tbill } from '@/lib/benchmarks';
 import { getChanges } from '@/lib/changes';
 import { getCompound } from '@/lib/compound';
+import { curvanceLending, getCurvance } from '@/lib/curvance';
 import { asOfLabel, oldest } from '@/lib/as-of';
 import { CATEGORY_LABEL, initials, usd } from '@/lib/format';
 import { getUniverse, type Universe } from '@/lib/data';
@@ -70,11 +71,12 @@ async function Header() {
 }
 
 async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['searchParams'] }) {
-  const [u, sp, tbill, compound] = await Promise.all([
+  const [u, sp, tbill, compound, curvance] = await Promise.all([
     getUniverse(),
     searchParams,
     getTbill().catch(() => null),
     getCompound().catch(() => null),
+    getCurvance().catch(() => null),
   ]);
   const raw = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
   const tab = isDimension(raw) ? raw : 'curators';
@@ -103,7 +105,7 @@ async function Body({ searchParams }: { searchParams: PageProps<'/overview'>['se
             <CategoryCard u={u} tbill={tbill} />
           </Suspense>
         ) : null}
-        <Composition u={u} compound={compound} />
+        <Composition u={u} compound={compound} curvance={curvanceLending(curvance)} />
       </div>
       <YieldLandscape u={u} tbill={tbill} />
       <League u={u} tab={tab} />

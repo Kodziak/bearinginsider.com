@@ -264,7 +264,7 @@ export function PlacePicker({
               {tab === 'deposit'
                 ? `Places in our data that take ${onChain(token)}. The badge says how each rate is measured. Rewards are not in the rate.`
                 : tab === 'borrow'
-                  ? 'Aave, SparkLend, Tydro, Compound v3 and Euler markets we read, and the Morpho markets that use a product we track. Interest is the rate now and changes with use.'
+                  ? 'Aave, SparkLend, Tydro, Compound v3, Curvance and Euler markets we read, and the Morpho markets that use a product we track. Interest is the rate now and changes with use.'
                   : 'From the leveraged yield page. The rate shown is what the product earns before borrowing; set the number of repeats on the box.'}
             </p>
           </div>

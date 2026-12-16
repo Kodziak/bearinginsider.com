@@ -14,6 +14,7 @@ import { providerLogo } from '@/lib/logos';
 import { getUniverse, TVL_FLOOR_USD } from '@/lib/data';
 import { CHAIN_SHORT, initials, pct, usd } from '@/lib/format';
 import { getAave, tydroStats } from '@/lib/aave';
+import { getCurvance } from '@/lib/curvance';
 import { PROVIDER_ORDER, PROVIDERS, providerStats, SNAPSHOT_PROVIDERS } from '@/lib/providers';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
@@ -46,10 +47,15 @@ export default function ProvidersPage() {
 }
 
 async function List() {
-  const [u, aave] = await Promise.all([getUniverse(), getAave()]);
+  const [u, aave, curvance] = await Promise.all([
+    getUniverse(),
+    getAave(),
+    getCurvance().catch(() => null),
+  ]);
   const shown = PROVIDER_ORDER.filter(
     (id) =>
       (id !== 'tydro' || aave) &&
+      (id !== 'curvance' || curvance || u.vaults.some((v) => v.provider === id)) &&
       (!SNAPSHOT_PROVIDERS.includes(id) || u.vaults.some((v) => v.provider === id)),
   );
   // Same rule as the Vaults list: TVL at or above the floor, or not yet measured.
@@ -124,6 +130,25 @@ async function List() {
                 hint: 'with $10K or more supplied',
               },
               { label: 'Curators', value: '—', hint: 'one governed Aave v3 market' },
+            );
+          if (id === 'curvance' && curvance)
+            stats.splice(
+              0,
+              4,
+              {
+                label: 'Supplied',
+                value: usd(curvance.suppliedUsd),
+                hint: 'lend tokens, markets not paused',
+              },
+              { label: 'Borrowed', value: usd(curvance.borrowedUsd), hint: 'markets not paused' },
+              {
+                label: 'Markets',
+                value: String(curvance.markets.length),
+                hint: curvance.paused.markets.length
+                  ? `${curvance.paused.markets.length} paused, not in supplied`
+                  : 'isolated, two tokens each',
+              },
+              { label: 'Curators', value: '—', hint: 'Curvance runs its own markets' },
             );
           if (id === 'avant' || id === 'atoma')
             stats[3] = { label: 'Curators', value: '—', hint: `${p.name} is its own issuer` };
@@ -201,7 +226,7 @@ async function List() {
                   href={`/providers/${id}`}
                   className="group inline-flex items-center gap-1 text-[14px] font-medium text-accent transition-colors duration-150 hover:text-accent-deep"
                 >
-                  {id === 'tydro' ? 'View reserves' : 'View products'}{' '}
+                  {id === 'tydro' || id === 'curvance' ? 'View markets' : 'View products'}{' '}
                   <ChevronRight
                     size={14}
                     className="transition-transform duration-150 group-hover:translate-x-0.5"
