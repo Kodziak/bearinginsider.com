@@ -7,7 +7,7 @@ import { API_PUBLIC, COMPANY } from '@/lib/site';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Terms of service',
-  description: `The terms for using BearingInsider, a free read-only record of tokenized yield operated by ${COMPANY.name}.`,
+  description: `The terms for using BearingInsider, a free read-only record of tokenized yield operated by ${COMPANY.name.replace(/\.$/, '')}.`,
   path: '/terms',
 });
 

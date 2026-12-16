@@ -18,10 +18,11 @@ import { premiumText, priceText as tradePriceText } from '@/lib/equity-price-rul
 import { getDefiIndex, type EquityUse } from '@/lib/equity-usage';
 import { chainLabel } from '@/lib/format';
 import { issuerName } from '@/lib/equity-issuers';
+import { equityStockDescription, equityStockTitle } from '@/lib/equity-seo';
 import { stockHref, type EquityGroup } from '@/lib/equity-groups';
 import { initials, usd } from '@/lib/format';
 import { equityLogo } from '@/lib/equity-logo';
-import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
+import { JsonLd, breadcrumbJsonLd, datasetJsonLd, pageMetadata } from '@/lib/seo';
 import { EQUITY_ISSUERS, xstockNetwork, type EquityIssuerId } from '@bearing/core';
 
 const list = (items: string[]) =>
@@ -66,12 +67,16 @@ export async function generateMetadata({
   const { group, rows } = d;
   const issuers = issuersOf(rows);
   const chains = new Set(rows.flatMap(chainLabels));
-  const compared = rows.length > 1;
+  const meta = {
+    name: group.name,
+    ticker: group.ticker,
+    issuers,
+    tokens: rows.length,
+    chains: chains.size,
+  };
   return pageMetadata({
-    title: compared
-      ? `${group.name} (${group.ticker}) tokenized: ${list(issuers)} compared`
-      : `${group.name} (${group.ticker}) tokenized: ${issuers[0]} supply and chains`,
-    description: `${group.name} (${group.ticker}) as ${rows.length} ${rows.length === 1 ? 'token' : 'tokens'} from ${list(issuers)} on ${chains.size} ${chains.size === 1 ? 'chain' : 'chains'}. Supply, price, TVL where the issuer gives a price, multiplier and status for each, with source and date.`,
+    title: equityStockTitle(meta),
+    description: equityStockDescription(meta),
     path: stockHref(slug),
   });
 }
@@ -118,6 +123,13 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
   const exch = rows.find((e) => e.exchangeName);
   const country = rows.find((e) => e.country)?.country ?? null;
   const kind = rows.find((e) => e.kind)?.kind ?? null;
+  const meta = {
+    name: group.name,
+    ticker: group.ticker,
+    issuers,
+    tokens: rows.length,
+    chains: new Set(rows.flatMap(chainLabels)).size,
+  };
   const asOf = rows
     .flatMap((e) => [e.quotesAt, e.porAt, ...e.chains.map((c) => c.blockTime)])
     .filter((v): v is string => !!v)
@@ -139,10 +151,20 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <div className="flex flex-col gap-6">
       <JsonLd
-        data={breadcrumbJsonLd([
-          { name: 'Tokenized equities', path: '/equities' },
-          { name: group.name, path: stockHref(group.slug) },
-        ])}
+        data={[
+          breadcrumbJsonLd([
+            { name: 'Tokenized equities', path: '/equities' },
+            { name: group.name, path: stockHref(group.slug) },
+          ]),
+          datasetJsonLd({
+            name: equityStockTitle(meta),
+            description: equityStockDescription(meta),
+            path: stockHref(group.slug),
+            keywords: ['tokenized stock', group.ticker, group.name, ...issuers],
+            variableMeasured: ['Supply by token', 'Price', 'TVL (USD)', 'Multiplier'],
+            dateModified: asOf,
+          }),
+        ]}
       />
       <header className="flex flex-col gap-4">
         <Link

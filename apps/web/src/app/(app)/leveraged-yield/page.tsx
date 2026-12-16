@@ -12,9 +12,9 @@ import { pageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = pageMetadata({
   path: '/leveraged-yield',
-  title: 'Leveraged yield loops on Morpho, Euler, Aave, Spark and Compound',
+  title: 'Leveraged yield loops: net APY by market and leverage',
   description:
-    'Net APY of borrowing a stablecoin against a tracked yield token and re-depositing, at the leverage you pick, up to the maximum each market allows, with break-even borrow rate, liquidation buffer, NAV-based worst drawdown and liquidity.',
+    'Net APY of looping a yield token on Morpho, Euler, Aave, Spark and Compound at the leverage you pick, with break-even borrow rate and liquidation buffer.',
 });
 
 export default function LeveragedYieldPage() {

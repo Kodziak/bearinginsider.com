@@ -29,7 +29,7 @@ import { TVL_FLOOR_USD } from '@/lib/floor';
 import { FIRST_ROWS, firstVaultRows, vaultListUrl, vaultTableData } from '@/lib/vault-list.server';
 
 const DESCRIPTION =
-  'Every tracked tokenized yield product with APY, base yield and incentives against the 3-month T-bill, TVL, chain and curator. Multi-chain products share a row. Filter, sort and export as CSV.';
+  'Every tracked tokenized yield product: APY, base yield and incentives against the 3-month T-bill, TVL, chain and curator. Filter, sort and export as CSV.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/vaults',

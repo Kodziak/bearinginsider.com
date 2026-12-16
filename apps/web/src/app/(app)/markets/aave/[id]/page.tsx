@@ -231,10 +231,12 @@ async function Reserve({ params }: { params: Promise<{ id: string }> }) {
             <TokenMark chain={r.chainId} address={r.asset} symbol={r.symbol} size={48} />
           </span>
           <div className="min-w-0">
-            <h1 className="flex items-center gap-3 text-[26px] font-medium tracking-[-0.03em] sm:text-[34px]">
-              {r.symbol} reserve
+            <div className="flex items-center gap-3">
+              <h1 className="text-[26px] font-medium tracking-[-0.03em] sm:text-[34px]">
+                {r.symbol} reserve
+              </h1>
               <ChainTag label={CHAIN_SHORT[r.chainId] ?? String(r.chainId)} chainId={r.chainId} />
-            </h1>
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-muted sm:text-[16px]">
               <PlatformLabel platform={r.platform} className="text-ink" />
               {r.platform === 'aave' || data.key === 'tydro-euro' ? (

@@ -15,11 +15,11 @@ import { LEAN_GRID } from '@/components/overview/kpi-strip';
 import { oldest } from '@/lib/as-of';
 
 const DESCRIPTION =
-  'Tokenized stocks and ETFs from xStocks, Robinhood, Coinbase and Ondo. Every listed token with supply by chain from our on-chain reads, TVL where the issuer gives a price, and the same share compared across issuers, with source and date.';
+  'Tokenized stocks and ETFs from xStocks, Robinhood, Coinbase and Ondo: supply by chain from on-chain reads and TVL where the issuer gives a price, with source.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/equities',
-  title: 'Tokenized equities: xStocks, Robinhood, Coinbase and Ondo supply and TVL',
+  title: 'Tokenized stocks: xStocks, Robinhood, Coinbase and Ondo',
   description: DESCRIPTION,
 });
 

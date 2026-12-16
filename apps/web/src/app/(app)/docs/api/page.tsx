@@ -27,7 +27,7 @@ import { API_PUBLIC, SITE_URL } from '@/lib/site';
 export const metadata: Metadata = pageMetadata({
   title: 'API: free JSON data on tokenized yield',
   description:
-    'Free JSON API for tokenized yield: vaults, history, returns, lending markets, incidents, T-bill and SOFR benchmarks. Every figure carries its source and as-of time.',
+    'Free JSON API for tokenized yield: vaults, history, returns, lending markets, incidents, T-bill and SOFR benchmarks, each figure with its source and as-of.',
   path: '/docs/api',
 });
 

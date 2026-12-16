@@ -18,7 +18,7 @@ import { pageMetadata } from '@/lib/seo';
 const baseMetadata = pageMetadata({
   title: 'Documented tokenized yield incidents',
   description:
-    'Documented incidents for tokenized yield products, such as depegs, exploits and wind-downs, each checked against public sources and dated. Automatic detections are listed under Changes.',
+    'Depegs, exploits, pauses and wind-downs in tokenized yield products, each dated and checked against public sources. Automatic detections are under Changes.',
   path: '/incidents',
 });
 

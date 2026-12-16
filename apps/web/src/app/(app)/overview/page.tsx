@@ -35,7 +35,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/overview',
   title: 'Tokenized yield overview: APY, TVL and sources',
   description:
-    'The highest net APYs in tokenized yield with what drives each one, APY by category against 3-month T-bills, recent APY moves and flows, and the biggest providers. Every figure has its source and as-of time.',
+    'The highest net APYs in tokenized yield and what drives each, APY by category against 3-month T-bills, recent moves and flows, and the biggest providers.',
 });
 
 export default function OverviewPage({ searchParams }: PageProps<'/overview'>) {

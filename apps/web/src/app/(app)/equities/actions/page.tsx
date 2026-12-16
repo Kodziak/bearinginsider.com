@@ -22,7 +22,7 @@ import { equityLogo } from '@/lib/equity-logo';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'Dividends, splits and other corporate actions on xStocks tokens, from Backed: effective date, gross and net amount per share, withholding rate and multiplier change, with source and date.';
+  'Dividends, splits and other corporate actions on xStocks tokens from Backed: effective date, amount per share, withholding and multiplier change, with source.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/equities/actions',

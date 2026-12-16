@@ -17,6 +17,7 @@ import { WhereUsed } from '@/components/equities/where-used';
 import { MethodNote } from '@/components/method-note';
 import { SegmentedPanels } from '@/components/segmented-panels';
 import { JsonLd, breadcrumbJsonLd } from '@/lib/seo';
+import { equityTokenDataset } from '@/lib/equity-seo';
 import {
   COINBASE_TOKENS_URL,
   EQUITY_ISSUERS,
@@ -187,7 +188,12 @@ export function IssuerAsset({
 
   return (
     <div className="flex flex-col gap-6">
-      <JsonLd data={breadcrumbJsonLd(equityCrumbs(e, group))} />
+      <JsonLd
+        data={[
+          breadcrumbJsonLd(equityCrumbs(e, group)),
+          equityTokenDataset({ ...e, issuerName: issuerName(e.issuer) }),
+        ]}
+      />
       <header className="flex flex-col gap-4">
         <BackToStock group={group} />
         <div className="flex items-start gap-4">

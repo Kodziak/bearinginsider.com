@@ -36,7 +36,7 @@ const baseMetadata = pageMetadata({
   path: '/changes',
   title: 'Changes: new products, TVL and APY moves',
   description:
-    'Tokenized yield products that went live in the last 30 days, the largest TVL moves and net APY changes over 7 and 30 days, configuration changes, and drops found by automatic rules.',
+    'Tokenized yield products launched in the last 30 days, the largest TVL and net APY moves over 7 and 30 days, configuration changes and drops flagged by rules.',
 });
 
 export const metadata: Metadata = {

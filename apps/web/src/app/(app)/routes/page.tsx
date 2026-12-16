@@ -14,7 +14,7 @@ export const metadata: Metadata = pageMetadata({
   path: '/routes',
   title: 'Routes by asset: where USDC, ETH or BTC can go',
   description:
-    'Pick a token you hold and see the tracked vaults that take it, the lending markets to supply it to and the loops that borrow it, with 30-day APY or labelled rate, exit terms, size, source and as-of.',
+    'Pick a token you hold and see the vaults that take it, the lending markets to supply it to and the loops that borrow it, with 30-day APY, exit terms and size.',
 });
 
 export default function RoutesPage() {

@@ -225,10 +225,12 @@ async function Comet({ params }: { params: Promise<{ id: string }> }) {
             <TokenMark chain={m.chainId} address={m.base.address} symbol={sym} size={48} />
           </span>
           <div className="min-w-0">
-            <h1 className="flex items-center gap-3 text-[26px] font-medium tracking-[-0.03em] sm:text-[34px]">
-              {m.label} market
+            <div className="flex items-center gap-3">
+              <h1 className="text-[26px] font-medium tracking-[-0.03em] sm:text-[34px]">
+                {m.label} market
+              </h1>
               <ChainTag label={CHAIN_SHORT[m.chainId] ?? String(m.chainId)} chainId={m.chainId} />
-            </h1>
+            </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-muted sm:text-[16px]">
               <PlatformLabel platform="compound" className="text-ink" />
               <span>

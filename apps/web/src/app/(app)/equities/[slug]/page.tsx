@@ -39,14 +39,12 @@ import { equityChainColor } from '@/lib/equities-palette';
 import { date, initials, usd } from '@/lib/format';
 import { equityLogo } from '@/lib/equity-logo';
 import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
+import { equityTokenDataset, equityTokenDescription, equityTokenTitle } from '@/lib/equity-seo';
 import { XSTOCKS_API, XSTOCK_TRACKED_CHAIN_IDS, type XstockActionRow } from '@bearing/core';
 
 const ISSUER = 'Backed Assets (JE) Limited';
 
-const describe = (e: Equity) =>
-  e.issuer !== 'xstocks'
-    ? `${e.name} (${e.symbol}) is a tokenized ${e.underlyingSymbol ?? 'share or fund'} from ${issuerName(e.issuer)}. Token supply by chain from our on-chain reads, multiplier${e.issuer === 'ondo' ? '' : ', price and TVL'}, and the same underlying from other issuers, with source and date.`
-    : `${e.name} (${e.symbol}) is an xStock, a tracker certificate on ${e.underlyingSymbol ?? 'a listed share or fund'} issued by ${ISSUER}. Issuer-reported TVL and circulating supply, supply by chain, multiplier and corporate actions, with source and date.`;
+const seoOf = (e: Equity) => ({ ...e, issuerName: issuerName(e.issuer) });
 
 export async function generateMetadata({
   params,
@@ -55,11 +53,8 @@ export async function generateMetadata({
   const e = await getEquity(slug).catch(() => null);
   if (!e) return { title: 'Asset not found', robots: { index: false } };
   return pageMetadata({
-    title:
-      e.issuer === 'xstocks'
-        ? `${e.name} (${e.symbol}): xStock supply, TVL and chains`
-        : `${e.name} (${e.symbol}): ${issuerName(e.issuer)} token supply and chains`,
-    description: describe(e),
+    title: equityTokenTitle(seoOf(e)),
+    description: equityTokenDescription(seoOf(e)),
     path: `/equities/${e.slug}`,
   });
 }
@@ -274,7 +269,7 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
   ];
   return (
     <div className="flex flex-col gap-6">
-      <JsonLd data={breadcrumbJsonLd(equityCrumbs(e, group))} />
+      <JsonLd data={[breadcrumbJsonLd(equityCrumbs(e, group)), equityTokenDataset(seoOf(e))]} />
       <header className="flex flex-col gap-4">
         <BackToStock group={group} />
         <div className="flex items-start gap-4">

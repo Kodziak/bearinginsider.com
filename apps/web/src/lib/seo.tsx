@@ -11,6 +11,10 @@ export function clip(text: string, max: number): string {
   return `${cut.slice(0, cut.lastIndexOf(' ') > max * 0.6 ? cut.lastIndexOf(' ') : cut.length)}…`;
 }
 
+/** The first candidate that fits, else the last one shortened on a word boundary. */
+export const fit = (candidates: string[], max: number) =>
+  candidates.find((c) => c.length <= max) ?? clip(candidates.at(-1)!, max);
+
 /**
  * Title, description, canonical, Open Graph and Twitter card for one page. The page's `openGraph`
  * replaces its parents' whole, images included, and an `images` list here would win over the
@@ -71,6 +75,31 @@ export function collectionPageJsonLd(opts: {
     url: absolute(opts.path),
     about: opts.about,
     isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL },
+  };
+}
+
+/** Dataset for a detail page whose figures we record. Facts about the data only: no ratings. */
+export function datasetJsonLd(opts: {
+  name: string;
+  description: string;
+  path: string;
+  keywords: string[];
+  variableMeasured: string[];
+  dateModified?: string | null;
+  isBasedOn?: string;
+}) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Dataset',
+    name: opts.name,
+    description: opts.description,
+    url: absolute(opts.path),
+    creator: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
+    ...(opts.isBasedOn ? { isBasedOn: opts.isBasedOn } : {}),
+    keywords: opts.keywords,
+    isAccessibleForFree: true,
+    ...(opts.dateModified ? { dateModified: opts.dateModified } : {}),
+    variableMeasured: opts.variableMeasured,
   };
 }
 

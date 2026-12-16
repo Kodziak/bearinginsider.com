@@ -28,7 +28,7 @@ import { PAGE_HEADS } from '@/lib/page-heads';
 import { pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'Pendle principal tokens on Ethereum, Arbitrum and Monad: the fixed rate to expiry implied by each market’s last trade, its spread over the 3-month T-bill, expiry and pool liquidity, read from the chain.';
+  'Pendle principal tokens on Ethereum, Arbitrum and Monad: the fixed rate to expiry at the last trade, its spread over the 3-month T-bill, and pool liquidity.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/fixed-rates',

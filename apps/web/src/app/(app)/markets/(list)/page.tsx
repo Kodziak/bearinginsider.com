@@ -37,7 +37,7 @@ import { PAGE_HEADS } from '@/lib/page-heads';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =
-  'One list of lending markets on Morpho, Euler v2, Aave v3 (Ethereum pools and Tydro on Ink), SparkLend and Compound v3, with the platform and chain of each, by supply APY, borrow APY, utilization and liquidity, with collateral and oracle facts.';
+  'Lending markets on Morpho, Euler v2, Aave v3, Tydro, SparkLend and Compound v3: supply and borrow APY, utilization, liquidity, collateral and oracles.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/markets',

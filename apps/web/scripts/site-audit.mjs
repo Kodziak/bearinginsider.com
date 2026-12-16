@@ -80,6 +80,10 @@ const CONFIG = {
   bannedClass: /^(uppercase|tracking-(wide|wider|widest))$/,
   bannedTrackingMinEm: 0.05, // tracking-[0.1em] and up
 
+  // Search snippet: whole <title> (with " · BearingInsider") and meta description lengths that
+  // Google shows without cutting, one h1, and a canonical that names the page itself.
+  meta: { titleMax: 78, descriptionMin: 70, descriptionMax: 160 },
+
   // Every detail pattern must link to at least one of these other patterns.
   deadEnd: {
     vault: ['market', 'aave-market', 'provider', 'address'],
@@ -288,6 +292,7 @@ const CHECKS = [
   'as-of',
   'placeholders',
   'uppercase-labels',
+  'search-meta',
   'links-resolve',
   'dead-end',
   'orphan',
@@ -397,6 +402,51 @@ function checkPage(p) {
     }
   }
   if (hits.size) fail('uppercase-labels', path, [...hits].map(([t, n]) => `${t} x${n}`).join(', '));
+  checkMeta(p);
+}
+
+const attr = (html, rx) => {
+  const m = html.match(rx);
+  return m ? decode(m[1]) : null;
+};
+
+function checkMeta({ path, html }) {
+  // Browsers get metadata streamed into the body, crawlers in the head: read the whole document.
+  const head = stripNoise(html);
+  if (/<meta name="robots" content="[^"]*noindex/.test(head)) return;
+  const { titleMax, descriptionMin, descriptionMax } = CONFIG.meta;
+  const title = attr(head, /<title>([^<]*)<\/title>/);
+  if (!title) fail('search-meta', path, 'no <title>');
+  else if (title.length > titleMax)
+    fail('search-meta', path, `title is ${title.length} characters (max ${titleMax}): "${title}"`);
+  const d = attr(head, /<meta name="description" content="([^"]*)"/);
+  if (!d) fail('search-meta', path, 'no meta description');
+  else if (d.length < descriptionMin || d.length > descriptionMax)
+    fail(
+      'search-meta',
+      path,
+      `description is ${d.length} characters (${descriptionMin}-${descriptionMax}): "${d.slice(0, 80)}…"`,
+    );
+  const canonical = attr(head, /<link rel="canonical" href="([^"]*)"/);
+  if (!canonical) fail('search-meta', path, 'no canonical');
+  else {
+    let own = null;
+    try {
+      own = decodeURI(new URL(canonical).pathname);
+    } catch {}
+    if ((own || '/') !== path) fail('search-meta', path, `canonical points to ${canonical}`);
+  }
+  // A streamed page can carry its Suspense fallback and the finished segment, both with the same
+  // heading, until the browser swaps them: count distinct headings.
+  const h1 = new Set(
+    [...stripNoise(html).matchAll(/<h1[\s>][\s\S]*?<\/h1>/g)].map((m) => toText(m[0])),
+  );
+  if (h1.size !== 1)
+    fail(
+      'search-meta',
+      path,
+      `${h1.size} distinct h1 headings: ${[...h1].join(' | ').slice(0, 120)}`,
+    );
 }
 
 async function checkNotFound() {

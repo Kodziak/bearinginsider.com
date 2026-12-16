@@ -9,8 +9,8 @@ const ANALYTICS = Boolean(GA_ID);
 export const metadata: Metadata = pageMetadata({
   title: 'Privacy policy',
   description: ANALYTICS
-    ? 'What personal data BearingInsider processes: no accounts, no ads. Google Analytics visit statistics only with your consent, request logs at our host, a few settings kept in your browser, and email if you write to us.'
-    : 'What personal data BearingInsider processes: no accounts, no cookies, no analytics. Request logs at our host, a few settings kept in your browser, and email if you write to us.',
+    ? 'What personal data BearingInsider processes: no accounts, no ads. Google Analytics only with consent, request logs at our host, and email if you write to us.'
+    : 'What personal data BearingInsider processes: no accounts, no cookies, no analytics. Request logs at our host, settings in your browser, email if you write.',
   path: '/privacy',
 });
 
