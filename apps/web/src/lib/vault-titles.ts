@@ -1,5 +1,25 @@
 import type { VaultSummary } from './data';
 
+/**
+ * Title candidates, best first. Searches pair the product with its platform ("avkbtc avant"),
+ * so a name that does not say the platform gets "on <platform>".
+ */
+export function vaultTitles(
+  name: string,
+  symbol: string | undefined,
+  providerName: string,
+): string[] {
+  const named = name.toLowerCase().includes(providerName.toLowerCase())
+    ? name
+    : `${name} on ${providerName}`;
+  return [
+    symbol && symbol !== name ? `${named} (${symbol}): yield, TVL and risk facts` : null,
+    `${named}: yield, TVL and risk facts`,
+    `${named}: yield and TVL`,
+    `${name} yield and TVL`,
+  ].filter((t): t is string => !!t);
+}
+
 const sameChains = (a: VaultSummary, b: VaultSummary) => a.chains.join() === b.chains.join();
 
 /**

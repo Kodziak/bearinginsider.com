@@ -6,11 +6,11 @@ import { getReserve, poolReserveSeo } from './aave';
 import { getMarket, type MorphoMarket } from './morpho';
 import { PROVIDERS } from './providers';
 import { clip, fit } from './seo';
-import { twinTitles } from './vault-twin-titles';
+import { twinTitles, vaultTitles } from './vault-titles';
 
 const TITLE_MAX = 43; // the root template adds " · BearingInsider" (17): 60 in total
 const DESC_MAX = 160;
-// A twin's title needs its chain or platform, so it may use the room up to the full 78.
+// Vault titles name the platform too ("avkBTCx on Avant"), so they use the room up to 78 in all.
 const TWIN_TITLE_MAX = 61;
 
 export interface VaultSeo {
@@ -35,19 +35,15 @@ export async function getVaultSeo(slug: string): Promise<VaultSeo | null> {
 
   const symbol = v.morpho?.symbol;
   const name = v.name;
-  const candidates = [
-    symbol && symbol !== name ? `${name} (${symbol}) yield, TVL and risk facts` : null,
-    `${name} yield, TVL and risk facts`,
-    `${name} yield and TVL`,
-  ].filter((t): t is string => !!t);
   const providerName = PROVIDERS[v.provider]?.name ?? v.provider;
+  const candidates = vaultTitles(name, symbol, providerName);
   const chains = v.chains.map(chainLabel).join(', ');
   // The same vault name on another chain or platform (Gauntlet USDC Prime on Ethereum and Base):
   // the title says which one, so no two pages share a title.
   const twins = universe.vaults.filter((x) => x.slug !== v.slug && x.name === name);
   const title = twins.length
     ? fit(twinTitles(v, twins, providerName, chains), TWIN_TITLE_MAX)
-    : fit(candidates, TITLE_MAX);
+    : fit(candidates, TWIN_TITLE_MAX);
   const headline = headlineApy(v);
   const apy = headline === null ? null : pct(headline);
   const tbillApy = tbill?.apy ?? null;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { VaultSummary } from './data';
-import { twinTitles } from './vault-twin-titles';
+import { twinTitles, vaultTitles } from './vault-titles';
 
 const vault = (slug: string, o: Partial<VaultSummary> & { version?: 'v1' | 'v2' } = {}) =>
   ({
@@ -39,5 +39,23 @@ describe('twinTitles', () => {
       'Ethereum',
     );
     expect(t[0]).toBe('Gauntlet USDC Prime (0x8c10…a3d0, Ethereum): yield and TVL');
+  });
+});
+
+describe('vaultTitles', () => {
+  test('a bare token name gets its platform', () => {
+    expect(vaultTitles('avkBTCx', undefined, 'Avant')[0]).toBe(
+      'avkBTCx on Avant: yield, TVL and risk facts',
+    );
+  });
+  test('a name that says the platform keeps it once', () => {
+    expect(vaultTitles('Ethena Staked USDe', undefined, 'Ethena')[0]).toBe(
+      'Ethena Staked USDe: yield, TVL and risk facts',
+    );
+  });
+  test('Morpho vaults lead with the symbol when it differs', () => {
+    expect(vaultTitles('Gauntlet USDC Prime', 'gtUSDCp', 'Morpho')[0]).toBe(
+      'Gauntlet USDC Prime on Morpho (gtUSDCp): yield, TVL and risk facts',
+    );
   });
 });

@@ -41,15 +41,15 @@ export function CuratedIncidentItem({
           <span className="col-span-2 text-[13px] text-muted tabular-nums sm:col-span-1 sm:pt-0.5">
             <time dateTime={i.date}>{day(i.date)}</time>
           </span>
-          <span className="mt-1 min-w-0 sm:mt-0">
-            <span className="block text-[16px] font-medium text-pretty text-ink">{i.title}</span>
+          <div className="mt-1 min-w-0 sm:mt-0">
+            <h3 className="text-[16px] font-medium text-pretty text-ink">{i.title}</h3>
             <span className="mt-1 line-clamp-2 text-[14px] leading-relaxed text-muted incident-open:hidden">
               {i.summary}
             </span>
             <span className="mt-1.5 block text-[12px] text-faint incident-open:hidden">
               {named.join(' · ')}
             </span>
-          </span>
+          </div>
           <span
             aria-hidden
             className="mt-1 inline-flex size-8 items-center justify-center self-start rounded-full border border-rule text-muted transition-[rotate,color,border-color] duration-200 ease-(--ease-move) group-hover:border-s3 group-hover:text-ink sm:mt-0 incident-open:rotate-180"
