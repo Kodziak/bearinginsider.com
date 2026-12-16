@@ -379,7 +379,7 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
       e.instant
         ? `an instant exit through Ember Atomic pays ${pctOf(1 - e.instant.holdback)} now for a ${pctOf(e.instant.fee)} fee, while it has capacity`
         : null,
-      e.withdrawalAllowlist ? 'withdrawals go through an allow-list' : null,
+      e.withdrawalAllowlist ? 'Ember’s API marks withdrawals as restricted' : null,
     ].filter((x) => x !== null);
     // Longer than a month has no bucket: the basis still says what Ember states.
     return { exit: days === null ? 'unknown' : daysTerm(days), exitBasis: notes.join('; ') };
@@ -519,7 +519,10 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
     if (states.length > 0 && states.every((s) => s === 'paused'))
       return { status: 'paused', statusBasis: 'Ember API: the vault is paused on every chain' };
     if (v.ember.deprecated)
-      return { status: 'unknown', statusBasis: 'Ember tags the vault “Deprecated”' };
+      return {
+        status: 'closed',
+        statusBasis: 'Ember tags the vault “Deprecated”, which blocks deposits in its app',
+      };
     if (v.capacityUsed === null || v.capacityUsed < CAPPED_AT)
       return states.includes('active')
         ? {

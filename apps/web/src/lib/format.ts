@@ -180,6 +180,7 @@ export const ROLE_LABEL: Record<string, string> = {
   'avant.price_storage': 'Price feed (PriceStorage)',
   'atoma.shares': 'Vault and share token (ERC-4626)',
   'lagoon.vault': 'Vault (ERC-7540)',
+  'ember.shares': 'Ember vault and share token',
   'euler.vault': 'Lending vault (EVK, ERC-4626)',
   'euler.irm': 'Interest rate model',
   'euler.governor': 'Governor',

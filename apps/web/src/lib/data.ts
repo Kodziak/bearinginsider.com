@@ -470,7 +470,8 @@ export function denominationOfAsset(symbol: string): Denomination {
   // Dollar stablecoins whose symbol does not start with USD. Yield-bearing or synthetic dollars
   // (sUSDe, apxUSD…) are left out on purpose: they are a strategy, not the unit.
   if (/^(pyusd|rlusd|frxusd|dai|gho|crvusd|lusd|eusd|frax)$/i.test(s)) return 'USD';
-  if (/btc$/i.test(s)) return 'BTC';
+  // BTCvc, Vishwa's wrapped bitcoin, is priced as BTC by Ember.
+  if (/btc(vc)?$/i.test(s)) return 'BTC';
   if (/eth$/i.test(s)) return 'ETH';
   if (/^(tgld|xau[a-z]*|paxg)$/i.test(s)) return 'XAU';
   if (/^eur/i.test(s)) return 'EUR';
@@ -1088,8 +1089,7 @@ export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<strin
     curator: v.managers[0] ?? null,
     category: emberCategory(v.symbol, v.strategy).category,
     chains: (chains.length ? chains : v.chains).map((c) => c.chainId),
-    // BTCvc, Vishwa's wrapped bitcoin: Ember prices it as BTC.
-    denomination: denominationOfAsset(v.deposit.symbol === 'BTCvc' ? 'BTC' : v.deposit.symbol),
+    denomination: denominationOfAsset(v.deposit.symbol),
     tvlUsd: v.tvlUsd,
     netApy,
     apySource: netApy === null ? null : 'ember-api',

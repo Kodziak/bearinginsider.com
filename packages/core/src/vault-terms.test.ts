@@ -321,7 +321,7 @@ describe('exit from reviewed facts and provider rules', () => {
     });
     expect(at({ withdrawalsDisabled: true, deprecated: true })).toMatchObject({
       exit: 'unknown',
-      status: 'unknown',
+      status: 'closed',
     });
     expect(at({ chains: [{ status: 'paused' }] }).status).toBe('paused');
     expect(at({ kycRequired: true }).access).toBe('kyc');

@@ -27,6 +27,9 @@ const link = (href: string, text: ReactNode) => (
   </a>
 );
 
+/** Ember renews these reports daily; one over three days older than the snapshot is stale. */
+const staleReport = (e: EmberFacts) =>
+  !!e.capital?.at && Date.parse(e.fetchedAt) - Date.parse(e.capital.at) > 3 * 86_400_000;
 const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const day = (ms: number) => date(new Date(ms).toISOString());
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -81,7 +84,16 @@ export function EmberExposureColumn({
         ...(v.tvlHeldInListedUsd
           ? [{ label: 'Held in other Ember vaults', value: usd(v.tvlHeldInListedUsd) }]
           : []),
-        ...(e.capital?.navUsd ? [{ label: 'Assets reported', value: usd(e.capital.navUsd) }] : []),
+        ...(e.capital?.navUsd
+          ? [
+              {
+                label: staleReport(e)
+                  ? `Assets reported, ${date(e.capital.at!)}`
+                  : 'Assets reported',
+                value: usd(e.capital.navUsd),
+              },
+            ]
+          : []),
       ]}
     >
       {protocols.length + inEmber.length ? (
@@ -109,6 +121,11 @@ export function EmberExposureColumn({
         </ul>
       ) : null}
       <p className="mt-3 text-[13px] text-muted">
+        {staleReport(e) ? (
+          <span className="text-stale">
+            Stale: the newest report is from {date(e.capital!.at!)}.{' '}
+          </span>
+        ) : null}
         {e.capital
           ? `Positions by place, from Ember’s proof of capital report${e.capital.at ? `, ${utc(e.capital.at)}` : ''}. Net of what is borrowed there; balances kept in wallets and at custodians are not in the list.`
           : 'Ember publishes no proof of capital report for this vault, so there are no positions here.'}
@@ -169,7 +186,7 @@ export function EmberExitColumn({ e }: { e: EmberFacts }) {
           ? ' Ember Atomic can buy the shares at once, for the fee below, while it has capacity.'
           : ''}
         {n !== null && n > 31 ? ' That is longer than a month.' : ''}
-        {e.withdrawalAllowlist ? ' Withdrawals go through an allow-list.' : ''}
+        {e.withdrawalAllowlist ? ' Ember’s API marks withdrawals as restricted.' : ''}
       </p>
     </Column>
   );
