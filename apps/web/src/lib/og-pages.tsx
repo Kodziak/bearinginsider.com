@@ -2,6 +2,8 @@ import { CURATED_INCIDENTS } from '@bearing/core';
 import { getAave, getReserve, tydroStats } from './aave';
 import { getTbill } from './benchmarks';
 import { getChanges, topTvlMoves } from './changes';
+import { fixedRateRows } from './fixed-rates';
+import { getPendleSnapshot, trackedByAddress } from './fixed-rates.server';
 import { getUniverse } from './data';
 import { getEventCounts } from './events';
 import { CHAIN_SHORT, chainLabel, pct, signedUsd, usd } from './format';
@@ -9,6 +11,7 @@ import { getLeverageData } from './leverage';
 import { getMarket, getMorpho } from './morpho';
 import { ogAsOf, ogCard, ogProduct, type OgStat } from './og';
 import { totals } from './overview';
+import { PAGE_HEADS } from './page-heads';
 import { isProvider, PROVIDER_ORDER, PROVIDERS, providerStats } from './providers';
 import { fmtApy } from '@/components/markets/format';
 
@@ -266,5 +269,30 @@ export const reserveOg = (id: string) =>
         { k: 'Supplied', v: usd(r.totalSuppliedUsd) },
       ],
       source: `On-chain, block ${data.market.blockNumber} · as of ${ogAsOf(at)}`,
+    });
+  });
+
+/** A card with the page's heading and what it holds, for pages without a headline number. */
+export const plainOg = (title: string, subtitle: string) => ogCard({ title, subtitle });
+
+export const routesOg = () => plainOg(PAGE_HEADS.routes.title, PAGE_HEADS.routes.subtitle);
+
+export const fixedRatesOg = () =>
+  safe(async () => {
+    const [found, u, tbill] = await Promise.all([
+      getPendleSnapshot(),
+      getUniverse(),
+      getTbill().catch(() => null),
+    ]);
+    if (!found) return plainOg(PAGE_HEADS.fixedRates.title, PAGE_HEADS.fixedRates.subtitle);
+    const rows = fixedRateRows(found.snapshot, tbill, trackedByAddress(u.vaults));
+    return ogCard({
+      title: PAGE_HEADS.fixedRates.title,
+      subtitle: 'Pendle principal tokens: the rate to expiry at the last trade price',
+      stats: [
+        { label: 'Principal tokens listed', value: String(rows.length) },
+        ...(tbill ? [{ label: '3M T-bill', value: pct(tbill.apy) }] : []),
+      ],
+      source: `Pendle markets, on-chain · as of ${ogAsOf(found.fetchedAt)}`,
     });
   });

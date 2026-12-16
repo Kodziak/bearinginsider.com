@@ -12,8 +12,10 @@ export function clip(text: string, max: number): string {
 }
 
 /**
- * Title, description, canonical, Open Graph and Twitter card for one page. Leave `images` out to
- * use the opengraph-image file of the segment (or the site default).
+ * Title, description, canonical, Open Graph and Twitter card for one page. The page's `openGraph`
+ * replaces its parents' whole, images included, and an `images` list here would win over the
+ * page's own card, so every page that uses this needs an opengraph-image file in its own folder
+ * (share-images.test.ts checks it).
  */
 export function pageMetadata(opts: {
   title: string;
