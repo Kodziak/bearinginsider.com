@@ -67,6 +67,14 @@ describe('prices and DeFi use on the list', () => {
     expect(leadToken([tok('e', {})])).toBeNull();
   });
 
+  test('a tiny supply is still a supply after packing', () => {
+    const rows = [tok('dust', { circulating: 0.00487 })];
+    const packed = packEquities(rows, () => null, [
+      { slug: 's', name: 'S', ticker: 'S', isin: null, tokens: ['dust'] },
+    ]);
+    expect(unpackEquities(packed)[0]!.tokens[0]!.circulating).toBe(0.00487);
+  });
+
   test('pack and unpack keep prices and DeFi counts; the DeFi filter and sort use them', () => {
     const rows = [
       tok('used', { refPrice: 5, dexPrice: 5.1, dexDepth: 12_000, premium: 0.02, defi: 2 }),

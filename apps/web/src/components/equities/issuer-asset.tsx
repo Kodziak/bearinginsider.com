@@ -632,7 +632,7 @@ export function SameUnderlying({
           className="inline-flex min-h-11 shrink-0 items-center text-[14px] text-ink underline-offset-2 hover:underline lg:min-h-0"
         >
           {/* The name only from sm: a long one ran the header off a phone screen. */}
-          All issuers<span className="sr-only sm:not-sr-only"> of {group.name}</span>
+          All issuers<span className="sr-only sm:not-sr-only">&nbsp;of {group.name}</span>
         </Link>
       }
     >

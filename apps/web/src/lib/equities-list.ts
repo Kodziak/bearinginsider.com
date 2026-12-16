@@ -391,6 +391,9 @@ interface PackGroup {
 
 const round = (v: number | null | undefined, dp: number) =>
   v === null || v === undefined ? null : Math.round(v * 10 ** dp) / 10 ** dp;
+/** A supply: two decimals, but a tiny one keeps its first digits, or it would read as no supply. */
+const roundSupply = (v: number | null | undefined) =>
+  v && Math.abs(v) < 1 ? Number(v.toPrecision(3)) : round(v, 2);
 
 /**
  * Pack rows for the browser. `logoSlug(row)` names the equity logo file to use (null for initials);
@@ -435,11 +438,11 @@ export function packEquities(
       exchanges.id(e.exchangeName),
       countries.id(e.country),
       (e.halted ? 1 : 0) | (e.redemptionOnly ? 2 : 0),
-      round(e.circulating, 2),
+      roundSupply(e.circulating),
       round(e.tvl, 0),
       round(e.outsideTotal, 2),
       e.chainsDeployed,
-      e.maxChainSupply === undefined ? null : round(e.maxChainSupply, 2),
+      e.maxChainSupply === undefined ? null : roundSupply(e.maxChainSupply),
       logo === null ? 0 : logo === e.slug ? 1 : logo,
       groupOf.get(e.slug) ?? -1,
       round(e.refPrice, 4),
