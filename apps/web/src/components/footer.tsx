@@ -25,6 +25,7 @@ const GROUPS = [
     label: 'Track',
     links: [
       ['/compare', 'Compare'],
+      ['/strategies', 'Strategies'],
       ['/changes', 'Changes'],
       ['/incidents', 'Incidents'],
       ['/providers', 'Providers'],

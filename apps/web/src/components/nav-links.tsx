@@ -17,6 +17,7 @@ import {
   SquareStack,
   Star,
   TriangleAlert,
+  Workflow,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -53,6 +54,7 @@ export const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
     label: 'Track',
     items: shown([
       { href: '/compare', label: 'Compare', icon: Columns3 },
+      { href: '/strategies', label: 'Strategies', icon: Workflow },
       { href: '/watchlist', label: 'Watchlist', icon: Star },
       { href: '/changes', label: 'Changes', icon: History },
       { href: '/incidents', label: 'Incidents', icon: TriangleAlert },

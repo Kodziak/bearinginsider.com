@@ -15,6 +15,13 @@ The current screens are in `institutional.pen`, page "App" (imported from the li
 - **Logo:** the swirl, seven compass needles around a ring with each turned 35° from its spoke, plus the wordmark "BearingInsider" ("Insider" in grey, no space). `components/shell/logo.tsx`; the paths are in `lib/brand-mark.ts`, shared with the social cards and the icons. Graphite or paper only, never pine.
   - Icons of 48px and under use the five-needle version. After changing the mark run `bun apps/web/scripts/gen-icons.mjs`.
 
+## Strategy board (`/strategies`)
+
+- One plan, two layouts: a board from `md` up (`components/strategies/board.tsx`, React Flow, loaded only there) and a stacked list on phones (`stack.tsx`). Both draw `BoxBody` and open the same `Inspector`.
+- Boxes are 264 × 150, `rounded-2xl`, white on the wash. Chosen: ink border. Draft (no money reaches it): dashed border. A solid arrow moves money, a dashed one puts up collateral.
+- Connection dots are 12px inside a 44px grab area. Arrow labels open an editor in place.
+- Every figure comes from `lib/strategy/engine.ts` (`run`); components never compute a yield of their own.
+
 ## Tokens (Tailwind classes from `app/globals.css`)
 
 | Role                              | Token                                           | Value                       |

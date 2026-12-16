@@ -137,15 +137,21 @@ export default function PrivacyPage() {
                   products you add to your watchlist, at most 30;
                 </li>
                 <li>
+                  <span className="font-mono text-[14px] text-ink">bearing:strategies</span>: the
+                  strategies you lay out in the simulator, at most 50;
+                </li>
+                <li>
                   <span className="font-mono text-[14px] text-ink">bearing_ink_fdv</span>: a value
                   you type into the points calculator.
                 </li>
               </ul>
               <p>
-                The points value never leaves your browser. The comparison and the watchlist are
-                sent only when you open their pages or the watchlist&rsquo;s RSS feed: the products
-                are then part of the page address, so they can appear in the sampled request logs.
-                We do not store the list or link it to you.
+                The points value and your strategies never leave your browser on their own. A
+                strategy link you copy holds the plan after the &ldquo;#&rdquo; sign, which browsers
+                do not send to us; anyone you give the link to can open the plan. The comparison and
+                the watchlist are sent only when you open their pages or the watchlist&rsquo;s RSS
+                feed: the products are then part of the page address, so they can appear in the
+                sampled request logs. We do not store the list or link it to you.
               </p>
               {ANALYTICS ? null : (
                 <p>

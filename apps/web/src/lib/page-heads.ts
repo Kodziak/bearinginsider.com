@@ -34,6 +34,10 @@ export const PAGE_HEADS = {
     title: 'Compare vaults',
     subtitle: 'Facts side by side, each with its source and as-of time',
   },
+  strategies: {
+    title: 'Strategies',
+    subtitle: 'Lay out where an asset goes, step by step, and see what the plan earns and owes',
+  },
   watchlist: {
     title: 'Watchlist',
     subtitle: 'Products you saved and what changed on them. Kept in this browser, no account',

@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   Star,
   Wallet,
+  Workflow,
   X,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -46,6 +47,7 @@ const PAGE_ICON: Record<string, LucideIcon> = {
   '/incidents': ShieldAlert,
   '/providers': Building2,
   '/routes': Compass,
+  '/strategies': Workflow,
   '/watchlist': Star,
   '/methodology': BookOpen,
   '/equities': ChartCandlestick,
@@ -83,6 +85,7 @@ const QUICK: SearchItem[] = [
   { k: 'page', l: 'Fixed rates', s: 'Pendle principal tokens to expiry', h: '/fixed-rates' },
   { k: 'page', l: 'Equities', s: 'Tokenized stocks and funds by issuer', h: '/equities' },
   { k: 'page', l: 'Compare', s: 'Compare vaults side by side', h: '/compare' },
+  { k: 'page', l: 'Strategies', s: 'Plan where an asset goes and what it earns', h: '/strategies' },
   { k: 'page', l: 'Watchlist', s: 'Products you saved and what changed on them', h: '/watchlist' },
   { k: 'page', l: 'Changes', s: 'Recently launched products and TVL moves', h: '/changes' },
   { k: 'page', l: 'Incidents', s: 'Detected events and documented incidents', h: '/incidents' },

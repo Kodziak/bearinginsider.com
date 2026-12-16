@@ -154,7 +154,7 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
 };
 
 /** Product behind a token address: the registry, Avant on Ink, Morpho vault and Nest shares. */
-function productIndex(vaults: VaultSummary[]) {
+export function productIndex(vaults: VaultSummary[]) {
   const bySlug = new Map(vaults.map((v) => [v.slug, v]));
   const map = new Map<string, VaultSummary>();
   for (const p of PRODUCTS) {

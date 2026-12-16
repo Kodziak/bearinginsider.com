@@ -1,4 +1,5 @@
 import { COMPARE_KEY, COMPARE_MAX } from '@/lib/page-heads';
+import { PLAN_GLOBAL, PLAN_LINK } from '@/lib/strategy/link';
 import { WATCH_KEY, WATCH_MAX } from '@/lib/watchlist';
 
 /**
@@ -8,10 +9,14 @@ import { WATCH_KEY, WATCH_MAX } from '@/lib/watchlist';
  *   first and then replacing it;
  * - a watchlist address with products not saved here marks <html data-watch="new">, which shows the
  *   save button (globals.css) from the first paint.
+ * - a shared strategy (/strategies#plan=…) is taken out of the address and kept for the page, so no
+ *   script that loads later, such as analytics, can read the plan from the address.
  * Links inside the app carry the products themselves (useNavHref in nav-links.tsx).
  */
 export function SavedListsBoot() {
-  const script = `(function(){var p=location.pathname,w=p==='/watchlist';if(!w&&p!=='/compare')return;
+  const script = `(function(){var p=location.pathname;
+if(p==='/strategies'&&location.hash.indexOf(${JSON.stringify(`#${PLAN_LINK}`)})===0){window[${JSON.stringify(PLAN_GLOBAL)}]=location.hash;history.replaceState(history.state,'',p);return}
+var w=p==='/watchlist';if(!w&&p!=='/compare')return;
 var l=[],q=new URLSearchParams(location.search).get('slugs');
 try{l=JSON.parse(localStorage.getItem(w?${JSON.stringify(WATCH_KEY)}:${JSON.stringify(COMPARE_KEY)}))}catch(e){}
 l=(Array.isArray(l)?l:[]).filter(function(s){return typeof s==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(s)}).slice(0,w?${WATCH_MAX}:${COMPARE_MAX});

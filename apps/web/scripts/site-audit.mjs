@@ -36,6 +36,7 @@ const CONFIG = {
     '/equities',
     '/equities/actions',
     '/compare',
+    '/strategies',
     '/changes',
     '/incidents',
     '/providers',
@@ -73,7 +74,7 @@ const CONFIG = {
   rawApiPath: /\/v0\/|\/v1\/blue/g,
   rawApiPathExempt: ['/docs/api'], // the API docs show paths on purpose
   asOf: /\bas of\b|\bupdated\b|\bblock [\d,]+/i,
-  asOfExempt: ['/docs/api', '/compare'], // pages without a data figure of their own
+  asOfExempt: ['/docs/api', '/compare', '/strategies'], // pages without a data figure of their own
   placeholderMax: { Soon: 0, 'Not read yet': 3 },
 
   // Tailwind classes banned by the design rules (variants like sm: are stripped before matching).

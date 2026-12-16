@@ -36,6 +36,7 @@ const PAGES: [string, string, string][] = [
   ['/changes', 'Changes', 'Recently launched products and TVL moves'],
   ['/incidents', 'Incidents', 'Detected events and documented incidents'],
   ['/providers', 'Providers', 'Who issues or runs each product'],
+  ['/strategies', 'Strategies', 'Plan where an asset goes and what it earns'],
   ['/watchlist', 'Watchlist', 'Products you saved and what changed on them'],
   ...(METHODOLOGY_PUBLIC
     ? ([['/methodology', 'Methodology', 'How every number is defined and sourced']] as [

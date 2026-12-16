@@ -24,6 +24,7 @@
     "@bearing/db": "workspace:*",
     "@bearing/registry": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@xyflow/react": "13.1.0",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "1.87.0",
     "next": "^16.5.0",
