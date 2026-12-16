@@ -142,6 +142,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 slug === 'nest' ||
                 slug === 'ember' ||
                 slug === 'pareto' ||
+                slug === 'wildcat' ||
                 vaults.some((v) => v.onchain)
                   ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
                   : [
@@ -251,6 +252,33 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
               As of {u.nest.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
             </p>
           ) : null}
+          {slug === 'wildcat' && u.wildcat
+            ? (() => {
+                const cs = u.wildcat.snapshot.chains;
+                const sum = (f: (c: (typeof cs)[number]) => number) =>
+                  cs.reduce((a, c) => a + f(c), 0);
+                const registered = sum((c) => c.registered);
+                const v1 = sum((c) => c.v1.markets);
+                const small = sum((c) => c.belowFloor.markets);
+                const closed = sum((c) => c.closedBelowFloor);
+                const unpriced = sum((c) => c.unpriced);
+                const unreadable = sum((c) => c.unreadable);
+                return (
+                  <p className="mt-4 text-[14px] text-muted">
+                    Wildcat’s ArchController lists {registered} markets on Ethereum and Plasma;{' '}
+                    {sum((c) => c.listed)} are listed here. Left out: {small} open V2 markets under{' '}
+                    {usd(u.wildcat.snapshot.floorUsd)} of lender supply (
+                    {usd(sum((c) => c.belowFloor.supplyUsd))} together), {closed} closed ones under
+                    it, {unpriced} whose asset has no price here and {v1} V1 markets (a different
+                    contract, {usd(sum((c) => c.v1.supplyUsd))} of supply in total)
+                    {unreadable > 0 ? `, and ${unreadable} that could not be read` : ''}. Sizes are
+                    lender supply, the debt owed to lenders. The reserves the markets hold are far
+                    smaller and are shown apart on each market, never added. As of{' '}
+                    {u.wildcat.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+                  </p>
+                );
+              })()
+            : null}
           {slug === 'ember' && u.ember ? (
             <p className="mt-4 text-[14px] text-muted">
               Ember lists {u.ember.snapshot.listed} live vaults;{' '}

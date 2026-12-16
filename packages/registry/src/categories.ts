@@ -786,3 +786,16 @@ export function paretoCategory(vertical: string | null): ProductCategory {
       : 'Pareto lends each vault to one borrower; its live-vaults page gives no vertical for this one',
   };
 }
+
+/**
+ * Wildcat markets are loans to a registered borrower at a rate the borrower sets, with nothing
+ * posted against them. Wildcat describes the protocol as "enabling undercollateralised borrowing
+ * and lending" in "fixed-rate credit markets" (docs.wildcat.finance, The Elevator Pitch, checked
+ * 2026-12-16), so the category is private credit.
+ */
+export const WILDCAT_CATEGORY: ProductCategory = {
+  category: 'private-credit',
+  stated: 'Undercollateralised, fixed-rate credit markets',
+  note: 'Wildcat docs: what the protocol is',
+};
+export const WILDCAT_CATEGORY_SOURCE = 'https://docs.wildcat.finance/overview/introduction';

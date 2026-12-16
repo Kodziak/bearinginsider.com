@@ -112,6 +112,12 @@ import {
   ParetoFactsCard,
 } from '@/components/vault/pareto';
 import {
+  WildcatAboutCard,
+  WildcatExitColumn,
+  WildcatExposureColumn,
+  WildcatFactsCard,
+} from '@/components/vault/wildcat';
+import {
   NestAboutCard,
   NestExitColumn,
   NestExposureColumn,
@@ -212,6 +218,7 @@ function openUrl(v: VaultSummary): string {
   if (v.nest) return nestAppUrl(v.nest.slug);
   if (v.ember) return emberAppUrl(v.ember.symbol);
   if (v.pareto) return PARETO_LIVE_VAULTS;
+  if (v.wildcat) return PROVIDER_URL.wildcat.url;
   if (v.onchain) return v.onchain.product.docsUrl;
   if (v.atoma) return ATOMA_VAULTS.find((x) => x.slug === v.slug)?.app ?? PROVIDER_URL.atoma.url;
   return PROVIDER_URL[v.provider].url;
@@ -450,14 +457,16 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                       ? 'Ember vault (receipt token)'
                       : v.pareto
                         ? 'Pareto credit vault (IdleCDOEpochVariant, AA tranche token)'
-                        : v.onchain
-                          ? v.onchain.product.price.kind === 'oracle'
-                            ? 'Fund token priced by an on-chain oracle'
-                            : v.onchain.product.price.kind === 'centrifuge-vault'
-                              ? 'Fund share token (ERC-7540 vaults)'
-                              : 'Savings token (ERC-4626)'
-                          : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
-                            v.accountable?.implementation);
+                        : v.wildcat
+                          ? 'Wildcat market (rebasing token)'
+                          : v.onchain
+                            ? v.onchain.product.price.kind === 'oracle'
+                              ? 'Fund token priced by an on-chain oracle'
+                              : v.onchain.product.price.kind === 'centrifuge-vault'
+                                ? 'Fund share token (ERC-7540 vaults)'
+                                : 'Savings token (ERC-4626)'
+                            : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
+                              v.accountable?.implementation);
   const asset =
     m?.asset.symbol ??
     v.accountable?.assetSymbol ??
@@ -468,6 +477,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     v.upshift?.depositSymbol ??
     v.ember?.deposit.symbol ??
     v.pareto?.asset.symbol ??
+    v.wildcat?.asset.symbol ??
     v.onchain?.product.asset.symbol ??
     v.denomination;
   const assetRef = assetRefOf(v);
@@ -496,7 +506,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               logo: curatorLogo(v.curator),
             }
           : { label: 'Curator', name: 'Not listed' }
-        : v.kamino || v.nest || v.onchain || v.pareto
+        : v.kamino || v.nest || v.onchain || v.pareto || v.wildcat
           ? {
               label: 'Protocol',
               name: PROVIDERS[v.provider].name,
@@ -728,6 +738,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               />
             ) : v.pareto ? (
               <ParetoExposureColumn p={v.pareto} />
+            ) : v.wildcat ? (
+              <WildcatExposureColumn w={v.wildcat} v={v} />
             ) : v.onchain ? (
               <OnchainExposureColumn o={v.onchain} />
             ) : (
@@ -755,6 +767,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <EmberExitColumn e={v.ember} />
             ) : v.pareto ? (
               <ParetoExitColumn p={v.pareto} now={d.now} />
+            ) : v.wildcat ? (
+              <WildcatExitColumn w={v.wildcat} />
             ) : v.onchain ? (
               <OnchainExitColumn v={v} o={v.onchain} now={d.now} />
             ) : (
@@ -876,6 +890,17 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
             <ReturnsSection result={await getReturns(v.slug, d)} />
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ParetoAboutCard p={v.pareto} />
+              {eventsCard}
+            </div>
+          </>
+        ) : v.wildcat ? (
+          <>
+            <ReturnsSection result={await getReturns(v.slug, d)} />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <WildcatAboutCard
+                w={v.wildcat}
+                siblings={universe.vaults.filter((x) => x.wildcat && x.slug !== v.slug)}
+              />
               {eventsCard}
             </div>
           </>
@@ -1423,6 +1448,7 @@ function PerformanceChart({
           v.upshift ||
           v.ember ||
           v.pareto ||
+          v.wildcat ||
           v.morpho ||
           v.onchain
             ? `Source: ${plain(d.priceSource)}. `
@@ -1781,6 +1807,8 @@ function ProviderFactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExt
       return v.ember ? <EmberFactsCard v={v} e={v.ember} /> : null;
     case 'pareto':
       return v.pareto ? <ParetoFactsCard v={v} p={v.pareto} /> : null;
+    case 'wildcat':
+      return v.wildcat ? <WildcatFactsCard v={v} w={v.wildcat} /> : null;
     case 'sky':
     case 'ethena':
     case 'spark':
@@ -2191,14 +2219,21 @@ function ContractsCard({ d }: { d: VaultDetail }) {
                     ? 'Lagoon API'
                     : d.summary.euler
                       ? 'Euler API'
-                      : 'Accountable API'}
+                      : d.summary.wildcat
+                        ? 'Wildcat ArchController, on-chain'
+                        : 'Accountable API'}
         </span>
       </div>
       <div className="@container">
         <table className="w-full text-[14px]">
           <tbody>
             {d.contracts.map((c) => {
-              const synced = !(d.summary.morpho || d.summary.lagoon || d.summary.euler);
+              const synced = !(
+                d.summary.morpho ||
+                d.summary.lagoon ||
+                d.summary.euler ||
+                d.summary.wildcat
+              );
               const status =
                 c.progress >= 0.9999 ? (
                   <Pill tone="up">Synced</Pill>

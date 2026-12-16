@@ -16,6 +16,7 @@ import { getMorpho } from './morpho';
 import { apyRankable } from './rankable';
 import { memoized } from './request-memo';
 import { getTerms } from './terms';
+import { wildcatOpenForDeposits, wildcatRoom } from '@bearing/core';
 
 /** Picker family of a symbol: the unit rule the vault list uses for deposit assets. */
 export const familyOf = (symbol: string): Family =>
@@ -79,6 +80,7 @@ const SOURCE: Record<VaultSummary['dataSource'], string> = {
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
   'ember-api': 'Ember API',
+  'wildcat-onchain': 'Wildcat market contracts',
 };
 
 /** Deposit assets our data states for a product, with the chain each is deposited on. */
@@ -102,6 +104,7 @@ export function depositAssetsOf(
       .filter((c) => c.status === 'active')
       .flatMap((c) => at(v.ember!.deposit.symbol, c.chainId, c.depositAddress));
   if (v.pareto) return at(v.pareto.asset.symbol, v.pareto.chainId, v.pareto.asset.address);
+  if (v.wildcat) return at(v.wildcat.asset.symbol, v.wildcat.chainId, v.wildcat.asset.address);
   if (v.upshift) return at(v.upshift.depositSymbol, v.upshift.chainId);
   // Only tokens with a deposit asset: USYC is priced by an oracle in USD.
   if (v.onchain?.product.asset.address)
@@ -167,6 +170,11 @@ async function load(): Promise<RoutesData> {
       hidden.closed += 1;
       continue;
     }
+    // Wildcat: a closed, delinquent or full market takes no deposits (wildcatOpenForDeposits).
+    if (v.wildcat && !wildcatOpenForDeposits(v.wildcat)) {
+      hidden.closed += 1;
+      continue;
+    }
     if (v.tvlUsd !== null && v.tvlUsd < TVL_FLOOR_USD) {
       hidden.floor += 1;
       continue;
@@ -209,6 +217,12 @@ async function load(): Promise<RoutesData> {
       mark(d.symbol, d.chainId, d.address, v.tvlUsd);
       // Ember vaults have a cap per chain, in the deposit coin; the coin's price is the vault's own.
       const on = v.ember?.chains.find((c) => c.chainId === d.chainId);
+      // Wildcat: room under the market's cap, in the asset, at the market's own USD price.
+      const wc = v.wildcat;
+      const wildcatRoomUsd =
+        wc && wc.supplyUsd !== null && wc.supply > 0
+          ? wildcatRoom(wc) * (wc.supplyUsd / wc.supply)
+          : null;
       const emberRoom =
         on && on.cap !== null && on.totalAssets && on.tvlUsd !== null
           ? Math.max(0, on.cap - on.totalAssets) * (on.tvlUsd / on.totalAssets)
@@ -218,7 +232,13 @@ async function load(): Promise<RoutesData> {
         kind: 'vault',
         id: v.ember ? `vault:${v.slug}:${d.symbol}:${d.chainId}` : `vault:${v.slug}:${d.symbol}`,
         asset: d.symbol,
-        detail: [PROVIDER_NAME[v.provider] ?? v.provider, v.curator].filter(Boolean).join(' · '),
+        detail: [
+          PROVIDER_NAME[v.provider] ?? v.provider,
+          v.curator,
+          wc?.access.mode === 'credential' ? 'deposits need a credential' : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         chainId: d.chainId,
         roomUsd:
           v.atoma?.maxTotalAssets != null && v.tvlUsd !== null && v.atoma.totalAssets > 0
@@ -227,9 +247,12 @@ async function load(): Promise<RoutesData> {
             : v.accountable?.capacity != null && v.accountable.tvlAsset && v.tvlUsd !== null
               ? Math.max(0, v.accountable.capacity - v.accountable.tvlAsset) *
                 (v.tvlUsd / v.accountable.tvlAsset)
-              : emberRoom,
+              : (wildcatRoomUsd ?? emberRoom),
         roomLabel:
-          v.atoma?.maxTotalAssets != null || v.accountable?.capacity != null || emberRoom !== null
+          v.atoma?.maxTotalAssets != null ||
+          v.accountable?.capacity != null ||
+          emberRoom !== null ||
+          wildcatRoomUsd !== null
             ? 'Room under the deposit cap'
             : null,
       });

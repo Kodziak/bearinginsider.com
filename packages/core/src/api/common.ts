@@ -44,6 +44,7 @@ export const PROVIDER_IDS = [
   'circle',
   'centrifuge',
   'tydro',
+  'wildcat',
 ] as const;
 export const CATEGORY_IDS = [
   'tbill',
@@ -69,6 +70,7 @@ export const APY_SOURCES = [
   'upshift-api',
   'nest-api',
   'ember-api',
+  'wildcat-onchain',
 ] as const;
 export const DATA_SOURCES = [
   'on-chain',
@@ -80,6 +82,7 @@ export const DATA_SOURCES = [
   'upshift-api',
   'nest-api',
   'ember-api',
+  'wildcat-onchain',
 ] as const;
 export const EVENT_SOURCE_IDS = [
   'on-chain',
@@ -94,6 +97,7 @@ export const EVENT_SOURCE_IDS = [
   'upshift-api',
   'nest-api',
   'ember-api',
+  'wildcat-onchain',
 ] as const;
 
 /** ISO 8601 instant in UTC, for example 2026-12-05T12:11:26.481Z. */

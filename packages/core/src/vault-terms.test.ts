@@ -327,6 +327,35 @@ describe('exit from reviewed facts and provider rules', () => {
     expect(at({ kycRequired: true }).access).toBe('kyc');
     expect(at({ isPrivate: true }).access).toBe('gated');
   });
+  test('Wildcat: the withdrawal cycle, a fixed term, access and closed or delinquent state', () => {
+    const w = (over: object = {}): TermsInput => ({
+      provider: 'wildcat',
+      capacityUsed: 0.5,
+      wildcat: {
+        isClosed: false,
+        isDelinquent: false,
+        withdrawalCycleSeconds: 86_400,
+        access: { fixedTermEnd: null, mode: 'open' },
+        ...over,
+      },
+    });
+    const at = (over?: object) => deriveTerms(w(over), { now: NOW2 });
+    expect(at()).toMatchObject({ exit: 'daily', access: 'permissionless', status: 'open' });
+    expect(at({ withdrawalCycleSeconds: 7 * 86_400 }).exit).toBe('weekly');
+    expect(at({ withdrawalCycleSeconds: null }).exit).toBe('unknown');
+    expect(
+      at({ access: { fixedTermEnd: new Date(NOW2 + 86_400_000).toISOString(), mode: 'open' } })
+        .exit,
+    ).toBe('fixed-term');
+    expect(
+      at({ access: { fixedTermEnd: new Date(NOW2 - 86_400_000).toISOString(), mode: 'open' } })
+        .exit,
+    ).toBe('daily');
+    expect(at({ access: { fixedTermEnd: null, mode: 'credential' } }).access).toBe('gated');
+    expect(at({ access: { fixedTermEnd: null, mode: null } }).access).toBe('unknown');
+    expect(at({ isClosed: true }).status).toBe('closed');
+    expect(at({ isDelinquent: true }).status).toBe('unknown');
+  });
   test('Kamino: instant while the vault or a reserve has free liquidity', () => {
     const k = (availableUsd: number | null, utilization: number | null): TermsInput => ({
       provider: 'kamino',

@@ -65,6 +65,8 @@ const PROVIDER_ICONS = {
   aave: 'https://icons.llamao.fi/icons/protocols/aave?w=192&h=192',
   compound: 'https://icons.llamao.fi/icons/protocols/compound-finance?w=192&h=192',
   jupiter: 'https://icons.llamao.fi/icons/protocols/jupiter-lend?w=192&h=192',
+  // Wildcat Protocol's listing; the same mark as the icon wildcat.finance declares (checked 2026-12-16).
+  wildcat: 'https://icons.llamao.fi/icons/protocols/wildcat-protocol?w=192&h=192',
 } as const;
 
 /**

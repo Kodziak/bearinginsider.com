@@ -183,6 +183,7 @@ export function FilterBar({
           ['nest', 'Nest (Plume)'],
           ['ember', 'Ember'],
           ['pareto', 'Pareto'],
+          ['wildcat', 'Wildcat'],
           ['kamino', 'Kamino'],
           ['sky', 'Sky'],
           ['ethena', 'Ethena'],

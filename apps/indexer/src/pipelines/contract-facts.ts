@@ -15,6 +15,9 @@ import {
   paretoSnapshotSchema,
   emberSnapshotSchema,
   emberVaultSlug,
+  WILDCAT_MARKETS_SOURCE,
+  wildcatSnapshotSchema,
+  wildcatSlug,
   adminFactsSchema,
   answerToDecimal,
   capOracles,
@@ -45,6 +48,7 @@ import {
   type ContractFacts,
   type EmberSnapshot,
   type ParetoSnapshot,
+  type WildcatSnapshot,
   type FeedFacts,
   type MorphoOracleFacts,
   type MorphoSnapshot,
@@ -178,6 +182,8 @@ export interface CollectOptions {
   ember?: EmberSnapshot | null;
   /** Pareto AA tokens, from the newest pareto:vaults row. */
   pareto?: ParetoSnapshot | null;
+  /** Wildcat markets (Ethereum), from the newest wildcat:markets row. */
+  wildcat?: WildcatSnapshot | null;
   previous?: Map<string, PreviousFacts>;
   now?: Date;
   /** Narrow the run (dry runs). Unset = everything. */
@@ -312,6 +318,20 @@ export function buildTargets(opts: CollectOptions) {
       kind: 'token',
       role: 'pareto.shares',
       productSlug: v.slug,
+      morphoVersion: null,
+    });
+  }
+
+  // Wildcat: each market is its own contract (Ethereum only: Plasma is not a chain we check).
+  for (const m of opts.wildcat?.markets ?? []) {
+    if (!chainOk(m.chainId) || !opts.pools.has(m.chainId)) continue;
+    const address = m.address.toLowerCase() as Addr;
+    contracts.set(key(m.chainId, address), {
+      chainId: m.chainId,
+      address,
+      kind: 'vault',
+      role: 'wildcat.market',
+      productSlug: wildcatSlug(m.chainId, address),
       morphoVersion: null,
     });
   }
@@ -1235,6 +1255,9 @@ export class ContractFactsPipeline extends Pipeline {
     const pareto = paretoSnapshotSchema.safeParse(
       await latestPayload(this.deps, PARETO_VAULTS_SOURCE),
     );
+    const wildcat = wildcatSnapshotSchema.safeParse(
+      await latestPayload(this.deps, WILDCAT_MARKETS_SOURCE),
+    );
     const previousRows = await this.db.select().from(contractFacts);
     const previous = new Map<string, PreviousFacts>();
     const previousSlugs = new Map<string, string | null>();
@@ -1253,6 +1276,7 @@ export class ContractFactsPipeline extends Pipeline {
       markets: snaps.markets,
       ember: ember.success ? ember.data : null,
       pareto: pareto.success ? pareto.data : null,
+      wildcat: wildcat.success ? wildcat.data : null,
       previous,
     });
     // Events first: the old rows are what they are diffed against, and the dedupe key carries the old

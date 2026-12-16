@@ -51,6 +51,8 @@ export function trackedByAddress(vaults: VaultSummary[]): Map<string, Tracked> {
         slug: v.slug,
         name: v.name,
       });
+    if (v.wildcat)
+      out.set(`${v.wildcat.chainId}:${v.wildcat.address}`, { slug: v.slug, name: v.name });
     if (v.ember)
       for (const c of v.ember.chains)
         out.set(`${c.chainId}:${c.token.toLowerCase()}`, { slug: v.slug, name: v.name });

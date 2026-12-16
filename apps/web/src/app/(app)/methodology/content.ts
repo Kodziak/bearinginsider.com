@@ -46,6 +46,8 @@ import {
   EMBER_STRATEGY_CATEGORY,
   PARETO_CATEGORY_SOURCE,
   EMBER_VAULT_CATEGORY,
+  WILDCAT_CATEGORY,
+  WILDCAT_CATEGORY_SOURCE,
   NEST_CATEGORY_SOURCE,
   NEST_VAULT_CATEGORY,
   PRODUCT_CATEGORY,
@@ -166,6 +168,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   {
     provider: 'pareto',
     from: 'tranchePrice of the AA token on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days (it steps when an epoch settles). The stated rate, getApr, is shown apart and is before the performance fee',
+  },
+  {
+    provider: 'wildcat',
+    from: 'the market’s scale factor, read on-chain once a day from our own reads; none until about 30 days are stored, and none while a market is closed or delinquent',
   },
   { provider: 'sky', from: 'convertToAssets of one sUSDS, read on-chain at 00:00 UTC each day' },
   { provider: 'ethena', from: 'convertToAssets of one sUSDe, read on-chain at 00:00 UTC each day' },
@@ -420,6 +426,12 @@ export const CATEGORY_RULES: CategoryRule[] = [
         label: 'docs.pareto.credit, live vaults, checked 16 Dec 2026',
       },
     ],
+  },
+  {
+    provider: 'wildcat',
+    how: `Every Wildcat market is ${cat(WILDCAT_CATEGORY.category)}: Wildcat’s docs describe the protocol as undercollateralised, fixed-rate credit markets.`,
+    mappings: [`${WILDCAT_CATEGORY.stated} → ${cat(WILDCAT_CATEGORY.category)}`],
+    sources: [{ href: WILDCAT_CATEGORY_SOURCE, label: 'Wildcat docs, introduction' }],
   },
   onchainRule(
     'sky',

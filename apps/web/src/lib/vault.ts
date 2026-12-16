@@ -149,6 +149,7 @@ async function loadVaultDetail(slug: string, seriesOnly = false): Promise<VaultD
   if (summary.nest) return nestDetail(summary, summary.nest, universe.now);
   if (summary.ember) return emberDetail(summary, summary.ember, universe.now);
   if (summary.pareto) return paretoDetail(summary, summary.pareto, universe.now);
+  if (summary.wildcat) return wildcatDetail(summary, summary.wildcat, universe.now);
   if (summary.onchain) return onchainDetail(summary, summary.onchain, universe.now);
 
   const isMidas = summary.provider === 'midas';
@@ -834,6 +835,54 @@ function nestDetail(
     withdrawals: null,
     liveSince: null,
     contracts: [],
+    config: [],
+    feedUpdates: [],
+    midasFees: null,
+  };
+}
+
+/**
+ * A Wildcat market: the snapshot carries one reading of the scale factor per UTC day from our own
+ * reads, so the series starts when we started reading. The token rebases: the scale factor is what
+ * a unit of the first deposit has grown to, and only grows.
+ */
+function wildcatDetail(
+  summary: VaultSummary,
+  w: NonNullable<VaultSummary['wildcat']>,
+  now: number,
+): VaultDetail {
+  const priceSeries = w.history.map(([day, v]) => ({ day, v }));
+  return {
+    summary,
+    product: null,
+    priceSeries,
+    priceSampling: [],
+    dailyFrom: priceSeries[0]?.day ?? null,
+    assetSeries: [],
+    priceUnavailable:
+      priceSeries.length >= 2
+        ? null
+        : `BearingInsider has read this market’s scale factor only since ${w.history[0] ? new Date(w.history[0][0]).toISOString().slice(0, 10) : 'today'}. The chart appears once there are two days.`,
+    droppedPoints: 0,
+    priceLabel: 'Scale factor',
+    priceSource: `Market contract (currentState().scaleFactor), ${w.asset.symbol} per unit deposited, one read per UTC day`,
+    change30d: change30d(priceSeries, now),
+    now,
+    flows: [],
+    holders: null,
+    supply: null,
+    withdrawals: null,
+    liveSince: w.createdAt,
+    contracts: [
+      {
+        chainId: w.chainId,
+        role: 'wildcat.market',
+        address: w.address,
+        startBlock: w.createdBlock ?? 0,
+        syncedTo: null,
+        progress: 1,
+      },
+    ],
     config: [],
     feedUpdates: [],
     midasFees: null,

@@ -116,6 +116,7 @@ export async function GET() {
       v.upshift,
       v.nest,
       v.onchain,
+      v.wildcat,
     ]
       .map((x) => (x as { address?: unknown } | undefined)?.address)
       .filter((a): a is string => typeof a === 'string');
@@ -140,6 +141,9 @@ export async function GET() {
         v.denomination,
         v.earn?.symbol,
         v.ember?.symbol,
+        v.wildcat?.symbol,
+        v.wildcat?.borrower,
+        v.wildcat?.asset.symbol,
         ...(v.ember?.managers ?? []),
         v.pareto?.borrower.name,
         ...(aliases.get(v.slug) ?? []),

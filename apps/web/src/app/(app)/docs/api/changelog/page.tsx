@@ -33,6 +33,21 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            A new provider, Wildcat
+            <time dateTime="2026-12-16" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-16')}
+            </time>
+          </h2>
+          <P>
+            <Mono>provider</Mono> has a new value, <Mono>wildcat</Mono>, and the licence list a new
+            source, <Mono>wildcat-onchain</Mono>. Its credit markets on Ethereum and Plasma are read
+            on-chain and appear in the vault endpoints, the overview totals and its history like any
+            other product, so totals are higher from this date. Clients should accept provider and
+            chain ids they do not know. No field was added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             A new provider, Pareto
             <time dateTime="2026-12-16" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-16')}

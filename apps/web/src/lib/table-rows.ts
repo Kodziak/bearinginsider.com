@@ -17,6 +17,7 @@ export function tableRow(v: VaultSummary): VaultSummary {
     nest: _nest,
     ember,
     pareto,
+    wildcat,
     onchain: _onchain,
     accountable,
     atoma: _atoma,
@@ -32,6 +33,7 @@ export function tableRow(v: VaultSummary): VaultSummary {
     out.accountable = { assetSymbol: accountable.assetSymbol } as VaultSummary['accountable'];
   if (pareto) out.pareto = { asset: pareto.asset } as VaultSummary['pareto'];
   if (ember) out.ember = { deposit: ember.deposit } as VaultSummary['ember'];
+  if (wildcat) out.wildcat = { asset: wildcat.asset } as VaultSummary['wildcat'];
   // apy-windows singleRate, vault-table tranche
   if (upshift)
     out.upshift = { netApyWindowDays: upshift.netApyWindowDays } as VaultSummary['upshift'];

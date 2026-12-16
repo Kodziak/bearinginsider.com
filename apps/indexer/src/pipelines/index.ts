@@ -23,6 +23,7 @@ import {
 } from './equity-issuers';
 import { EmberVaultsPipeline } from './ember-vaults';
 import { ParetoVaultsPipeline } from './pareto-vaults';
+import { WildcatMarketsPipeline } from './wildcat-markets';
 import { EvmLogsPipeline } from './evm-logs';
 import { EulerVaultsPipeline } from './euler-vaults';
 import { EvmStatePipeline } from './evm-state';
@@ -99,6 +100,10 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new NestVaultsPipeline(deps),
     new EmberVaultsPipeline(deps),
     new ParetoVaultsPipeline(deps, rpcPool(1, deps.logger)),
+    new WildcatMarketsPipeline(
+      deps,
+      new Map([1, 9745].map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
     new JupiterLendPipeline(deps),
     new OnchainVaultsPipeline(
       deps,

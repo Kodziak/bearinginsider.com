@@ -31,6 +31,8 @@ const MOSS = '#54805c';
 const EMBER = '#b85c1e';
 // Pareto: a dark gold, 5:1 on white.
 const GOLD = '#8f6b00';
+// Wildcat: a magenta, 5.7:1 on white; no other entity uses it.
+const WILDCAT = '#a23d86';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   tbill: NAVY,
@@ -73,6 +75,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   nest: CORAL,
   ember: EMBER,
   pareto: GOLD,
+  wildcat: WILDCAT,
   sky: STEEL,
   ethena: INDIGO,
   spark: SIENNA,

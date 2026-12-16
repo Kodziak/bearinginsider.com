@@ -54,6 +54,11 @@ function contractOf(address: string, vaults: VaultSummary[]) {
         { address: v.pareto.token, chainId: v.pareto.chainId, role: 'share token (AA tranche)' },
         { address: v.pareto.strategy, chainId: v.pareto.chainId, role: 'strategy' },
       );
+    if (v.wildcat)
+      own.push(
+        { address: v.wildcat.address, chainId: v.wildcat.chainId, role: 'market and token' },
+        { address: v.wildcat.borrower, chainId: v.wildcat.chainId, role: 'borrower' },
+      );
     if (v.ember)
       own.push(
         ...v.ember.chains.map((c) => ({
@@ -211,8 +216,9 @@ async function Wallet({
           <p className="text-[13px] text-muted">
             Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
             from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift, Nest
-            Ember and Pareto share tokens, savings tokens (Sky, Ethena, Spark, Maple, Fluid, Circle,
-            Centrifuge) and Tydro supplied balances read from the chain now (balanceOf), on{' '}
+            Ember and Pareto share tokens, Wildcat market tokens, savings tokens (Sky, Ethena,
+            Spark, Maple, Fluid, Circle, Centrifuge) and Tydro supplied balances read from the chain
+            now (balanceOf), on{' '}
             {wallet.checkedChains.length
               ? wallet.checkedChains.map(chainLabel).join(', ')
               : 'no chain this time'}

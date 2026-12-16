@@ -161,3 +161,42 @@ describe('savings tokens read on-chain', () => {
     expect(product('centrifuge-jaaa', fall(0.99)).map((e) => e.kind)).toEqual(['share-price-drop']);
   });
 });
+
+describe('Wildcat', () => {
+  const wildcat = (f: (v: Json) => void) =>
+    run('wildcat:markets', fixture.wildcat, (p) => f(p.markets[0]));
+  test('identical snapshots give no events', () => {
+    expect(run('wildcat:markets', fixture.wildcat, () => {})).toEqual([]);
+    expect(
+      diffSnapshots(
+        'wildcat:markets',
+        { payload: {}, at: T0, id: 1 },
+        { payload: fixture.wildcat, at: T1, id: 2 },
+      ),
+    ).toBeNull();
+  });
+  test('the rate the borrower set', () => {
+    const [e, ...rest] = wildcat((v) => (v.apr = v.apr + 0.01));
+    expect(rest).toEqual([]);
+    expect(e!).toMatchObject({ kind: 'setting-change', source: 'wildcat-onchain', chainId: 1 });
+    expect(e!.details).toMatchObject({ setting: 'apr' });
+  });
+  test('delinquent, closed and the deposit cap', () => {
+    const out = wildcat((v) => {
+      v.isDelinquent = !v.isDelinquent;
+      v.isClosed = !v.isClosed;
+      v.capacity += 1_000_000;
+    });
+    expect(out.map((e) => e.kind).sort()).toEqual([
+      'limit-change',
+      'setting-change',
+      'setting-change',
+    ]);
+  });
+  test('a protocol fee change is a fee change; a missing access reading is not a change', () => {
+    const [e, ...rest] = wildcat((v) => (v.protocolFee = 0.1));
+    expect(rest).toEqual([]);
+    expect(e!.kind).toBe('fee-change');
+    expect(wildcat((v) => (v.access.mode = null))).toEqual([]);
+  });
+});

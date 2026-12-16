@@ -1352,6 +1352,34 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     morphoVaults: [],
     providers: ['pareto'],
   },
+  {
+    id: 'wildcat-kinto-phoenix-default',
+    date: '2025-09-08',
+    dateNote:
+      'The date of The Block’s report of the default; the market’s own delinquency flag was set on 2025-09-30 (on-chain read).',
+    title: 'Wildcat records its first default: the Kinto Phoenix Facility',
+    summary:
+      'Kinto, an Ethereum layer 2, shut down after an exploit that drained $1.55 million from its lending pools over the summer of 2025 (as reported by The Block). Wildcat said the shutdown was the first default on its platform, in the Kinto Phoenix Facility market.',
+    impact:
+      'Kinto’s founder stated that Phoenix lenders will recover 76% of their loan principal from remaining foundation assets, and Wildcat backed that up (as reported by The Block). Wildcat stated the loss is limited to the Phoenix Facility, with no risk of contagion or haircut for any other lender to any other borrower. The market is a fixed-term market with USDC as its asset. On chain, the market’s delinquency flag has been set since 2025-09-30 07:27 UTC and has not been cleared, and its supply of market tokens, the amount the contract still states as owed to lenders, was about $1.6M on 2026-12-16. The 76% payout is not visible in those totals.',
+    status:
+      'Delinquent on chain at our latest read. No payout beyond what the market contract shows was verified.',
+    sources: [
+      {
+        label: 'The Block: Wildcat says Kinto default poses no risk of contagion (2025-09-08)',
+        url: 'https://www.theblock.co/post/369879/crypto-lending-protocol-wildcat-says-kinto-default-poses-no-risk-of-contagion-for-outstanding-loans',
+      },
+      {
+        label: 'Protos: Kinto shutdown prompts first haircut for Wildcat lenders',
+        url: 'https://protos.com/defi-default-kinto-shutdown-prompts-first-haircut-for-wildcat-lenders',
+      },
+    ],
+    verifiedAt: '2026-12-16',
+    productSlugs: ['wildcat-1-0x262dd546703760adda0c06279508e04bd1f60dee'],
+    curators: [],
+    morphoVaults: [],
+    providers: ['wildcat'],
+  },
 ]);
 
 export const curatedIncidentsForProduct = (slug: string) =>
@@ -1399,4 +1427,5 @@ export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
   circle: VERIFIED_DEC_15,
   centrifuge: VERIFIED_DEC_15,
   tydro: VERIFIED,
+  wildcat: VERIFIED_DEC_16,
 };

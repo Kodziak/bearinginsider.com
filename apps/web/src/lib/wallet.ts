@@ -1,5 +1,5 @@
 import 'server-only';
-import { CHAINS, XSTOCK_CHAINS } from '@bearing/chains';
+import { CHAINS, READ_ONLY_CHAINS, XSTOCK_CHAINS } from '@bearing/chains';
 import { emberVaultSlug, nestVaultSlug, type ExitTerm } from '@bearing/core';
 import { PRODUCTS } from '@bearing/registry';
 import { sql } from 'drizzle-orm';
@@ -207,7 +207,9 @@ async function rpcBatch(url: string, datas: string[], timeoutMs: number): Promis
 function endpointsFor(chainId: number): string[] {
   const x = (XSTOCK_CHAINS as Record<number, { rpc: string[] } | undefined>)[chainId];
   if (x) return x.rpc;
-  const c = (CHAINS as Record<number, { rpc: readonly { url: string }[] } | undefined>)[chainId];
+  const c =
+    (CHAINS as Record<number, { rpc: readonly { url: string }[] } | undefined>)[chainId] ??
+    READ_ONLY_CHAINS[chainId];
   return c ? c.rpc.map((r) => r.url) : [];
 }
 
@@ -383,7 +385,16 @@ function productFacts(
 /* ---- on-chain reads -------------------------------------------------------------------- */
 
 type Kind =
-  'morpho' | 'tydro' | 'lagoon' | 'euler' | 'upshift' | 'nest' | 'ember' | 'pareto' | 'onchain';
+  | 'morpho'
+  | 'tydro'
+  | 'lagoon'
+  | 'euler'
+  | 'upshift'
+  | 'nest'
+  | 'ember'
+  | 'pareto'
+  | 'wildcat'
+  | 'onchain';
 type Read = 'balanceOf' | 'totalSupply' | 'decimals';
 
 interface Target {
@@ -403,6 +414,7 @@ const KIND_NAME: Record<Kind, string> = {
   nest: 'Nest vault shares',
   ember: 'Ember vault shares',
   pareto: 'Pareto vault shares',
+  wildcat: 'Wildcat market tokens',
   onchain: 'Savings tokens',
 };
 
@@ -489,6 +501,13 @@ function onChainTargets(
       add(v.pareto.chainId, {
         kind: 'pareto',
         address: v.pareto.token.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf', 'decimals'],
+      });
+    if (v.wildcat)
+      add(v.wildcat.chainId, {
+        kind: 'wildcat',
+        address: v.wildcat.address,
         vault: v,
         reads: ['balanceOf', 'decimals'],
       });
@@ -863,6 +882,26 @@ export async function getWallet(
           valueBasis: `Shares read now ÷ the AA token supply read at the vault’s last snapshot × the vault’s value in USD (${p.asset.symbol} at the Chainlink price)`,
           valueAsOf: usd === null ? null : oldest(at, p.blockAt),
           supplyShare: p.totalSupply ? shares / p.totalSupply : null,
+        });
+      } else if (t.kind === 'wildcat') {
+        // The market token rebases: its balance is already what the market owes the holder, in
+        // the asset (the scale factor is applied inside balanceOf). Value = balance × the USD
+        // price of the asset, from this market's lender supply in USD ÷ in the asset.
+        const w = v.wildcat!;
+        const bal =
+          Number(raw) / 10 ** (got.decimals == null ? w.asset.decimals : Number(got.decimals));
+        if (!(bal > 1e-9)) return;
+        const unit = w.supplyUsd !== null && w.supply > 0 ? w.supplyUsd / w.supply : null;
+        positions.push({
+          ...common,
+          key,
+          chainId,
+          balance: bal,
+          usd: unit === null ? null : bal * unit,
+          usdNote: unit === null ? `No USD price for ${w.asset.symbol}` : null,
+          valueBasis: `Balance read now (the token rebases, so it is already in ${w.asset.symbol}) × the USD price of ${w.asset.symbol}`,
+          valueAsOf: unit === null ? null : oldest(at, w.fetchedAt),
+          supplyShare: w.supply > 0 ? bal / w.supply : null,
         });
       } else if (t.kind === 'ember') {
         // Price of the deposit coin as Ember values it: this chain's deposits in USD ÷ in coins.

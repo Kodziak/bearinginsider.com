@@ -21,6 +21,12 @@ describe('launchDate', () => {
       launchDate({ ...none, kamino: { createdAt: '2025-04-02T14:59:51.000Z' } } as never, null)
         ?.basis,
     ).toBe('Vault created, per the Kamino API');
+    expect(
+      launchDate({ ...none, wildcat: { createdAt: '2025-09-01T10:00:00.000Z' } } as never, null),
+    ).toEqual({
+      since: Date.parse('2025-09-01T10:00:00.000Z'),
+      basis: 'Market deployed, on-chain',
+    });
   });
 
   test('Morpho creation time in seconds or milliseconds', () => {

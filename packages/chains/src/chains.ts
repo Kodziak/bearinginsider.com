@@ -1,5 +1,5 @@
 import type { Chain } from 'viem';
-import { arbitrum, ink, mainnet, monad } from 'viem/chains';
+import { arbitrum, ink, mainnet, monad, plasma } from 'viem/chains';
 
 /**
  * One public endpoint and what it can do. Capabilities are measured, not assumed
@@ -79,8 +79,37 @@ export const CHAINS = {
   },
 } as const satisfies Record<number, ChainConfig>;
 
+export type ReadOnlyChain = Omit<ChainConfig, 'slug'> & { slug: string };
+
+/**
+ * Chains we read state from but do not index: no log pipelines, no registry contracts. A provider
+ * whose product lives only in contract reads (Wildcat) may name them; the pool in apps/indexer
+ * accepts them through readChainConfig. Measured 2026-12-16: eth_call, multicall3 and eth_getLogs
+ * (5,000 blocks) work on rpc.plasma.to; drpc's free plan caps logs at 100 blocks.
+ */
+export const READ_ONLY_CHAINS: Record<number, ReadOnlyChain> = {
+  9745: {
+    id: 9745,
+    slug: 'plasma',
+    name: 'Plasma',
+    viem: plasma,
+    blockTimeSec: 1,
+    rpc: [
+      { url: 'https://rpc.plasma.to', maxLogRange: 5_000, archive: true },
+      { url: 'https://plasma.drpc.org', maxLogRange: 100, archive: true },
+    ],
+  },
+};
+
 export type ChainId = keyof typeof CHAINS;
 export const CHAIN_IDS = Object.keys(CHAINS).map(Number) as ChainId[];
+
+/** An indexed chain, or one of READ_ONLY_CHAINS. */
+export function readChainConfig(id: number): ReadOnlyChain {
+  const config = (CHAINS as Record<number, ChainConfig>)[id] ?? READ_ONLY_CHAINS[id];
+  if (!config) throw new Error(`Unsupported chain ${id}`);
+  return config;
+}
 
 export function chainConfig(id: number): ChainConfig {
   const config = (CHAINS as Record<number, ChainConfig>)[id];
@@ -91,7 +120,7 @@ export function chainConfig(id: number): ChainConfig {
 /** `RPC_<chainId>=url1,url2` replaces the public pool (e.g. a paid endpoint later). */
 export function rpcEndpoints(id: number, env: Record<string, string | undefined> = process.env) {
   const override = env[`RPC_${id}`];
-  if (!override) return chainConfig(id).rpc;
+  if (!override) return readChainConfig(id).rpc;
   return override
     .split(',')
     .map((url) => ({ url: url.trim(), maxLogRange: 10_000, archive: true }) satisfies RpcEndpoint);

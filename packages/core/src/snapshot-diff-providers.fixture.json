@@ -738,5 +738,181 @@
     ],
     "checkedAt": "2026-12-15",
     "fetchedAt": "2026-12-15T22:46:00.718Z"
+  },
+  "wildcat": {
+    "fetchedAt": "2026-12-16T13:39:07.922Z",
+    "floorUsd": 100000,
+    "chains": [
+      {
+        "chainId": 1,
+        "block": 26643236,
+        "blockTime": "2026-12-16T13:38:35.000Z",
+        "registered": 91,
+        "listed": 24,
+        "v1": {
+          "markets": 7,
+          "open": 5,
+          "supplyUsd": 62.136781221126704
+        },
+        "belowFloor": {
+          "markets": 23,
+          "supplyUsd": 131938.44457777654
+        },
+        "closedBelowFloor": 35,
+        "unpriced": 2,
+        "unreadable": 0
+      },
+      {
+        "chainId": 9745,
+        "block": 40452665,
+        "blockTime": "2026-12-16T13:39:05.000Z",
+        "registered": 4,
+        "listed": 2,
+        "v1": {
+          "markets": 0,
+          "open": 0,
+          "supplyUsd": 0
+        },
+        "belowFloor": {
+          "markets": 0,
+          "supplyUsd": 0
+        },
+        "closedBelowFloor": 2,
+        "unpriced": 0,
+        "unreadable": 0
+      }
+    ],
+    "prices": [
+      {
+        "key": "ETH",
+        "usd": 1372.78,
+        "asOf": "2026-12-16T13:12:35.000Z",
+        "source": "Chainlink ETH/USD feed 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419 on Ethereum"
+      },
+      {
+        "key": "BTC",
+        "usd": 43887.35786138,
+        "asOf": "2026-12-16T13:12:59.000Z",
+        "source": "Chainlink BTC/USD feed 0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c on Ethereum"
+      },
+      {
+        "key": "EUR",
+        "usd": 1.06961,
+        "asOf": "2026-12-16T12:18:35.000Z",
+        "source": "Chainlink EUR/USD feed 0xb49f677943BC038e9857d61E7d053CaA2C1734C1 on Ethereum"
+      },
+      {
+        "key": "SOL",
+        "usd": 55.14368156,
+        "asOf": "2026-12-15T23:19:47.000Z",
+        "source": "Chainlink SOL/USD feed 0x4ffC43a60e009B551865A93d232E33Fce9f01507 on Ethereum"
+      },
+      {
+        "key": "USDE",
+        "usd": 0.99966641,
+        "asOf": "2026-12-15T23:40:35.000Z",
+        "source": "Chainlink USDE/USD feed 0xa569d910839Ae8865Da8F8e70FfFb0cBA869F961 on Ethereum"
+      }
+    ],
+    "markets": [
+      {
+        "chainId": 1,
+        "address": "0xc9499006a149c553d18171747ed19aa7c6dd19e2",
+        "name": "Wintermute Trading USD Coin",
+        "symbol": "wmtUSDC",
+        "borrower": "0x5b15f94efc3a6e2c82d7db8efd8d5ba55da11feb",
+        "asset": {
+          "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "symbol": "USDC",
+          "decimals": 6
+        },
+        "supply": 59029666.231158,
+        "held": 1723191.489618,
+        "unclaimed": 1194341.493467,
+        "protocolFees": 3673.133723,
+        "pendingWithdrawals": 0,
+        "pendingExpiry": null,
+        "capacity": 130000000,
+        "apr": 0.085,
+        "reserveRatio": 0,
+        "protocolFee": 0.05,
+        "delinquencyFee": 0.05,
+        "graceSeconds": 172800,
+        "withdrawalCycleSeconds": 86400,
+        "scaleFactor": 1.194546219246975,
+        "isClosed": false,
+        "isDelinquent": false,
+        "graceTracker": 0,
+        "delinquentSince": null,
+        "delinquentSinceBlock": null,
+        "lastAccrual": "2026-12-16T13:38:35.000Z",
+        "access": {
+          "policy": null,
+          "template": "other",
+          "mode": null,
+          "depositRequiresAccess": null,
+          "pullProviders": null,
+          "pushProviders": null,
+          "withdrawalRequiresAccess": null,
+          "minimumDeposit": null,
+          "fixedTermEnd": null,
+          "transfersDisabled": null
+        },
+        "createdAt": "2025-03-06T17:47:59.000Z",
+        "createdBlock": 21989438,
+        "supplyUsd": 59029666.231158,
+        "heldUsd": 1723191.489618,
+        "history": [[1797428315000, 1.194546219246975]]
+      },
+      {
+        "chainId": 1,
+        "address": "0x5ab22e9c360807f16dfa34ad5c589055d2871a5b",
+        "name": "Wintermute Trading Tether USD",
+        "symbol": "wmtUSDT",
+        "borrower": "0x5b15f94efc3a6e2c82d7db8efd8d5ba55da11feb",
+        "asset": {
+          "address": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+          "symbol": "USDT",
+          "decimals": 6
+        },
+        "supply": 30043392.780483,
+        "held": 594334.095755,
+        "unclaimed": 523203.987152,
+        "protocolFees": 2393.599535,
+        "pendingWithdrawals": 0,
+        "pendingExpiry": "2026-12-17T12:36:35.000Z",
+        "capacity": 80000000,
+        "apr": 0.0875,
+        "reserveRatio": 0,
+        "protocolFee": 0.05,
+        "delinquencyFee": 0.05,
+        "graceSeconds": 172800,
+        "withdrawalCycleSeconds": 86400,
+        "scaleFactor": 1.197269851734225,
+        "isClosed": false,
+        "isDelinquent": false,
+        "graceTracker": 91692,
+        "delinquentSince": null,
+        "delinquentSinceBlock": null,
+        "lastAccrual": "2026-12-16T13:38:35.000Z",
+        "access": {
+          "policy": "Open Term Permissionless",
+          "template": "open-term",
+          "mode": "open",
+          "depositRequiresAccess": true,
+          "pullProviders": 1,
+          "pushProviders": 1,
+          "withdrawalRequiresAccess": null,
+          "minimumDeposit": 1000,
+          "fixedTermEnd": null,
+          "transfersDisabled": false
+        },
+        "createdAt": "2025-03-06T18:10:23.000Z",
+        "createdBlock": 21989547,
+        "supplyUsd": 30043392.780483,
+        "heldUsd": 594334.095755,
+        "history": [[1797428315000, 1.197269851734225]]
+      }
+    ]
   }
 }

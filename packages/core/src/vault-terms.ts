@@ -283,6 +283,17 @@ export interface TermsInput {
    * from the contract (Ethena).
    */
   onchain?: { key: string; liquidityAssets: number | null; cooldownSeconds: number | null };
+  /** Wildcat: state and hooks read from the market contract. */
+  wildcat?: {
+    isClosed: boolean;
+    isDelinquent: boolean;
+    withdrawalCycleSeconds: number | null;
+    access: {
+      /** ISO time before which the hooks refuse withdrawal requests (fixed-term markets). */
+      fixedTermEnd: string | null;
+      mode: 'open' | 'credential' | null;
+    };
+  };
 }
 
 export interface TermsContext {
@@ -389,6 +400,21 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
       exitBasis: `Vault contract: a withdrawal is requested between epochs and claimed once the next epoch has settled; the epoch is ${days} days with its buffer${early}`,
     };
   }
+  if (v.wildcat) {
+    const w = v.wildcat;
+    const end = w.access.fixedTermEnd ? Date.parse(w.access.fixedTermEnd) : NaN;
+    if (Number.isFinite(end) && end > ctx.now)
+      return {
+        exit: 'fixed-term',
+        exitBasis: `Market hooks: withdrawal requests are refused until ${w.access.fixedTermEnd!.slice(0, 10)}`,
+      };
+    if (w.withdrawalCycleSeconds === null) return unknown;
+    return {
+      exit: cooldownTerm(w.withdrawalCycleSeconds),
+      exitBasis:
+        'Market contract: a withdrawal request is paid when its cycle ends, from the reserves the borrower holds; the queue is paid first-in first-out',
+    };
+  }
   if (v.ember) {
     const e = v.ember;
     if (e.withdrawalsDisabled)
@@ -492,6 +518,19 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
           accessBasis:
             'Vault contract: no wallet checker is set, so isWalletAllowed lets every wallet through; Pareto’s docs still describe onboarding in its app',
         };
+  if (v.wildcat?.access.mode) {
+    return v.wildcat.access.mode === 'open'
+      ? {
+          access: 'permissionless',
+          accessBasis:
+            'Market hooks: deposits need a credential, and a shared provider issues one to any address that is not sanctioned',
+        }
+      : {
+          access: 'gated',
+          accessBasis:
+            'Market hooks: deposits need a credential from a provider that does not issue one to an arbitrary address',
+        };
+  }
   if (v.ember) {
     if (v.ember.kycRequired)
       return { access: 'kyc', accessBasis: 'Ember tags the vault “Kyc_Required”' };
@@ -576,6 +615,13 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
         : 'Vault contract: no epoch is running, so the deposit window is open, subject to the wallet check',
     };
   }
+  if (v.wildcat?.isClosed)
+    return { status: 'closed', statusBasis: 'Market contract: the borrower has closed the market' };
+  if (v.wildcat?.isDelinquent)
+    return {
+      status: 'unknown',
+      statusBasis: 'Market contract: delinquent (reserves below the required ratio)',
+    };
   if (v.ember) {
     const states = v.ember.chains.map((c) => c.status?.toLowerCase() ?? null);
     if (states.length > 0 && states.every((s) => s === 'paused'))

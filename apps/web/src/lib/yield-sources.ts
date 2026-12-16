@@ -70,6 +70,7 @@ export function earnsIn(v: VaultSummary): string {
     v.upshift?.depositSymbol ??
     v.ember?.deposit.symbol ??
     v.pareto?.asset.symbol ??
+    v.wildcat?.asset.symbol ??
     v.onchain?.product.asset.symbol ??
     v.denomination
   );

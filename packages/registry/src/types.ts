@@ -20,7 +20,8 @@ export type Provider =
   | 'maple'
   | 'fluid'
   | 'circle'
-  | 'centrifuge';
+  | 'centrifuge'
+  | 'wildcat';
 
 /**
  * What the product's yield comes from, as its issuer or curator describes it. Labels, not ratings.

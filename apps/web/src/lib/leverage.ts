@@ -153,6 +153,7 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
   'upshift-api': 'realised APY over the default window (7 or 30 days) from the Upshift API',
   'nest-api': 'realised 30d APY from the daily share price in the Nest API',
   'ember-api': 'realised 30d APY from the daily share price in the Ember API',
+  'wildcat-onchain': 'annual rate the borrower set, read from the market contract',
 };
 
 /** Product behind a token address: the registry, Avant on Ink, Morpho vault and Nest shares. */
@@ -192,6 +193,7 @@ export function productIndex(vaults: VaultSummary[]) {
     if (v.earn) map.set(`${v.chains[0]}:${v.earn.address.toLowerCase()}`, v);
     if (v.morpho) map.set(`${v.morpho.chainId}:${v.morpho.address.toLowerCase()}`, v);
     if (v.onchain) map.set(`${v.onchain.chainId}:${v.onchain.address.toLowerCase()}`, v);
+    if (v.wildcat) map.set(`${v.wildcat.chainId}:${v.wildcat.address}`, v);
     if (v.ember)
       for (const c of v.ember.chains) map.set(`${c.chainId}:${c.token.toLowerCase()}`, v);
     // Nest share tokens have one address on every chain Nest names.

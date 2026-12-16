@@ -216,7 +216,9 @@ async function load(): Promise<MorphoData | null> {
                   VaultSummary,
                 ],
               ]
-            : [],
+            : v.wildcat
+              ? [[`${v.wildcat.chainId}:${v.wildcat.address}`, v] as [string, VaultSummary]]
+              : [],
     ),
   );
 

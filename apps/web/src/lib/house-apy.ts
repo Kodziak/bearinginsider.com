@@ -97,7 +97,7 @@ export const NET_APY_METHOD_LABEL: Record<NetApyMethod, string> = {
 export const NET_APY_METHOD_NOTE: Record<NetApyMethod, string> = {
   house:
     'Realised 30-day change of the share price or NAV, after fees, rewards not included: the house APY.',
-  spot: 'The rate paid right now, from the interest rate model. Not a trailing average.',
+  spot: 'The rate stated right now: from the interest rate model, or the rate a borrower set. Not a trailing average.',
   'window-7d': 'Realised over about 7 days, too short to compare with 30-day figures.',
   'short-window': 'Realised over fewer than 27 days, usually because the product is new.',
   'old-window':

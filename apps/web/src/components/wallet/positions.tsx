@@ -33,6 +33,7 @@ const APY_SOURCE: Record<string, string> = {
   'upshift-api': 'Upshift realised APY over its default window',
   'nest-api': 'Realised 30d APY from Nest’s daily share price',
   'ember-api': 'Realised 30d APY from Ember’s daily share price',
+  'wildcat-onchain': 'Annual rate the borrower set, read from the market contract',
   'tydro-pool': 'pool variable supply rate, without incentives',
 };
 

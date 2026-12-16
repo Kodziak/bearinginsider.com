@@ -1,4 +1,4 @@
-import { chainConfig, rpcEndpoints, type RpcEndpoint } from '@bearing/chains';
+import { readChainConfig, rpcEndpoints, type RpcEndpoint } from '@bearing/chains';
 import { createPublicClient, http, type PublicClient } from 'viem';
 import type { Logger } from '../logger';
 import { isRangeError } from './errors';
@@ -32,7 +32,7 @@ export class RpcPool {
     private readonly logger: Logger,
     endpoints: RpcEndpoint[] = rpcEndpoints(chainId),
   ) {
-    const chain = chainConfig(chainId).viem;
+    const chain = readChainConfig(chainId).viem;
     this.members = endpoints.map((endpoint) => ({
       endpoint,
       client: createPublicClient({

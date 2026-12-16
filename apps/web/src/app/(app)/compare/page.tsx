@@ -67,6 +67,7 @@ const APY_SOURCE: Record<ApySource, string> = {
   'upshift-api': 'Upshift realised APY over its default window (7 or 30 days)',
   'nest-api': 'Realised 30d APY from Nest’s daily share price on Plume',
   'ember-api': 'Realised 30d APY from Ember’s daily share price',
+  'wildcat-onchain': 'Annual rate the borrower set, read from the market contract',
 };
 
 export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
@@ -108,6 +109,7 @@ function asOfOf(v: VaultSummary, u: Universe): string | number {
     v.nest?.fetchedAt ??
     v.ember?.fetchedAt ??
     v.pareto?.blockAt ??
+    v.wildcat?.fetchedAt ??
     v.onchain?.fetchedAt ??
     (v.morpho ? u.morphoFetchedAt : null) ??
     v.chains
@@ -627,6 +629,7 @@ function asOfNote(v: VaultSummary, u: Universe): string {
   if (v.upshift) return 'Upshift API snapshot';
   if (v.nest) return 'Nest API snapshot';
   if (v.ember) return 'Ember API snapshot';
+  if (v.wildcat) return 'Market contract, on-chain read';
   if (v.atoma || v.onchain || v.pareto) return 'On-chain read';
   if (v.morpho) return u.morphoFetchedAt ? 'Morpho API snapshot' : 'No snapshot time';
   return 'Latest finalized block the indexer has for its chains';
@@ -667,7 +670,9 @@ function Fees({ c }: { c: Col }) {
                     ['Management', v.ember.managementFee],
                     ['Redemption', v.ember.redemptionFee],
                   ]
-                : [];
+                : v.wildcat
+                  ? [['Protocol, paid by the borrower', v.wildcat.protocolFee]]
+                  : [];
   const shown = parts.filter(([, x]) => x !== null) as [string, number][];
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
   if (shown.length === 0 && !instant && v.onchain?.product.fees)
@@ -706,7 +711,9 @@ function Fees({ c }: { c: Col }) {
                     ? 'Vault contract'
                     : v.ember
                       ? 'Ember API'
-                      : 'Redemption vault contract'}
+                      : v.wildcat
+                        ? 'Market contract'
+                        : 'Redemption vault contract'}
       </Sub>
     </>
   );

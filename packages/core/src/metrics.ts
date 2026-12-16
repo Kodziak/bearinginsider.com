@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.11.0';
+export const METHODOLOGY_VERSION = '1.13.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,15 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.13.0',
+    date: '2026-12-16',
+    changes: [
+      'Added Wildcat: one product per live V2 market on Ethereum and Plasma with at least $100K of lender supply, read from the contracts (ArchController and each market). Markets below the floor, and V1 markets (a different contract, about $62 of supply in total), are counted on the provider page and not listed.',
+      'Size is lender supply: what the borrower owes lenders, including withdrawals still waiting in the queue. The reserves a market holds are shown beside it under their own name and never added to it. A market holds a fraction of what it owes, so a figure built from reserves reads far lower than ours.',
+      'The rate is what the borrower set (annual, simple), converted to a yearly rate with per-second compounding and labelled as a stated rate, not a realised return. The realised figure is the change of the market’s scale factor, which we show once we hold about 30 days of daily readings. A closed or delinquent market has no APY; its stated rate is listed in its terms.',
+    ],
+  },
   {
     version: '1.12.0',
     date: '2026-12-16',
@@ -176,6 +185,7 @@ export type SourceKind =
   | 'upshift-api'
   | 'nest-api'
   | 'ember-api'
+  | 'wildcat-onchain'
   | 'treasury'
   | 'derived';
 
@@ -192,6 +202,7 @@ export const SOURCE_LABEL: Record<SourceKind, string> = {
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
   'ember-api': 'Ember API',
+  'wildcat-onchain': 'Wildcat contracts',
   treasury: 'U.S. Treasury',
   derived: 'Derived',
 };
@@ -225,7 +236,7 @@ const defs = {
     label: 'TVL',
     definition: 'The USD value of the tokens held by depositors in one product.',
     formula:
-      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nPareto: getContractValue() × the USD price of the deposit asset, per vault.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nPareto: getContractValue() × the USD price of the deposit asset, per vault.\nWildcat: lender supply (totalSupply, the debt owed to lenders) read on-chain × the asset’s USD price; the reserves a market holds are not added.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
     unit: 'USD',
     sources: [
       {
@@ -308,6 +319,12 @@ const defs = {
         scope: 'Ember',
         detail:
           'totalDepositsInUsdE9 per vault from vaults.api.prod.ember.so/api/v2/vaults, every 6 hours. The amount a vault keeps in other Ember vaults comes from its capital report (poc endpoint).',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Wildcat',
+        detail:
+          'totalSupply of each market contract (listed in the ArchController on Ethereum and Plasma), read at one block every hour, × the asset’s USD price (Chainlink on Ethereum for ETH, BTC, EUR, SOL and USDE; USDC, USDT and USDT0 at $1).',
       },
       {
         kind: 'on-chain',
@@ -412,7 +429,7 @@ const defs = {
     label: 'Share price / NAV',
     definition: 'The value of one token or share, in the unit the product is quoted in.',
     formula:
-      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest, Ember, Pareto and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
+      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nWildcat: the market’s scale factor, read on-chain; it is the share price of its rebasing token and only grows. One point per UTC day, kept from our own hourly reads (no history before we started).\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest, Ember, Pareto and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
     unit: 'quote unit per token',
     window: 'One point per UTC day',
     sources: [
@@ -472,6 +489,11 @@ const defs = {
       },
       {
         kind: 'on-chain',
+        scope: 'Wildcat',
+        detail: 'The market’s scale factor, one reading per UTC day from our own hourly reads.',
+      },
+      {
+        kind: 'on-chain',
         scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
         detail:
           'Share price from the contract at the last block before 00:00 UTC each day, in the deposit asset.',
@@ -526,6 +548,11 @@ const defs = {
       },
       {
         kind: 'on-chain',
+        scope: 'Wildcat',
+        detail: 'The market’s scale factor, compounded by us.',
+      },
+      {
+        kind: 'on-chain',
         scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
         detail:
           'Share price from the contract at the last block before 00:00 UTC each day, compounded by us.',
@@ -544,10 +571,10 @@ const defs = {
     definition:
       'The annualised yield after fees as each source defines it, without rewards except where the source counts them itself (Accountable). Shown as the provider’s figure; rankings use the 30-day APY instead.',
     formula:
-      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nPareto: the same, from the daily price of the AA token, which moves at epoch stops; no figure when it did not move within the 30 days.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
+      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nPareto: the same, from the daily price of the AA token, which moves at epoch stops; no figure when it did not move within the 30 days.\nWildcat: the borrower’s stated annual rate, converted with per-second compounding, while the market is open and not delinquent (see APY, Wildcat borrower rate). The realised 30-day change of the scale factor once we hold about 30 days of readings.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
     unit: 'percent per year',
     window:
-      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest and Ember: 30 days. Pareto: 30 days. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
+      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest and Ember: 30 days. Pareto: 30 days. Wildcat: none for the stated rate; 30 days for the realised one. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
     sources: [
       {
         kind: 'derived',
@@ -610,6 +637,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail:
           'Daily share price on Plume from api.nest.credit/v1/vaults/{slug}/price-history (our own 30-day growth, compounded). Nest’s navApy and compositionApy are kept as a cross-check.',
+      },
+      {
+        kind: 'on-chain',
+        scope: 'Wildcat',
+        detail:
+          'annualInterestBips from each market’s currentState(), the rate the borrower set, at the hourly read.',
       },
       {
         kind: 'ember-api',
@@ -955,6 +988,51 @@ const defs = {
       'Lagoon’s own APR is linear (not compounded) and can differ from ours.',
       'Airdrops and points Lagoon lists are its estimates of unpriced rewards: listed, never added.',
       'Directional vaults where Lagoon disables annualization show no APY.',
+    ],
+  },
+  'wildcat-borrower-rate': {
+    group: 'yield',
+    label: 'APY, Wildcat borrower rate',
+    definition:
+      'The annual rate the borrower of a Wildcat market has set, as the market contract states it, converted to a yearly rate. It is stated by the borrower, not earned.',
+    formula:
+      'APY = (1 + APR ÷ seconds per year) ^ seconds per year − 1, with APR = annualInterestBips ÷ 10,000 from currentState().\nThe market compounds at every state update, so the APY is the yearly figure for a lender who stays.',
+    unit: 'percent per year',
+    window: 'None: the rate at the hourly read',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Wildcat',
+        detail:
+          'annualInterestBips from each market’s currentState() on Ethereum and Plasma. Hourly.',
+      },
+    ],
+    caveats: [
+      'A stated rate, not a realised one. The borrower can change it, and lenders earn it only while the borrower pays.',
+      'The borrower pays protocol fees on top; they do not reduce what lenders earn. When a market is delinquent past its grace period, the penalty rate is added to what lenders accrue.',
+      'A closed or delinquent market shows no APY; its stated rate is listed in its terms.',
+      'The realised figure is the change of the market’s scale factor. We show it once we hold about 30 days of readings.',
+    ],
+  },
+  'wildcat-lender-supply': {
+    group: 'size',
+    label: 'Wildcat lender supply and reserves held',
+    definition:
+      'Lender supply is what the borrower owes lenders (the market token’s total supply). Reserves held are the assets the market contract holds. They are different things and are never added.',
+    formula:
+      'Lender supply = totalSupply, in asset units × the asset’s USD price. It includes withdrawals still waiting in the queue.\nReserves held = totalAssets, which includes withdrawals already paid into the contract and not yet claimed, and protocol fees not yet collected.',
+    unit: 'USD',
+    sources: [
+      {
+        kind: 'on-chain',
+        scope: 'Wildcat',
+        detail:
+          'totalSupply, totalAssets and currentState() of each market, read at one block every hour.',
+      },
+    ],
+    caveats: [
+      'Wildcat markets are not fully reserved: the borrower holds the rest, with no collateral. Sources that count only the reserves a market holds show a far smaller figure.',
+      'The figure in the headline is lender supply. Reserves held are shown beside it with their own name.',
     ],
   },
   'euler-supply-apy': {

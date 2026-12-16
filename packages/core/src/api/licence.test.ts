@@ -44,6 +44,7 @@ describe('licence policy', () => {
       'kamino-api',
       'atoma-api',
       'nest-api',
+      'wildcat-onchain',
     ] as const)
       expect(LICENCE[k].public).toBe(true);
     for (const k of [

@@ -1068,6 +1068,7 @@ function DataStatus({ vault }: { vault: VaultSummary }) {
   if (vault.dataSource === 'upshift-api') return <Pill tone="muted">Upshift API</Pill>;
   if (vault.dataSource === 'nest-api') return <Pill tone="muted">Nest API</Pill>;
   if (vault.dataSource === 'ember-api') return <Pill tone="muted">Ember API</Pill>;
+  if (vault.dataSource === 'wildcat-onchain') return <Pill tone="muted">On-chain</Pill>;
   if (vault.provider === 'atoma') {
     return (
       <Pill tone="muted">

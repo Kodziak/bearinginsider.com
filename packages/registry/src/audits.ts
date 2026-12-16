@@ -1912,4 +1912,38 @@ export const PROVIDER_AUDITS: Partial<Record<Provider, ProviderAudits>> = {
       },
     ],
   },
+  wildcat: {
+    note: 'Wildcat V2 (the markets listed here) and V1, from Wildcat’s Code Security Reviews page. Date is the last day of the review period the page states. Wildcat also lists an Immunefi bug bounty and SphereX runtime protection; neither is a report.',
+    checkedAt: '2026-12-16',
+    reports: [
+      {
+        scope: 'V2, whole protocol (2 medium, 2 low, 2 notes)',
+        auditor: 'alpeh_v (independent review)',
+        date: '2024-08-23',
+        reportUrl: 'https://hackmd.io/@geistermeister/BJk4Ekt90',
+        listedAt: 'https://docs.wildcat.finance/security-measures/code-security-reviews',
+      },
+      {
+        scope: 'V2, public contest (1 high, 8 medium)',
+        auditor: 'Code4rena',
+        date: '2024-09-18',
+        reportUrl: 'https://code4rena.com/audits/2024-08-the-wildcat-protocol',
+        listedAt: 'https://docs.wildcat.finance/security-measures/code-security-reviews',
+      },
+      {
+        scope: 'V1 markets, not read here (1 critical, 2 high, 4 medium, 2 low)',
+        auditor: 'alpeh_v (independent review)',
+        date: '2023-09-29',
+        reportUrl: 'https://hackmd.io/@geistermeister/r15gj_y1p',
+        listedAt: 'https://docs.wildcat.finance/security-measures/code-security-reviews',
+      },
+      {
+        scope: 'V1 markets, not read here (6 high, 11 medium)',
+        auditor: 'Code4rena',
+        date: '2023-10-25',
+        reportUrl: 'https://code4rena.com/contests/2023-10-the-wildcat-protocol',
+        listedAt: 'https://docs.wildcat.finance/security-measures/code-security-reviews',
+      },
+    ],
+  },
 };

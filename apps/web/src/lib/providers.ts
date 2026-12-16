@@ -173,6 +173,22 @@ export const PROVIDERS: Record<
       'Left out: vaults on chains we do not read (Base, Optimism, Arbitrum, Polygon, including the deprecated Optimism FalconX vault that still holds funds), the sUSP vault (no USD price source for USP) and vaults under $100K. The count and TVL of the last are on this page',
     ],
   },
+  wildcat: {
+    name: 'Wildcat',
+    role: 'Credit markets; each market has one borrower and no collateral',
+    url: 'https://wildcat.finance',
+    about:
+      'Wildcat is a protocol for undercollateralised, fixed-rate credit markets on Ethereum and Plasma. A borrower opens a market for one asset and sets its rate, deposit cap, reserve ratio and withdrawal cycle; lenders who pass the market’s access check deposit and hold a rebasing market token. The market holds only part of what it owes lenders: the borrower holds the rest. We list live V2 markets with at least $100K of lender supply.',
+    dataSources: [
+      'Market list: the ArchController contract (getRegisteredMarkets) on Ethereum and Plasma. Every figure below is read from the market contracts at one block, every hour; we do not use Wildcat’s app, site or subgraph',
+      'Size: lender supply (totalSupply), the debt the borrower owes lenders, including withdrawals still in the queue. The reserves a market holds (totalAssets) are shown apart under their own name and never added. Sources that count only reserves show far less',
+      'APY: the annual rate the borrower set (annualInterestBips), converted with per-second compounding. It is a stated rate, not a return. The realised figure is the change of the market’s scale factor, shown once we hold about 30 days of readings. A closed or delinquent market has no APY',
+      'Delinquency: the contract’s own flag (reserves below the required ratio). The date it began is found by searching the market’s state at past blocks',
+      'Access: the market’s hooks contract. A credential from the shared provider is issued to any address that is not sanctioned; a market whose providers issue none to an arbitrary address is gated',
+      'Prices: Chainlink feeds on Ethereum for ETH, BTC, EUR, SOL and USDE; USDC, USDT and USDT0 at $1',
+      'Left out: V1 markets (a different contract), markets under $100K of supply and markets whose asset has no price. Their count is on this page',
+    ],
+  },
   sky: {
     name: 'Sky',
     role: 'Savings rate on USDS, set by Sky governance',
@@ -355,6 +371,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'upshift',
   'nest',
   'ember',
+  'wildcat',
   'sky',
   'ethena',
   'spark',
@@ -377,6 +394,7 @@ export const SNAPSHOT_PROVIDERS: Provider[] = [
   'kamino',
   'upshift',
   'nest',
+  'wildcat',
   'sky',
   'ethena',
   'spark',

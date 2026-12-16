@@ -23,6 +23,12 @@ import {
   upshiftSnapshotSchema,
   nestSnapshotSchema,
   EMBER_VAULTS_SOURCE,
+  WILDCAT_MARKETS_SOURCE,
+  wildcatAprToApy,
+  wildcatCapacityUsed,
+  wildcatSeries,
+  wildcatSlug,
+  wildcatSnapshotSchema,
   emberPriceMoved,
   emberSnapshotSchema,
   emberVaultSlug,
@@ -71,6 +77,8 @@ import {
   type UpshiftSnapshot,
   type UpshiftVault,
   type EmberSnapshot,
+  type WildcatMarket,
+  type WildcatSnapshot,
   type EmberVault,
   type ParetoSnapshot,
   type ParetoVault,
@@ -91,6 +99,7 @@ import {
   upshiftCategory,
   emberCategory,
   paretoCategory,
+  WILDCAT_CATEGORY,
   nestCategory,
   uniqueCurators,
   curatorById,
@@ -196,7 +205,8 @@ export interface VaultSummary {
     | 'kamino-api'
     | 'upshift-api'
     | 'nest-api'
-    | 'ember-api';
+    | 'ember-api'
+    | 'wildcat-onchain';
   accountable?: AccountableFacts;
   /** Morpho vaults only: the full snapshot entry (allocations, fees, APY windows, history). */
   morpho?: MorphoVault;
@@ -218,6 +228,8 @@ export interface VaultSummary {
   ember?: EmberFacts;
   /** Pareto credit vaults only: contract reads at one block plus the daily share price. */
   pareto?: ParetoFacts;
+  /** Wildcat markets only: the market's contract reads from the wildcat:markets snapshot. */
+  wildcat?: WildcatFacts;
   /** Savings tokens read on-chain by the onchain-vaults pipeline only. */
   onchain?: OnchainFacts;
   /**
@@ -270,6 +282,7 @@ export interface ApyWindows {
  * - 'upshift-api': Upshift's realised APY over its default window (7 or 30 days), as the API states it.
  * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us.
  * - 'ember-api': the same from the daily share price Ember's API reports, in the deposit coin.
+ * - 'wildcat-onchain': the annual rate the borrower set, read from the market contract, converted to a yearly rate.
  */
 export type ApySource =
   | 'nav-30d'
@@ -283,7 +296,8 @@ export type ApySource =
   | 'kamino-api'
   | 'upshift-api'
   | 'nest-api'
-  | 'ember-api';
+  | 'ember-api'
+  | 'wildcat-onchain';
 
 export type AtomaFacts = AtomaVault & {
   /** Block the on-chain values were read at. */
@@ -301,6 +315,8 @@ export type NestFacts = NestVault & { fetchedAt: string };
 export type EmberFacts = EmberVault & { fetchedAt: string };
 
 export type ParetoFacts = ParetoVault & { fetchedAt: string };
+
+export type WildcatFacts = WildcatMarket & { fetchedAt: string };
 
 /** A savings token read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge). */
 export type OnchainFacts = OnchainReading & {
@@ -459,6 +475,8 @@ export interface Universe {
   ember: { snapshot: EmberSnapshot; fetchedAt: string } | null;
   /** Latest pareto:vaults snapshot, null when there is none (provider then hidden). */
   pareto: { snapshot: ParetoSnapshot; fetchedAt: string } | null;
+  /** Latest wildcat:markets snapshot, null when there is none (provider then hidden). */
+  wildcat: { snapshot: WildcatSnapshot; fetchedAt: string } | null;
   /** Latest onchain:vaults snapshot, null when there is none (its providers are then hidden). */
   onchain: { snapshot: OnchainSnapshot; fetchedAt: string } | null;
   updatedAt: string;
@@ -1200,6 +1218,49 @@ export function paretoSummary(v: ParetoVault, fetchedAt: string): VaultSummary {
   };
 }
 
+const WILDCAT_BASE =
+  'Base is the annual rate the borrower set on the market, read from the contract and compounded per second. It is a stated rate, not a return earned: lenders earn it while the borrower pays, and the market’s scale factor is the realised figure.';
+
+/**
+ * Wildcat market from the snapshot. Size is lender supply (what the borrower owes lenders); the
+ * reserves the market holds are kept in the facts and never added. A closed or delinquent market
+ * has no APY: the rate it states is listed in its terms.
+ */
+export function wildcatSummary(m: WildcatMarket, fetchedAt: string): VaultSummary {
+  const live = !m.isClosed && !m.isDelinquent;
+  const netApy = live ? wildcatAprToApy(m.apr) : null;
+  return {
+    slug: wildcatSlug(m.chainId, m.address),
+    provider: 'wildcat',
+    name: m.name,
+    curator: null,
+    category: WILDCAT_CATEGORY.category,
+    chains: [m.chainId],
+    denomination: denominationOfAsset(m.asset.symbol),
+    tvlUsd: m.supplyUsd,
+    netApy,
+    apySource: netApy === null ? null : 'wildcat-onchain',
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: WILDCAT_BASE,
+            source: 'wildcat-onchain',
+          },
+    capacityUsed: wildcatCapacityUsed(m),
+    ...(m.supplyUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: m.history.slice(-30).map(([, f]) => f),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'wildcat-onchain',
+    wildcat: { ...m, fetchedAt },
+  };
+}
+
 const ONCHAIN_BASE =
   'Base is the realised 30-day change of the share price, read on-chain once a day, annualised and compounded by us. Fees taken in the price are already deducted.';
 
@@ -1272,7 +1333,15 @@ export function onchainSummary(
  */
 export const recordOnly = (v: VaultSummary) =>
   Boolean(
-    v.onchain || v.nest || v.ember || v.pareto || v.euler || v.lagoon || v.upshift || v.kamino,
+    v.onchain ||
+    v.nest ||
+    v.ember ||
+    v.pareto ||
+    v.wildcat ||
+    v.euler ||
+    v.lagoon ||
+    v.upshift ||
+    v.kamino,
   );
 
 /** TVL a product adds to a total: its own, less what is shares of other listed products. */
@@ -1769,6 +1838,7 @@ function summaryAsOf(
     v.nest ??
     v.ember ??
     v.pareto ??
+    v.wildcat ??
     v.kamino ??
     v.lagoon ??
     v.euler ??
@@ -1928,6 +1998,9 @@ const SPAN_SOURCES = new Set<ApySource>([
  * stores its prices).
  */
 function houseApyFor(v: VaultSummary, now: number, series?: NavSample[]): HouseApy | null {
+  // Wildcat: the realised change of the scale factor, only for a market that is open and not
+  // delinquent, and only once about 30 days of our own readings exist.
+  if (v.wildcat) return v.netApy === null ? null : houseFromSeries(wildcatSeries(v.wildcat), now);
   if (v.apySource && SPAN_SOURCES.has(v.apySource))
     return houseFromSpan(v.apyWindows?.spans?.d30, now);
   if (v.apySource === 'lagoon-api' && v.lagoon)
@@ -1961,7 +2034,7 @@ function netApyMethodOf(v: VaultSummary, now: number): NetApyMethod | undefined 
   const d30 = v.apyWindows?.spans?.d30;
   if (sameSource && d30 && d30.apy === v.netApy && now - d30.toT > HOUSE_MAX_AGE_MS)
     return 'old-window';
-  if (v.apySource === 'euler-api') return 'spot';
+  if (v.apySource === 'euler-api' || v.apySource === 'wildcat-onchain') return 'spot';
   if (v.apySource === 'share-price-7d') return 'window-7d';
   if (v.morpho && v.apyWindows?.d30 === null) return 'window-7d';
   if (v.apySource === 'lagoon-api' && (v.lagoon?.window30dDays ?? 30) < HOUSE_MIN_DAYS)
@@ -2012,6 +2085,7 @@ async function loadUniverse(): Promise<Universe> {
     nestSnap,
     emberSnap,
     paretoSnap,
+    wildcatSnap,
     onchainSnap,
     atomaNav,
     atomaFlows,
@@ -2056,6 +2130,7 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(NEST_VAULTS_SOURCE, nestSnapshotSchema, 'NEST_VAULTS_FIXTURE'),
     loadSnapshot(EMBER_VAULTS_SOURCE, emberSnapshotSchema, 'EMBER_VAULTS_FIXTURE'),
     loadSnapshot(PARETO_VAULTS_SOURCE, paretoSnapshotSchema, 'PARETO_VAULTS_FIXTURE'),
+    loadSnapshot(WILDCAT_MARKETS_SOURCE, wildcatSnapshotSchema, 'WILDCAT_MARKETS_FIXTURE'),
     loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
@@ -2399,6 +2474,15 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
+  for (const m of wildcatSnap?.snapshot.markets ?? []) {
+    const v = wildcatSummary(m, wildcatSnap!.fetchedAt);
+    vaults.push(v);
+    navSeriesOf.set(v.slug, {
+      points: m.history.map(([t, f]) => ({ t, v: f })),
+      fromLaunch: false,
+    });
+  }
+
   for (const r of onchainSnap?.snapshot.products ?? []) {
     const p = onchainProduct(r.key);
     // A failed read leaves no supply or price: nothing to show.
@@ -2466,6 +2550,7 @@ async function loadUniverse(): Promise<Universe> {
     nest: nestSnap,
     ember: emberSnap,
     pareto: paretoSnap,
+    wildcat: wildcatSnap,
     onchain: onchainSnap,
     updatedAt: new Date(now).toISOString(),
     now,

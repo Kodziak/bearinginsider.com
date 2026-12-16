@@ -44,6 +44,7 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   fluid: 'on-chain',
   circle: 'on-chain',
   centrifuge: 'on-chain',
+  wildcat: 'wildcat-onchain',
 };
 
 /** ApySource values to the licence source they belong to. */
@@ -65,6 +66,7 @@ export function apySourceKey(v: VaultSummary): SourceKey {
     case 'upshift-api':
     case 'nest-api':
     case 'ember-api':
+    case 'wildcat-onchain':
       return v.apySource;
     default:
       return PROVIDER_SOURCE[v.provider];
@@ -234,6 +236,7 @@ export function eventSourceKey(source: string): SourceKey {
     case 'upshift-api':
     case 'nest-api':
     case 'ember-api':
+    case 'wildcat-onchain':
       return source;
     default:
       return 'on-chain'; // on-chain, onchain-snapshot, contract-facts, curated

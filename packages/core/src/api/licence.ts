@@ -82,6 +82,14 @@ export const LICENCE = {
     attribution: 'Source: Lagoon API, https://lagoon.finance',
     url: 'https://docs.lagoon.finance/resources/terms-of-use',
   },
+  /**
+   * Wildcat: market state read from the contracts on Ethereum and Plasma, prices from Chainlink
+   * feeds on Ethereum. Public chain data; no Wildcat server, subgraph or app is called.
+   */
+  'wildcat-onchain': {
+    public: true,
+    attribution: 'Source: Wildcat contracts on Ethereum and Plasma, read on chain',
+  },
   /** Atoma's own API: the points valuation. No API terms found. */
   'atoma-api': { public: true, attribution: 'Source: Atoma API, https://atoma.fi' },
 } as const satisfies Record<string, SourcePolicy>;

@@ -244,6 +244,7 @@ export const PROVIDER_LOGOS: readonly string[] = [
   'spark',
   'tydro',
   'upshift',
+  'wildcat',
   'xstocks',
 ];
 

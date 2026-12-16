@@ -140,11 +140,13 @@ export function YieldCard({
                     ? `Upshift API · realised APY`
                     : y.source === 'nest-api'
                       ? `Nest API · 30d share price on Plume`
-                      : y.source === 'ember-api'
-                        ? `Ember API · 30d share price`
-                        : y.source === 'share-price-7d'
-                          ? `On-chain (Ink) · 7d share price${block ? ` · block ${block.toLocaleString('en-US')}` : ''}`
-                          : 'Own indexer · 30d NAV change';
+                      : y.source === 'wildcat-onchain'
+                        ? `Wildcat contracts · annual rate the borrower set`
+                        : y.source === 'ember-api'
+                          ? `Ember API · 30d share price`
+                          : y.source === 'share-price-7d'
+                            ? `On-chain (Ink) · 7d share price${block ? ` · block ${block.toLocaleString('en-US')}` : ''}`
+                            : 'Own indexer · 30d NAV change';
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
@@ -176,11 +178,13 @@ export function YieldCard({
                           ? 'Supply rate now, from the interest rate model, after the interest fee'
                           : y.source === 'upshift-api'
                             ? 'Realised APY Upshift states over its default window'
-                            : y.source === 'nest-api' || y.source === 'ember-api'
-                              ? '30d share-price change, annualised, after fees'
-                              : tracked
-                                ? 'Quoted rate after performance fee'
-                                : '30d NAV change, annualised'
+                            : y.source === 'wildcat-onchain'
+                              ? 'Annual rate the borrower set, compounded per second. Stated, not earned'
+                              : y.source === 'nest-api' || y.source === 'ember-api'
+                                ? '30d share-price change, annualised, after fees'
+                                : tracked
+                                  ? 'Quoted rate after performance fee'
+                                  : '30d NAV change, annualised'
           }
           value={y.base === null ? '—' : pct(y.base)}
         />

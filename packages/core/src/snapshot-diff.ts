@@ -16,6 +16,12 @@ import {
 import { EULER_VAULTS_SOURCE, eulerSnapshotSchema, type EulerVault } from './euler';
 import { PARETO_VAULTS_SOURCE, paretoSnapshotSchema, type ParetoVault } from './pareto';
 import {
+  WILDCAT_MARKETS_SOURCE,
+  wildcatSlug,
+  wildcatSnapshotSchema,
+  type WildcatMarket,
+} from './wildcat';
+import {
   buildEvent,
   dailySharePriceDrops,
   normalAddress,
@@ -92,6 +98,7 @@ export const SNAPSHOT_DIFF_SOURCES = [
   EMBER_VAULTS_SOURCE,
   ONCHAIN_VAULTS_SOURCE,
   PARETO_VAULTS_SOURCE,
+  WILDCAT_MARKETS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
 
@@ -711,6 +718,80 @@ export function diffParetoVault(pair: SnapshotPair<ParetoVault>): ProductEventDr
   return out;
 }
 
+/**
+ * A Wildcat market between two hourly reads. Watched: the rate the borrower set, the reserve ratio,
+ * the penalty rate and grace period, the withdrawal cycle, the protocol fee, the deposit cap, who
+ * can deposit, and whether the market is delinquent or closed. The scale factor only grows, so a
+ * share price drop cannot occur and is not watched.
+ */
+export function diffWildcatMarket(pair: SnapshotPair<WildcatMarket>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const target = {
+    slug: wildcatSlug(cur.chainId, cur.address),
+    chainId: cur.chainId,
+    address: cur.address,
+    source: 'wildcat-onchain',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  const setting = (
+    key: string,
+    label: string,
+    from: string | number | null,
+    to: string | number | null,
+  ) => {
+    if (bothSet(from, to) && from !== to)
+      emit('setting-change', key, { setting: key, label, from, to });
+  };
+  const yes = (b: boolean) => (b ? 'yes' : 'no');
+  if (!sameRatio(prev.apr, cur.apr))
+    setting('apr', 'Annual rate set by the borrower', ratioText(prev.apr), ratioText(cur.apr));
+  if (!sameRatio(prev.reserveRatio, cur.reserveRatio))
+    setting(
+      'reserve-ratio',
+      'Reserve ratio',
+      ratioText(prev.reserveRatio),
+      ratioText(cur.reserveRatio),
+    );
+  if (!sameRatio(prev.delinquencyFee, cur.delinquencyFee))
+    setting(
+      'penalty-rate',
+      'Penalty rate',
+      ratioText(prev.delinquencyFee),
+      ratioText(cur.delinquencyFee),
+    );
+  fee(emit, 'protocol', prev.protocolFee, cur.protocolFee);
+  if (prev.graceSeconds !== cur.graceSeconds)
+    emit('setting-change', 'grace-period', {
+      setting: 'grace-period',
+      label: 'Grace period',
+      from: prev.graceSeconds,
+      to: cur.graceSeconds,
+      unit: 'seconds',
+    });
+  if (prev.withdrawalCycleSeconds !== cur.withdrawalCycleSeconds)
+    emit('setting-change', 'withdrawal-cycle', {
+      setting: 'withdrawal-cycle',
+      label: 'Withdrawal cycle',
+      from: prev.withdrawalCycleSeconds,
+      to: cur.withdrawalCycleSeconds,
+      unit: 'seconds',
+    });
+  if (!sameAmount(prev.capacity, cur.capacity))
+    emit('limit-change', 'deposit-cap', {
+      limit: 'deposit-cap',
+      from: prev.capacity,
+      to: cur.capacity,
+      assetSymbol: cur.asset.symbol,
+    });
+  if (prev.isDelinquent !== cur.isDelinquent)
+    setting('delinquent', 'Delinquent', yes(prev.isDelinquent), yes(cur.isDelinquent));
+  if (prev.isClosed !== cur.isClosed)
+    setting('closed', 'Market closed', yes(prev.isClosed), yes(cur.isClosed));
+  if (bothSet(prev.access.mode, cur.access.mode))
+    setting('access', 'Who can deposit', prev.access.mode, cur.access.mode);
+  return out;
+}
+
 export function diffOnchainProduct(pair: SnapshotPair<OnchainReading>): ProductEventDraft[] {
   const { prev, cur } = pair;
   const target = {
@@ -856,6 +937,15 @@ export function diffSnapshots(
     for (const v of b.data.vaults) {
       const was = before.get(v.key);
       if (was) out.push(...diffParetoVault(pairs(was, v)));
+    }
+  } else if (source === WILDCAT_MARKETS_SOURCE) {
+    const a = wildcatSnapshotSchema.safeParse(prev.payload);
+    const b = wildcatSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.markets, (m) => `${m.chainId}:${m.address}`);
+    for (const m of b.data.markets) {
+      const was = before.get(`${m.chainId}:${m.address}`);
+      if (was) out.push(...diffWildcatMarket(pairs(was, m)));
     }
   } else if (source === ONCHAIN_VAULTS_SOURCE) {
     const a = onchainSnapshotSchema.safeParse(prev.payload);

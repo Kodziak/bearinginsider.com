@@ -1,0 +1,262 @@
+{
+  "block": 26643671,
+  "blockTime": 1797433559,
+  "plasmaBlock": 40458179,
+  "raws": [
+    {
+      "chainId": 1,
+      "address": "0xC9499006a149C553d18171747ED19Aa7C6Dd19E2",
+      "name": "Wintermute Trading USD Coin",
+      "symbol": "wmtUSDC",
+      "version": "2",
+      "borrower": "0x5b15F94EFC3A6e2c82D7db8efd8D5ba55dA11fEb",
+      "asset": {
+        "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "symbol": "USDC",
+        "decimals": 6
+      },
+      "totalSupply": "59030499574845",
+      "totalAssets": "1723191489618",
+      "state": {
+        "isClosed": false,
+        "maxTotalSupply": "130000000000000",
+        "accruedProtocolFees": "3714850907",
+        "normalizedUnclaimedWithdrawals": "1194342493467",
+        "scaledTotalSupply": "49415974267099",
+        "scaledPendingWithdrawals": "0",
+        "pendingWithdrawalExpiry": 1797518723,
+        "isDelinquent": false,
+        "timeDelinquent": 0,
+        "protocolFeeBips": 500,
+        "annualInterestBips": 850,
+        "reserveRatioBips": 0,
+        "scaleFactor": "1194563103335336418114323056",
+        "lastInterestAccruedTimestamp": 1797433559
+      },
+      "withdrawalBatchDuration": 86400,
+      "delinquencyGracePeriod": 172800,
+      "delinquencyFeeBips": 500,
+      "hooks": {
+        "address": "0xec6f30250269069b62d7b969a6af731214d20af9",
+        "name": "Open Term Permissionless",
+        "template": "OpenTermHooks",
+        "providers": {
+          "pull": 1,
+          "push": 1,
+          "anyone": true
+        },
+        "hooked": {
+          "depositRequiresAccess": true,
+          "withdrawalRequiresAccess": null,
+          "minimumDeposit": "1000000000",
+          "fixedTermEndTime": null,
+          "transfersDisabled": false
+        }
+      }
+    },
+    {
+      "chainId": 1,
+      "address": "0x6Af9C583016600dd8B509E919494B27C729c5dbD",
+      "name": "Selini USD Coin",
+      "symbol": "SLNUSDC",
+      "version": "2",
+      "borrower": "0xB2E5AD55e08D5EA90B8570A3421a790A110D7661",
+      "asset": {
+        "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "symbol": "USDC",
+        "decimals": 6
+      },
+      "totalSupply": "14702229633039",
+      "totalAssets": "668502756587",
+      "state": {
+        "isClosed": false,
+        "maxTotalSupply": "15000000000000",
+        "accruedProtocolFees": "1505154494",
+        "normalizedUnclaimedWithdrawals": "668502756587",
+        "scaledTotalSupply": "12043657397475",
+        "scaledPendingWithdrawals": "1095659835727",
+        "pendingWithdrawalExpiry": 1797580679,
+        "isDelinquent": true,
+        "timeDelinquent": 1123332,
+        "protocolFeeBips": 500,
+        "annualInterestBips": 950,
+        "reserveRatioBips": 0,
+        "scaleFactor": "1220744591765046334984145849",
+        "lastInterestAccruedTimestamp": 1797433559
+      },
+      "withdrawalBatchDuration": 604800,
+      "delinquencyGracePeriod": 1209600,
+      "delinquencyFeeBips": 150,
+      "hooks": {
+        "address": "0x8e3dec859aa3ab5716c5f9d9436ea452b2598be5",
+        "name": "Selini",
+        "template": "OpenTermHooks",
+        "providers": {
+          "pull": 1,
+          "push": 1,
+          "anyone": true
+        },
+        "hooked": {
+          "depositRequiresAccess": true,
+          "withdrawalRequiresAccess": null,
+          "minimumDeposit": "1000000000",
+          "fixedTermEndTime": null,
+          "transfersDisabled": false
+        }
+      }
+    },
+    {
+      "chainId": 1,
+      "address": "0x262dD546703760aDdA0c06279508e04bd1f60dEe",
+      "name": "Kinto Phoenix Facility USD Coin",
+      "symbol": "kPhoenixUSDC",
+      "version": "2",
+      "borrower": "0x2E7111Ef34D39b36EC84C656b947CA746e495Ff6",
+      "asset": {
+        "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "symbol": "USDC",
+        "decimals": 6
+      },
+      "totalSupply": "1586885858079",
+      "totalAssets": "500468",
+      "state": {
+        "isClosed": false,
+        "maxTotalSupply": "750000000000",
+        "accruedProtocolFees": "31671808115",
+        "normalizedUnclaimedWithdrawals": "500468",
+        "scaledTotalSupply": "749759154608",
+        "scaledPendingWithdrawals": "735770008727",
+        "pendingWithdrawalExpiry": 0,
+        "isDelinquent": true,
+        "timeDelinquent": 38216280,
+        "protocolFeeBips": 500,
+        "annualInterestBips": 5000,
+        "reserveRatioBips": 0,
+        "scaleFactor": "2116527485295105599494396689",
+        "lastInterestAccruedTimestamp": 1797433559
+      },
+      "withdrawalBatchDuration": 86400,
+      "delinquencyGracePeriod": 259200,
+      "delinquencyFeeBips": 1000,
+      "hooks": {
+        "address": "0xe46e615a3632aa5dc28dec2a0fedb898332077ef",
+        "name": "Kinto Phoenix Policy",
+        "template": "FixedTermHooks",
+        "providers": {
+          "pull": 1,
+          "push": 1,
+          "anyone": true
+        },
+        "hooked": {
+          "depositRequiresAccess": true,
+          "withdrawalRequiresAccess": true,
+          "minimumDeposit": "500000000",
+          "fixedTermEndTime": 1759215600,
+          "transfersDisabled": true
+        }
+      }
+    },
+    {
+      "chainId": 1,
+      "address": "0x2393d8C586C1429cEC33cA6C7e7c15dCaa06fb25",
+      "name": "0d Arcx USD Coin",
+      "symbol": "0dArcxUSDC",
+      "version": "2",
+      "borrower": "0xb061D777f2DB9cfB5d834b2a1e9f8dA566b1eafb",
+      "asset": {
+        "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "symbol": "USDC",
+        "decimals": 6
+      },
+      "totalSupply": "197640204097",
+      "totalAssets": "10968148548",
+      "state": {
+        "isClosed": false,
+        "maxTotalSupply": "5000000000000",
+        "accruedProtocolFees": "120568321",
+        "normalizedUnclaimedWithdrawals": "0",
+        "scaledTotalSupply": "181219105155",
+        "scaledPendingWithdrawals": "0",
+        "pendingWithdrawalExpiry": 0,
+        "isDelinquent": false,
+        "timeDelinquent": 0,
+        "protocolFeeBips": 500,
+        "annualInterestBips": 1400,
+        "reserveRatioBips": 0,
+        "scaleFactor": "1090614612227146925334654271",
+        "lastInterestAccruedTimestamp": 1797433559
+      },
+      "withdrawalBatchDuration": 3600,
+      "delinquencyGracePeriod": 2592000,
+      "delinquencyFeeBips": 500,
+      "hooks": {
+        "address": "0xe0c3f69317b86654bf42e9c99534f5ad0a97a2e6",
+        "name": "0dlabs-ArcX",
+        "template": "OpenTermHooks",
+        "providers": {
+          "pull": 0,
+          "push": 1,
+          "anyone": false
+        },
+        "hooked": {
+          "depositRequiresAccess": true,
+          "withdrawalRequiresAccess": null,
+          "minimumDeposit": "0",
+          "fixedTermEndTime": null,
+          "transfersDisabled": false
+        }
+      }
+    },
+    {
+      "chainId": 9745,
+      "address": "0xfF604FC5f725c107B0bd15974F03F3De2849500e",
+      "name": "Wintermute USDT0",
+      "symbol": "wmtUSDT0",
+      "version": "2",
+      "borrower": "0x5b15F94EFC3A6e2c82D7db8efd8D5ba55dA11fEb",
+      "asset": {
+        "address": "0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+        "symbol": "USDT0",
+        "decimals": 6
+      },
+      "totalSupply": "0",
+      "totalAssets": "60",
+      "state": {
+        "isClosed": true,
+        "maxTotalSupply": "10000000000000",
+        "accruedProtocolFees": "0",
+        "normalizedUnclaimedWithdrawals": "60",
+        "scaledTotalSupply": "0",
+        "scaledPendingWithdrawals": "0",
+        "pendingWithdrawalExpiry": 0,
+        "isDelinquent": false,
+        "timeDelinquent": 0,
+        "protocolFeeBips": 500,
+        "annualInterestBips": 0,
+        "reserveRatioBips": 10000,
+        "scaleFactor": "1017940587149272205376440243",
+        "lastInterestAccruedTimestamp": 1797433859
+      },
+      "withdrawalBatchDuration": 86400,
+      "delinquencyGracePeriod": 172800,
+      "delinquencyFeeBips": 500,
+      "hooks": {
+        "address": "0x506d41a8402751f47b2fa3802801281f331e8d4d",
+        "name": "Open Term",
+        "template": "OpenTermHooks",
+        "providers": {
+          "pull": 1,
+          "push": 1,
+          "anyone": true
+        },
+        "hooked": {
+          "depositRequiresAccess": true,
+          "withdrawalRequiresAccess": null,
+          "minimumDeposit": "1000000000",
+          "fixedTermEndTime": null,
+          "transfersDisabled": false
+        }
+      }
+    }
+  ]
+}

@@ -147,6 +147,7 @@ export function vaultSourceLine(policy: LicencePolicy = LICENCE): string {
     ['upshift-api', 'Upshift API'],
     ['nest-api', 'Nest API'],
     ['ember-api', 'Ember API'],
+    ['wildcat-onchain', 'Wildcat contracts'],
     ['merkl', 'Merkl API'],
   ];
   return [

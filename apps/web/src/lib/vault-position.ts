@@ -120,6 +120,8 @@ export function windowOf(v: VaultSummary): string {
         : 'realized 30d APY, after fees';
     case 'euler-api':
       return 'supply rate now';
+    case 'wildcat-onchain':
+      return 'annual rate the borrower set';
     case 'upshift-api':
       return v.upshift?.netApyWindowDays
         ? `realised APY over ${v.upshift.netApyWindowDays}d`

@@ -28,6 +28,7 @@ export const FEED_SOURCE_LABEL: Record<string, string> = {
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
   'ember-api': 'Ember API',
+  'wildcat-onchain': 'Wildcat contracts',
   'onchain-snapshot': 'On-chain reads',
   'contract-facts': 'Contract checks',
   curated: 'Curated',

@@ -4,7 +4,7 @@
     "title": "BearingInsider API",
     "version": "1.0.0",
     "summary": "Read-only facts about tokenized yield products and lending markets.",
-    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.11.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
+    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.13.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
     "license": {
       "name": "Free to use with attribution",
       "url": "https://bearinginsider.com/docs/api#attribution"
@@ -82,7 +82,8 @@
                 "fluid",
                 "circle",
                 "centrifuge",
-                "tydro"
+                "tydro",
+                "wildcat"
               ]
             }
           },
@@ -756,7 +757,8 @@
                 "fluid",
                 "circle",
                 "centrifuge",
-                "tydro"
+                "tydro",
+                "wildcat"
               ]
             }
           },
@@ -890,7 +892,8 @@
                 "fluid",
                 "circle",
                 "centrifuge",
-                "tydro"
+                "tydro",
+                "wildcat"
               ]
             }
           },
@@ -1282,6 +1285,7 @@
                 "euler-api",
                 "kamino-api",
                 "lagoon-api",
+                "wildcat-onchain",
                 "atoma-api"
               ]
             },
@@ -1344,6 +1348,7 @@
                 "euler-api",
                 "kamino-api",
                 "lagoon-api",
+                "wildcat-onchain",
                 "atoma-api"
               ]
             },
@@ -1438,6 +1443,7 @@
               "euler-api",
               "kamino-api",
               "lagoon-api",
+              "wildcat-onchain",
               "atoma-api"
             ],
             "description": "Where the figure comes from. on-chain is our own read of a public chain; the others are third parties."
@@ -1503,7 +1509,8 @@
               "fluid",
               "circle",
               "centrifuge",
-              "tydro"
+              "tydro",
+              "wildcat"
             ],
             "description": "Provider that issues or runs the product."
           },
@@ -1577,7 +1584,8 @@
                   "kamino-api",
                   "upshift-api",
                   "nest-api",
-                  "ember-api"
+                  "ember-api",
+                  "wildcat-onchain"
                 ]
               },
               {
@@ -1605,7 +1613,8 @@
               "kamino-api",
               "upshift-api",
               "nest-api",
-              "ember-api"
+              "ember-api",
+              "wildcat-onchain"
             ],
             "description": "Where the headline numbers come from."
           },
@@ -3352,7 +3361,8 @@
               "fluid",
               "circle",
               "centrifuge",
-              "tydro"
+              "tydro",
+              "wildcat"
             ],
             "description": "Provider that issues or runs the product."
           },
@@ -3426,7 +3436,8 @@
                   "kamino-api",
                   "upshift-api",
                   "nest-api",
-                  "ember-api"
+                  "ember-api",
+                  "wildcat-onchain"
                 ]
               },
               {
@@ -3454,7 +3465,8 @@
               "kamino-api",
               "upshift-api",
               "nest-api",
-              "ember-api"
+              "ember-api",
+              "wildcat-onchain"
             ],
             "description": "Where the headline numbers come from."
           },
@@ -3636,7 +3648,8 @@
                           "kamino-api",
                           "upshift-api",
                           "nest-api",
-                          "ember-api"
+                          "ember-api",
+                          "wildcat-onchain"
                         ]
                       },
                       {
@@ -5673,7 +5686,8 @@
               "kamino-api",
               "upshift-api",
               "nest-api",
-              "ember-api"
+              "ember-api",
+              "wildcat-onchain"
             ],
             "description": "Where the event was detected."
           },
@@ -5821,7 +5835,8 @@
                 "fluid",
                 "circle",
                 "centrifuge",
-                "tydro"
+                "tydro",
+                "wildcat"
               ]
             },
             "description": "Providers the incident is listed under."
@@ -5929,7 +5944,8 @@
               "fluid",
               "circle",
               "centrifuge",
-              "tydro"
+              "tydro",
+              "wildcat"
             ],
             "description": "Provider id."
           },

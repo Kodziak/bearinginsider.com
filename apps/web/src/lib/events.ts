@@ -83,6 +83,7 @@ const SNAPSHOT_SOURCE_OF_PREFIX: Record<string, string> = {
   nest: 'nest:vaults',
   ember: 'ember:vaults',
   pareto: 'pareto:vaults',
+  wildcat: 'wildcat:markets',
   ...Object.fromEntries(ONCHAIN_PROVIDERS.map((p) => [p, 'onchain:vaults'])),
 };
 

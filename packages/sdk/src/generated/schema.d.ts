@@ -280,7 +280,7 @@ export interface components {
             /** @description Lines to show when you use this data. Always "Data: BearingInsider, https://bearinginsider.com", plus one line for each third-party source whose figures are in the response (for example Merkl, the New York Fed). */
             attribution: string[];
             /** @description Sources whose figures were left out of this response because their licence does not allow redistribution yet. Fields that were nulled carry the same information per row in `withheld`. Empty when nothing was withheld. */
-            withheld: ("on-chain" | "us-treasury" | "ny-fed-sofr" | "merkl" | "sourcify" | "morpho-api" | "upshift-api" | "coingecko" | "accountable-api" | "nest-api" | "ember-api" | "euler-api" | "kamino-api" | "lagoon-api" | "atoma-api")[];
+            withheld: ("on-chain" | "us-treasury" | "ny-fed-sofr" | "merkl" | "sourcify" | "morpho-api" | "upshift-api" | "coingecko" | "accountable-api" | "nest-api" | "ember-api" | "euler-api" | "kamino-api" | "lagoon-api" | "wildcat-onchain" | "atoma-api")[];
         };
         ListMeta: {
             /** @description Where the numbers come from, in one line. */
@@ -297,7 +297,7 @@ export interface components {
             /** @description Lines to show when you use this data. Always "Data: BearingInsider, https://bearinginsider.com", plus one line for each third-party source whose figures are in the response (for example Merkl, the New York Fed). */
             attribution: string[];
             /** @description Sources whose figures were left out of this response because their licence does not allow redistribution yet. Fields that were nulled carry the same information per row in `withheld`. Empty when nothing was withheld. */
-            withheld: ("on-chain" | "us-treasury" | "ny-fed-sofr" | "merkl" | "sourcify" | "morpho-api" | "upshift-api" | "coingecko" | "accountable-api" | "nest-api" | "ember-api" | "euler-api" | "kamino-api" | "lagoon-api" | "atoma-api")[];
+            withheld: ("on-chain" | "us-treasury" | "ny-fed-sofr" | "merkl" | "sourcify" | "morpho-api" | "upshift-api" | "coingecko" | "accountable-api" | "nest-api" | "ember-api" | "euler-api" | "kamino-api" | "lagoon-api" | "wildcat-onchain" | "atoma-api")[];
             /** @description Items that match the filters, before limit and offset. */
             total: number;
             /** @description Page size used. */
@@ -336,7 +336,7 @@ export interface components {
              * @description Where the figure comes from. on-chain is our own read of a public chain; the others are third parties.
              * @enum {string}
              */
-            source: "on-chain" | "us-treasury" | "ny-fed-sofr" | "merkl" | "sourcify" | "morpho-api" | "upshift-api" | "coingecko" | "accountable-api" | "nest-api" | "ember-api" | "euler-api" | "kamino-api" | "lagoon-api" | "atoma-api";
+            source: "on-chain" | "us-treasury" | "ny-fed-sofr" | "merkl" | "sourcify" | "morpho-api" | "upshift-api" | "coingecko" | "accountable-api" | "nest-api" | "ember-api" | "euler-api" | "kamino-api" | "lagoon-api" | "wildcat-onchain" | "atoma-api";
         };
         ApySpan: {
             /**
@@ -366,7 +366,7 @@ export interface components {
              * @description Provider that issues or runs the product.
              * @enum {string}
              */
-            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro";
+            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat";
             /** @description Curator or manager. Midas is its own issuer. */
             curator: string | null;
             /**
@@ -390,7 +390,7 @@ export interface components {
             /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
-            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api") | null;
+            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
             /** @description Share of the capacity in use, 0 to 1. Null when the product has no stated capacity. */
             capacityUsed: number | null;
             /** @description Net flows over the last 30 days: mints minus burns or deposits minus withdrawals. In USD. Null when unknown. */
@@ -399,7 +399,7 @@ export interface components {
              * @description Where the headline numbers come from.
              * @enum {string}
              */
-            dataSource: "on-chain" | "accountable-api" | "morpho-api" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api";
+            dataSource: "on-chain" | "accountable-api" | "morpho-api" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain";
             /** @description Share of the history the indexer has read, 0 to 1. 1 for products read from an API. */
             backfillProgress: number;
             /** @description False: the total is not measured, only the base is known. Null when the product has no APY. */
@@ -819,7 +819,7 @@ export interface components {
              * @description Provider that issues or runs the product.
              * @enum {string}
              */
-            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro";
+            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat";
             /** @description Curator or manager. Midas is its own issuer. */
             curator: string | null;
             /**
@@ -843,7 +843,7 @@ export interface components {
             /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
-            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api") | null;
+            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
             /** @description Share of the capacity in use, 0 to 1. Null when the product has no stated capacity. */
             capacityUsed: number | null;
             /** @description Net flows over the last 30 days: mints minus burns or deposits minus withdrawals. In USD. Null when unknown. */
@@ -852,7 +852,7 @@ export interface components {
              * @description Where the headline numbers come from.
              * @enum {string}
              */
-            dataSource: "on-chain" | "accountable-api" | "morpho-api" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api";
+            dataSource: "on-chain" | "accountable-api" | "morpho-api" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain";
             /** @description Share of the history the indexer has read, 0 to 1. 1 for products read from an API. */
             backfillProgress: number;
             /** @description False: the total is not measured, only the base is known. Null when the product has no APY. */
@@ -908,7 +908,7 @@ export interface components {
             /** @description How the yield is put together. Null when there is no APY. */
             yieldBasis: {
                 /** @description Where the numbers come from. Null when withheld. */
-                source: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api") | null;
+                source: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
                 /** @description One sentence on how base, incentives and total relate. Null when withheld. */
                 basis: string | null;
                 /** @description Merkl rewards, when part of this yield. */
@@ -1684,7 +1684,7 @@ export interface components {
              * @description Where the event was detected.
              * @enum {string}
              */
-            source: "on-chain" | "accountable-api" | "morpho-api" | "curated" | "lagoon-api" | "euler-api" | "onchain-snapshot" | "contract-facts" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api";
+            source: "on-chain" | "accountable-api" | "morpho-api" | "curated" | "lagoon-api" | "euler-api" | "onchain-snapshot" | "contract-facts" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain";
             /** @description One-line description. Null when withheld. */
             title: string | null;
             /** @description Evidence the detector recorded. The keys depend on kind and are the detector’s own, so they do not follow the unit conventions of the other fields; see the methodology. Null when withheld. */
@@ -1729,7 +1729,7 @@ export interface components {
                 url: string;
             }[];
             /** @description Providers the incident is listed under. */
-            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro")[];
+            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat")[];
             /** @description Tracked products the sources name. */
             productSlugs: string[];
             morphoVaults: {
@@ -1754,7 +1754,7 @@ export interface components {
              * @description Provider id.
              * @enum {string}
              */
-            id: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro";
+            id: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat";
             /** @description Name. */
             name: string;
             /** @description What the provider does. */
@@ -2080,7 +2080,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat";
                 /** @description Category. */
                 category?: "tbill" | "fixed-income" | "private-credit" | "basis" | "lending" | "strategy" | "leveraged-yield" | "other";
                 /** @description Chain id: 1 Ethereum, 42161 Arbitrum, 143 Monad, 57073 Ink. */
@@ -2365,7 +2365,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat";
                 /** @description Vault slug. */
                 slug?: string;
                 /** @description Category. */
@@ -2408,7 +2408,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat";
                 /** @description Vault slug named by the incident. */
                 slug?: string;
                 /** @description Page size, 1 to 500. Default 50. */

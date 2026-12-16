@@ -63,6 +63,7 @@ export const EVENT_SOURCES = [
   'ember-api',
   'onchain-snapshot',
   'contract-facts',
+  'wildcat-onchain',
 ] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
@@ -129,6 +130,11 @@ export const EVENT_COVERAGE: Record<EventSource, EventCoverage> = {
     label: 'Ember API',
     basis: 'between-snapshots',
     method: 'Difference between two stored snapshots of the Ember API.',
+  },
+  'wildcat-onchain': {
+    label: 'Wildcat contracts',
+    basis: 'between-snapshots',
+    method: 'Difference between two hourly reads of the Wildcat market contracts.',
   },
   'onchain-snapshot': {
     label: 'On-chain reads',
@@ -260,6 +266,18 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         'early exit and mid-epoch deposit switches',
         'wallet check contract',
         DAILY_NAV_DROPS,
+      ],
+    },
+    wildcat: {
+      sources: ['wildcat-onchain'],
+      tracks: [
+        'annual rate set by the borrower',
+        'reserve ratio, penalty rate and grace period',
+        'withdrawal cycle',
+        'protocol fee',
+        'deposit cap',
+        'who can deposit (open or credential)',
+        'delinquent and closed state',
       ],
     },
     sky: { sources: ['onchain-snapshot'], tracks: ['Sky Savings Rate', DAILY_DROPS] },
