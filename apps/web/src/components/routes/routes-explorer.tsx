@@ -33,7 +33,7 @@ const KIND_NOTE: Record<RouteKind, string> = {
   vault:
     'Vaults: products whose deposit asset our data states as this token. APY is the 30-day figure from the product’s own share price or NAV where we compute one, else the provider’s, with its method on the badge.',
   supply:
-    'Lending: markets, reserves and lending vaults that take this token. Rates are the supply rate now (spot), not a trailing average. Markets under the size floor are left out.',
+    'Lending: markets, reserves and lending vaults that take this token. Rates are the supply rate now (spot), not a trailing average. Reserves that take the token as collateral only pay no rate and come last in the APY order. Markets under the size floor are left out.',
   loop: `Loops: leveraged-yield pairings that borrow this token against a tracked product that takes the same token as its deposit. APY is net on your own money at ${LOOP_LEVERAGE}×, or the most the market allows if lower; other leverage is on the market page. Room is what can be borrowed now.`,
 };
 const KIND_TAB: Record<RouteKind, string> = { vault: 'Vaults', supply: 'Lending', loop: 'Loops' };

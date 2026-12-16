@@ -97,6 +97,9 @@ export function RouteTable({
                 <span className="block text-[13px] text-muted">
                   <span className="text-ink">{KIND_NAME[r.kind]}</span> · {r.detail}
                 </span>
+                {r.collateralOnly ? (
+                  <span className="block text-[13px] text-muted">{r.collateralOnly}</span>
+                ) : null}
                 {r.unranked ? (
                   <span className="block text-[13px] text-stale">
                     Not ranked by APY: {r.unranked}

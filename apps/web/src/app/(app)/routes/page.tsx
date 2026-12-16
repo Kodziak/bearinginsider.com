@@ -33,9 +33,6 @@ async function Content() {
   const hiddenParts = [
     d.hidden.closed ? `${d.hidden.closed} closed, paused or frozen` : null,
     d.hidden.floor ? `${d.hidden.floor} vaults under ${usd(100_000)} TVL` : null,
-    d.hidden.collateralOnly
-      ? `${d.hidden.collateralOnly} reserves taken as collateral only, which pay nothing`
-      : null,
     d.hidden.smallMarkets ? `${d.hidden.smallMarkets} small or unpriced markets` : null,
   ].filter(Boolean);
 

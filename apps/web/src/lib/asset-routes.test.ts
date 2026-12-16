@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   assetOptions,
+  collateralOnlyNote,
   fitOf,
   parseRouteQuery,
   quickAssets,
@@ -132,5 +133,31 @@ describe('routes by asset', () => {
       '/routes?asset=USDC&amount=5000',
     );
     expect(routeHref({})).toBe('/routes');
+  });
+});
+
+describe('collateral-only reserves', () => {
+  test('kHYPE on Tydro: no base LTV, one e-mode', () => {
+    expect(
+      collateralOnlyNote({ ltv: 0, eMode: { ltv: 0.65, debts: ['USDG'] }, incentivesApr: null }),
+    ).toBe('Collateral only: no supply rate; up to 65% in e-mode (borrows USDG)');
+  });
+
+  test('a dust LTV is not a loan, and incentives are named apart from a rate', () => {
+    expect(collateralOnlyNote({ ltv: 0.0005, eMode: null, incentivesApr: 0.0475 })).toBe(
+      'Collateral only: no supply rate; nothing can be borrowed against it now. Merkl incentives 4.75% APR, with the campaign’s own conditions',
+    );
+    expect(collateralOnlyNote({ ltv: 0.69, eMode: null, incentivesApr: null })).toBe(
+      'Collateral only: no supply rate; max LTV 69%',
+    );
+  });
+
+  test('they come after every row with a rate when the order is by APY', () => {
+    const rows = [
+      route({ id: 'kHYPE', kind: 'supply', tvlUsd: 9e9, collateralOnly: 'x' }),
+      route({ id: 'lent', kind: 'supply', apy: 0.001, tvlUsd: 1 }),
+    ];
+    const q = { asset: 'USDC', chain: null, kind: null, sort: 'apy' } as const;
+    expect(routesFor(rows, q).routes.map((r) => r.id)).toEqual(['lent', 'kHYPE']);
   });
 });

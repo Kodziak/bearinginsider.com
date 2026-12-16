@@ -36,6 +36,8 @@ export interface Route {
   borrowApy?: number | null;
   /** Why the row is listed after the ranked ones when the order is by APY; null when it is ranked. */
   unranked: string | null;
+  /** Lending only: the reserve takes the token as collateral and pays no supply rate; what it allows. */
+  collateralOnly?: string | null;
   /** Loops only: highest LTV the market allows. */
   maxLtv?: number | null;
   exit: { label: string; basis: string | null } | null;
@@ -72,13 +74,14 @@ export function fitOf(
 }
 
 /** Family a symbol is grouped under in the picker. Grouping only: no two tokens are treated as one. */
-export type Family = 'USD' | 'ETH' | 'BTC' | 'EUR' | 'XAU' | 'OTHER';
+export type Family = 'USD' | 'ETH' | 'BTC' | 'HYPE' | 'EUR' | 'XAU' | 'OTHER';
 
-export const FAMILY_ORDER: Family[] = ['USD', 'ETH', 'BTC', 'EUR', 'XAU', 'OTHER'];
+export const FAMILY_ORDER: Family[] = ['USD', 'ETH', 'BTC', 'HYPE', 'EUR', 'XAU', 'OTHER'];
 export const FAMILY_LABEL: Record<Family, string> = {
   USD: 'Dollar stablecoins',
   ETH: 'ETH and ETH tokens',
   BTC: 'BTC tokens',
+  HYPE: 'HYPE and HYPE tokens',
   EUR: 'Euro stablecoins',
   XAU: 'Gold tokens',
   OTHER: 'Other tokens',
@@ -115,6 +118,33 @@ export function assetOptions(
       .filter((a) => a.family === family)
       .toSorted((a, b) => b.tvlUsd - a.tvlUsd || a.symbol.localeCompare(b.symbol)),
   })).filter((g) => g.assets.length > 0);
+}
+
+/**
+ * What a collateral-only reserve allows, as a sentence: the LTV outside e-mode, the best e-mode LTV
+ * with what it lends, and the incentives read for the supply side.
+ */
+export function collateralOnlyNote(o: {
+  ltv: number;
+  eMode: { ltv: number; debts: string[] } | null;
+  incentivesApr: number | null;
+}): string {
+  const p = (v: number) => `${Number((v * 100).toFixed(1))}%`;
+  // A dust LTV (0.05%) only switches the collateral on for e-mode: it lends nothing outside it.
+  const base = o.ltv >= 0.01;
+  const borrow = o.eMode
+    ? `${base ? `max LTV ${p(o.ltv)}, ` : ''}up to ${p(o.eMode.ltv)} in e-mode (borrows ${o.eMode.debts.join(', ')})`
+    : base
+      ? `max LTV ${p(o.ltv)}`
+      : 'nothing can be borrowed against it now';
+  return [
+    `Collateral only: no supply rate; ${borrow}`,
+    o.incentivesApr !== null && o.incentivesApr > 0
+      ? `Merkl incentives ${(o.incentivesApr * 100).toFixed(2)}% APR, with the campaign’s own conditions`
+      : null,
+  ]
+    .filter(Boolean)
+    .join('. ');
 }
 
 /** Order inside a group: size (TVL or market supply), largest first; no size goes last; then name. */

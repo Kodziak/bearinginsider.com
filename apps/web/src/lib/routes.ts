@@ -1,7 +1,7 @@
 import 'server-only';
-import { getAaveMarkets } from './aave';
+import { aaveEModePairs, getAaveMarkets } from './aave';
 import { oldest } from './as-of';
-import { LOOP_LEVERAGE, type Family, type Route } from './asset-routes';
+import { collateralOnlyNote, LOOP_LEVERAGE, type Family, type Route } from './asset-routes';
 import { figures, fmtX, NO_LIQUIDITY_USD } from '@/components/leverage/figures';
 import { getCompound } from './compound';
 import { denominationOfAsset, getUniverse, type VaultSummary } from './data';
@@ -19,7 +19,7 @@ import { getTerms } from './terms';
 
 /** Picker family of a symbol: the unit rule the vault list uses for deposit assets. */
 export const familyOf = (symbol: string): Family =>
-  DOLLAR_TOKENS.has(symbol) ? 'USD' : denominationOfAsset(symbol);
+  DOLLAR_TOKENS.has(symbol) ? 'USD' : /hype$/i.test(symbol) ? 'HYPE' : denominationOfAsset(symbol);
 
 /** Dollar stablecoins whose symbol the unit rule does not read as one: USDT0, Plume's, Phantom's. */
 const DOLLAR_TOKENS = new Set(['USD₮0', 'pUSD', 'CASH']);
@@ -34,7 +34,8 @@ const DOLLAR_TOKENS = new Set(['USD₮0', 'pUSD', 'CASH']);
  *    are counted, not matched by their unit.
  *  - Lending markets: Morpho markets by loan token, the reserves of every Aave v3 style pool we read
  *    (Tydro, Aave on Ethereum, SparkLend), Compound v3 markets by base asset, Euler lending vaults.
- *    A reserve that is only collateral (not lent, so it pays nothing) is no place to supply to.
+ *    A reserve that takes a token as collateral only (not lent, so it pays no rate) is listed with
+ *    no APY and what can be borrowed against it. Collateral of Morpho and Compound markets is not.
  *  - Loops: leveraged-yield pairings whose loan token is the asset and whose collateral product
  *    takes that same asset as its deposit.
  */
@@ -48,7 +49,7 @@ export interface RoutesData {
   /** Products left out of the vault routes because our data states no deposit asset. */
   noDepositAsset: { count: number; providers: string[] };
   /** Vaults left out: closed or paused, or under the TVL floor. */
-  hidden: { closed: number; floor: number; smallMarkets: number; collateralOnly: number };
+  hidden: { closed: number; floor: number; smallMarkets: number };
   now: number;
 }
 
@@ -128,7 +129,7 @@ async function load(): Promise<RoutesData> {
   ]);
   const terms = await getTerms(u).catch(() => ({}) as Awaited<ReturnType<typeof getTerms>>);
   const routes: Route[] = [];
-  const hidden = { closed: 0, floor: 0, smallMarkets: 0, collateralOnly: 0 };
+  const hidden = { closed: 0, floor: 0, smallMarkets: 0 };
   const noDeposit = new Map<string, number>();
   // Marks are looked up by contract address (symbols collide); the largest route's token wins.
   const marks = new Map<string, { src: string; size: number }>();
@@ -260,6 +261,7 @@ async function load(): Promise<RoutesData> {
   const blockTime = (seconds: number) => new Date(seconds * 1000).toISOString();
   for (const pool of pools) {
     const tydro = pool.platform === 'tydro';
+    const pairs = aaveEModePairs(pool);
     for (const r of pool.reserves) {
       if (!r.isActive || r.isFrozen || r.isPaused) {
         hidden.closed += 1;
@@ -269,10 +271,9 @@ async function load(): Promise<RoutesData> {
         hidden.smallMarkets += 1;
         continue;
       }
-      if (!r.borrowingEnabled && !(r.supplyApy > 0)) {
-        hidden.collateralOnly += 1;
-        continue;
-      }
+      const collateralOnly = !r.borrowingEnabled && !(r.supplyApy > 0);
+      const mine = collateralOnly ? pairs.filter((p) => p.collateral.asset === r.asset) : [];
+      const best = mine.length ? Math.max(...mine.map((p) => p.ltv)) : null;
       mark(r.symbol, r.chainId, r.asset, r.totalSuppliedUsd);
       const room =
         r.supplyCap !== null && r.priceUsd !== null
@@ -289,14 +290,34 @@ async function load(): Promise<RoutesData> {
         href: `/markets/aave/${r.id}`,
         logo: tokenLogo(r.chainId, r.asset),
         chainId: r.chainId,
-        apy: r.supplyApy,
-        apyLabel: NET_APY_METHOD_LABEL.spot,
+        apy: collateralOnly ? null : r.supplyApy,
+        apyLabel: collateralOnly ? null : NET_APY_METHOD_LABEL.spot,
         unranked: null,
-        apyNote: 'Variable supply rate now, without incentives. Not a trailing average.',
-        exit: {
-          label: 'Up to pool liquidity',
-          basis: `Supplied and not borrowed: ${Math.round(r.liquidityUsd).toLocaleString('en-US')} USD`,
-        },
+        collateralOnly: collateralOnly
+          ? collateralOnlyNote({
+              ltv: r.ltv,
+              eMode:
+                best === null
+                  ? null
+                  : {
+                      ltv: best,
+                      debts: [
+                        ...new Set(mine.filter((p) => p.ltv === best).map((p) => p.debt.symbol)),
+                      ],
+                    },
+              incentivesApr: r.incentivesApr,
+            })
+          : null,
+        apyNote: collateralOnly
+          ? null
+          : 'Variable supply rate now, without incentives. Not a trailing average.',
+        exit:
+          collateralOnly && !(r.totalBorrowedUsd > 0)
+            ? { label: 'Any time', basis: 'Not lent out; locked only while it backs a loan' }
+            : {
+                label: 'Up to pool liquidity',
+                basis: `Supplied and not borrowed: ${Math.round(r.liquidityUsd).toLocaleString('en-US')} USD`,
+              },
         tvlUsd: r.totalSuppliedUsd,
         roomUsd: room,
         roomLabel: room === null ? null : 'Room under the supply cap',
