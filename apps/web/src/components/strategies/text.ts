@@ -1,7 +1,13 @@
 /** How the strategy pages write amounts, rates and box names. Pure. */
 import { chainLabel, pct, usd } from '@/lib/format';
 import type { Catalog } from '@/lib/strategy/catalog';
-import { convertTitle, outputToken, type BoxState, type Loan } from '@/lib/strategy/engine';
+import {
+  convertTitle,
+  outputToken,
+  type BoxState,
+  type Loan,
+  type Result,
+} from '@/lib/strategy/engine';
 import type { Box, Strategy, Token } from '@/lib/strategy/model';
 
 /** Units of a token: two decimals for thousands, four figures that count for small amounts. */
@@ -115,4 +121,23 @@ export function exitRank(label: string): number {
   if (/daily/i.test(label)) return 1;
   if (/liquidity/i.test(label)) return 0.01;
   return 0;
+}
+
+/** The exit that takes longest among the places that state one, and how many state none. */
+export function longestExit(r: Result): { text: string; unknown: number } {
+  const stated = r.exits.filter((e) => e.label !== 'Not stated');
+  const unknown = r.exits.length - stated.length;
+  const longest = stated.toSorted((a, b) => exitRank(b.label) - exitRank(a.label))[0];
+  return {
+    text: longest?.label ?? (unknown ? 'Not stated' : 'Nothing deposited'),
+    unknown: longest ? unknown : 0,
+  };
+}
+
+/** The one rate of a box: interest for a loan, the net rate at its leverage for a loop. */
+export function rateOf(st: BoxState): number | null {
+  if (st.box.kind === 'borrow') return st.borrowApy;
+  if (st.box.kind === 'loop')
+    return st.leverage * (st.apy ?? 0) - (st.leverage - 1) * (st.borrowApy ?? 0);
+  return st.apy;
 }

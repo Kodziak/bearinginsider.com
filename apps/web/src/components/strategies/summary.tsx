@@ -6,17 +6,20 @@ import { Avatar, Card, CardHeader } from '@/components/ui';
 import { asOfLabel, oldest } from '@/lib/as-of';
 import { chainLabel, initials, pct, usd } from '@/lib/format';
 import { setPrice } from '@/lib/strategy/edit';
-import { HORIZONS, type Token } from '@/lib/strategy/model';
+import { HORIZONS, type Strategy, type Token } from '@/lib/strategy/model';
+import { Compare } from './compare';
 import { Choice, NumberField } from './fields';
+import { InThePast, SinceAdded } from './history';
 import { ProjectionChart } from './projection-chart';
 import { change } from './store';
 import {
   dollars,
-  exitRank,
   kindOf,
   liquidationText,
   logoOf,
+  longestExit,
   price,
+  rateOf,
   titleOf,
   units,
   unitsFine,
@@ -24,7 +27,7 @@ import {
 import { nextStep, type Plan } from './use-plan';
 
 /** What the plan comes to: one function of the day behind every figure (engine.ts, valueAt). */
-export function Summary({ p }: { p: Plan }) {
+export function Summary({ p, list }: { p: Plan; list: Strategy[] }) {
   const { r, s, cat } = p;
   // One kind of start money can be the unit of the result; several only meet in dollars.
   const only = r.starts.length === 1 ? r.starts[0]!.token : null;
@@ -39,11 +42,7 @@ export function Summary({ p }: { p: Plan }) {
 
   const counted = r.order.map((id) => r.boxes.get(id)!).filter((b) => b.counted);
   const v0 = r.valueAt(0);
-  const exits = r.exits.map((e) => ({ ...e, rank: exitRank(e.label) }));
-  const unknownExits = exits.filter((e) => e.label === 'Not stated').length;
-  const longest = exits
-    .filter((e) => e.label !== 'Not stated')
-    .toSorted((a, b) => b.rank - a.rank)[0];
+  const exit = longestExit(r);
   const effect = r.openingEffectUsd + r.swapCostUsd;
   const typed = Object.keys(s.prices).some((k) => cat.tokens.get(k)?.usd);
   const noRate = counted.filter((b) => b.issues.some((i) => i.kind === 'no-rate')).length;
@@ -105,9 +104,9 @@ export function Summary({ p }: { p: Plan }) {
           />
           <Figure
             label="Longest exit"
-            value={longest?.label ?? (unknownExits ? 'Not stated' : 'Nothing deposited')}
+            value={exit.text}
             text
-            note={unknownExits && longest ? `${unknownExits} not stated` : null}
+            note={exit.unknown ? `${exit.unknown} not stated` : null}
           />
         </dl>
         <div className="mt-7">
@@ -192,6 +191,9 @@ export function Summary({ p }: { p: Plan }) {
         </Card>
       ) : null}
 
+      <SinceAdded p={p} />
+      {r.exits.length || owed.length ? <InThePast p={p} show={more} /> : null}
+      <Compare p={p} list={list} />
       <Steps p={p} />
       <Prices p={p} />
     </>
@@ -280,12 +282,7 @@ function Steps({ p }: { p: Plan }) {
                 st.place?.exit?.label ??
                 st.loop?.exit?.label ??
                 (at && !st.pair ? 'Not stated' : '—');
-              const rate =
-                st.box.kind === 'borrow'
-                  ? st.borrowApy
-                  : st.box.kind === 'loop'
-                    ? st.leverage * (st.apy ?? 0) - (st.leverage - 1) * (st.borrowApy ?? 0)
-                    : st.apy;
+              const rate = rateOf(st);
               const typed =
                 ('apy' in st.box && st.box.apy !== null) ||
                 ('borrowApy' in st.box && st.box.borrowApy !== null);
@@ -325,11 +322,7 @@ function Steps({ p }: { p: Plan }) {
                     <span className="block font-sans text-[12px] text-muted">{worth}</span>
                   </td>
                   <td className="px-3 py-3 text-right font-mono whitespace-nowrap tabular-nums">
-                    {rate === null || rate === undefined
-                      ? '—'
-                      : st.box.kind === 'borrow'
-                        ? `−${pct(rate)}`
-                        : pct(rate)}
+                    {rate === null ? '—' : st.box.kind === 'borrow' ? `−${pct(rate)}` : pct(rate)}
                     <span className="block font-sans text-[12px] text-muted">
                       {typed
                         ? 'Your rate'

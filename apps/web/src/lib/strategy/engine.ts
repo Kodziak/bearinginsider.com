@@ -309,7 +309,7 @@ export function run(s: Strategy, cat: Catalog): Result {
     st.counted = box.kind === 'start' ? box.amount > 0 : inUnits > 0;
     // A start or a conversion names its token; the others name a place that may have left the data.
     if (!st.token && box.kind !== 'hold') {
-      note('gone', 'No longer in our data, so it is not counted');
+      note('gone', 'Closed or no longer in our data, so it is not counted');
       st.counted = false;
     } else if (box.kind !== 'start' && !st.counted)
       note('no-input', 'No money reaches this box, so it is not counted');

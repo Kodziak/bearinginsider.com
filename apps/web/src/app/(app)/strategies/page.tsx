@@ -48,12 +48,18 @@ export default function StrategiesPage() {
             added to the loan, so its LTV moves over time.
           </li>
           <li>
+            The same plan in the past uses today’s amounts with the rates we stored: share prices
+            for vaults, an average of the rates read over the period for markets. A period is left
+            empty when one step has no rates that go back that far.
+          </li>
+          <li>
             Each loan is counted as its own position. On Aave style pools several loans of one
             account share their collateral, so the real liquidation price can differ.
           </li>
           <li>
             A strategy stays in this browser. A link carries the whole plan after the # sign, which
-            browsers do not send to our server; anyone with the link can open a copy.
+            browsers do not send to our server; anyone with the link can open a copy. For the past
+            rates the page asks our server about the places in the plan, without the amounts.
           </li>
         </ul>
       </Card>

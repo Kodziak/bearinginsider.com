@@ -71,6 +71,9 @@ export interface Pair {
   liqLtv: number;
   eMode: string | null;
   borrowApy: number;
+  /** Stored rates of the loan and of the collateral's supply side (past.ts). */
+  borrowKey: string;
+  supplyKey: string | null;
   /** What the venue itself pays on the collateral, on top of the token's own yield. */
   supplyApy: number;
   availableUsd: number;
@@ -87,6 +90,9 @@ export interface Loop {
   href: string;
   logo: string | null;
   venue: string;
+  /** Stored rates of the two sides (past.ts). */
+  earnKey: string;
+  borrowKey: string;
   collateralApy: number | null;
   borrowApy: number;
   maxLtv: number;

@@ -148,10 +148,13 @@ export default function PrivacyPage() {
               <p>
                 The points value and your strategies never leave your browser on their own. A
                 strategy link you copy holds the plan after the &ldquo;#&rdquo; sign, which browsers
-                do not send to us; anyone you give the link to can open the plan. The comparison and
-                the watchlist are sent only when you open their pages or the watchlist&rsquo;s RSS
-                feed: the products are then part of the page address, so they can appear in the
-                sampled request logs. We do not store the list or link it to you.
+                do not send to us; anyone you give the link to can open the plan. To show how an
+                open plan would have done in the past, the page asks our server for the stored rates
+                of the vaults and markets in it: which ones, never the amounts, the name or how the
+                steps are joined. The comparison and the watchlist are sent only when you open their
+                pages or the watchlist&rsquo;s RSS feed: the products are then part of the page
+                address, so they can appear in the sampled request logs. We do not store the list or
+                link it to you.
               </p>
               {ANALYTICS ? null : (
                 <p>

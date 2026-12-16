@@ -56,6 +56,8 @@ export interface LeverageRow {
   collateralApyMissing: string | null;
   /** Spot borrow APY, today's rate. */
   borrowApy: number;
+  /** Which stored rates belong to the borrowed side: a key of lib/strategy/past.ts. */
+  borrowKey: string;
   /** Average borrow APY over stored history, where the venue has any. Null means spot only. */
   borrowAvg: BorrowAvg | null;
   /** Aave style e-mode category the LTV comes from, or null for the reserve's own LTV. */
@@ -258,6 +260,7 @@ interface Candidate {
   maxLtv: number;
   liquidationLtv: number;
   borrowApy: number;
+  borrowKey: string;
   borrowAvg: BorrowAvg | null;
   availableUsd: number;
   totalSuppliedUsd: number | null;
@@ -369,6 +372,7 @@ function morphoCandidates(morpho: MorphoData, { productAt, hidden, untracked }: 
       maxLtv: m.lltv,
       liquidationLtv: m.lltv,
       borrowApy: m.borrowApy,
+      borrowKey: `b:morpho:${m.id}`,
       borrowAvg: morphoBorrowAvg(m, morpho),
       availableUsd: m.liquidityUsd,
       totalSuppliedUsd: m.supplyUsd,
@@ -514,6 +518,7 @@ async function aaveCandidates(
       maxLtv: limits.maxLtv,
       liquidationLtv: limits.liquidationLtv,
       borrowApy: l.borrowApy,
+      borrowKey: `b:reserve:${l.id}`,
       borrowAvg: avgs.get(`${l.chainId}:${l.asset.toLowerCase()}`) ?? null,
       availableUsd: Math.min(l.availableLiquidity, room) * l.priceUsd,
       totalSuppliedUsd: l.totalSuppliedUsd,
@@ -601,6 +606,7 @@ function compoundCandidates(
         maxLtv: c.borrowCollateralFactor,
         liquidationLtv: c.liquidateCollateralFactor,
         borrowApy: m.borrowApy,
+        borrowKey: `b:compound:${m.id}`,
         borrowAvg: null,
         availableUsd: m.liquidityUsd,
         totalSuppliedUsd: m.totalSuppliedUsd,
@@ -674,6 +680,7 @@ function eulerCandidates(
         maxLtv: c.borrowLtv,
         liquidationLtv: c.liquidationLtv,
         borrowApy: l.borrowApy,
+        borrowKey: `b:euler:${l.chainId}:${l.address.toLowerCase()}`,
         borrowAvg: null,
         availableUsd: Math.min(l.cashUsd, room),
         totalSuppliedUsd: l.tvlUsd,
@@ -772,6 +779,7 @@ async function loadLeverageData(): Promise<LeverageData> {
           : 'no net APY for this product yet',
       collateralApyMissing: statedApy(f.product) === null ? whyNoApy(f.product) : null,
       borrowApy: f.borrowApy,
+      borrowKey: f.borrowKey,
       borrowAvg: f.borrowAvg,
       eMode: f.eMode,
       maxLtv: f.maxLtv,

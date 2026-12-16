@@ -21,6 +21,7 @@ The current screens are in `institutional.pen`, page "App" (imported from the li
 - Boxes are 264 × 150, `rounded-2xl`, white on the wash. Chosen: ink border. Draft (no money reaches it): dashed border. A solid arrow moves money, a dashed one puts up collateral.
 - Connection dots are 12px inside a 44px grab area. Arrow labels open an editor in place.
 - Every figure comes from `lib/strategy/engine.ts` (`run`); components never compute a yield of their own.
+- Other rates, same engine: `lib/strategy/past.ts` swaps the rates (stored ones, or those of the day a step was added) and runs the plan again. Stored rates come from `/list-data/strategies/past`, which is asked for places only, never amounts (the privacy page says so).
 
 ## Tokens (Tailwind classes from `app/globals.css`)
 

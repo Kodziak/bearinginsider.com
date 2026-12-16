@@ -298,7 +298,7 @@ function Workspace({ s, list, cat }: { s: Strategy; list: Strategy[]; cat: Catal
         )}
       </Card>
 
-      {p.r.startUsd > 0 || p.r.starts.length ? <Summary p={p} /> : null}
+      {p.r.startUsd > 0 || p.r.starts.length ? <Summary p={p} list={list} /> : null}
 
       {!wide && p.sel ? (
         <Sheet title="Change this step" onClose={() => p.select(null)}>

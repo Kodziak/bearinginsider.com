@@ -53,6 +53,8 @@ export function poolPairs(p: Pool): Pair[] {
       maxLtv: ltv,
       liqLtv: liq,
       eMode,
+      borrowKey: `b:pool:${p.key}:${debt[1]}`,
+      supplyKey: `s:pool:${p.key}:${col[1]}`,
       borrowApy: debt[2],
       supplyApy: col[6],
       availableUsd: debt[3],

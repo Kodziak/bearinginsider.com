@@ -362,6 +362,8 @@ async function load(): Promise<CatalogWire> {
       maxLtv: m.lltv,
       liqLtv: m.lltv,
       eMode: null,
+      borrowKey: `b:morpho:${m.id}`,
+      supplyKey: null,
       borrowApy: m.borrowApy,
       supplyApy: 0,
       availableUsd: Math.round(m.liquidityUsd),
@@ -382,6 +384,8 @@ async function load(): Promise<CatalogWire> {
         maxLtv: c.borrowCollateralFactor,
         liqLtv: c.liquidateCollateralFactor,
         eMode: null,
+        borrowKey: `b:compound:${m.id}`,
+        supplyKey: null,
         borrowApy: m.borrowApy,
         supplyApy: 0,
         availableUsd: Math.round(m.liquidityUsd),
@@ -412,6 +416,8 @@ async function load(): Promise<CatalogWire> {
         maxLtv: c.borrowLtv,
         liqLtv: c.liquidationLtv,
         eMode: null,
+        borrowKey: `b:euler:${l.chainId}:${l.address.toLowerCase()}`,
+        supplyKey: null,
         borrowApy: l.borrowApy,
         supplyApy: 0,
         availableUsd: Math.round(Math.min(l.cashUsd, room)),
@@ -436,6 +442,8 @@ async function load(): Promise<CatalogWire> {
         href: r.href,
         logo: r.logo,
         venue: l.protocolLabel,
+        earnKey: `v:${l.collateral.productSlug}`,
+        borrowKey: l.borrowKey,
         collateralApy: f.collateralApyUsed,
         borrowApy: f.borrowUsed,
         maxLtv: l.maxLtv,
@@ -467,5 +475,5 @@ async function load(): Promise<CatalogWire> {
 }
 
 export function getStrategyCatalog(): Promise<CatalogWire> {
-  return memoized('strategy-catalog', load, 2 * 60_000, 30 * 60_000, { shared: true });
+  return memoized('strategy-catalog-2', load, 2 * 60_000, 30 * 60_000, { shared: true });
 }
