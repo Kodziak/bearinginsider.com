@@ -1,5 +1,6 @@
 'use client';
 
+import { StableLabel } from '../stable-label';
 import { Check, Copy, CornerDownLeft, LoaderCircle } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -167,7 +168,7 @@ export function TryIt({
             className="inline-flex h-11 items-center gap-1.5 rounded-full border border-chrome-rule px-3.5 text-[13px] text-chrome-muted transition-[color,border-color,scale] duration-150 hover:border-white/30 hover:text-white active:scale-[0.96] sm:h-9"
           >
             {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? 'Copied' : 'curl'}
+            <StableLabel text={copied ? 'Copied' : 'curl'} all={['Copied', 'curl']} />
           </button>
           <button
             type="button"

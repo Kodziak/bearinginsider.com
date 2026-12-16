@@ -50,3 +50,5 @@ export const PAGE_HEADS = {
 
 /** Vaults one comparison holds. */
 export const COMPARE_MAX = 4;
+/** Where the browser keeps the comparison (localStorage). */
+export const COMPARE_KEY = 'bearing:compare';

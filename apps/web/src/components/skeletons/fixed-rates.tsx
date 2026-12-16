@@ -1,11 +1,12 @@
 import { Bone, LoadingCard, TableBone } from '@/components/skeleton';
+import { PAD, SizedCard } from './parts';
 
 /** The filter card and the table of /fixed-rates, at their loaded heights. */
 export function FixedRatesSkeleton() {
   return (
     <>
-      <LoadingCard label="Loading filters">
-        <div className="flex flex-col gap-4 p-4 sm:p-5 lg:p-7">
+      <SizedCard label="Loading filters" h={[373, 258, 210, 210]} className={PAD}>
+        <div className="flex flex-col gap-4">
           {['w-[80%]', 'w-full', 'w-[60%]'].map((w) => (
             <div key={w} className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Bone className="my-1 h-3 w-16" />
@@ -13,7 +14,7 @@ export function FixedRatesSkeleton() {
             </div>
           ))}
         </div>
-      </LoadingCard>
+      </SizedCard>
       <LoadingCard label="Loading fixed rates">
         <div className="flex flex-col gap-3 p-4 sm:p-5 lg:p-7">
           <Bone className="h-4 w-48" />

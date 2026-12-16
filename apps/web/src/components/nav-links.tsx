@@ -20,8 +20,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useCompareSelection } from './compare-toggle';
+import { useWatchlist } from './watch-toggle';
 import { API_PUBLIC, METHODOLOGY_PUBLIC } from '@/lib/site';
 import { MCP_DOCS_ON } from '@/lib/docs-flags';
+import { watchlistPath } from '@/lib/watchlist';
 
 export interface NavItem {
   href: string;
@@ -77,9 +80,25 @@ export function useIsActive() {
   return (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/**
+ * Where a link goes. The addresses of the watchlist and the comparison name the products saved in
+ * this browser: without them the page would open empty and fill in afterwards.
+ */
+export function useNavHref() {
+  const watched = useWatchlist();
+  const compared = useCompareSelection();
+  return (href: string) => {
+    if (href === '/watchlist' && watched) return watchlistPath(watched);
+    if (href === '/compare' && compared.length)
+      return `/compare?slugs=${compared.map(encodeURIComponent).join(',')}`;
+    return href;
+  };
+}
+
 /** The app sidebar's links, on graphite. Active: a lifted row with a pine icon. */
 export function SidebarNav() {
   const isActive = useIsActive();
+  const hrefOf = useNavHref();
   return (
     <nav aria-label="Main" className="flex flex-col gap-6">
       {NAV_GROUPS.map((g) => (
@@ -92,7 +111,7 @@ export function SidebarNav() {
             return (
               <Link
                 key={href}
-                href={href}
+                href={hrefOf(href)}
                 aria-current={active ? 'page' : undefined}
                 className={`flex h-10 items-center gap-3 rounded-full px-3 text-[14px] transition-colors duration-150 ${
                   active

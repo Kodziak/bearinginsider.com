@@ -2,7 +2,7 @@ import { Bone, TextBone } from '../skeleton';
 import { CARD, SizedCard, type H4 } from './parts';
 
 /** Measured on the loaded block (see large-transfers.tsx) at 390, 820, 1180 and 1440. */
-const HEIGHT: H4 = [1007, 910, 894, 894];
+const HEIGHT: H4 = [1071, 929, 914, 914];
 
 /** Stand-in for `LargeTransfers`: same card, real title, tab and row bones in the same box. */
 export function LargeTransfersSkeleton({ days = 7 }: { days?: 7 | 30 }) {

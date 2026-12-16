@@ -7,7 +7,6 @@ import { KpiStrip } from '@/components/overview/kpi-strip';
 import { isDimension, League } from '@/components/overview/league';
 import { YieldLandscape } from '@/components/overview/yield-landscape';
 import { RecentChanges } from '@/components/overview/recent-changes';
-import { Bone, LoadingCard } from '@/components/skeleton';
 import { assetOptions, quickAssets, routeHref } from '@/lib/asset-routes';
 import { familyOf, getRoutes } from '@/lib/routes';
 import { PageHeader } from '@/components/page-header';
@@ -15,6 +14,7 @@ import {
   CategorySkeleton,
   HeaderSkeleton,
   OverviewBodySkeleton,
+  StartFromAssetSkeleton,
 } from '@/components/skeletons/overview';
 import { Avatar, Card } from '@/components/ui';
 import { CategoryYield } from '@/components/overview/category-yield';
@@ -228,16 +228,5 @@ async function StartFromAsset() {
         </li>
       </ul>
     </Card>
-  );
-}
-
-function StartFromAssetSkeleton() {
-  return (
-    <LoadingCard label="Loading assets">
-      <div className="flex min-h-[238px] flex-col justify-center gap-3 p-4 sm:min-h-[150px] sm:p-5 lg:px-7 xl:min-h-[84px]">
-        <Bone className="h-4 w-52" />
-        <Bone className="h-3 w-64 max-w-full" />
-      </div>
-    </LoadingCard>
   );
 }

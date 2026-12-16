@@ -9,7 +9,7 @@ import { stamp, Section, Tile, supplyText } from '@/components/equities/issuer-a
 import { EquityStatus } from '@/components/equities/equity-table';
 import { MethodNote } from '@/components/method-note';
 import { tokens } from '@/lib/equities-list';
-import { TableCardSkeleton } from '@/components/skeletons/parts';
+import { StockSkeleton } from '@/components/skeletons/stock';
 import { Avatar, Chip, ProviderMark } from '@/components/ui';
 import { getEquities, getEquityGroups, type Equity } from '@/lib/equities';
 import { WhereUsed } from '@/components/equities/where-used';
@@ -81,16 +81,7 @@ export default async function StockPage({ params }: { params: Promise<{ slug: st
   if (!(await load((await params).slug))) notFound();
   return (
     <div className="mx-auto max-w-[1600px]">
-      <Suspense
-        fallback={
-          <TableCardSkeleton
-            label="Loading stock"
-            h={[900, 800, 760, 760]}
-            filter={[160, 140, 120, 120]}
-            rowH={[96, 80, 72, 72]}
-          />
-        }
-      >
+      <Suspense fallback={<StockSkeleton />}>
         <Stock params={params} />
       </Suspense>
     </div>

@@ -31,6 +31,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from 'react';
+import { useNavHref } from '@/components/nav-links';
 import { Avatar } from '@/components/ui';
 import { ADDRESS, KIND_LABEL, search, type SearchItem } from '@/lib/search';
 
@@ -152,6 +153,7 @@ export function SearchIconButton() {
  */
 export function CommandPalette() {
   const router = useRouter();
+  const hrefOf = useNavHref();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -226,7 +228,7 @@ export function CommandPalette() {
       return;
     }
     dialog.current?.close();
-    router.push(item.h);
+    router.push(hrefOf(item.h));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {

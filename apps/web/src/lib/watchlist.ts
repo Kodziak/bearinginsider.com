@@ -1,5 +1,7 @@
 /** Products one watchlist may hold: keeps the list URL and its RSS address under 3 KB. */
 export const WATCH_MAX = 30;
+/** Where the browser keeps the list (localStorage). */
+export const WATCH_KEY = 'bearing:watchlist';
 export const WATCH_DAYS = 30;
 
 /** Slugs from a `?slugs=a,b` value or a stored list: trimmed, unique, well-formed, capped. */

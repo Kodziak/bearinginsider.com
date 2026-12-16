@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Logo } from './shell/logo';
-import { NAV_GROUPS, NAV_ITEMS, useIsActive } from './nav-links';
+import { NAV_GROUPS, NAV_ITEMS, useIsActive, useNavHref } from './nav-links';
 
 /** Below 1280px: the sidebar's links in a graphite sheet, closed on every navigation. */
 export function MobileMenu({ status }: { status?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
   const isActive = useIsActive();
+  const hrefOf = useNavHref();
   useEffect(() => {
     ref.current?.close();
   }, [pathname]);
@@ -66,7 +67,7 @@ export function MobileMenu({ status }: { status?: ReactNode }) {
                   return (
                     <Link
                       key={href}
-                      href={href}
+                      href={hrefOf(href)}
                       aria-current={active ? 'page' : undefined}
                       onClick={() => ref.current?.close()}
                       className={`flex min-h-11 items-center gap-3 rounded-full px-3 text-[16px] transition-colors duration-150 ${

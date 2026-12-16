@@ -382,3 +382,8 @@ dialog.motion-pop:not([open]) {
 html[data-consent='ask'] .consent-banner {
   display: flex;
 }
+
+/* "Save to my list" until React knows the saved list (components/saved-lists-boot.tsx). */
+html:not([data-watch='new']) .watch-save {
+  display: none;
+}

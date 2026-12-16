@@ -34,7 +34,7 @@ export function AddressSkeleton() {
           </Sized>
         }
       />
-      <SizedCard label="Loading the total value" h={[272, 245, 151, 151]}>
+      <SizedCard label="Loading the total value" h={[662, 440, 409, 409]}>
         <div className="flex flex-wrap items-end justify-between gap-6 px-4 py-5 sm:px-5 lg:px-7 lg:py-6">
           <div>
             <div className="text-[13px] text-muted">Total value in tracked products</div>
@@ -50,7 +50,7 @@ export function AddressSkeleton() {
           </p>
         </div>
       </SizedCard>
-      <SizedCard label="Loading positions" h={[448, 315, 259, 241]}>
+      <SizedCard label="Loading positions" h={[491, 291, 255, 255]}>
         <Sized h={[239, 142, 126, 126]} className={HEAD}>
           <CardHeader
             title="Positions"
@@ -59,7 +59,7 @@ export function AddressSkeleton() {
         </Sized>
         <RowBones n={2} h={[162, 126, 86, 68]} headH={45} cols={4} />
       </SizedCard>
-      <SizedCard label="Loading transfers" h={[1714, 853, 653, 653]}>
+      <SizedCard label="Loading transfers" h={[900, 600, 500, 500]}>
         <Sized h={[122, 103, 87, 87]} className={HEAD}>
           <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">Recent transfers</h2>
           <TextBone w="100%" size={13} className="mt-0.5" />

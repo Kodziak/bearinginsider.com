@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, Inter_Tight } from 'next/font/google';
 import { CookieConsent } from '@/components/analytics/cookie-consent';
+import { SavedListsBoot } from '@/components/saved-lists-boot';
 import { GoogleTag } from '@/components/analytics/google-tag';
 import { MotionGate } from '@/components/motion-gate';
 import { JsonLd, SITE_JSON_LD } from '@/lib/seo';
@@ -46,11 +47,12 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       lang="en"
       data-scroll-behavior="smooth"
       className={`${sans.variable} ${mono.variable}`}
-      // The script below marks <html data-consent="ask"> before React hydrates.
+      // The scripts below mark <html> (data-consent, data-watch) before React hydrates.
       suppressHydrationWarning
     >
       <head>
         <GoogleTag />
+        <SavedListsBoot />
       </head>
       <body className="font-sans antialiased">
         <JsonLd data={SITE_JSON_LD} />

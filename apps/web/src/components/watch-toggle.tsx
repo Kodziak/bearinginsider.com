@@ -2,9 +2,10 @@
 
 import { Star } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import { parseWatch, WATCH_MAX } from '@/lib/watchlist';
+import { StableLabel } from './stable-label';
+import { parseWatch, WATCH_KEY, WATCH_MAX } from '@/lib/watchlist';
 
-const KEY = 'bearing:watchlist';
+const WATCH = ['Watching', 'Watch'];
 const EVENT = 'bearing:watchlist-change';
 const EMPTY: string[] = [];
 
@@ -14,7 +15,7 @@ let cache: { raw: string | null; list: string[] } = { raw: null, list: EMPTY };
 function read(): string[] {
   let raw: string | null = null;
   try {
-    raw = window.localStorage.getItem(KEY);
+    raw = window.localStorage.getItem(WATCH_KEY);
   } catch {
     return EMPTY;
   }
@@ -33,7 +34,7 @@ function read(): string[] {
 
 export function writeWatch(list: string[]) {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(list));
+    window.localStorage.setItem(WATCH_KEY, JSON.stringify(list));
   } catch {
     return;
   }
@@ -89,7 +90,11 @@ export function WatchToggle({
       }`}
     >
       <Star size={15} aria-hidden className={on ? 'fill-ink' : ''} />
-      <span className={compact ? 'sr-only' : ''}>{on ? 'Watching' : 'Watch'}</span>
+      {compact ? (
+        <span className="sr-only">{on ? 'Watching' : 'Watch'}</span>
+      ) : (
+        <StableLabel text={on ? 'Watching' : 'Watch'} all={WATCH} />
+      )}
       <span className="sr-only"> {name}</span>
     </button>
   );

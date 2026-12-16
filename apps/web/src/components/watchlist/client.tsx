@@ -4,6 +4,7 @@ import { Check, Copy, Rss } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '@/components/page-header';
+import { StableLabel } from '@/components/stable-label';
 import { useWatchlist, writeWatch } from '@/components/watch-toggle';
 import { parseWatch, watchlistPath } from '@/lib/watchlist';
 
@@ -31,21 +32,26 @@ export function WatchSync({ shown }: { shown: string[] }) {
   return null;
 }
 
-/** Shown when the address lists products this browser's list does not hold. */
+/**
+ * Shown when the address lists products this browser's list does not hold. It is in the HTML, hidden
+ * until the script in <head> (saved-lists-boot.tsx) has compared the two, so it does not push the rows
+ * down once React runs.
+ */
 export function SaveShared({ shown }: { shown: string[] }) {
   const list = useWatchlist();
-  const missing = list ? shown.filter((s) => !list.includes(s)) : [];
-  if (!list || missing.length === 0) return null;
+  if (list && shown.every((s) => list.includes(s))) return null;
   return (
     <button
       type="button"
-      className={BUTTON_SECONDARY}
-      onClick={() => writeWatch(parseWatch([...list, ...shown]))}
+      className={`${BUTTON_SECONDARY} ${list ? '' : 'watch-save'}`}
+      onClick={() => writeWatch(parseWatch([...(list ?? []), ...shown]))}
     >
-      Save {missing.length === 1 ? '1 product' : `${missing.length} products`} to my list
+      Save to my list
     </button>
   );
 }
+
+const COPY = ['Copied', 'Copy feed address'];
 
 /** Copies the feed address, for pasting into an RSS reader. */
 export function FeedLink({ url }: { url: string }) {
@@ -66,7 +72,7 @@ export function FeedLink({ url }: { url: string }) {
         }}
       >
         {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
-        <span role="status">{copied ? 'Copied' : 'Copy feed address'}</span>
+        <StableLabel live text={copied ? 'Copied' : 'Copy feed address'} all={COPY} />
       </button>
       <a href={url} className={BUTTON_SECONDARY}>
         <Rss size={15} aria-hidden /> Open feed

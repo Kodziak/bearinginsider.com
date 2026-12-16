@@ -17,7 +17,7 @@ export function RecentChangesSkeleton() {
   return (
     <SizedCard
       label="Loading recent changes"
-      h={[781, 753, 802, 802]}
+      h={[766, 735, 910, 910]}
       className="p-4 sm:p-5 lg:p-6"
     >
       <span className="flex items-start justify-between gap-4">
@@ -43,16 +43,28 @@ export function RecentChangesSkeleton() {
   );
 }
 
-/** "Net APY by category" card, two thirds of the row on xl. */
+/** "30-day APY by category" card, two thirds of the row on xl. */
 export function CategorySkeleton() {
   return (
     <PanelBone
       label="Loading net APY by category"
-      title="Net APY by category"
-      h={[691, 470, 474, 494]}
+      title="30-day APY by category"
+      h={[1010, 712, 716, 743]}
       rows={6}
       className="xl:col-span-2"
     />
+  );
+}
+
+/** "Start from an asset you hold" card. */
+export function StartFromAssetSkeleton() {
+  return (
+    <SizedCard label="Loading assets" h={[291, 195, 143, 138]} className={PAD}>
+      <div aria-hidden className="flex flex-1 flex-col justify-center gap-3">
+        <Bone className="h-4 w-52" />
+        <Bone className="h-3 w-64 max-w-full" />
+      </div>
+    </SizedCard>
   );
 }
 
@@ -60,7 +72,7 @@ export function CategorySkeleton() {
 export function OverviewBodySkeleton() {
   return (
     <>
-      <SizedCard label="Loading headline numbers" h={[264, 168, 165, 186]} className={PAD}>
+      <SizedCard label="Loading headline numbers" h={[299, 186, 165, 186]} className={PAD}>
         <div className="grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <span key={i} aria-hidden className="flex flex-col gap-3 pt-1">
@@ -71,11 +83,12 @@ export function OverviewBodySkeleton() {
           ))}
         </div>
       </SizedCard>
+      <StartFromAssetSkeleton />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <PanelBone
-          label="Loading the highest net APYs"
-          title="Highest net APY"
-          h={[806, 794, 802, 802]}
+          label="Loading the highest 30-day APYs"
+          title="Highest 30-day APY"
+          h={[1003, 882, 910, 910]}
           rows={10}
         />
         <RecentChangesSkeleton />
@@ -85,14 +98,14 @@ export function OverviewBodySkeleton() {
         <PanelBone
           label="Loading the TVL breakdown"
           title="Measured TVL by provider, chain or category"
-          h={[442, 387, 391, 494]}
+          h={[713, 601, 587, 743]}
           rows={6}
         />
       </div>
       <PanelBone
         label="Loading the yield landscape"
         title="Yield landscape"
-        h={[828, 742, 661, 669]}
+        h={[847, 761, 661, 669]}
         chart
       />
       <SizedCard label="Loading the league table" h={[1400, 1400, 1400, 1400]}>

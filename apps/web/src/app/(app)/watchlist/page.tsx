@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { EventFeed } from '@/components/changes/event-feed';
 import { BUTTON_PRIMARY, PageHeader } from '@/components/page-header';
 import { PAGE_HEADS } from '@/lib/page-heads';
-import { LoadingCard, TableBone } from '@/components/skeleton';
+import { WatchlistSkeleton } from '@/components/skeletons/saved-lists';
 import { Avatar, Card, CardHeader } from '@/components/ui';
 import { WatchToggle } from '@/components/watch-toggle';
 import { FeedLink, SaveShared, WatchSync } from '@/components/watchlist/client';
@@ -33,13 +33,7 @@ export default function WatchlistPage({ searchParams }: PageProps<'/watchlist'>)
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
       <PageHeader {...PAGE_HEADS.watchlist} exports={false} />
-      <Suspense
-        fallback={
-          <LoadingCard label="Loading your watchlist">
-            <TableBone rows={5} />
-          </LoadingCard>
-        }
-      >
+      <Suspense fallback={<WatchlistSkeleton />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

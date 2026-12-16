@@ -169,7 +169,10 @@ export async function getAave(): Promise<AaveData | null> {
 /** A reserve of any pool by its URL id. */
 export async function getReserve(id: string) {
   const want = id.toLowerCase();
-  for (const data of await getAaveMarkets()) {
+  const pools = await getAaveMarkets();
+  // No snapshot means a failed read, not a market that does not exist: an error page, never a 404.
+  if (!pools.length) throw new Error('No lending snapshot to look the reserve up in');
+  for (const data of pools) {
     const reserve = data.reserves.find((r) => r.id === want);
     if (reserve) return { data, reserve };
   }

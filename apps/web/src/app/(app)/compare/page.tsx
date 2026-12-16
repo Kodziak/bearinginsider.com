@@ -10,7 +10,7 @@ import { RemoveLink } from '@/components/compare/remove-link';
 import { SERIES_COLORS } from '@/lib/palette';
 import { PageHeader } from '@/components/page-header';
 import { COMPARE_MAX, PAGE_HEADS } from '@/lib/page-heads';
-import { CompareSkeleton } from '@/components/skeletons/compare';
+import { CompareLoading } from '@/components/skeletons/saved-lists';
 import {
   Avatar,
   Card,
@@ -72,7 +72,7 @@ export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
       <PageHeader {...PAGE_HEADS.compare} exports={false} />
-      <Suspense fallback={<CompareSkeleton max={MAX} />}>
+      <Suspense fallback={<CompareLoading max={MAX} />}>
         <Compare searchParams={searchParams} />
       </Suspense>
     </div>

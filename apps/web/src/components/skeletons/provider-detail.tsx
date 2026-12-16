@@ -5,7 +5,7 @@ import { PanelBone, RowBones, Sized, SizedCard } from './parts';
 
 /**
  * A provider page while it loads. The provider is not known until the route params resolve, so the
- * name is a bone; heights follow Morpho, the largest provider page.
+ * name is a bone; heights follow a provider with a curator list.
  */
 export function ProviderSkeleton() {
   return (
@@ -18,7 +18,7 @@ export function ProviderSkeleton() {
         <TextBone w={56} size={14} />
       </nav>
       <Sized
-        h={[170, 102, 78, 78]}
+        h={[125, 78, 78, 78]}
         className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between sm:gap-6"
       >
         <div className="flex items-center gap-4 sm:gap-5">
@@ -30,12 +30,12 @@ export function ProviderSkeleton() {
         </div>
         <Bone className="h-11 w-40 shrink-0" />
       </Sized>
-      <Sized h={[300, 293, 149, 149]} className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+      <Sized h={[320, 313, 168, 168]} className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
           <SizedCard
             key={i}
             label="Loading a provider figure"
-            h={[144, 137, 149, 149]}
+            h={[154, 150, 168, 168]}
             className="p-4 sm:p-5 lg:p-6"
           >
             <Bone className="h-3.5 w-24" />
@@ -45,8 +45,8 @@ export function ProviderSkeleton() {
         ))}
       </Sized>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
-        <PanelBone label="Loading about the provider" h={[500, 380, 456, 456]} rows={0} chart />
-        <PanelBone label="Loading the provider breakdown" h={[375, 312, 456, 456]} rows={6} />
+        <PanelBone label="Loading about the provider" h={[428, 327, 456, 456]} rows={0} chart />
+        <PanelBone label="Loading the provider breakdown" h={[432, 440, 456, 456]} rows={6} />
       </div>
       <SizedCard label="Loading products" h={[1800, 1500, 1400, 1300]}>
         <div className="flex h-[66px] items-center justify-between gap-4 px-4 sm:px-5 lg:px-7">

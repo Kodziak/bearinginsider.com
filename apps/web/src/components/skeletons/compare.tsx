@@ -1,5 +1,6 @@
+import type { CSSProperties } from 'react';
 import { Bone } from '../skeleton';
-import { ON_GREY, Sized, SizedCard, type H4 } from './parts';
+import { ON_GREY, Sized, SizedCard, TextBlock, type H4 } from './parts';
 
 /** Row labels of the comparison table, in order; they are static. */
 const LABELS = [
@@ -28,23 +29,52 @@ const LABELS = [
   'As of',
 ];
 
-const COLS = 3;
 const HEAD: H4 = [280, 207, 69, 69];
 const ROW: H4 = [246, 241, 68, 68];
 
+/** The table's height by the number of vaults, one to four. Below 880 px of card width it stacks. */
+const TABLE: readonly H4[] = [
+  [2981, 2717, 1762, 1762],
+  [5061, 4558, 1945, 1912],
+  [7091, 6365, 2110, 2110],
+  [9206, 8224, 2338, 2322],
+];
+
 /**
- * The comparison table while it loads. The names and every value are data; the row labels and the
- * note under the table are static. Sized for three vaults, the common comparison: the table stacks
- * (one value per vault under each label) below 880 px of card width, and is a grid above it. With
- * two vaults the stacked rows are about 45 px shorter each; the empty page is a short card (275 px
- * at 390, 286 at 1180 and up).
+ * A comparison of `n` vaults while it loads: the card with the picked vaults, the as-of line, the
+ * table and the two charts, at their loaded heights. The names and every value are data; the row
+ * labels and the note under the table are static.
  */
-export function CompareSkeleton({ max }: { max: number }) {
+export function CompareSkeleton({ max, n }: { max: number; n: number }) {
+  const at = Math.min(Math.max(n, 1), TABLE.length);
   return (
     <>
-      <TableSkeleton max={max} />
-      {['Share price or NAV, indexed to 100', 'APY history'].map((title) => (
-        <SizedCard key={title} label={`Loading ${title.toLowerCase()}`} h={[600, 580, 530, 530]}>
+      <SizedCard
+        label="Loading the vaults in this comparison"
+        h={at > 2 ? [326, 220, 180, 180] : [238, 176, 180, 180]}
+      >
+        <div className="px-4 pt-5 sm:px-5 lg:px-7 lg:pt-6">
+          <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
+            Vaults in this comparison
+          </h2>
+          <div aria-hidden className="mt-4 flex flex-wrap gap-2">
+            {Array.from({ length: at }, (_, i) => (
+              <Bone key={i} className="h-11 w-44" />
+            ))}
+          </div>
+        </div>
+      </SizedCard>
+      <TextBlock h={[60, 20, 20, 20]} lines={1} />
+      <div style={{ '--n': at } as CSSProperties}>
+        <TableSkeleton max={max} n={at} />
+      </div>
+      {(
+        [
+          ['Share price or NAV, indexed to 100', [744, 601, 552, 552]],
+          ['APY history', [680, 577, 545, 545]],
+        ] as const
+      ).map(([title, h]) => (
+        <SizedCard key={title} label={`Loading ${title.toLowerCase()}`} h={h}>
           <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
             <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">{title}</h2>
           </div>
@@ -55,15 +85,15 @@ export function CompareSkeleton({ max }: { max: number }) {
   );
 }
 
-function TableSkeleton({ max }: { max: number }) {
+function TableSkeleton({ max, n }: { max: number; n: number }) {
   return (
-    <SizedCard label="Loading the comparison" h={[5346, 5115, 1511, 1511]} className="@container">
+    <SizedCard label="Loading the comparison" h={TABLE[n - 1]!} className="@container">
       <Sized
         h={HEAD}
-        className="shrink-0 border-b border-rule bg-wash @min-[880px]:grid @min-[880px]:grid-cols-[150px_repeat(3,minmax(0,1fr))]"
+        className="shrink-0 border-b border-rule bg-wash @min-[880px]:grid @min-[880px]:grid-cols-[150px_repeat(var(--n),minmax(0,1fr))]"
       >
         <span aria-hidden className="hidden @min-[880px]:block" />
-        {Array.from({ length: COLS }, (_, i) => (
+        {Array.from({ length: n }, (_, i) => (
           <span key={i} aria-hidden className="block px-4 py-3 sm:px-5 @min-[880px]:px-3">
             <Bone className="h-4 w-40 max-w-full" style={ON_GREY} />
             <Bone className="mt-3 h-3 w-32" style={ON_GREY} />
@@ -75,12 +105,12 @@ function TableSkeleton({ max }: { max: number }) {
           <Sized
             key={label}
             h={ROW}
-            className="border-b border-rule @min-[880px]:grid @min-[880px]:grid-cols-[150px_repeat(3,minmax(0,1fr))]"
+            className="border-b border-rule @min-[880px]:grid @min-[880px]:grid-cols-[150px_repeat(var(--n),minmax(0,1fr))]"
           >
             <span className="block px-4 pt-3 text-[13px] text-muted sm:px-5 lg:pl-7 @min-[880px]:py-3 @min-[880px]:pr-3 @min-[880px]:pl-5">
               {label}
             </span>
-            {Array.from({ length: COLS }, (_, i) => (
+            {Array.from({ length: n }, (_, i) => (
               <span
                 key={i}
                 aria-hidden

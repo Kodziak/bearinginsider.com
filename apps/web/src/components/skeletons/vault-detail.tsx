@@ -12,20 +12,21 @@ import { PanelBone, Sized, SizedCard, type H4 } from './parts';
  * the same widths (390/820/1180/1440): the hero is 200 to 250 px shorter on Midas and Accountable
  * and within 40 px on Atoma, almost all of it in the three-column block.
  */
-const HERO: H4 = [3132, 2796, 1763, 1763];
-const TOP: H4 = [906, 651, 578, 578];
-const TITLE: H4 = [377, 200, 146, 146];
-const NUMBER: H4 = [147, 104, 92, 92];
-const RULER: H4 = [194, 176, 158, 158];
-const COLUMNS: H4 = [1302, 1276, 678, 678];
-const CHARTS: H4 = [922, 868, 505, 505];
+const INDEX: H4 = [90, 46, 46, 46];
+const HERO: H4 = [3325, 3046, 1844, 1844];
+const TOP: H4 = [1078, 870, 759, 759];
+const TITLE: H4 = [380, 282, 146, 146];
+const NUMBER: H4 = [346, 270, 282, 282];
+const RULER: H4 = [212, 176, 176, 176];
+const COLUMNS: H4 = [1289, 1290, 580, 580];
+const CHARTS: H4 = [958, 886, 505, 505];
 
 const QUESTIONS = ['What do I earn?', 'What am I exposed to?', 'How do I get out?'];
 /** Column heights stacked (390, 820), and rows shown below `lg`. At `lg` all three are as tall as the grid. */
 const COLUMN_H: H4[] = [
-  [661, 661, 677, 677],
-  [260, 260, 677, 677],
-  [380, 354, 677, 677],
+  [650, 660, 580, 580],
+  [260, 260, 580, 580],
+  [379, 370, 580, 580],
 ];
 const COLUMN_ROWS = [11, 2, 4];
 
@@ -65,6 +66,18 @@ function ColumnBone({ n, h, rows }: { n: number; h: H4; rows: number }) {
 export function VaultSkeleton() {
   return (
     <div className="flex flex-col gap-6">
+      {/* "On this page": the section links, two rows on a phone and one above it. */}
+      <Sized h={INDEX} className="-mx-1 rounded-2xl border border-rule bg-surface px-1">
+        <ul className="flex flex-wrap items-center gap-x-1 text-[14px] text-muted">
+          {['Earn', 'Exposure', 'Exit', 'Returns', 'Risk facts', 'Yield breakdown', 'Activity'].map(
+            (s) => (
+              <li key={s} className="inline-flex min-h-11 items-center px-3">
+                {s}
+              </li>
+            ),
+          )}
+        </ul>
+      </Sized>
       <SizedCard label="Loading the vault" h={HERO}>
         <Sized h={TOP} className="shrink-0 px-4 pt-5 pb-6 sm:px-6 lg:px-8 lg:pt-7 lg:pb-8">
           <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
@@ -99,10 +112,17 @@ export function VaultSkeleton() {
               <Bone className="h-11 w-44" />
             </div>
           </Sized>
-          <div className="mt-9 text-[14px] text-muted">Where this yield sits</div>
-          <Sized h={NUMBER} className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <Bone className="h-11 w-44 sm:h-[52px] lg:h-16" />
-            <Bone className="h-4 w-56 max-w-full" />
+          <Sized h={NUMBER} className="mt-9">
+            <div className="text-[14px] text-muted">Where this yield sits</div>
+            <div aria-hidden className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <Bone className="h-11 w-44 sm:h-[52px] lg:h-16" />
+              <Bone className="h-4 w-56 max-w-full" />
+            </div>
+            <div aria-hidden className="mt-8 flex flex-col gap-4">
+              <Bone className="h-3 w-[70%]" />
+              <Bone className="h-3 w-[55%]" />
+              <Bone className="h-3 w-[62%]" />
+            </div>
           </Sized>
           <Sized h={RULER} className="mt-6">
             <div aria-hidden className="flex flex-col gap-3">
@@ -144,17 +164,17 @@ export function VaultSkeleton() {
       <PanelBone
         label="Loading the risk facts"
         title="Risk facts"
-        h={[980, 640, 430, 410]}
+        h={[1216, 630, 530, 530]}
         rows={6}
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <PanelBone
           label="Loading the yield breakdown"
           title="Yield breakdown"
-          h={[518, 467, 503, 503]}
+          h={[556, 498, 564, 564]}
           rows={6}
         />
-        <PanelBone label="Loading the vault facts" h={[532, 503, 541, 541]} rows={7} />
+        <PanelBone label="Loading the vault facts" h={[556, 498, 564, 564]} rows={7} />
       </div>
       <div className="flex flex-col gap-5">
         <PanelBone

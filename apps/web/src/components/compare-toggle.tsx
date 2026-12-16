@@ -1,12 +1,14 @@
 'use client';
 
-import { COMPARE_MAX } from '@/lib/page-heads';
+import { COMPARE_KEY, COMPARE_MAX } from '@/lib/page-heads';
 import { Check, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { StableLabel } from './stable-label';
 
-const KEY = 'bearing:compare';
+const COMPARE = ['In compare', 'Compare'];
+
 const EVENT = 'bearing:compare-change';
 const MAX = COMPARE_MAX;
 const EMPTY: string[] = [];
@@ -17,7 +19,7 @@ let cache: { raw: string | null; list: string[] } = { raw: null, list: EMPTY };
 function read(): string[] {
   let raw: string | null = null;
   try {
-    raw = window.localStorage.getItem(KEY);
+    raw = window.localStorage.getItem(COMPARE_KEY);
   } catch {
     return EMPTY;
   }
@@ -40,7 +42,7 @@ export function writeCompare(list: string[]) {
 
 function write(list: string[]) {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(list));
+    window.localStorage.setItem(COMPARE_KEY, JSON.stringify(list));
   } catch {
     return;
   }
@@ -130,7 +132,11 @@ export function CompareToggle({
         ) : (
           <Plus size={15} aria-hidden />
         )}
-        <span className={compact ? 'sr-only' : ''}>{on ? 'In compare' : 'Compare'}</span>
+        {compact ? (
+          <span className="sr-only">{on ? 'In compare' : 'Compare'}</span>
+        ) : (
+          <StableLabel text={on ? 'In compare' : 'Compare'} all={COMPARE} />
+        )}
         <span className="sr-only"> {name}</span>
       </button>
       {primary ? <Bar selected={selected} /> : null}
