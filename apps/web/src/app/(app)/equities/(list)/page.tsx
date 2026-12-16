@@ -15,11 +15,11 @@ import { LEAN_GRID } from '@/components/overview/kpi-strip';
 import { oldest } from '@/lib/as-of';
 
 const DESCRIPTION =
-  'Tokenized stocks and ETFs from xStocks, Robinhood, Coinbase and Ondo: supply by chain from on-chain reads and TVL where the issuer gives a price, with source.';
+  'Tokenized stocks and ETFs from xStocks, Robinhood, Coinbase, Ondo and Backpack: supply from on-chain reads and TVL where an issuer gives a price, with source.';
 
 export const metadata: Metadata = pageMetadata({
   path: '/equities',
-  title: 'Tokenized stocks: xStocks, Robinhood, Coinbase and Ondo',
+  title: 'Stock tokens: xStocks, Robinhood, Coinbase, Ondo, Backpack',
   description: DESCRIPTION,
 });
 
@@ -91,12 +91,12 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
           <Stat
             label="TVL, where priced"
             value={usd(tvl)}
-            note={`${n(tvlAssets.length)} tokens: supply × the issuer's price. No Ondo tokens`}
+            note={`${n(tvlAssets.length)} tokens: supply × the issuer's price. No Ondo or Backpack tokens`}
           />
           <Stat
             label="Chains"
             value={String(d.networks.length)}
-            note={`${readIds} EVM chains read on-chain by us`}
+            note={`${readIds} EVM chains${d.backpack ? ' and Solana' : ''} read on-chain by us`}
           />
         </dl>
         <p className="mt-5 text-[13px] leading-relaxed text-muted">
@@ -114,6 +114,13 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
           circulating figure leaves out more than those. The xStocks TVL uses Backed&apos;s
           circulating figure.
         </p>
+        {d.backpack ? (
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+            Backpack Securities (Trek Nexus Markets Ltd) is read from Solana only, with no price and
+            no value. Its tokens are found in one wallet that holds an account for each, and only
+            mints with supply above zero are listed. A token is placed on a stock by ticker alone.
+          </p>
+        ) : null}
         <p className="mt-2 text-[13px] leading-relaxed text-muted">
           Price per token is the issuer&apos;s reference price (Backed&apos;s quote,
           Robinhood&apos;s bid/ask midpoint, Coinbase&apos;s NAV), which is not a trade.
@@ -151,10 +158,15 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
               provider: 'ondo',
               text: 'A separate contract per chain, bridged between them, so supply is shown per chain on each asset page and never added up. Ondo gives no keyless price, so no Ondo value is in the TVL.',
             },
+            {
+              label: 'Backpack Securities',
+              provider: 'backpack',
+              text: 'Each token is a receipt for a pro rata entitlement under a bare trust of Trek Nexus Markets Ltd; supply is the mint’s own supply on Solana. We read no price, so no Backpack value is in the TVL.',
+            },
           ]}
           notes={[
             ...(columns.dex ? [`Trading price: ${DEX_RULE}`] : []),
-            "Stocks are matched on the underlying ticker, and the ISIN from xStocks, Robinhood and Coinbase. Ondo's published ISINs are not used, as some point at another company.",
+            "Stocks are matched on the underlying ticker, and the ISIN from xStocks, Robinhood and Coinbase. Ondo's published ISINs are not used, as some point at another company. A Backpack token has no ISIN on chain: it joins a stock by ticker only when that ticker matches exactly one ISIN at the other issuers.",
             'Tokens with no supply are hidden unless you ask for them.',
           ]}
         />
@@ -168,6 +180,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['se
           of {d.fetchedAt.quotes ? utcStamp(d.fetchedAt.quotes) : 'an unknown time'}, Robinhood and
           Coinbase lists and supply from{' '}
           {d.fetchedAt.issuers ? utcStamp(d.fetchedAt.issuers) : 'an unknown time'} or later.
+          {d.backpack
+            ? ` Backpack Securities mints read from Solana at slot ${n(d.backpack.slot)}, ${utcStamp(d.backpack.blockTime ?? d.backpack.fetchedAt)}.`
+            : ''}
         </AsOf>
       </Card>
       <Card>

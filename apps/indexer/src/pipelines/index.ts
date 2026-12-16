@@ -17,6 +17,7 @@ import { CoingeckoPegsPipeline } from './coingecko-pegs';
 import { ContractFactsPipeline } from './contract-facts';
 import { DerivePipeline } from './derive';
 import { DerivedFactsPipeline } from './derived-facts';
+import { BackpackSecuritiesPipeline } from './backpack-securities';
 import { EquityDexPricesPipeline } from './equity-dex-prices';
 import {
   CoinbaseCatalogPipeline,
@@ -126,6 +127,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new CoinbaseCatalogPipeline(deps),
     new EquitySupplyPipeline(deps),
     new EquityDexPricesPipeline(deps),
+    new BackpackSecuritiesPipeline(deps),
     new SupplyBackfillPipeline(deps),
     new VaultTvlHistoryPipeline(deps),
     new BenchmarksPipeline(deps),

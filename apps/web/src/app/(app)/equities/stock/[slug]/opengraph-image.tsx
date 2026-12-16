@@ -2,7 +2,7 @@ import { OG_SIZE, OG_TYPE } from '@/lib/og';
 import { stockOg } from '@/lib/og-equities';
 
 export const alt =
-  'A stock or fund as tokens from xStocks, Robinhood, Coinbase and Ondo, side by side with source and date';
+  'A stock or fund as tokens from xStocks, Robinhood, Coinbase, Ondo and Backpack Securities, side by side with source and date';
 export const size = OG_SIZE;
 export const contentType = OG_TYPE;
 export const revalidate = 3600;

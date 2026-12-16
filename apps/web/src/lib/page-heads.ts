@@ -28,7 +28,8 @@ export const PAGE_HEADS = {
   },
   equities: {
     title: 'Tokenized equities',
-    subtitle: 'Tokenized stocks and funds from xStocks, Robinhood, Coinbase and Ondo',
+    subtitle:
+      'Tokenized stocks and funds from xStocks, Robinhood, Coinbase, Ondo and Backpack Securities',
   },
   compare: {
     title: 'Compare vaults',

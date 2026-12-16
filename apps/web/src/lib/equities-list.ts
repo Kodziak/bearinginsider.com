@@ -112,6 +112,7 @@ export const EQUITY_ISSUERS: Record<string, string> = {
   robinhood: 'Robinhood',
   coinbase: 'Coinbase',
   ondo: 'Ondo',
+  backpack: 'Backpack Securities',
 };
 
 export const EQUITY_STATUSES = ['active', 'halted', 'redemption'] as const;

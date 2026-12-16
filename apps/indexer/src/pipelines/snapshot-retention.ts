@@ -6,6 +6,7 @@ import {
   MORPHO_VAULT_HISTORY_SOURCE,
   PEG_SOURCE,
   selectSnapshotsToDelete,
+  BACKPACK_SOURCE,
   COINBASE_CATALOG_SOURCE,
   EQUITY_SUPPLY_SOURCE,
   ROBINHOOD_CATALOG_SOURCE,
@@ -56,6 +57,8 @@ const LATEST_ONLY = [
   ROBINHOOD_CATALOG_SOURCE,
   COINBASE_CATALOG_SOURCE,
   EQUITY_SUPPLY_SOURCE,
+  // Self-pruning (two days kept); its scan cursor lives in the newest snapshot.
+  BACKPACK_SOURCE,
 ];
 
 /**

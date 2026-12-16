@@ -221,6 +221,7 @@ export const PROVIDER_LOGOS: readonly string[] = [
   'accountable',
   'atoma',
   'avant',
+  'backpack',
   'centrifuge',
   'circle',
   'coinbase',

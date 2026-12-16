@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.15.0';
+export const METHODOLOGY_VERSION = '1.16.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.16.0',
+    date: '2026-12-16',
+    changes: [
+      'Added Backpack Securities to tokenized equities: tokens issued by Trek Nexus Markets Ltd (BVI) on Solana, read from the chain only (nothing from Backpack’s API or website). Supply is the mint’s own supply divided by its decimals, with the Token-2022 multiplier shown separately. There is no price and so no value. Mints are found in one Solana wallet that holds an account for every Backpack token we know of, each confirmed by its freeze authority and name; only mints with supply above zero are shown. A token joins a stock by ticker only, and only when the ticker matches exactly one underlying ISIN at the other issuers.',
+    ],
+  },
   {
     version: '1.15.0',
     date: '2026-12-16',

@@ -20,9 +20,13 @@ import { getDefiIndex } from './equity-usage';
 import { chainLogo, providerLogo } from './logos';
 
 /** Chain ids for networks outside the xStocks list. */
-const EXTRA_CHAIN_IDS: Record<string, number> = { Base: 8453, 'Robinhood Chain': 4663 };
+const EXTRA_CHAIN_IDS: Record<string, number> = {
+  Base: 8453,
+  'Robinhood Chain': 4663,
+  Solana: 501,
+};
 /** Chains in the xStocks order, then the other issuers' chains, then non-EVM networks. */
-const ORDER = [...XSTOCK_NETWORKS.map((n) => n.chainId), 8453, 4663];
+const ORDER = [...XSTOCK_NETWORKS.map((n) => n.chainId), 8453, 4663, 501];
 const CHAIN_RANK = (id: number | null) => {
   const i = ORDER.indexOf(id);
   return i < 0 ? 99 : i;

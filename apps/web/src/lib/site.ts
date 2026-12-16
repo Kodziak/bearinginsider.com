@@ -23,7 +23,7 @@ export const X_HANDLE = 'bearinginsider';
 export const X_URL = `https://x.com/${X_HANDLE}`;
 
 export const SITE_DESCRIPTION =
-  'Free, read-only dashboard for tokenized yield: APY against 3-month T-bills, TVL, incentives, curators, lending markets, contracts, oracles and incidents for Morpho, Midas, Accountable, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Upshift, Nest (Plume), Ember, Pareto, Wildcat, Concrete, Euler, Lagoon, Kamino, Avant and Atoma products, Aave, SparkLend, Compound, Curvance and Tydro markets, Pendle fixed rates, and tokenized stocks from xStocks, Robinhood, Coinbase and Ondo.';
+  'Free, read-only dashboard for tokenized yield: APY against 3-month T-bills, TVL, incentives, curators, lending markets, contracts, oracles and incidents for Morpho, Midas, Accountable, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Upshift, Nest (Plume), Ember, Pareto, Wildcat, Concrete, Euler, Lagoon, Kamino, Avant and Atoma products, Aave, SparkLend, Compound, Curvance and Tydro markets, Pendle fixed rates, and tokenized stocks from xStocks, Robinhood, Coinbase, Ondo and Backpack Securities.';
 
 /** The operator named in the footer, the terms and the privacy policy. */
 export const COMPANY = {

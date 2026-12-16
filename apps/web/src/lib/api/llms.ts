@@ -34,7 +34,7 @@ export const TEXT_HEADERS = {
   'access-control-allow-origin': '*',
 } as const;
 
-const EQUITIES_SECTION = `- [Tokenized equities](${u('/equities')}): every tokenized stock and ETF we list, from xStocks (Backed), Robinhood, Coinbase and Ondo, with token supply, price and TVL where the issuer gives a price, multiplier and status. Issuer figures are the issuer's and are not audited by us; supply per chain is our own on-chain read
+const EQUITIES_SECTION = `- [Tokenized equities](${u('/equities')}): every tokenized stock and ETF we list, from xStocks (Backed), Robinhood, Coinbase, Ondo and Backpack Securities (Solana, read from the chain only, with no price), with token supply, price and TVL where the issuer gives a price, multiplier and status. Issuer figures are the issuer's and are not audited by us; supply per chain is our own on-chain read
 - [Stock page](${u('/equities/stock/nvda')}): one page per underlying stock or ETF, \`/equities/stock/<ticker>\`, comparing the tokens of every issuer. Supply of different issuers is not added up
 - [Token page](${u('/equities/nvdax')}): one page per token, \`/equities/<slug>\`: supply by chain with contract addresses, multiplier, corporate actions (xStocks), history charts, lending markets that use the token, and sources with as-of times
 - [Corporate actions](${u('/equities/actions')}): dividends and splits announced by Backed for xStocks, with effective dates and multipliers
@@ -131,6 +131,6 @@ ${changelog}
 ## Tokenized equities
 
 ${EQUITIES_SECTION}
-Notes: token supply is read from each token contract and divided by its decimals; the multiplier (uiMultiplier on Robinhood and Coinbase tokens, a rebasing factor on xStocks) is not applied to supply. xStocks circulating supply and price are Backed's. Chain totals are an upper bound on xStocks circulating supply because Backed pre-mints inventory. Ondo is shown per chain and never summed.
+Notes: token supply is read from each token contract and divided by its decimals; the multiplier (uiMultiplier on Robinhood and Coinbase tokens, a rebasing factor on xStocks) is not applied to supply. xStocks circulating supply and price are Backed's. Chain totals are an upper bound on xStocks circulating supply because Backed pre-mints inventory. Ondo is shown per chain and never summed. Backpack Securities is issued by Trek Nexus Markets Ltd (BVI) and a token is a receipt for a pro rata beneficial entitlement under a bare trust, not a share.
 `;
 }

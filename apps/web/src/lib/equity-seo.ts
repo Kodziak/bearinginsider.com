@@ -74,7 +74,7 @@ export function equityTokenDescription(e: EquityTokenMeta): string {
       ],
       DESCRIPTION_MAX,
     );
-  const priced = e.issuer === 'ondo' ? '' : ', price and TVL';
+  const priced = e.issuer === 'ondo' || e.issuer === 'backpack' ? '' : ', price and TVL';
   // "Bloom Energy stock", but "T. Rowe Price Technology ETF" as it is.
   const what = kind === 'ETF' && /\b(?:ETF|Fund|Trust)\b/.test(short) ? short : `${short} ${kind}`;
   return fit(

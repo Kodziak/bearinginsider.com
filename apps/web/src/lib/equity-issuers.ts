@@ -1,21 +1,29 @@
 import 'server-only';
 import { oldest } from './as-of';
 import {
+  BACKPACK_SOURCE,
   COINBASE_CATALOG_SOURCE,
   EQUITY_ISSUERS,
   EQUITY_SUPPLY_SOURCE,
   ROBINHOOD_CATALOG_SOURCE,
   XSTOCKS_CATALOG_SOURCE,
+  SOLANA_CHAIN_ID,
+  backpackLive,
+  backpackSlug,
+  backpackSnapshotSchema,
   deploymentKey,
   issuerCatalogSnapshotSchema,
   issuerTokenSlug,
   ondoTokens,
   xstockNetworkByChainId,
+  type BackpackMint,
+  type BackpackSnapshot,
   type EquityIssuerId,
   type EquitySupplySnapshot,
   type IssuerToken,
 } from '@bearing/core';
 import { sql } from 'drizzle-orm';
+import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { getDb } from './db';
 import type { Equity, EquityChain } from './equities';
@@ -41,6 +49,12 @@ interface ChainMeta {
 
 const EXTRA_CHAINS: Record<number, ChainMeta> = {
   8453: { network: 'Base', label: 'Base', explorer: 'https://basescan.org/token/' },
+  [SOLANA_CHAIN_ID]: {
+    network: 'Solana',
+    label: 'Solana',
+    // Solana addresses are case-sensitive: never lower-cased on the way to this link.
+    explorer: 'https://solscan.io/token/',
+  },
   4663: {
     network: 'Robinhood Chain',
     label: 'Robinhood Chain',
@@ -56,7 +70,7 @@ export function chainMeta(id: number): ChainMeta {
 }
 
 /** Display order of chains on a row: the issuer's own order. */
-const CHAIN_ORDER = [1, 56, 8453, 4663, 999];
+const CHAIN_ORDER = [1, 56, 8453, 4663, 999, SOLANA_CHAIN_ID];
 const chainRank = (id: number) => {
   const i = CHAIN_ORDER.indexOf(id);
   return i < 0 ? 99 : i;
@@ -84,14 +98,28 @@ interface IssuerSnapshots {
   robinhood: IssuerToken[];
   coinbase: IssuerToken[];
   supply: EquitySupplySnapshot | null;
-  /** Fetch time of the oldest of the three snapshots (null when none was found). */
+  /** Backpack Securities (Solana, chain only); null before the indexer has stored one. */
+  backpack: BackpackSnapshot | null;
+  /** Fetch time of the oldest of the snapshots (null when none was found). */
   oldestAt: string | null;
+}
+
+/**
+ * DEV ONLY: with NODE_ENV=development and BACKPACK_FIXTURE=<path to a backpack:tokens snapshot
+ * json>, that file is read instead of the database, like XSTOCKS_FIXTURE_DIR for xStocks. It is a
+ * real read of the chain (a dry run of the indexer's backpack-securities pipeline writes one), never invented.
+ */
+async function backpackFixture(): Promise<BackpackSnapshot | null> {
+  const file = process.env.BACKPACK_FIXTURE;
+  if (process.env.NODE_ENV !== 'development' || !file) return null;
+  const p = backpackSnapshotSchema.safeParse(JSON.parse(await readFile(file, 'utf8')));
+  return p.success ? p.data : null;
 }
 
 async function loadSnapshots(): Promise<IssuerSnapshots> {
   const rows = (await getDb().execute(sql`
     select distinct on (source) source, payload, fetched_at from api_snapshots
-    where source in (${ROBINHOOD_CATALOG_SOURCE}, ${COINBASE_CATALOG_SOURCE}, ${EQUITY_SUPPLY_SOURCE})
+    where source in (${ROBINHOOD_CATALOG_SOURCE}, ${COINBASE_CATALOG_SOURCE}, ${EQUITY_SUPPLY_SOURCE}, ${BACKPACK_SOURCE})
     order by source, fetched_at desc`)) as unknown as {
     source: string;
     payload: unknown;
@@ -107,11 +135,14 @@ async function loadSnapshots(): Promise<IssuerSnapshots> {
     return p.data.tokens;
   };
   const sup = supplyLite.safeParse(get(EQUITY_SUPPLY_SOURCE));
+  // A Backpack snapshot that does not parse is read as none: the issuer simply is not listed.
+  const bp = backpackSnapshotSchema.safeParse(get(BACKPACK_SOURCE));
   return {
+    backpack: (await backpackFixture()) ?? (bp.success ? bp.data : null),
     robinhood: catalog(ROBINHOOD_CATALOG_SOURCE),
     coinbase: catalog(COINBASE_CATALOG_SOURCE),
     supply: sup.success ? (sup.data as EquitySupplySnapshot) : null,
-    oldestAt: oldest(...rows.map((r) => r.fetched_at)),
+    oldestAt: oldest(...rows.filter((r) => r.source !== BACKPACK_SOURCE).map((r) => r.fetched_at)),
   };
 }
 
@@ -196,7 +227,84 @@ function rowFrom(
 }
 
 /**
- * Every Robinhood, Coinbase and Ondo token as an Equity row. `xstocks` gives the logo to reuse by
+ * A Backpack Securities mint as an Equity row. Supply is the mint's own supply read from Solana
+ * (raw / decimals, no multiplier); there is no price, so no quote and no TVL. The address keeps
+ * its case. Joined to a stock only by ticker (lib/equity-groups.ts), never by ISIN.
+ */
+export function backpackRow(
+  t: BackpackMint,
+  snap: Pick<BackpackSnapshot, 'slot' | 'blockTime' | 'fetchedAt'>,
+  logos: LogoLookup,
+  slug = backpackSlug(t.symbol),
+): Equity {
+  const m = chainMeta(SOLANA_CHAIN_ID);
+  const chain: EquityChain = {
+    network: m.network,
+    label: m.label,
+    chainId: SOLANA_CHAIN_ID,
+    address: t.mint,
+    explorerUrl: `${m.explorer}${t.mint}`,
+    status: 'read',
+    totalSupply: t.supply,
+    systemHeld: null,
+    outside: null,
+    block: snap.slot,
+    blockTime: snap.blockTime ?? snap.fetchedAt,
+    multiplier: t.multiplier,
+  };
+  return {
+    slug,
+    issuer: 'backpack',
+    networks: [m.network],
+    symbol: t.symbol,
+    name: t.name,
+    tokenIsin: null,
+    underlyingSymbol: t.symbol,
+    underlyingIsin: null,
+    currency: null,
+    exchangeName: null,
+    exchangeMic: null,
+    country: null,
+    tradingHoursMode: null,
+    halted: false,
+    redemptionOnly: false,
+    allowedOperations: [],
+    circulating: t.supply,
+    sharesHeld: null,
+    holdings: [],
+    porAt: null,
+    quote: null,
+    tvl: null,
+    multiplier: t.multiplier,
+    chains: [chain],
+    chainsDeployed: 1,
+    chainsRead: 1,
+    outsideTotal: null,
+    quotesAt: null,
+    refAt: null,
+    logoSlug: logos.byTicker.get(t.symbol.toUpperCase()) ?? null,
+    priceKind: null,
+    issuerSupply: null,
+    kind: null,
+    maxChainSupply: t.supply,
+  };
+}
+
+/** Mints with supply above zero as rows; a symbol two mints share gets the mint's start added. */
+function backpackRows(snap: BackpackSnapshot, logos: LogoLookup): Equity[] {
+  const live = backpackLive(snap.tokens);
+  const count = new Map<string, number>();
+  for (const t of live)
+    count.set(backpackSlug(t.symbol), (count.get(backpackSlug(t.symbol)) ?? 0) + 1);
+  return live.map((t) => {
+    const base = backpackSlug(t.symbol);
+    const slug = count.get(base)! > 1 ? `${base}-${t.mint.slice(0, 4).toLowerCase()}` : base;
+    return backpackRow(t, snap, logos, slug);
+  });
+}
+
+/**
+ * Every Robinhood, Coinbase, Ondo and Backpack Securities token as an Equity row. `xstocks` gives the logo to reuse by
  * underlying ISIN (no issuer logo is fetched or hosted for these). Never throws: a missing source
  * leaves that issuer out (Ondo needs no source, only its on-chain supply), and `complete` is false
  * so callers neither cache the short list nor answer 404 for a token it left out.
@@ -207,8 +315,16 @@ export async function loadIssuerEquities(xstocks: readonly LogoSource[]): Promis
   complete: boolean;
   /** Fetch time of the oldest Robinhood, Coinbase or supply snapshot behind the rows. */
   oldestAt: string | null;
+  /** The Backpack Securities read behind its rows. */
+  backpack: BackpackSnapshot | null;
 }> {
-  let snaps: IssuerSnapshots = { robinhood: [], coinbase: [], supply: null, oldestAt: null };
+  let snaps: IssuerSnapshots = {
+    robinhood: [],
+    coinbase: [],
+    supply: null,
+    backpack: null,
+    oldestAt: null,
+  };
   let complete = true;
   try {
     snaps = await loadSnapshots();
@@ -231,8 +347,15 @@ export async function loadIssuerEquities(xstocks: readonly LogoSource[]): Promis
     ...snaps.robinhood.map((t) => rowFrom('robinhood', t, snaps.supply, logos)),
     ...snaps.coinbase.map((t) => rowFrom('coinbase', t, snaps.supply, logos)),
     ...ondoTokens().map((t) => rowFrom('ondo', t, snaps.supply, logos)),
+    ...(snaps.backpack ? backpackRows(snaps.backpack, logos) : []),
   ];
-  return { equities, readBlocks: snaps.supply?.chains ?? {}, complete, oldestAt: snaps.oldestAt };
+  return {
+    equities,
+    readBlocks: snaps.supply?.chains ?? {},
+    complete,
+    oldestAt: snaps.oldestAt,
+    backpack: snaps.backpack,
+  };
 }
 
 export interface IssuerHistoryPoint {
@@ -299,7 +422,7 @@ async function xstockLogoSources(): Promise<LogoSource[]> {
   }));
 }
 
-let memo: { at: number; value: Equity[] } | null = null;
+let memo: { at: number; value: Equity[]; backpack: BackpackSnapshot | null } | null = null;
 
 /**
  * Robinhood, Coinbase and Ondo rows on their own, without the xStocks list (asset pages). Memoised
@@ -310,12 +433,18 @@ let memo: { at: number; value: Equity[] } | null = null;
 export async function getIssuerEquities(): Promise<Equity[]> {
   if (memo && Date.now() - memo.at < 60_000) return memo.value;
   const sources = await xstockLogoSources().catch(() => [] as LogoSource[]);
-  const { equities, complete } = await loadIssuerEquities(sources);
+  const { equities, complete, backpack } = await loadIssuerEquities(sources);
   if (!complete) {
     // The last complete list, however old, beats a false 404; with none there is nothing to say.
     if (memo) return memo.value;
     throw new Error('Robinhood and Coinbase token lists could not be read');
   }
-  memo = { at: Date.now(), value: equities };
+  memo = { at: Date.now(), value: equities, backpack };
   return equities;
+}
+
+/** The newest Backpack Securities read (supply, discovery); null before the first snapshot. */
+export async function getBackpackRead(): Promise<BackpackSnapshot | null> {
+  await getIssuerEquities();
+  return memo?.backpack ?? null;
 }

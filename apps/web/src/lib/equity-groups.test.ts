@@ -86,3 +86,53 @@ test('cleanName drops wrapper words', () => {
   expect(cleanName('NVIDIA xStock')).toBe('NVIDIA');
   expect(cleanName('D-Wave Quantum Inc. Common Stock')).toBe('D-Wave Quantum Inc.');
 });
+
+describe('Backpack Securities tokens (ticker only, no ISIN on chain)', () => {
+  const bp = (symbol: string, name = symbol): GroupInput => ({
+    slug: `${symbol.toLowerCase()}-backpack`,
+    issuer: 'backpack',
+    symbol,
+    name,
+    underlyingSymbol: symbol,
+    underlyingIsin: null,
+    exchangeMic: null,
+  });
+  const base: GroupInput[] = [
+    ...tokens,
+    // Two trusted ISINs on one ticker (a ticker reused by another company).
+    t('xstocks', 'DUPx', 'Dup One xStock', 'DUP', 'US0000000001', 'XNYS'),
+    t('robinhood', 'DUP', 'Dup Two', 'DUP', 'US0000000002'),
+    // Only Ondo lists it, and Ondo's ISIN is never trusted.
+    t('ondo', 'ONLYon', 'Only Ondo', 'ONLY', 'US0000000003'),
+    // Listed outside the US: not the same ticker.
+    t('xstocks', 'AIP2x', 'Foreign xStock', 'FOR', 'FR0000000004', 'XPAR'),
+  ];
+  const all = [...base, bp('NVDA', 'NVIDIA'), bp('DUP'), bp('ONLY'), bp('NONE'), bp('FOR')];
+  const g = groupEquities(all);
+  const idx = indexGroups(g);
+
+  test('joins the stock when the ticker matches exactly one trusted ISIN', () => {
+    const grp = idx.byToken.get('nvda-backpack')!;
+    expect(grp.slug).toBe('nvda');
+    expect(grp.tokens).toEqual(['nvdax', 'nvda-robinhood', 'nvdac', 'nvdaon', 'nvda-backpack']);
+    expect(grp.isin).toBe(NVDA);
+  });
+  test('stands alone when the ticker matches two ISINs, none, or only Ondo', () => {
+    for (const s of ['dup', 'only', 'none']) {
+      const grp = idx.byToken.get(`${s}-backpack`)!;
+      expect(grp.tokens).toEqual([`${s}-backpack`]);
+      expect(grp.slug).toBe(`${s}-backpack`);
+      expect(grp.isin).toBeNull();
+      expect(grp.mic).toBeNull();
+    }
+    // The other issuers' tokens on the conflicting ticker are not pulled together by it.
+    expect(idx.byToken.get('dupx')!.tokens).toContain('dup-robinhood');
+  });
+  test('a ticker listed only outside the US is not joined', () => {
+    expect(idx.byToken.get('for-backpack')!.tokens).toEqual(['for-backpack']);
+  });
+  test('every token in exactly one group, slugs unique', () => {
+    expect(g.flatMap((x) => x.tokens).length).toBe(all.length);
+    expect(new Set(g.map((x) => x.slug)).size).toBe(g.length);
+  });
+});

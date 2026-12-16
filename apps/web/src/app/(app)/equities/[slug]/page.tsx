@@ -34,7 +34,7 @@ import { getEquityUsage } from '@/lib/equity-usage';
 import { WhereUsed } from '@/components/equities/where-used';
 import { TokenPrice } from '@/components/equities/token-price';
 import { getTokenPrices } from '@/lib/equity-prices';
-import { getIssuerSupplyHistory, issuerName } from '@/lib/equity-issuers';
+import { getBackpackRead, getIssuerSupplyHistory, issuerName } from '@/lib/equity-issuers';
 import { equityChainColor } from '@/lib/equities-palette';
 import { date, initials, usd } from '@/lib/format';
 import { equityLogo } from '@/lib/equity-logo';
@@ -141,10 +141,13 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
   if (!e) notFound();
   const { group, peers } = await getEquityPeers(e);
   if (e.issuer !== 'xstocks') {
-    const [history, usage, prices] = await Promise.all([
-      getIssuerSupplyHistory(e),
+    const backpack = e.issuer === 'backpack';
+    // Backpack Securities has no daily supply history (it is not in equity_supply_daily).
+    const [history, usage, prices, read] = await Promise.all([
+      backpack ? Promise.resolve([]) : getIssuerSupplyHistory(e),
       getEquityUsage(e.slug),
       getTokenPrices(e),
+      backpack ? getBackpackRead() : Promise.resolve(null),
     ]);
     return (
       <IssuerAsset
@@ -153,7 +156,8 @@ async function Asset({ params }: { params: PageProps<'/equities/[slug]'>['params
         peers={peers}
         group={group}
         usage={usage}
-        priceSection={<TokenPrice symbol={e.symbol} prices={prices} />}
+        backpackDiscovery={read?.discovery ?? null}
+        priceSection={backpack ? undefined : <TokenPrice symbol={e.symbol} prices={prices} />}
       />
     );
   }

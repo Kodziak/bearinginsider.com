@@ -32,6 +32,7 @@ export * from './pareto';
 export * from './wildcat';
 export * from './nest';
 export * from './equity-issuers';
+export * from './backpack-securities';
 export * from './upshift-history';
 export * from './xstocks';
 export * from './compound';

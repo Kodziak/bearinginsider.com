@@ -253,6 +253,11 @@ async function Stock({ params }: { params: Promise<{ slug: string }> }) {
               provider: 'ondo',
               text: 'A separate contract on each chain, so supply is never added up and the largest single chain is shown. Ondo gives no price we read.',
             },
+            {
+              label: 'Backpack Securities',
+              provider: 'backpack',
+              text: 'Supply is the mint’s own supply on Solana, read by us. There is no price. A Backpack token is placed on a stock by ticker only, as the chain gives no ISIN.',
+            },
           ]}
           notes={[
             'Where a multiplier is not 1, one token is not one share.',

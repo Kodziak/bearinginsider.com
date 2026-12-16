@@ -10,6 +10,10 @@
  *   list has ISINs shifted onto the wrong company (CATon carries Citigroup's, BABAon Boeing's), so
  *   Ondo joins on the ticker alone and its ISIN is never used to match or shown as the stock's.
  * - A few tokens share a ticker with a different company: SPLIT keeps them apart by hand.
+ * - Backpack Securities gives no ISIN (its tokens are read from the chain, which has only a
+ *   ticker). A Backpack token joins a stock only when its ticker matches exactly one underlying
+ *   ISIN among the trusted issuers' tokens with that ticker; with none, or more than one, it stands
+ *   on its own page (`<ticker>-backpack`) and is not matched to anything.
  * Names are never compared: issuers spell the same company differently (AMD, Advanced Micro
  * Devices), and the same fund can carry two ISINs (SOXS after a reverse split).
  */
@@ -41,9 +45,9 @@ export interface EquityGroup {
 /** Issuers whose underlying ISIN is trusted for matching and display. */
 const TRUSTED_ISIN = new Set(['xstocks', 'robinhood', 'coinbase']);
 /** Order of tokens on a stock, and which issuer names the stock and its ticker. */
-export const ISSUER_ORDER = ['xstocks', 'robinhood', 'coinbase', 'ondo'] as const;
-const NAME_ORDER = ['coinbase', 'robinhood', 'xstocks', 'ondo'];
-const TICKER_ORDER = ['coinbase', 'robinhood', 'ondo', 'xstocks'];
+export const ISSUER_ORDER = ['xstocks', 'robinhood', 'coinbase', 'ondo', 'backpack'] as const;
+const NAME_ORDER = ['coinbase', 'robinhood', 'xstocks', 'ondo', 'backpack'];
+const TICKER_ORDER = ['coinbase', 'robinhood', 'ondo', 'xstocks', 'backpack'];
 
 /** US venues; any other MIC keys the ticker with it. */
 const US_MICS = new Set(['XNAS', 'XNYS', 'XNGS', 'XNMS', 'ARCX', 'BATS', 'XASE', 'IEXG', 'OTCM']);
@@ -61,8 +65,7 @@ const rank = (order: readonly string[], id: string) => {
 
 const tickerOf = (t: GroupInput) => (t.underlyingSymbol ?? t.symbol).trim().toUpperCase();
 
-function keyOf(t: GroupInput): string {
-  const split = SPLIT[t.slug];
+function keyOf(t: GroupInput, split = SPLIT[t.slug]): string {
   if (split) return split;
   const mic = t.exchangeMic?.trim().toUpperCase();
   const ticker = tickerOf(t);
@@ -82,7 +85,29 @@ export const cleanName = (name: string) =>
     .replace(/\s+Common Stock$/i, '')
     .trim();
 
+/**
+ * Token slugs of Backpack tokens whose ticker does not match exactly one trusted ISIN: they are
+ * kept apart under `<ticker>:BACKPACK`.
+ */
+function backpackStandalone(all: readonly GroupInput[]): Record<string, string> {
+  const isins = new Map<string, Set<string>>();
+  for (const t of all) {
+    if (t.issuer === 'backpack' || !t.underlyingIsin || !TRUSTED_ISIN.has(t.issuer)) continue;
+    const k = keyOf(t);
+    const set = isins.get(k) ?? new Set<string>();
+    set.add(t.underlyingIsin);
+    isins.set(k, set);
+  }
+  const out: Record<string, string> = {};
+  for (const t of all) {
+    if (t.issuer !== 'backpack') continue;
+    if (isins.get(keyOf(t))?.size !== 1) out[t.slug] = `${tickerOf(t)}:BACKPACK`;
+  }
+  return out;
+}
+
 export function groupEquities(all: readonly GroupInput[]): EquityGroup[] {
+  const SPLIT_ALL: Record<string, string> = { ...SPLIT, ...backpackStandalone(all) };
   // Union-find over token indexes.
   const parent = all.map((_, i) => i);
   const find = (i: number): number => {
@@ -97,11 +122,11 @@ export function groupEquities(all: readonly GroupInput[]): EquityGroup[] {
   const byKey = new Map<string, number>();
   const byIsin = new Map<string, number>();
   all.forEach((t, i) => {
-    const k = keyOf(t);
+    const k = keyOf(t, SPLIT_ALL[t.slug]);
     const at = byKey.get(k);
     if (at === undefined) byKey.set(k, i);
     else join(at, i);
-    if (t.underlyingIsin && TRUSTED_ISIN.has(t.issuer) && !SPLIT[t.slug]) {
+    if (t.underlyingIsin && TRUSTED_ISIN.has(t.issuer) && !SPLIT_ALL[t.slug]) {
       const j = byIsin.get(t.underlyingIsin);
       if (j === undefined) byIsin.set(t.underlyingIsin, i);
       else join(j, i);
@@ -125,9 +150,10 @@ export function groupEquities(all: readonly GroupInput[]): EquityGroup[] {
       );
     const lead = by(TICKER_ORDER)[0]!;
     const ticker = tickerOf(lead);
-    const key = keyOf(lead);
-    let slug = slugify(key.includes(':') && !SPLIT[lead.slug] ? key : ticker) || slugify(lead.slug);
-    if (SPLIT[lead.slug]) slug = slugify(`${ticker}-${lead.issuer}`);
+    const key = keyOf(lead, SPLIT_ALL[lead.slug]);
+    let slug =
+      slugify(key.includes(':') && !SPLIT_ALL[lead.slug] ? key : ticker) || slugify(lead.slug);
+    if (SPLIT_ALL[lead.slug]) slug = slugify(`${ticker}-${lead.issuer}`);
     let unique = slug;
     for (let n = 2; used.has(unique); n++) unique = `${slug}-${n}`;
     used.add(unique);
@@ -139,7 +165,7 @@ export function groupEquities(all: readonly GroupInput[]): EquityGroup[] {
       ticker,
       name: cleanName(by(NAME_ORDER)[0]!.name),
       isin,
-      mic: key.includes(':') && !SPLIT[lead.slug] ? key.slice(key.indexOf(':') + 1) : null,
+      mic: key.includes(':') && !SPLIT_ALL[lead.slug] ? key.slice(key.indexOf(':') + 1) : null,
       tokens: by(ISSUER_ORDER).map((t) => t.slug),
     });
   }

@@ -1,5 +1,6 @@
 import 'server-only';
 import {
+  type BackpackSnapshot,
   XSTOCKS_ACTIONS_SOURCE,
   XSTOCKS_CATALOG_SOURCE,
   XSTOCKS_FEEDS_SOURCE,
@@ -140,6 +141,8 @@ export interface EquitiesData {
   failedChains: number[];
   /** Distinct networks any asset is deployed on. */
   networks: string[];
+  /** Backpack Securities: the chain read behind its rows. */
+  backpack?: BackpackSnapshot | null;
 }
 
 type Snapshot<T> = { snapshot: T; fetchedAt: string } | null;
@@ -526,7 +529,7 @@ export async function getEquities(): Promise<EquitiesData> {
   return oncePerRequest('getEquities', async () => {
     const x = usesFixtures() ? await loadEquities() : await loadEquitiesSql();
     const others = usesFixtures()
-      ? { equities: [], readBlocks: {}, complete: true, oldestAt: null }
+      ? { equities: [], readBlocks: {}, complete: true, oldestAt: null, backpack: null }
       : await loadIssuerEquities(x.equities);
     const value: EquitiesData = {
       ...x,
@@ -534,6 +537,7 @@ export async function getEquities(): Promise<EquitiesData> {
       equities: [...x.equities, ...others.equities],
       readBlocks: { ...others.readBlocks, ...x.readBlocks },
       networks: [...new Set([...x.networks, ...others.equities.flatMap((e) => e.networks)])],
+      backpack: others.backpack,
     };
     // A list missing Robinhood and Coinbase after a failed read is shown once, not cached.
     if (x.equities.length && others.complete) cached = { at: Date.now(), value };

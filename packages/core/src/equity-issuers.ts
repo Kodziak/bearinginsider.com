@@ -2,8 +2,9 @@ import { z } from 'zod';
 import ondoList from './ondo-tokens.json';
 
 /**
- * Tokenized equities from issuers other than xStocks: Robinhood (Robinhood Chain), Coinbase (Base)
- * and Ondo Global Markets (Ethereum, BNB Chain, HyperEVM, Robinhood Chain). xStocks keeps its own
+ * Tokenized equities from issuers other than xStocks: Robinhood (Robinhood Chain), Coinbase (Base),
+ * Ondo Global Markets (Ethereum, BNB Chain, HyperEVM, Robinhood Chain) and Backpack Securities
+ * (Solana, chain only: see backpack-securities.ts). xStocks keeps its own
  * sources and table (packages/core/src/xstocks.ts) because its supply is read differently
  * (balances already scaled, minus Backed's system wallets).
  *
@@ -30,7 +31,7 @@ import ondoList from './ondo-tokens.json';
  *   the multiplier is not applied again. Tokens with no price have no value (never 0).
  */
 
-export type EquityIssuerId = 'xstocks' | 'robinhood' | 'coinbase' | 'ondo';
+export type EquityIssuerId = 'xstocks' | 'robinhood' | 'coinbase' | 'ondo' | 'backpack';
 
 export interface EquityIssuer {
   id: EquityIssuerId;
@@ -82,6 +83,16 @@ export const EQUITY_ISSUERS: Record<EquityIssuerId, EquityIssuer> = {
     suffix: 'on',
     url: 'https://docs.ondo.finance/ondo-stocks/overview',
     chainIds: [1, 56, 999, 4663],
+  },
+  backpack: {
+    id: 'backpack',
+    name: 'Backpack Securities',
+    entity: 'Trek Nexus Markets Ltd (BVI)',
+    wrapper: 'Bare-trust receipt',
+    suffix: '',
+    url: 'https://support.backpack.exchange/legal/general-legal/user-agreement',
+    // Solana, read by packages/core/src/backpack-securities.ts; none of the EVM chains.
+    chainIds: [],
   },
 };
 

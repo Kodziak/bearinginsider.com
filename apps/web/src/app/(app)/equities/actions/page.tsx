@@ -188,13 +188,16 @@ async function Body({
       <p className="text-[13px] text-muted">
         Source: Backed&apos;s public xStocks API (<span className="font-mono">api.xstocks.fi</span>
         ), corporate actions of every xStocks token. Only xStocks is listed: the feeds we read for
-        Robinhood, Coinbase and Ondo carry no corporate actions. Times are UTC. Events Backed
-        cancelled carry no date and are left out; a corrected event shows its latest version.
-        Upcoming means effective after now; the past view covers the last {RECENT_DAYS} days. The
-        multiplier is the number of underlying shares one token stands for: a cash dividend is
-        reinvested net of withholding by raising it, so balances grow with no transfer. A dash means
-        Backed&apos;s feed gives no multiplier for that event yet. Each token&apos;s page has its
-        full history.
+        Robinhood, Coinbase, Ondo and Backpack Securities carry no corporate actions (Backpack
+        Securities’ terms reinvest dividends into more of the underlying asset). Times are UTC.
+        Events Backed cancelled carry no date and are left out; a corrected event shows its latest
+        version. Upcoming means effective after now; the past view covers the last {
+          RECENT_DAYS
+        }{' '}
+        days. The multiplier is the number of underlying shares one token stands for: a cash
+        dividend is reinvested net of withholding by raising it, so balances grow with no transfer.
+        A dash means Backed&apos;s feed gives no multiplier for that event yet. Each token&apos;s
+        page has its full history.
         {d.fetchedAt ? ` As of ${date(d.fetchedAt)}, ${d.fetchedAt.slice(11, 16)} UTC.` : ''}
       </p>
     </>

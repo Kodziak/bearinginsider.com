@@ -19,11 +19,16 @@ import { SegmentedPanels } from '@/components/segmented-panels';
 import { JsonLd, breadcrumbJsonLd } from '@/lib/seo';
 import { equityTokenDataset } from '@/lib/equity-seo';
 import {
+  BACKPACK_ENTITY,
+  BACKPACK_ISSUER_TERMS_URL,
+  BACKPACK_TERMS,
+  BACKPACK_TERMS_EFFECTIVE,
   COINBASE_TOKENS_URL,
   EQUITY_ISSUERS,
   ONDO_LIST_SOURCE,
   ROBINHOOD_ASSETS_URL,
   ROBINHOOD_PRICES_URL,
+  type BackpackSnapshot,
   type EquityIssuerId,
   xstockNetwork,
 } from '@bearing/core';
@@ -152,7 +157,64 @@ const SOURCES: Record<Exclude<EquityIssuerId, 'xstocks'>, ReactNode> = {
     </>
   ),
   ondo: <>{ONDO_LIST_SOURCE}: names, ISINs and contract addresses. Nothing else from Ondo.</>,
+  backpack: (
+    <>
+      Solana, read by us through the public RPC (<Mono>getTokenAccountsByOwner</Mono>,{' '}
+      <Mono>getMultipleAccounts</Mono>): the mint account, its name, symbol, supply and scaled-UI
+      multiplier. Nothing from Backpack&apos;s API or website.
+    </>
+  ),
 };
+
+/** What a Backpack Securities token is in law, from the issuer's terms, and how it was found. */
+export function BackpackTerms({
+  discovery,
+  group,
+}: {
+  discovery: BackpackSnapshot['discovery'] | null;
+  group: EquityGroup | null;
+}) {
+  return (
+    <Section
+      title="What the token is, in the issuer’s terms"
+      subtitle={`Issuer Terms effective ${BACKPACK_TERMS_EFFECTIVE}, quoted in short`}
+    >
+      <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+        <Fact label="Issuer">{BACKPACK_ENTITY}, under the Backpack Securities brand</Fact>
+        <Fact label="What a holder has">{BACKPACK_TERMS.holds}</Fact>
+        <Fact label="Redemption">{BACKPACK_TERMS.redeem}</Fact>
+        <Fact label="Dividends and votes">{BACKPACK_TERMS.actions}</Fact>
+        <Fact label="Who may hold">{BACKPACK_TERMS.restrictions}</Fact>
+        <Fact label="Terms">
+          <a
+            href={BACKPACK_ISSUER_TERMS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+          >
+            Tokenized Securities Issuer Terms of Service <ExternalLink size={13} aria-hidden />
+          </a>
+        </Fact>
+      </dl>
+      <p className="mt-4 text-[13px] text-muted">
+        {group && group.tokens.length > 1
+          ? `Matched to ${group.name} by ticker only: the on-chain symbol equals one underlying ISIN's ticker at another issuer. The chain carries no ISIN.`
+          : 'Not matched to a stock: the chain carries no ISIN, and the ticker does not match exactly one underlying ISIN at another issuer.'}
+      </p>
+      <p className="mt-2 text-[13px] text-muted">
+        Mints are found in a Solana wallet{' '}
+        {discovery ? (
+          <>
+            (<Mono>{shortAddress(discovery.wallet)}</Mono>){' '}
+          </>
+        ) : null}
+        that holds an account for every Backpack Securities token we know of, and each is confirmed
+        by its freeze authority and name. A token never held there would be missing. Only mints with
+        supply above zero are shown.
+      </p>
+    </Section>
+  );
+}
 
 /** Asset page of a Robinhood, Coinbase or Ondo token. */
 export function IssuerAsset({
@@ -162,8 +224,11 @@ export function IssuerAsset({
   group,
   usage,
   priceSection,
+  backpackDiscovery = null,
 }: {
   e: Equity;
+  /** Backpack Securities only: where the mints were found. */
+  backpackDiscovery?: BackpackSnapshot['discovery'] | null;
   history: IssuerHistoryPoint[];
   /** Tokens of other issuers on the same stock, see lib/equity-groups.ts. */
   peers: Equity[];
@@ -174,6 +239,7 @@ export function IssuerAsset({
 }) {
   const issuer = EQUITY_ISSUERS[e.issuer as EquityIssuerId];
   const ondo = e.issuer === 'ondo';
+  const backpack = e.issuer === 'backpack';
   const read = e.chains.filter((c) => c.status === 'read');
   const largest = read.toSorted((x, y) => (y.totalSupply ?? 0) - (x.totalSupply ?? 0))[0];
   const seriesIds = e.chains
@@ -228,7 +294,7 @@ export function IssuerAsset({
               <Mono>{e.underlyingSymbol ?? '—'}</Mono>
             </Fact>
             <Fact label="Underlying ISIN">
-              <Mono>{e.underlyingIsin ?? '—'}</Mono>
+              {backpack ? 'Not on chain' : <Mono>{e.underlyingIsin ?? '—'}</Mono>}
             </Fact>
             {e.kind ? <Fact label="Type">{e.kind === 'etf' ? 'ETF' : 'Stock'}</Fact> : null}
             <Fact label="Issuer documentation">
@@ -250,7 +316,9 @@ export function IssuerAsset({
         subtitle={
           ondo
             ? 'Supply is our on-chain read, per chain. Ondo publishes no keyless price.'
-            : 'Supply is our on-chain read. Price is the issuer’s. TVL is supply × price.'
+            : backpack
+              ? 'Supply is our on-chain read of the mint. There is no price: the tokens trade where we may not read prices.'
+              : 'Supply is our on-chain read. Price is the issuer’s. TVL is supply × price.'
         }
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -262,7 +330,9 @@ export function IssuerAsset({
                 hint={
                   e.priceKind
                     ? `${PRICE_HINT[e.priceKind]}${e.quotesAt ? `, ${stamp(e.quotesAt)}` : ''}`
-                    : 'The issuer gives no price'
+                    : backpack
+                      ? 'No price from a source we may use'
+                      : 'The issuer gives no price'
                 }
               />
               <Tile
@@ -270,7 +340,7 @@ export function IssuerAsset({
                 value={tokens(e.circulating)}
                 hint={
                   read[0]
-                    ? `Our read, ${read[0].label} block ${read[0].block?.toLocaleString('en-US') ?? '—'}`
+                    ? `Our read, ${read[0].label} ${backpack ? 'slot' : 'block'} ${read[0].block?.toLocaleString('en-US') ?? '—'}${backpack && read[0].blockTime ? `, ${stamp(read[0].blockTime)}` : ''}`
                     : 'Not read yet'
                 }
               />
@@ -302,7 +372,13 @@ export function IssuerAsset({
           <Tile
             label="Multiplier"
             value={mult(e.multiplier)}
-            hint={ondo ? 'Ondo keeps it off the token' : 'Shares per token, read from the contract'}
+            hint={
+              ondo
+                ? 'Ondo keeps it off the token'
+                : backpack
+                  ? 'Token-2022 scaled-UI multiplier on the mint; empty when the mint has none'
+                  : 'Shares per token, read from the contract'
+            }
           />
         </div>
         {e.issuer === 'coinbase' && e.issuerSupply !== null && e.issuerSupply !== undefined ? (
@@ -314,6 +390,8 @@ export function IssuerAsset({
       </Section>
 
       {priceSection}
+
+      {backpack ? <BackpackTerms discovery={backpackDiscovery} group={group} /> : null}
 
       <Section
         title="Supply by chain"
@@ -367,6 +445,21 @@ export function IssuerAsset({
               },
             ]}
           />
+        ) : backpack ? (
+          <MethodNote
+            summary="Mint supply, without the multiplier applied."
+            title="How supply is read"
+            items={[
+              {
+                label: 'Supply',
+                text: 'The mint’s supply as Solana reports it, divided by its 6 decimals. Tokens held by Backpack Exchange count: they are not removed.',
+              },
+              {
+                label: 'Multiplier',
+                text: 'Not applied. Token-2022 mints can carry a scaled-UI multiplier that changes the amount a wallet shows; we read it from the mint and show it on its own.',
+              },
+            ]}
+          />
         ) : (
           <MethodNote
             summary="Token supply, without the multiplier applied."
@@ -396,14 +489,16 @@ export function IssuerAsset({
             Our on-chain reads: total supply
             {ondo ? '' : ' and the share multiplier'}
             {read.length
-              ? `, ${read.map((c) => `${c.label} block ${c.block?.toLocaleString('en-US') ?? '—'}`).join(', ')}`
+              ? `, ${read.map((c) => `${c.label} ${backpack ? 'slot' : 'block'} ${c.block?.toLocaleString('en-US') ?? '—'}`).join(', ')}`
               : ''}
             .
           </li>
         </ul>
         <p className="mt-3 text-[13px] text-muted">
-          Issuer figures are {issuerName(e.issuer)}&apos;s and are not audited by us. Not investment
-          advice.
+          {backpack
+            ? 'Figures are our reads of Solana and are not audited by us.'
+            : `Issuer figures are ${issuerName(e.issuer)}’s and are not audited by us.`}{' '}
+          Not investment advice.
         </p>
       </Section>
     </div>
@@ -432,7 +527,7 @@ function IssuerChainTable({ chains }: { chains: EquityChain[] }) {
               scope="col"
               className="hidden py-3 pr-4 pl-3 font-medium sm:pr-5 lg:pr-7 @min-[900px]:table-cell"
             >
-              Block and as-of
+              Block (Solana: slot) and as-of
             </th>
           </tr>
         </thead>
@@ -610,7 +705,8 @@ export function SameUnderlying({
       </div>
       <p className="mt-3 text-[13px] text-muted">
         xStocks supply is Backed&apos;s reported circulating supply; Robinhood and Coinbase supply
-        is our on-chain read. Ondo is per chain, so the largest single chain is shown.
+        is our on-chain read. Ondo is per chain, so the largest single chain is shown. Backpack
+        Securities supply is the mint&apos;s own, and it has no price.
       </p>
     </Section>
   );
