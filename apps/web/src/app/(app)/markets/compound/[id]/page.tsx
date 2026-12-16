@@ -18,7 +18,7 @@ import { cometCurve, getComet, type CometRow } from '@/lib/compound';
 import { getUniverse } from '@/lib/data';
 import { CHAIN_SHORT, chainLabel, EXPLORER, num, pct, shortAddress, usd } from '@/lib/format';
 import { productSlugForToken } from '@/lib/morpho';
-import { pageMetadata } from '@/lib/seo';
+import { fit, pageMetadata } from '@/lib/seo';
 
 /** Compound's app, per chain: the market list there (we have verified no per-market deep link). */
 const APP_URL = 'https://app.compound.finance';
@@ -35,7 +35,13 @@ export async function generateMetadata({
   const chain = chainLabel(m.chainId);
   return pageMetadata({
     path: `/markets/compound/${id}`,
-    title: `${m.base.symbol} on Compound v3 (${chain}): supply and borrow rates`,
+    title: fit(
+      [
+        `${m.label} on Compound v3 (${chain}): supply and borrow rates`,
+        `${m.label} on Compound v3 (${chain}): lending rates`,
+      ],
+      61,
+    ),
     description: `${m.base.symbol} market on Compound v3 on ${chain}, read on-chain. Supply APY ${pct(m.supplyApy)}, borrow APY ${pct(m.borrowApy)}${m.totalSuppliedUsd ? `, ${usd(m.totalSuppliedUsd)} supplied` : ''}. Collateral factors, caps and rate model.`,
   });
 }

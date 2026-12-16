@@ -11,7 +11,7 @@ import { SITE_URL } from '@/lib/site';
 export const metadata: Metadata = pageMetadata({
   title: 'MCP server: tokenized yield data for AI agents',
   description:
-    'A remote, read-only MCP server for Claude, ChatGPT, Cursor and other clients: vaults, markets, incidents and benchmarks with source and as-of time. Facts, not advice.',
+    'A remote, read-only MCP server for Claude, ChatGPT, Cursor and other clients: vaults, markets, incidents and benchmarks, each with its source and as-of time.',
   path: '/docs/mcp',
 });
 

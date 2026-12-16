@@ -45,7 +45,9 @@ export async function generateMetadata({
   const name = found?.row.market.ptSymbol ?? 'Principal token';
   return pageMetadata({
     path: `/fixed-rates/${id}`,
-    title: `${name}: fixed rate to expiry`,
+    title: found
+      ? `${name} on ${chainLabel(found.row.chainId)}: fixed rate to expiry`
+      : `${name}: fixed rate to expiry`,
     description: found
       ? `${name} on ${chainLabel(found.row.chainId)}: ${pct(found.row.fixedRate)} fixed rate to expiry at the last trade, expiry ${date(found.row.expiryIso, { year: 'numeric' })}, read from the chain at block ${found.chain.blockNumber}.`
       : 'A Pendle principal token: fixed rate to expiry, read from the chain.',

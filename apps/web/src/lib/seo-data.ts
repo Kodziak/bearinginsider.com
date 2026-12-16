@@ -6,6 +6,7 @@ import { getReserve, poolReserveSeo } from './aave';
 import { getMarket, type MorphoMarket } from './morpho';
 import { PROVIDERS } from './providers';
 import { clip, fit } from './seo';
+import { twinTitles } from './vault-twin-titles';
 
 const TITLE_MAX = 43; // the root template adds " · BearingInsider" (17): 60 in total
 const DESC_MAX = 160;
@@ -44,15 +45,8 @@ export async function getVaultSeo(slug: string): Promise<VaultSeo | null> {
   // The same vault name on another chain or platform (Gauntlet USDC Prime on Ethereum and Base):
   // the title says which one, so no two pages share a title.
   const twins = universe.vaults.filter((x) => x.slug !== v.slug && x.name === name);
-  const where = !twins.length
-    ? null
-    : twins.some((x) => x.chains.join() === v.chains.join())
-      ? twins.some((x) => x.provider === v.provider)
-        ? `${providerName}, ${chains}`
-        : providerName
-      : chains;
-  const title = where
-    ? fit([`${name} on ${where}: yield and TVL`, `${name} (${where})`], TWIN_TITLE_MAX)
+  const title = twins.length
+    ? fit(twinTitles(v, twins, providerName, chains), TWIN_TITLE_MAX)
     : fit(candidates, TITLE_MAX);
   const headline = headlineApy(v);
   const apy = headline === null ? null : pct(headline);
@@ -101,11 +95,15 @@ export async function getMarketSeo(id: string): Promise<MarketSeo | null> {
   const { market: m, data } = found;
   const chain = chainLabel(m.chainId);
   const pair = `${m.collateral.symbol}/${m.loan.symbol}`;
-  const title =
+  // The same pair can have several markets on one chain: the LLTV tells them apart.
+  const title = fit(
     [
       `${pair} Morpho market on ${chain} (${pct(m.lltv, 1)} LLTV)`,
-      `${pair} Morpho market on ${chain}`,
-    ].find((t) => t.length <= TITLE_MAX) ?? clip(`${pair} Morpho market`, TITLE_MAX);
+      `${pair} Morpho market (${chain}, ${pct(m.lltv, 1)} LLTV)`,
+      `${pair} on Morpho (${chain}, ${pct(m.lltv, 1)} LLTV)`,
+    ],
+    TWIN_TITLE_MAX,
+  );
   const bits = [
     `Morpho market lending ${m.loan.symbol} against ${m.collateral.symbol} collateral on ${chain}, ${pct(m.lltv, 1)} LLTV.`,
     m.supplyApy !== null ? `Supply APY ${pct(m.supplyApy)}, borrow APY ${pct(m.borrowApy)}.` : null,
