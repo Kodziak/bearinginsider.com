@@ -42,6 +42,7 @@ const CHAINS: Record<string, string> = {
   '1672': 'pharos',
   '4663': 'robinhood-chain',
   '5042': 'arc',
+  '988': 'stable',
   '98866': 'plume-mainnet',
   ton: 'ton',
   tron: 'tron',
