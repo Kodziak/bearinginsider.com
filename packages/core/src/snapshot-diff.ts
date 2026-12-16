@@ -6,6 +6,13 @@ import {
   type AaveReserve,
 } from './aave';
 import { ATOMA_VAULTS_SOURCE, atomaSnapshotSchema, type AtomaVault } from './atoma';
+import {
+  EMBER_CHAIN_KEYS,
+  EMBER_VAULTS_SOURCE,
+  emberSnapshotSchema,
+  emberVaultSlug,
+  type EmberVault,
+} from './ember';
 import { EULER_VAULTS_SOURCE, eulerSnapshotSchema, type EulerVault } from './euler';
 import {
   buildEvent,
@@ -81,6 +88,7 @@ export const SNAPSHOT_DIFF_SOURCES = [
   KAMINO_VAULTS_SOURCE,
   UPSHIFT_VAULTS_SOURCE,
   NEST_VAULTS_SOURCE,
+  EMBER_VAULTS_SOURCE,
   ONCHAIN_VAULTS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
@@ -420,7 +428,7 @@ export function diffAvantProduct(pair: SnapshotPair<AaveEarnProduct>): ProductEv
 }
 
 /* ------------------------------------------------------------------------------------------ *
- * Kamino, Upshift, Nest and the savings tokens read on-chain
+ * Kamino, Upshift, Nest, Ember and the savings tokens read on-chain
  * ------------------------------------------------------------------------------------------ */
 
 /** Daily history is checked this far back, as the Morpho rule does. */
@@ -539,6 +547,95 @@ export function diffNestVault(pair: SnapshotPair<NestVault>): ProductEventDraft[
       from: ratioText(prev.targetApy),
       to: ratioText(cur.targetApy!),
     });
+  const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  out.push(
+    ...dailySharePriceDrops(
+      cur.history.filter(([t]) => t >= since),
+      target,
+      NAV_DROP_MIN,
+    ),
+  );
+  return out;
+}
+
+const EMBER_CHAIN_NAME = new Map<number, string>(
+  Object.entries(EMBER_CHAIN_KEYS).map(([key, id]) => [
+    id,
+    key === 'bsc' ? 'BNB Chain' : key[0]!.toUpperCase() + key.slice(1),
+  ]),
+);
+const yesNo = (b: boolean) => (b ? 'yes' : 'no');
+
+export function diffEmberVault(pair: SnapshotPair<EmberVault>): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const main = cur.chains[0];
+  if (!main) return [];
+  const target = {
+    slug: emberVaultSlug(cur.symbol),
+    chainId: main.chainId,
+    address: main.address,
+    source: 'ember-api',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  if (bothSet(prev.performanceFee, cur.performanceFee))
+    fee(emit, 'performance', prev.performanceFee, cur.performanceFee);
+  if (bothSet(prev.managementFee, cur.managementFee))
+    fee(emit, 'management', prev.managementFee, cur.managementFee);
+  if (bothSet(prev.redemptionFee, cur.redemptionFee))
+    fee(emit, 'exit', prev.redemptionFee, cur.redemptionFee);
+  // An empty list is "not named", as for Upshift: only a move between two named lists counts.
+  if (prev.managers.length > 0 && cur.managers.length > 0) {
+    const a = listValue(prev.managers);
+    const b = listValue(cur.managers);
+    if (a !== b) emit('curator-change', '', { from: { id: a, name: a }, to: { id: b, name: b } });
+  }
+  const text = (setting: string, label: string, from: string | null, to: string | null) => {
+    if (bothSet(from, to) && from !== to)
+      emit('setting-change', setting, { setting, label, from, to: to! });
+  };
+  const chain = (id: number) => EMBER_CHAIN_NAME.get(id) ?? `chain ${id}`;
+  text(
+    'chains',
+    'Chains',
+    listValue(prev.chains.map((c) => chain(c.chainId))),
+    listValue(cur.chains.map((c) => chain(c.chainId))),
+  );
+  const before = byKey(prev.chains, (c) => String(c.chainId));
+  for (const c of cur.chains) {
+    const was = before.get(String(c.chainId));
+    if (!was) continue;
+    const on = chain(c.chainId);
+    text(`status-${c.chainId}`, `State on ${on}`, was.status, c.status);
+    if (bothSet(was.cap, c.cap) && !sameAmount(was.cap, c.cap)) {
+      // The cap belongs to one chain's contract: the event names the chain and carries its address.
+      const cap = collector(pair, {
+        ...target,
+        chainId: c.chainId,
+        address: c.address,
+        subject: on,
+      });
+      cap.emit('limit-change', `deposit-cap:${c.chainId}`, {
+        limit: 'deposit-cap',
+        from: was.cap,
+        to: c.cap,
+        assetSymbol: cur.deposit.symbol,
+      });
+      out.push(...cap.out);
+    }
+  }
+  const period = (v: EmberVault) =>
+    v.withdrawalText ?? (v.withdrawalDays === null ? null : `${v.withdrawalDays} days`);
+  text('withdrawal-period', 'Withdrawal period', period(prev), period(cur));
+  text('private', 'Private vault', yesNo(prev.isPrivate), yesNo(cur.isPrivate));
+  text('deprecated', 'Deprecated', yesNo(prev.deprecated), yesNo(cur.deprecated));
+  text(
+    'withdrawals-disabled',
+    'Withdrawals disabled',
+    yesNo(prev.withdrawalsDisabled),
+    yesNo(cur.withdrawalsDisabled),
+  );
+  if (bothSet(prev.targetApy, cur.targetApy) && !sameRatio(prev.targetApy, cur.targetApy))
+    text('target-apy', 'Target APY', ratioText(prev.targetApy), ratioText(cur.targetApy!));
   const since = pair.at.getTime() - DAILY_HISTORY_MS;
   out.push(
     ...dailySharePriceDrops(
@@ -677,6 +774,15 @@ export function diffSnapshots(
     for (const v of b.data.vaults) {
       const was = before.get(v.slug);
       if (was) out.push(...diffNestVault(pairs(was, v)));
+    }
+  } else if (source === EMBER_VAULTS_SOURCE) {
+    const a = emberSnapshotSchema.safeParse(prev.payload);
+    const b = emberSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    const before = byKey(a.data.vaults, (v) => v.id);
+    for (const v of b.data.vaults) {
+      const was = before.get(v.id);
+      if (was) out.push(...diffEmberVault(pairs(was, v)));
     }
   } else if (source === ONCHAIN_VAULTS_SOURCE) {
     const a = onchainSnapshotSchema.safeParse(prev.payload);

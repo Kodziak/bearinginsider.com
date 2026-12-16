@@ -60,6 +60,7 @@ export const EVENT_SOURCES = [
   'kamino-api',
   'upshift-api',
   'nest-api',
+  'ember-api',
   'onchain-snapshot',
   'contract-facts',
 ] as const;
@@ -123,6 +124,11 @@ export const EVENT_COVERAGE: Record<EventSource, EventCoverage> = {
     label: 'Nest API',
     basis: 'between-snapshots',
     method: 'Difference between two stored snapshots of the Nest API.',
+  },
+  'ember-api': {
+    label: 'Ember API',
+    basis: 'between-snapshots',
+    method: 'Difference between two stored snapshots of the Ember API.',
   },
   'onchain-snapshot': {
     label: 'On-chain reads',
@@ -229,6 +235,19 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         'chains the share token is on',
         'accepted deposit assets',
         'target APY Nest states',
+        DAILY_NAV_DROPS,
+      ],
+    },
+    ember: {
+      sources: ['ember-api'],
+      tracks: [
+        'performance, management and redemption fee',
+        'vault managers',
+        'chains and the state of each',
+        'deposit caps',
+        'withdrawal period',
+        'private, deprecated and withdrawals disabled marks',
+        'target APY Ember states',
         DAILY_NAV_DROPS,
       ],
     },

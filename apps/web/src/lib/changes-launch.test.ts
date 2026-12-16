@@ -43,6 +43,14 @@ describe('launchDate', () => {
     expect(launchDate({ ...none, nest: { address: '0x00' } } as never, null)).toBeNull();
   });
 
+  test('Ember vaults use the creation date in its API', () => {
+    const ember = { createdAt: '2026-07-17T12:00:00.000Z' };
+    expect(launchDate({ ...none, ember } as never, 1_000)).toEqual({
+      since: Date.parse('2026-07-17T12:00:00Z'),
+      basis: 'Vault created, per the Ember API',
+    });
+  });
+
   test('falls back to the first mint, and to nothing rather than a guess', () => {
     expect(launchDate(none, 1_000)).toEqual({ since: 1_000, basis: 'First token mint, on-chain' });
     expect(launchDate(none, null)).toBeNull();

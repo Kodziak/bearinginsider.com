@@ -61,6 +61,12 @@ export const LICENCE = {
     attribution: 'Source: Nest API (Plume), https://api.nest.credit',
     url: 'https://docs.nest.credit/security-and-compliance/terms-and-conditions',
   },
+  /** Ember's terms (2026-09-29, 4.3): internal use only, no reproduction or distribution. */
+  'ember-api': {
+    public: false,
+    attribution: 'Source: Ember API, https://ember.so',
+    url: 'https://learn.ember.so/ember-protocol/legal/terms-and-conditions',
+  },
   'euler-api': {
     public: false,
     attribution: 'Source: Euler Data API, https://euler.finance',

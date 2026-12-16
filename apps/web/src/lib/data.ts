@@ -22,6 +22,10 @@ import {
   SOLANA_CHAIN_ID,
   upshiftSnapshotSchema,
   nestSnapshotSchema,
+  EMBER_VAULTS_SOURCE,
+  emberPriceMoved,
+  emberSnapshotSchema,
+  emberVaultSlug,
   ONCHAIN_VAULTS_SOURCE,
   onchainProduct,
   onchainSnapshotSchema,
@@ -63,6 +67,8 @@ import {
   type MorphoVault,
   type UpshiftSnapshot,
   type UpshiftVault,
+  type EmberSnapshot,
+  type EmberVault,
   type NestSnapshot,
   type NestVault,
   type YieldBreakdown,
@@ -78,6 +84,7 @@ import {
   PRODUCTS,
   resolveCurator,
   upshiftCategory,
+  emberCategory,
   nestCategory,
   uniqueCurators,
   curatorById,
@@ -156,9 +163,10 @@ export interface VaultSummary {
   apyWindows?: ApyWindows;
   /**
    * Midas only, when NAV data exists but netApy is null: 'stale-nav' = the newest NAV update is
-   * over 30 days old; 'no-30d-observation' = no NAV update within 3 days of the window start.
+   * over 30 days old; 'no-30d-observation' = no NAV update within 3 days of the window start;
+   * 'price-unchanged' = the manager has not changed the share price within the window (Ember).
    */
-  apyMissing?: 'stale-nav' | 'no-30d-observation';
+  apyMissing?: 'stale-nav' | 'no-30d-observation' | 'price-unchanged';
   /** Base yield and incentives behind netApy. Null when there is no APY. */
   yield: VaultYield | null;
   capacityUsed: number | null;
@@ -181,7 +189,8 @@ export interface VaultSummary {
     | 'euler-api'
     | 'kamino-api'
     | 'upshift-api'
-    | 'nest-api';
+    | 'nest-api'
+    | 'ember-api';
   accountable?: AccountableFacts;
   /** Morpho vaults only: the full snapshot entry (allocations, fees, APY windows, history). */
   morpho?: MorphoVault;
@@ -199,6 +208,8 @@ export interface VaultSummary {
   upshift?: UpshiftFacts;
   /** Nest (Plume) vaults only: the snapshot entry from Nest's Core API. */
   nest?: NestFacts;
+  /** Ember vaults only: the snapshot entry from Ember's Vaults API. */
+  ember?: EmberFacts;
   /** Savings tokens read on-chain by the onchain-vaults pipeline only. */
   onchain?: OnchainFacts;
   /**
@@ -250,6 +261,7 @@ export interface ApyWindows {
  * - 'euler-api': the supply rate an Euler vault pays now, from its interest rate model.
  * - 'upshift-api': Upshift's realised APY over its default window (7 or 30 days), as the API states it.
  * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us.
+ * - 'ember-api': the same from the daily share price Ember's API reports, in the deposit coin.
  */
 export type ApySource =
   | 'nav-30d'
@@ -262,7 +274,8 @@ export type ApySource =
   | 'euler-api'
   | 'kamino-api'
   | 'upshift-api'
-  | 'nest-api';
+  | 'nest-api'
+  | 'ember-api';
 
 export type AtomaFacts = AtomaVault & {
   /** Block the on-chain values were read at. */
@@ -276,6 +289,8 @@ export type LagoonFacts = LagoonVault & { fetchedAt: string };
 export type UpshiftFacts = UpshiftVault & { fetchedAt: string };
 
 export type NestFacts = NestVault & { fetchedAt: string };
+
+export type EmberFacts = EmberVault & { fetchedAt: string };
 
 /** A savings token read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge). */
 export type OnchainFacts = OnchainReading & {
@@ -430,6 +445,8 @@ export interface Universe {
   upshift: { snapshot: UpshiftSnapshot; fetchedAt: string } | null;
   /** Latest nest:vaults snapshot, null when there is none (provider then hidden). */
   nest: { snapshot: NestSnapshot; fetchedAt: string } | null;
+  /** Latest ember:vaults snapshot, null when there is none (provider then hidden). */
+  ember: { snapshot: EmberSnapshot; fetchedAt: string } | null;
   /** Latest onchain:vaults snapshot, null when there is none (its providers are then hidden). */
   onchain: { snapshot: OnchainSnapshot; fetchedAt: string } | null;
   updatedAt: string;
@@ -1026,6 +1043,82 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
   };
 }
 
+const EMBER_BASE =
+  'Base is the realised 30-day change of the daily share price in the deposit coin that Ember’s API reports, annualised and compounded by us, after fees taken in the share price. Ember’s target APY and its reported APY (before the performance fee) are not used.';
+
+/**
+ * Ember vault from the snapshot. Net APY is our 30-day APY from its daily share price. Managers
+ * reprice daily to quarterly: a window in which the price did not move says when it was last set,
+ * not what the vault earned, so that window has no figure.
+ * `listed`: receipt symbols of the vaults in the snapshot, to count cross-holdings once.
+ */
+export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<string>): VaultSummary {
+  const points = v.history.map(([t, nav]) => ({ t, nav }));
+  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
+  const all = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
+  const moved = (days: number) => emberPriceMoved(v.history, days);
+  const windows: ApyWindows = {
+    // Most vaults are priced twice a week: the last step then covers three or four days, not one.
+    d1: moved(1) && emberPriceMoved(v.history.slice(0, -1), 1) ? all.d1 : null,
+    d7: moved(7) ? all.d7 : null,
+    d30: moved(30) ? all.d30 : null,
+    ...(all.spans
+      ? {
+          spans: {
+            d7: moved(7) ? all.spans.d7 : null,
+            d30: moved(30) ? all.spans.d30 : null,
+          },
+        }
+      : {}),
+  };
+  const netApy = windows.d30;
+  // A null symbol is an amount the capital report puts in Ember without naming the vault.
+  const held = v.heldInEmber
+    .filter((h) => h.symbol === null || listed.has(h.symbol))
+    .reduce((s, h) => s + h.usd, 0);
+  // A chain the vault was closed on and emptied is not a place it lives.
+  const chains = v.chains.filter((c) => c.status === 'active' || c.tvlUsd > 0);
+  const open = chains.filter((c) => c.status === 'active');
+  const cap = open.reduce((s, c) => s + (c.cap ?? Number.NaN), 0);
+  const used = open.reduce((s, c) => s + (c.totalAssets ?? Number.NaN), 0);
+  return {
+    slug: emberVaultSlug(v.symbol),
+    provider: 'ember',
+    name: v.name,
+    curator: v.managers[0] ?? null,
+    category: emberCategory(v.symbol, v.strategy).category,
+    chains: (chains.length ? chains : v.chains).map((c) => c.chainId),
+    // BTCvc, Vishwa's wrapped bitcoin: Ember prices it as BTC.
+    denomination: denominationOfAsset(v.deposit.symbol === 'BTCvc' ? 'BTC' : v.deposit.symbol),
+    tvlUsd: v.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'ember-api',
+    apyWindows: windows,
+    ...(netApy === null && points.length > 1 && !moved(30)
+      ? { apyMissing: 'price-unchanged' as const }
+      : {}),
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: EMBER_BASE,
+            source: 'ember-api',
+          },
+    capacityUsed: cap > 0 && Number.isFinite(used) ? used / cap : null,
+    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    ...(held > 0 ? { tvlHeldInListedUsd: Math.min(held, v.tvlUsd ?? held) } : {}),
+    spark: v.history.slice(-30).map(([, p]) => p),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'ember-api',
+    ember: { ...v, fetchedAt },
+  };
+}
+
 const ONCHAIN_BASE =
   'Base is the realised 30-day change of the share price, read on-chain once a day, annualised and compounded by us. Fees taken in the price are already deducted.';
 
@@ -1097,7 +1190,7 @@ export function onchainSummary(
  * not at the product's launch: its longest return is "since first reading", never "since launch".
  */
 export const recordOnly = (v: VaultSummary) =>
-  Boolean(v.onchain || v.nest || v.euler || v.lagoon || v.upshift || v.kamino);
+  Boolean(v.onchain || v.nest || v.ember || v.euler || v.lagoon || v.upshift || v.kamino);
 
 /** TVL a product adds to a total: its own, less what is shares of other listed products. */
 export const countedTvl = (v: Pick<VaultSummary, 'tvlUsd' | 'tvlHeldInListedUsd'>) =>
@@ -1542,6 +1635,8 @@ function curatorsOfVault(v: VaultSummary): Curator[] {
   } else if (v.provider === 'upshift') {
     // Only the strategists the API names; a name in the vault title is not read.
     for (const n of v.upshift?.strategists ?? []) list.push(resolveCurator(n));
+  } else if (v.provider === 'ember') {
+    for (const n of v.ember?.managers ?? []) list.push(resolveCurator(n));
   } else if (v.provider === 'atoma' || v.provider === 'avant') {
     const c = curatorById(v.provider);
     if (c) list.push(c);
@@ -1588,7 +1683,15 @@ function summaryAsOf(
   usdPriceAt?: string | null,
 ): string | null {
   const facts =
-    v.nest ?? v.kamino ?? v.lagoon ?? v.euler ?? v.upshift ?? v.accountable ?? v.atoma ?? v.earn;
+    v.nest ??
+    v.ember ??
+    v.kamino ??
+    v.lagoon ??
+    v.euler ??
+    v.upshift ??
+    v.accountable ??
+    v.atoma ??
+    v.earn;
   if (facts) return isoOrNull(facts.fetchedAt);
   // As old as the price itself (a fund's valuation can be days older than the block) or the USD
   // price of the deposit asset, whichever is older.
@@ -1731,6 +1834,7 @@ const SPAN_SOURCES = new Set<ApySource>([
   'nav-30d',
   'share-price-30d',
   'nest-api',
+  'ember-api',
   'morpho-onchain',
 ]);
 
@@ -1822,6 +1926,7 @@ async function loadUniverse(): Promise<Universe> {
     kaminoSnap,
     upshiftSnap,
     nestSnap,
+    emberSnap,
     onchainSnap,
     atomaNav,
     atomaFlows,
@@ -1864,6 +1969,7 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(KAMINO_VAULTS_SOURCE, kaminoSnapshotSchema, 'KAMINO_VAULTS_FIXTURE'),
     loadSnapshot(UPSHIFT_VAULTS_SOURCE, upshiftSnapshotSchema, 'UPSHIFT_VAULTS_FIXTURE'),
     loadSnapshot(NEST_VAULTS_SOURCE, nestSnapshotSchema, 'NEST_VAULTS_FIXTURE'),
+    loadSnapshot(EMBER_VAULTS_SOURCE, emberSnapshotSchema, 'EMBER_VAULTS_FIXTURE'),
     loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
@@ -2188,6 +2294,16 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
+  const emberListed = new Set((emberSnap?.snapshot.vaults ?? []).map((e) => e.symbol));
+  for (const e of emberSnap?.snapshot.vaults ?? []) {
+    const v = emberSummary(e, emberSnap!.fetchedAt, emberListed);
+    vaults.push(v);
+    navSeriesOf.set(v.slug, {
+      points: e.history.map(([t, nav]) => ({ t, v: nav })),
+      fromLaunch: false,
+    });
+  }
+
   for (const r of onchainSnap?.snapshot.products ?? []) {
     const p = onchainProduct(r.key);
     // A failed read leaves no supply or price: nothing to show.
@@ -2253,6 +2369,7 @@ async function loadUniverse(): Promise<Universe> {
     kamino: kaminoSnap,
     upshift: upshiftSnap,
     nest: nestSnap,
+    ember: emberSnap,
     onchain: onchainSnap,
     updatedAt: new Date(now).toISOString(),
     now,

@@ -146,6 +146,7 @@ export function vaultSourceLine(policy: LicencePolicy = LICENCE): string {
     ['kamino-api', 'Kamino API'],
     ['upshift-api', 'Upshift API'],
     ['nest-api', 'Nest API'],
+    ['ember-api', 'Ember API'],
     ['merkl', 'Merkl API'],
   ];
   return [

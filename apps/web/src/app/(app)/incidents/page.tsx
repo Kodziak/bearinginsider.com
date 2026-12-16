@@ -261,9 +261,9 @@ async function Incidents({
                 : ''}
               , and only to the precision of the snapshot interval. The first 7 days of each source
               are held back as a baseline, and an Accountable APY drop is only recorded after it has
-              held for 3 snapshots in a row. Share price drops of Morpho vaults, Nest vaults and the
-              savings tokens read on-chain come from 90 days of daily history, so they reach back
-              before that date.
+              held for 3 snapshots in a row. Share price drops of Morpho, Nest and Ember vaults and
+              the savings tokens read on-chain come from 90 days of daily history, so they reach
+              back before that date.
             </dd>
           </div>
           <div>

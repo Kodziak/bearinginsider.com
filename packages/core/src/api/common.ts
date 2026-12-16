@@ -34,6 +34,7 @@ export const PROVIDER_IDS = [
   'kamino',
   'upshift',
   'nest',
+  'ember',
   'sky',
   'ethena',
   'spark',
@@ -66,6 +67,7 @@ export const APY_SOURCES = [
   'kamino-api',
   'upshift-api',
   'nest-api',
+  'ember-api',
 ] as const;
 export const DATA_SOURCES = [
   'on-chain',
@@ -76,6 +78,7 @@ export const DATA_SOURCES = [
   'kamino-api',
   'upshift-api',
   'nest-api',
+  'ember-api',
 ] as const;
 export const EVENT_SOURCE_IDS = [
   'on-chain',
@@ -89,6 +92,7 @@ export const EVENT_SOURCE_IDS = [
   'kamino-api',
   'upshift-api',
   'nest-api',
+  'ember-api',
 ] as const;
 
 /** ISO 8601 instant in UTC, for example 2026-12-05T12:11:26.481Z. */

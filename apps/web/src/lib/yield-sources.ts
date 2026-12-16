@@ -58,9 +58,25 @@ export function pp(spread: number | null): string {
   return `${spread < 0 && Number(v) !== 0 ? '−' : '+'}${v} pp`;
 }
 
+/** The asset a product's yield is paid in, by its own symbol where the provider gives one. */
 export function earnsIn(v: VaultSummary): string {
-  return v.accountable?.assetSymbol ?? v.morpho?.asset.symbol ?? v.denomination;
+  return (
+    v.accountable?.assetSymbol ??
+    v.morpho?.asset.symbol ??
+    v.earn?.assetSymbol ??
+    v.lagoon?.asset.symbol ??
+    v.euler?.asset.symbol ??
+    v.kamino?.asset.symbol ??
+    v.upshift?.depositSymbol ??
+    v.ember?.deposit.symbol ??
+    v.onchain?.product.asset.symbol ??
+    v.denomination
+  );
 }
+
+/** Same unit: the group (USD, BTC…), or the very same asset where we have no group for it. */
+export const sameUnit = (a: VaultSummary, b: VaultSummary): boolean =>
+  a.denomination === b.denomination && (a.denomination !== 'OTHER' || earnsIn(a) === earnsIn(b));
 
 /** One product against the T-bill APY (ratio). With no benchmark, only waiting is told apart. */
 export function classify(v: VaultSummary, tbillApy: number | null): Classified {

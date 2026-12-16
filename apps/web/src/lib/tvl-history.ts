@@ -62,6 +62,8 @@ export interface TvlHistory {
    * another listed Nest vault counts only its other holdings, at today's split for every day.
    */
   nest: DayPoint[];
+  /** Ember vaults' daily TVL in USD from Ember's API (120 days), less what sits in other Ember vaults. */
+  ember: DayPoint[];
   /**
    * Savings tokens read on-chain (the onchain:vaults snapshot): supply times share price once a
    * day, at today's USD price of the deposit asset, less shares held by another listed one. Our
@@ -85,6 +87,7 @@ export interface TvlHistory {
     kamino: number;
     upshift: number;
     nest: number;
+    ember: number;
   };
   /**
    * Where the Upshift days come from: 'history' is the daily readings Upshift's API carries (from
@@ -450,6 +453,17 @@ function nestDaily(u: Universe): { points: DayPoint[]; vaults: number } {
   return { points: sumSteps(series), vaults: series.length };
 }
 
+/** Ember: as Nest, from the snapshot's daily TVL per vault and today's share held in other vaults. */
+function emberDaily(u: Universe): { points: DayPoint[]; vaults: number } {
+  const series: DayPoint[][] = [];
+  for (const v of u.vaults) {
+    if (!v.ember || v.ember.tvlHistory.length === 0) continue;
+    const keep = v.tvlUsd ? 1 - (v.tvlHeldInListedUsd ?? 0) / v.tvlUsd : 1;
+    series.push(v.ember.tvlHistory.map(([day, usd]) => ({ day: dayOf(day), usd: usd * keep })));
+  }
+  return { points: sumSteps(series), vaults: series.length };
+}
+
 /**
  * Kamino: daily `tvlUsd` of every vault in the universe from the stored 90-day history, summed per
  * day. Empty while the history snapshot is missing.
@@ -525,6 +539,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
         upshiftSeries(u),
       ]);
     const nest = nestDaily(u);
+    const ember = emberDaily(u);
     const onchain = onchainDaily(u);
     // A bad read (a NAV posted at the wrong scale, say) must not flatten the chart: spikes are
     // rejected per provider before the series are stacked.
@@ -540,6 +555,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       kamino: rejectSpikes(kamino.points),
       upshift: rejectSpikes(upshift.points),
       nest: rejectSpikes(nest.points),
+      ember: rejectSpikes(ember.points),
       sky: rejectSpikes(onchain.sky ?? []),
       ethena: rejectSpikes(onchain.ethena ?? []),
       spark: rejectSpikes(onchain.spark ?? []),
@@ -563,6 +579,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       kamino: anchored('kamino'),
       upshift: anchored('upshift'),
       nest: anchored('nest'),
+      ember: anchored('ember'),
       sky: anchored('sky'),
       ethena: anchored('ethena'),
       spark: anchored('spark'),
@@ -587,6 +604,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
         kamino: kamino.vaults,
         upshift: upshift.vaults,
         nest: nest.vaults,
+        ember: ember.vaults,
       },
       upshiftFrom: upshift.from,
       morphoWithoutLongHistory: morpho.withoutLong,
@@ -615,6 +633,8 @@ export interface VaultTvlReady {
   method: string;
   /** Last day with a stored value, epoch ms. */
   asOf: number;
+  /** Set when the provider states the USD value itself, so no unit is counted as $1. */
+  statedUsd?: string;
 }
 export type VaultTvlResult = VaultTvlReady | { status: 'none'; reason: string };
 
@@ -761,6 +781,17 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
         `Share supply × share price, in ${p.asset.symbol}, from the first day BearingInsider read it.`,
       );
     }
+    if (v.ember && v.ember.tvlHistory.length >= 2)
+      return {
+        status: 'ready',
+        points: v.ember.tvlHistory.map(([day, usd]) => ({ day, v: usd })),
+        kind: 'usd',
+        unit: 'USD',
+        source: 'Ember API, daily TVL in USD, last 120 days',
+        method: 'TVL as Ember states it, shares held by other Ember vaults included.',
+        asOf: v.ember.tvlHistory.at(-1)![0],
+        statedUsd: 'In USD, as Ember’s API states it each day.',
+      };
     if (v.provider === 'midas') return await midasTvl(d, u, finish);
   } catch {
     return none('The stored history could not be read just now.');

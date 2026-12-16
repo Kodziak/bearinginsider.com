@@ -10,7 +10,7 @@ export interface LaunchDate {
 
 type LaunchFacts = Pick<
   VaultSummary,
-  'morpho' | 'euler' | 'kamino' | 'upshift' | 'lagoon' | 'nest' | 'onchain'
+  'morpho' | 'euler' | 'kamino' | 'upshift' | 'lagoon' | 'nest' | 'ember' | 'onchain'
 >;
 
 const ms = (iso: string | null | undefined): number | null => {
@@ -46,6 +46,7 @@ export function launchDate(v: LaunchFacts, firstMint: number | null): LaunchDate
       ms(v.upshift?.startDate ? `${v.upshift.startDate}T00:00:00Z` : null),
       'Start date, per the Upshift API',
     ],
+    [ms(v.ember?.createdAt), 'Vault created, per the Ember API'],
     [epoch(v.lagoon?.inceptionAt), 'Inception date, per the Lagoon API'],
     [firstMint, 'First token mint, on-chain'],
     [ms(deployed?.at), 'Share token deployed, on-chain'],

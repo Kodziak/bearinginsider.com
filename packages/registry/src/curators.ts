@@ -115,6 +115,17 @@ export const CURATORS: Curator[] = [
   { id: 'y10k-capital', name: 'Y10K Capital' },
   { id: 'sparkdex', name: 'SparkDex' },
   { id: 'august', name: 'August' },
+  // Ember vault managers (managers[].name in GET https://vaults.api.prod.ember.so/api/v2/vaults,
+  // checked 2026-12-16). Bitwise, Tulipa Capital, RockawayX and Y10K Capital are above.
+  { id: 'ember', name: 'Ember' },
+  { id: 'hilbert', name: 'Hilbert' },
+  { id: 'axil', name: 'Axil' },
+  { id: 'r25', name: 'R25' },
+  { id: 'vishwa', name: 'Vishwa' },
+  { id: 'asseto', name: 'Asseto' },
+  { id: 'epoch-digital', name: 'Epoch Digital' },
+  { id: 'third-eye', name: 'Third Eye' },
+  { id: 'bluefin', name: 'Bluefin' },
   // Midas "managed by" (marketplace API manager names)
   { id: 'superstate', name: 'Superstate' },
   { id: 'blackrock', name: 'Blackrock', aliases: ['BlackRock'] },

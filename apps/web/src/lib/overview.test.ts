@@ -39,6 +39,7 @@ const empty = {
   kamino: [],
   upshift: [],
   nest: [],
+  ember: [],
   sky: [],
   ethena: [],
   spark: [],

@@ -21,6 +21,7 @@ import {
   EquitySupplyPipeline,
   RobinhoodCatalogPipeline,
 } from './equity-issuers';
+import { EmberVaultsPipeline } from './ember-vaults';
 import { EvmLogsPipeline } from './evm-logs';
 import { EulerVaultsPipeline } from './euler-vaults';
 import { EvmStatePipeline } from './evm-state';
@@ -95,6 +96,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new UpshiftVaultsPipeline(deps),
     new UpshiftHistoryPipeline(deps),
     new NestVaultsPipeline(deps),
+    new EmberVaultsPipeline(deps),
     new JupiterLendPipeline(deps),
     new OnchainVaultsPipeline(
       deps,

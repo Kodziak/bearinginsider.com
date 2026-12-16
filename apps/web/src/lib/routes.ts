@@ -29,7 +29,8 @@ const DOLLAR_TOKENS = new Set(['USD₮0', 'pUSD', 'CASH']);
  * market and leverage pages load.
  *
  *  - Vaults: products whose deposit asset our data states (Morpho, Lagoon, Atoma and Kamino
- *    `asset`, Accountable `assetSymbol`, Avant `assetSymbol`, Nest `depositAssets`, Upshift
+ *    `asset`, Accountable `assetSymbol`, Avant `assetSymbol`, Nest `depositAssets`, Ember
+ *    `deposit` on each chain, Upshift
  *    `depositSymbol` on Solana, Stellar and Sui). Midas and Upshift EVM vaults state none, so they
  *    are counted, not matched by their unit.
  *  - Lending markets: Morpho markets by loan token, the reserves of every Aave v3 style pool we read
@@ -77,6 +78,7 @@ const SOURCE: Record<VaultSummary['dataSource'], string> = {
   'kamino-api': 'Kamino API',
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
+  'ember-api': 'Ember API',
 };
 
 /** Deposit assets our data states for a product, with the chain each is deposited on. */
@@ -95,6 +97,10 @@ export function depositAssetsOf(
   if (v.accountable) return at(v.accountable.assetSymbol, v.chains[0]);
   if (v.earn) return at(v.earn.assetSymbol, v.chains[0], v.earn.assetAddress);
   if (v.nest) return v.nest.depositAssets.flatMap((s) => at(s, v.chains[0]));
+  if (v.ember)
+    return v.ember.chains
+      .filter((c) => c.status === 'active')
+      .flatMap((c) => at(v.ember!.deposit.symbol, c.chainId, c.depositAddress));
   if (v.upshift) return at(v.upshift.depositSymbol, v.upshift.chainId);
   // Only tokens with a deposit asset: USYC is priced by an oracle in USD.
   if (v.onchain?.product.asset.address)
@@ -200,10 +206,16 @@ async function load(): Promise<RoutesData> {
     }
     for (const d of deposits) {
       mark(d.symbol, d.chainId, d.address, v.tvlUsd);
+      // Ember vaults have a cap per chain, in the deposit coin; the coin's price is the vault's own.
+      const on = v.ember?.chains.find((c) => c.chainId === d.chainId);
+      const emberRoom =
+        on && on.cap !== null && on.totalAssets && on.tvlUsd !== null
+          ? Math.max(0, on.cap - on.totalAssets) * (on.tvlUsd / on.totalAssets)
+          : null;
       routes.push({
         ...base,
         kind: 'vault',
-        id: `vault:${v.slug}:${d.symbol}`,
+        id: v.ember ? `vault:${v.slug}:${d.symbol}:${d.chainId}` : `vault:${v.slug}:${d.symbol}`,
         asset: d.symbol,
         detail: [PROVIDER_NAME[v.provider] ?? v.provider, v.curator].filter(Boolean).join(' · '),
         chainId: d.chainId,
@@ -214,9 +226,9 @@ async function load(): Promise<RoutesData> {
             : v.accountable?.capacity != null && v.accountable.tvlAsset && v.tvlUsd !== null
               ? Math.max(0, v.accountable.capacity - v.accountable.tvlAsset) *
                 (v.tvlUsd / v.accountable.tvlAsset)
-              : null,
+              : emberRoom,
         roomLabel:
-          v.atoma?.maxTotalAssets != null || v.accountable?.capacity != null
+          v.atoma?.maxTotalAssets != null || v.accountable?.capacity != null || emberRoom !== null
             ? 'Room under the deposit cap'
             : null,
       });

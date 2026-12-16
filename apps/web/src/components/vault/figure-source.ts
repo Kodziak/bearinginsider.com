@@ -105,6 +105,7 @@ function headlineRead(
       asOf: v.asOf ?? v.onchain.fetchedAt,
     };
   if (v.nest) return { label: 'Nest API, vault state', asOf: v.nest.fetchedAt };
+  if (v.ember) return { label: 'Ember API, vault state', asOf: v.ember.fetchedAt };
   if (v.accountable)
     return { label: 'Accountable API, vault state', asOf: v.accountable.fetchedAt };
   if (v.atoma)

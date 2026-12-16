@@ -715,3 +715,56 @@ export function nestCategory(slug: string): ProductCategory {
     }
   );
 }
+
+/**
+ * Ember vaults: the `strategy` line Ember's API gives each vault (GET
+ * https://vaults.api.prod.ember.so/api/v2/vaults, checked 2026-12-16), mapped where it names one
+ * source of yield. Where the line is general and the vault's own description in the same API is
+ * specific ("runs looping strategies", "BTC basis+ fund"), EMBER_VAULT_CATEGORY decides, by receipt
+ * symbol. The API's `category` is a shelf in Ember's app ("Featured", "Partner Vaults"), so it is
+ * not used. A line not listed here ("Infrastructure Equity", "Diversified RWAs") stays 'other' with
+ * Ember's wording.
+ */
+export const EMBER_CATEGORY_SOURCE = 'https://vaults.api.prod.ember.so/api/v2/vaults';
+export const EMBER_STRATEGY_CATEGORY: Record<string, Category> = {
+  'Asset-Backed Credit': 'private-credit',
+  'Consumer Credit': 'private-credit',
+  'Levered Credit': 'leveraged-yield',
+  'Overcollateralized Loans': 'lending',
+  'Secured Credit Facility': 'lending',
+  'Market-neutral statistical arbitrage': 'basis',
+  'Market Neutral Strategy': 'basis',
+  'Basis Trading': 'basis',
+  'Private Liquidity': 'strategy',
+  'Stablecoin Yield': 'strategy',
+  'Diversified Stablecoin Strategy': 'strategy',
+  'Liquidity Provisioning': 'strategy',
+};
+export const EMBER_VAULT_CATEGORY: Record<string, { category: Category; described: string }> = {
+  hBTC: { category: 'basis', described: 'allocates to a BTC basis+ fund' },
+  mrcUSD: { category: 'fixed-income', described: 'runs a one-year fixed income strategy' },
+  eSUI: { category: 'leveraged-yield', described: 'runs looping strategies' },
+  eBLUE: { category: 'leveraged-yield', described: 'runs looping strategies' },
+  vBTCvc: { category: 'leveraged-yield', described: 'runs looping strategies' },
+};
+
+/** An Ember vault to our category, with Ember's wording. */
+export function emberCategory(symbol: string, strategy: string | null): ProductCategory {
+  const own = EMBER_VAULT_CATEGORY[symbol];
+  if (own)
+    return {
+      category: own.category,
+      stated: strategy,
+      note: `Vault description in the Ember API: ${own.described}`,
+    };
+  const category = strategy ? EMBER_STRATEGY_CATEGORY[strategy] : undefined;
+  return {
+    category: category ?? 'other',
+    stated: strategy,
+    note: category
+      ? 'Strategy line of the vault in the Ember API'
+      : strategy
+        ? `Ember strategy “${strategy}” names no source of yield we have a category for`
+        : 'Ember states no strategy for the vault',
+  };
+}

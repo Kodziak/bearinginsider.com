@@ -10,6 +10,9 @@ import {
   MORPHO_VAULTS_SOURCE,
   MORPHO_VAULT_CHAINS,
   REQUEST_SELECTORS,
+  EMBER_VAULTS_SOURCE,
+  emberSnapshotSchema,
+  emberVaultSlug,
   adminFactsSchema,
   answerToDecimal,
   capOracles,
@@ -38,6 +41,7 @@ import {
   sourcifyFromResponse,
   type AdminFacts,
   type ContractFacts,
+  type EmberSnapshot,
   type FeedFacts,
   type MorphoOracleFacts,
   type MorphoSnapshot,
@@ -167,6 +171,8 @@ export interface CollectOptions {
   logger: Logger;
   vaults: MorphoVaultsSnapshot | null;
   markets: MorphoSnapshot | null;
+  /** Ember share tokens, from the newest ember:vaults row. */
+  ember?: EmberSnapshot | null;
   previous?: Map<string, PreviousFacts>;
   now?: Date;
   /** Narrow the run (dry runs). Unset = everything. */
@@ -274,6 +280,21 @@ export function buildTargets(opts: CollectOptions) {
       morphoVersion: null,
     });
   }
+
+  // Ember: the share token is the vault contract on each EVM chain.
+  for (const v of opts.ember?.vaults ?? [])
+    for (const x of v.chains) {
+      if (!chainOk(x.chainId) || !opts.pools.has(x.chainId)) continue;
+      const address = x.address as Addr;
+      contracts.set(key(x.chainId, address), {
+        chainId: x.chainId,
+        address,
+        kind: 'vault',
+        role: 'ember.shares',
+        productSlug: emberVaultSlug(v.symbol),
+        morphoVersion: null,
+      });
+    }
 
   const vaults = (opts.vaults?.vaults ?? [])
     .filter((v) => (MORPHO_VAULT_CHAINS as readonly number[]).includes(v.chainId))
@@ -1188,6 +1209,9 @@ export class ContractFactsPipeline extends Pipeline {
     );
     if (!snaps.vaults)
       this.logger.warn({ pipeline: this.name }, 'no morpho:vaults snapshot, Morpho vaults skipped');
+    const ember = emberSnapshotSchema.safeParse(
+      await latestPayload(this.deps, EMBER_VAULTS_SOURCE),
+    );
     const previousRows = await this.db.select().from(contractFacts);
     const previous = new Map<string, PreviousFacts>();
     const previousSlugs = new Map<string, string | null>();
@@ -1204,6 +1228,7 @@ export class ContractFactsPipeline extends Pipeline {
       logger: this.logger,
       vaults: snaps.vaults,
       markets: snaps.markets,
+      ember: ember.success ? ember.data : null,
       previous,
     });
     // Events first: the old rows are what they are diffed against, and the dedupe key carries the old

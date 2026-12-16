@@ -132,6 +132,7 @@ export const CHAIN_SHORT: Record<number, string> = {
   31612: 'MEZO',
   4217: 'TEMP',
   98866: 'PLUME',
+  1672: 'PHAR',
   5042: 'ARC',
   4663: 'RBH',
 };
@@ -156,6 +157,8 @@ export const EXPLORER: Record<number, string> = {
   4217: 'https://explore.tempo.xyz/address/',
   // Plume mainnet, where Nest vault accounting lives (explorer.plume.org, Blockscout).
   98866: 'https://explorer.plume.org/address/',
+  // Pharos mainnet (pharosscan.xyz, the explorer chainid.network lists).
+  1672: 'https://pharosscan.xyz/address/',
   // Stellar (pseudo chain id 148) contracts and Sui (784) objects: no /tx/ twin of these paths.
   148: 'https://stellar.expert/explorer/public/contract/',
   784: 'https://suiscan.xyz/mainnet/object/',
@@ -219,6 +222,7 @@ const CHAIN_NAME: Record<number, string> = {
   31612: 'Mezo',
   4217: 'Tempo',
   98866: 'Plume',
+  1672: 'Pharos',
   5042: 'Arc',
   4663: 'Robinhood Chain',
 };
@@ -234,6 +238,7 @@ export const PROVIDER_NAME: Record<string, string> = {
   kamino: 'Kamino',
   upshift: 'Upshift',
   nest: 'Nest (Plume)',
+  ember: 'Ember',
   sky: 'Sky',
   ethena: 'Ethena',
   spark: 'Spark',

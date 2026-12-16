@@ -33,6 +33,8 @@ function measuredFrom(v: V): string {
       return 'Realised APY over Upshift’s default window (7 or 30 days), as its API states it.';
     case 'nest-api':
       return 'Change of the vault’s daily share price on Plume as Nest’s API reports it, compounded by us. After fees taken in the price. Nest’s app shows navApy over a month-end window (sec30d), so its figure can differ.';
+    case 'ember-api':
+      return 'Change of the vault’s daily share price in the deposit coin, as Ember’s API reports it, compounded by us. After fees taken in the price. No figure for a window in which the price did not change.';
     default:
       return 'Net APY as its source defines it.';
   }

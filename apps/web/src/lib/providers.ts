@@ -143,6 +143,21 @@ export const PROVIDERS: Record<
       'Left out: vaults under $100K TVL. Their count and TVL are on this page',
     ],
   },
+  ember: {
+    name: 'Ember',
+    role: 'Vault platform; strategies run by outside managers and by Ember',
+    url: 'https://ember.so',
+    about:
+      'Ember tokenizes funds and strategies as vaults on Ethereum, Sui, Base, Monad and Pharos. Depositors put in USDC, BTC or SUI tokens and hold a receipt token whose price moves with the vault; the manager sets the price daily to quarterly, depending on the vault. Managers include Bitwise, Tulipa Capital, Hilbert, Y10K Capital and Ember itself. Some vaults pay out at once through Ember Atomic, for a fee, while it has capacity. We list live vaults with at least $100K.',
+    dataSources: [
+      'Vault list, managers, strategy, fees, caps, withdrawal period and TVL in USD: Ember’s public Vaults API (vaults.api.prod.ember.so/api/v2/vaults), one run every 6 hours',
+      'APY: the realised 1, 7 and 30-day change of the daily share price in the deposit coin (/share-price-history), annualised and compounded by us, after fees taken in the price. A window in which the price did not change has no figure',
+      'Not used as a yield: Ember’s target APY, shown as a target, and its reported APY, which is before the performance fee',
+      'Positions: Ember’s proof of capital report per vault (/poc). It also says how much of a vault sits in other Ember vaults; totals leave those dollars out so they are counted once, also where the report names Ember but not the vault',
+      'Category: the strategy line or description Ember’s API gives the vault (packages/registry/src/categories.ts)',
+      'Left out: beta vaults, the liquidity pool inside Ember Atomic (the same deposits as the Ember Atomic vault) and vaults under $100K. The count and TVL of the last are on this page',
+    ],
+  },
   sky: {
     name: 'Sky',
     role: 'Savings rate on USDS, set by Sky governance',
@@ -324,6 +339,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'kamino',
   'upshift',
   'nest',
+  'ember',
   'sky',
   'ethena',
   'spark',

@@ -11,8 +11,8 @@ const HOUR = 60 * MIN;
 const HEAD_STALE_MS = 15 * MIN;
 /** Snapshot sources run hourly: three hours old means a missed run. */
 const API_STALE_MS = 3 * HOUR;
-// Nest runs every 6 hours: stale once a run is missed.
-const NEST_STALE_MS = 13 * HOUR;
+// Nest and Ember run every 6 hours: stale once a run is missed.
+const SIX_HOURLY_STALE_MS = 13 * HOUR;
 /** Morpho snapshots are read less often. */
 const MORPHO_STALE_MS = 6 * HOUR;
 
@@ -96,7 +96,8 @@ export async function DataStatus() {
     ...timed('Euler API', u.euler?.fetchedAt, API_STALE_MS),
     ...timed('Kamino API', u.kamino?.fetchedAt, API_STALE_MS),
     ...timed('Upshift API', u.upshift?.fetchedAt, API_STALE_MS),
-    ...timed('Nest API', u.nest?.fetchedAt, NEST_STALE_MS),
+    ...timed('Nest API', u.nest?.fetchedAt, SIX_HOURLY_STALE_MS),
+    ...timed('Ember API', u.ember?.fetchedAt, SIX_HOURLY_STALE_MS),
     ...timed('Savings tokens, on-chain', u.onchain?.fetchedAt, API_STALE_MS),
     ...timed('Atoma', u.atoma?.fetchedAt, API_STALE_MS),
     ...partly(timed(aaveLabel, u.aave?.fetchedAt, API_STALE_MS), aaveFailed, 'pools'),

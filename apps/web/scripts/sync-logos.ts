@@ -16,6 +16,8 @@
  *     vault's `vault_logo_url` from api.upshift.finance (one request), only where it is not empty.
  *   - Nest (Plume): the provider mark is the apple-touch-icon of plume.org; each vault's `icon` from
  *     api.nest.credit/v1/vaults (one request).
+ *   - Ember: the provider mark is the icon ember.so declares; each vault's `logoUrl` and its managers'
+ *     `logoUrl` from vaults.api.prod.ember.so/api/v2/vaults (one request).
  *   - Providers: DefiLlama protocol icons (Kamino included).
  *   - xStocks: the apple-touch-icon of xstocks.fi (its own site).
  * A product without a logo falls back to initials in the UI. Logos are never invented.
@@ -23,8 +25,10 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import {
+  EMBER_API,
   NEST_API,
   classifyUpshift,
+  emberVaultSlug,
   nestVaultSlug,
   upshiftListUrl,
   upshiftRawSchema,
@@ -111,6 +115,9 @@ const UPSHIFT_ICON =
 
 /** Plume's own mark: the apple-touch-icon www.plume.org declares (checked 2026-12-12). */
 const PLUME_ICON = 'https://www.plume.org/apple-icon-180x180.png';
+
+/** Ember's own mark: the apple-touch-icon ember.so declares (checked 2026-12-16). */
+const EMBER_ICON = 'https://ember.so/favicon-ember-192x192.png';
 
 /** xStocks' own mark: the apple-touch-icon xstocks.fi declares (checked 2026-12-08). */
 const XSTOCKS_ICON = 'https://xstocks.fi/apple-touch-icon.png';
@@ -243,6 +250,43 @@ if (!MAP_ONLY) {
     if (!r.slug || !url?.startsWith('https://')) continue;
     const saved = await save('products', nestVaultSlug(r.slug), url).catch(() => null);
     if (!saved) console.error(`${r.slug}: Nest vault logo failed`);
+  }
+}
+
+// Ember: the provider mark from ember.so, then each live vault's logo under its page slug and its
+// managers' logos. An existing curator file wins.
+if (!MAP_ONLY) {
+  const path = await save('providers', 'ember', EMBER_ICON).catch(() => null);
+  if (path) providers.ember = path;
+  else console.error('Ember provider logo failed');
+  const res = await fetchOk(EMBER_API);
+  const body = res
+    ? ((await res.json()) as {
+        name: string;
+        status?: string;
+        logoUrl?: string | null;
+        managers?: { name: string; logoUrl?: string | null }[];
+        detailsByChain?: Record<string, { receiptCoin?: { symbol?: string } | null }>;
+      }[])
+    : [];
+  const seen = new Set<string>();
+  for (const v of body) {
+    const symbol = Object.values(v.detailsByChain ?? {})[0]?.receiptCoin?.symbol;
+    if (v.status !== 'active' || !symbol) continue;
+    const jobs = [
+      { dir: 'products', name: emberVaultSlug(symbol), url: v.logoUrl },
+      ...(v.managers ?? []).map((m) => ({
+        dir: 'curators',
+        name: slugify(m.name),
+        url: m.logoUrl,
+      })),
+    ];
+    for (const j of jobs) {
+      if (!j.url?.startsWith('https://') || seen.has(`${j.dir}/${j.name}`)) continue;
+      seen.add(`${j.dir}/${j.name}`);
+      const saved = await save(j.dir, j.name, j.url).catch(() => null);
+      if (!saved) console.error(`${j.name}: Ember logo failed`);
+    }
   }
 }
 

@@ -38,7 +38,7 @@ export function VaultTvlCard({
         subtitle={
           result.status === 'ready'
             ? result.kind === 'usd'
-              ? 'In USD, one unit of the vault’s asset counted as $1.'
+              ? (result.statedUsd ?? 'In USD, one unit of the vault’s asset counted as $1.')
               : `In ${result.unit}, the vault’s own unit. Not converted to USD, so price moves of the asset are not in the line.`
             : 'Assets the vault holds, one point a day'
         }
@@ -78,7 +78,7 @@ export function VaultTvlCard({
           <p className="mt-3 text-[12px] text-muted">
             Source: {result.source}. {result.method} {result.points.length} daily points, last{' '}
             {date(result.asOf)}.
-            {result.kind === 'usd' && tvlUsd !== null
+            {result.kind === 'usd' && tvlUsd !== null && !result.statedUsd
               ? ' Now is the TVL in the page header, read with the latest supply and price.'
               : ''}
           </p>

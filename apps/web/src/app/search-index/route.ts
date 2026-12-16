@@ -104,7 +104,17 @@ export async function GET() {
   const vaults = u.vaults.toSorted((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
   const curators = new Map<string, { n: number; tvl: number }>();
   for (const v of vaults) {
-    const addrs = [v.morpho, v.lagoon, v.euler, v.atoma, v.earn, v.upshift, v.nest, v.onchain]
+    const addrs = [
+      ...(v.ember?.chains ?? []),
+      v.morpho,
+      v.lagoon,
+      v.euler,
+      v.atoma,
+      v.earn,
+      v.upshift,
+      v.nest,
+      v.onchain,
+    ]
       .map((x) => (x as { address?: unknown } | undefined)?.address)
       .filter((a): a is string => typeof a === 'string');
     items.push({
@@ -127,6 +137,8 @@ export async function GET() {
         v.category,
         v.denomination,
         v.earn?.symbol,
+        v.ember?.symbol,
+        ...(v.ember?.managers ?? []),
         ...(aliases.get(v.slug) ?? []),
         ...addrs,
       ]

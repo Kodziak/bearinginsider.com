@@ -42,6 +42,9 @@ import {
   LAGOON_STRATEGY_CATEGORY,
   MIDAS_CATEGORY_SOURCE,
   NEST_API_CATEGORY_SOURCE,
+  EMBER_CATEGORY_SOURCE,
+  EMBER_STRATEGY_CATEGORY,
+  EMBER_VAULT_CATEGORY,
   NEST_CATEGORY_SOURCE,
   NEST_VAULT_CATEGORY,
   PRODUCT_CATEGORY,
@@ -155,6 +158,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
   { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
   { provider: 'nest', from: 'the daily share price Nest’s API reports' },
+  {
+    provider: 'ember',
+    from: 'the daily share price Ember’s API reports, in the deposit coin; none while the price has not changed for 30 days',
+  },
   { provider: 'sky', from: 'convertToAssets of one sUSDS, read on-chain at 00:00 UTC each day' },
   { provider: 'ethena', from: 'convertToAssets of one sUSDe, read on-chain at 00:00 UTC each day' },
   {
@@ -387,6 +394,17 @@ export const CATEGORY_RULES: CategoryRule[] = [
       },
     ],
   },
+  {
+    provider: 'ember',
+    how: 'The strategy line Ember’s API gives the vault. Where the vault’s description in the same API is more specific (“runs looping strategies”), the description decides. A line that names no source of yield we have a category for is Other.',
+    mappings: [
+      ...Object.entries(EMBER_STRATEGY_CATEGORY).map(([k, c]) => `${k} → ${cat(c)}`),
+      ...Object.entries(EMBER_VAULT_CATEGORY).map(
+        ([k, c]) => `${k}, ${c.described} → ${cat(c.category)}`,
+      ),
+    ],
+    sources: [{ href: EMBER_CATEGORY_SOURCE, label: 'Ember API, strategy and description' }],
+  },
   onchainRule(
     'sky',
     'Sky’s docs describe a savings rate set by governance, not a strategy, so sUSDS is Other.',
@@ -518,7 +536,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Share price fall',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%.`,
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%.`,
       },
       {
         title: 'APY drop (Accountable)',

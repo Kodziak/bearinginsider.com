@@ -42,6 +42,7 @@ export function PeriodicReturnsCard({
   benchmark,
   apy7,
   apy30,
+  unchanged,
   measure = 'NAV',
   recordOnly = false,
 }: {
@@ -53,6 +54,7 @@ export function PeriodicReturnsCard({
   benchmark: { label: string; periodic: PeriodicReturns; asOf?: number } | null;
   apy7: Apy | null;
   apy30: Apy | null;
+  unchanged?: { d7: boolean; d30: boolean };
 }) {
   const bars = ROWS.filter((r) => r.key !== 'sinceInception').map((r) => ({
     label: r.label,
@@ -86,7 +88,9 @@ export function PeriodicReturnsCard({
           hint={
             apy7
               ? `${num(apy7.actualDays, 1)} days, ${date(apy7.fromT)} – ${date(apy7.toT)}, annualised`
-              : 'No observation 7 days back'
+              : unchanged?.d7
+                ? 'Price unchanged for 7 days'
+                : 'No observation 7 days back'
           }
         />
         <Stat
@@ -95,7 +99,9 @@ export function PeriodicReturnsCard({
           hint={
             apy30
               ? `${num(apy30.actualDays, 1)} days, ${date(apy30.fromT)} – ${date(apy30.toT)}, annualised`
-              : 'No observation 30 days back'
+              : unchanged?.d30
+                ? 'Price unchanged for 30 days'
+                : 'No observation 30 days back'
           }
         />
         <Stat

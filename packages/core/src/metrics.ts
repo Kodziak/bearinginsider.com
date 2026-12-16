@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.10.0';
+export const METHODOLOGY_VERSION = '1.11.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.11.0',
+    date: '2026-12-16',
+    changes: [
+      'Added Ember: live vaults with at least $100K, run by outside managers and by Ember on Ethereum, Sui, Base, Monad and Pharos, from Ember’s public API. Net APY is the realised 30-day change of the share price, after fees. Several managers reprice weekly, monthly or less often: a vault whose price has not changed within 30 days has no APY. Ember’s target and reported APY are not used.',
+      'Ember deposits that sit in other Ember vaults, as each vault’s capital report states them, are left out of totals so the same dollars count once. Where the report names Ember but not the vault, the amount is left out too.',
+    ],
+  },
   {
     version: '1.10.0',
     date: '2026-12-15',
@@ -159,6 +167,7 @@ export type SourceKind =
   | 'kamino-api'
   | 'upshift-api'
   | 'nest-api'
+  | 'ember-api'
   | 'treasury'
   | 'derived';
 
@@ -174,6 +183,7 @@ export const SOURCE_LABEL: Record<SourceKind, string> = {
   'kamino-api': 'Kamino API',
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
+  'ember-api': 'Ember API',
   treasury: 'U.S. Treasury',
   derived: 'Derived',
 };
@@ -207,7 +217,7 @@ const defs = {
     label: 'TVL',
     definition: 'The USD value of the tokens held by depositors in one product.',
     formula:
-      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
+      'Midas: sum over chains of (tokens minted − tokens burned) × latest NAV × USD price of the quote unit.\nAccountable: tvl_in_usd as reported.\nMorpho market: total supplied assets × loan token USD price.\nAvant: assets in avkBTC (savkBTC totalAssets; avkBTCx supply × price feed) × the Tydro oracle price of kBTC, read on-chain.\nMorpho vault: totalAssets read on-chain × the asset’s USD price (TVL in USD from the Morpho API for a vault not yet read on-chain).\nAtoma: vault totalAssets (USDC) read on-chain, counted at $1.\nLagoon: totalAssetsUsd as reported.\nEuler: totalSupplyUsd as reported, (cash + total borrows) × asset price.\nKamino: tokens lent plus tokens held, in USD, as reported.\nUpshift: tvl as reported, in USD.\nNest: tvl as reported, in USD; shares one listed Nest vault holds in another are counted once.\nEmber: deposits in USD as reported, over all chains; deposits that sit in another Ember vault are counted once.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: share supply × share price × USD price of the deposit asset, read on-chain; shares of one held by another listed one are counted once.\nTydro reserve: aToken supply × Aave oracle price (shown as supplied, not as product TVL).',
     unit: 'USD',
     sources: [
       {
@@ -286,6 +296,12 @@ const defs = {
           'tvl per vault from api.nest.credit/v1/vaults/tvl (USD, one reading per UTC day), every 6 hours. Where a vault holds shares of another listed Nest vault (positions endpoint), totals leave those dollars out so they are counted once.',
       },
       {
+        kind: 'ember-api',
+        scope: 'Ember',
+        detail:
+          'totalDepositsInUsdE9 per vault from vaults.api.prod.ember.so/api/v2/vaults, every 6 hours. The amount a vault keeps in other Ember vaults comes from its capital report (poc endpoint).',
+      },
+      {
         kind: 'on-chain',
         scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
         detail:
@@ -305,7 +321,7 @@ const defs = {
     definition:
       'The sum of TVL across every vault and tokenized product whose TVL we can currently measure. Lending-market supply (Tydro) is not included: see Lending market supply.',
     formula:
-      'Sum of TVL over products where TVL is known. Unknown TVL is left out, not set to zero. Avant products are counted once, as products. Shares one listed vault holds in another listed vault (a Nest vault holding another Nest vault) are counted once, in the vault that holds the assets.',
+      'Sum of TVL over products where TVL is known. Unknown TVL is left out, not set to zero. Avant products are counted once, as products. Shares one listed vault holds in another listed vault (a Nest or Ember vault holding another vault of the same provider) are counted once, in the vault that holds the assets.',
     unit: 'USD',
     sources: [
       {
@@ -382,7 +398,7 @@ const defs = {
     label: 'Share price / NAV',
     definition: 'The value of one token or share, in the unit the product is quoted in.',
     formula:
-      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
+      'Midas: the last AnswerUpdated value of each UTC day ÷ 10^8.\nAccountable: the last convertToAssets reading of each UTC day, in asset units. Where we hold no reading: for each UTC day with deposits or withdrawals, sum of assets ÷ sum of shares across those events.\nMorpho, Atoma, Avant, Lagoon, Euler, Kamino, Upshift, Nest, Ember and the savings tokens read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge): the share price each source gives (see Sources), one point per UTC day.',
     unit: 'quote unit per token',
     window: 'One point per UTC day',
     sources: [
@@ -436,6 +452,11 @@ const defs = {
         detail: 'Daily share price on Plume (USD per share).',
       },
       {
+        kind: 'ember-api',
+        scope: 'Ember',
+        detail: 'Daily share price in the deposit coin.',
+      },
+      {
         kind: 'on-chain',
         scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
         detail:
@@ -479,6 +500,11 @@ const defs = {
         detail: 'Daily share price on Plume, compounded by us.',
       },
       {
+        kind: 'ember-api',
+        scope: 'Ember',
+        detail: 'Daily share price in the deposit coin, compounded by us.',
+      },
+      {
         kind: 'on-chain',
         scope: 'Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge',
         detail:
@@ -498,10 +524,10 @@ const defs = {
     definition:
       'The annualised yield after fees as each source defines it, without rewards except where the source counts them itself (Accountable). Shown as the provider’s figure; rankings use the 30-day APY instead.',
     formula:
-      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
+      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1; without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
     unit: 'percent per year',
     window:
-      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest: 30 days. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
+      'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest and Ember: 30 days. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
     sources: [
       {
         kind: 'derived',
@@ -564,6 +590,12 @@ const defs = {
         scope: 'Nest (Plume)',
         detail:
           'Daily share price on Plume from api.nest.credit/v1/vaults/{slug}/price-history (our own 30-day growth, compounded). Nest’s navApy and compositionApy are kept as a cross-check.',
+      },
+      {
+        kind: 'ember-api',
+        scope: 'Ember',
+        detail:
+          'Daily share price from the share-price-history endpoint of vaults.api.prod.ember.so/api/v2/vaults (our own 30-day growth, compounded). targetApyE9 is shown as a target; reportedApyE9 is before the performance fee and is not used.',
       },
       {
         kind: 'on-chain',

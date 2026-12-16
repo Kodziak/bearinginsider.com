@@ -27,6 +27,8 @@ const VIOLET = '#6e5f8a';
 // Nest (Plume) and the Plume chain: a deep coral, not green, 4.9:1 on white.
 const CORAL = '#b2524f';
 const MOSS = '#54805c';
+// Ember: a burnt orange between rust and ochre, 4.6:1 on white.
+const EMBER = '#b85c1e';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   tbill: NAVY,
@@ -67,6 +69,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   kamino: CHARCOAL,
   upshift: BERRY,
   nest: CORAL,
+  ember: EMBER,
   sky: STEEL,
   ethena: INDIGO,
   spark: SIENNA,

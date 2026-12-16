@@ -12,6 +12,7 @@ export type Provider =
   | 'kamino'
   | 'upshift'
   | 'nest'
+  | 'ember'
   | 'sky'
   | 'ethena'
   | 'spark'

@@ -34,6 +34,7 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   kamino: 'kamino-api',
   upshift: 'upshift-api',
   nest: 'nest-api',
+  ember: 'ember-api',
   // Read from public contracts by our indexer (pipeline onchain-vaults).
   sky: 'on-chain',
   ethena: 'on-chain',
@@ -62,6 +63,7 @@ export function apySourceKey(v: VaultSummary): SourceKey {
     case 'kamino-api':
     case 'upshift-api':
     case 'nest-api':
+    case 'ember-api':
       return v.apySource;
     default:
       return PROVIDER_SOURCE[v.provider];
@@ -230,6 +232,7 @@ export function eventSourceKey(source: string): SourceKey {
     case 'kamino-api':
     case 'upshift-api':
     case 'nest-api':
+    case 'ember-api':
       return source;
     default:
       return 'on-chain'; // on-chain, onchain-snapshot, contract-facts, curated

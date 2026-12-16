@@ -46,6 +46,7 @@ export type CuratedIncident = z.infer<typeof CuratedIncident>;
 
 const VERIFIED = '2026-12-14';
 const VERIFIED_DEC_15 = '2026-12-15';
+const VERIFIED_DEC_16 = '2026-12-16';
 
 export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedIncident).parse([
   {
@@ -1280,6 +1281,49 @@ export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedInci
     morphoVaults: [],
     providers: [],
   },
+  {
+    id: 'ember-hbtc-deribit-outage',
+    date: '2026-11-20',
+    dateNote:
+      'The day of the exchange outage. The hBTC share price was lowered later, in the daily prices of Dec 4 and Dec 8, 2026.',
+    title: 'hBTC vault on Ember loses about 15% after a Deribit outage',
+    summary:
+      'Hilbert Group states that Deribit was down for more than three hours during a sharp fall in bitcoin on Nov 20, 2026, and that the options part of its BTC Basis+ strategy could not be hedged meanwhile. The hBTC vault (Syntetika, on Ember) was invested in that strategy. Its share price in Ember’s API fell from 1.0086 to 0.9685 cbBTC on Dec 4 and to 0.8578 cbBTC on Dec 8, 14.96% in total.',
+    impact:
+      'Hilbert estimates BTC Basis+ was down 16.5% gross for November, about 13 percentage points of it from the outage (unaudited, as stated by Hilbert). It states that all fund assets are safe and accounted for and that its other strategies were positive in November. One investor asked on Nov 27 to withdraw 153.9 BTC through Syntetika (as stated by Hilbert); Syntetika later stated that Tulipa, the vault’s curator, withdrew its redemption request and stays invested. The size of the loss to hBTC holders in BTC is not stated.',
+    status:
+      'Hilbert claimed full compensation from Deribit; Syntetika wrote on Dec 7 that nothing is confirmed yet. Syntetika announced that the vault moves from BTC Basis+ to another Hilbert strategy, Enigma BTC, at the Dec 15 valuation, and that the move does not reverse the November loss. Whether the move has completed is not verified. No statement by Ember was found.',
+    sources: [
+      {
+        label: 'Hilbert Group: Deribit outage update (Nov 30, 2026)',
+        url: 'https://www.hilbert.group/press-releases/hilbert-group-update-deribit-outage-hits-one-strategy-all-other-strategies-positive',
+      },
+      {
+        label: 'Syntetika: update regarding BTC Basis+ (hBTC) (Dec 3, 2026)',
+        url: 'https://syntetika.io/blog/update-regarding-btc-basis-hbtc',
+      },
+      {
+        label: 'Syntetika: the hBTC vault is moving to Enigma BTC (Dec 7, 2026)',
+        url: 'https://syntetika.io/blog/the-hbtc-vault-is-moving-to-enigma-btc',
+      },
+      {
+        label: 'Ember API: daily share price of hBTC',
+        url: 'https://vaults.api.prod.ember.so/api/v2/vaults/share-price-history/75142b34-9345-48b3-80e5-765b81e75302?limit=400',
+      },
+    ],
+    verifiedAt: VERIFIED_DEC_16,
+    productSlugs: ['ember-hbtc'],
+    curators: [
+      {
+        name: 'Hilbert',
+        match: ['Hilbert'],
+        note: 'Hilbert states that its other strategies were positive in November.',
+      },
+      { name: 'Tulipa Capital', match: ['Tulipa Capital', 'Tulipa'] },
+    ],
+    morphoVaults: [],
+    providers: ['ember'],
+  },
 ]);
 
 export const curatedIncidentsForProduct = (slug: string) =>
@@ -1317,6 +1361,7 @@ export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
   kamino: VERIFIED,
   upshift: VERIFIED_DEC_15,
   nest: VERIFIED_DEC_15,
+  ember: VERIFIED_DEC_16,
   sky: VERIFIED_DEC_15,
   ethena: VERIFIED_DEC_15,
   spark: VERIFIED_DEC_15,

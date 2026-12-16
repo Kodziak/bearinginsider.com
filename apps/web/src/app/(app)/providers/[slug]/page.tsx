@@ -140,6 +140,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                 slug === 'kamino' ||
                 slug === 'upshift' ||
                 slug === 'nest' ||
+                slug === 'ember' ||
                 vaults.some((v) => v.onchain)
                   ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
                   : [
@@ -249,12 +250,27 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
               As of {u.nest.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
             </p>
           ) : null}
+          {slug === 'ember' && u.ember ? (
+            <p className="mt-4 text-[14px] text-muted">
+              Ember lists {u.ember.snapshot.listed} live vaults;{' '}
+              {u.ember.snapshot.belowFloor.vaults} are under $100K (
+              {usd(u.ember.snapshot.belowFloor.tvlUsd)} together) and not listed here.
+              {(() => {
+                const held = vaults.reduce((a, v) => a + (v.tvlHeldInListedUsd ?? 0), 0);
+                return held > 0
+                  ? ` ${usd(held)} of the vaults’ TVL sits in other Ember vaults and is counted once in the totals.`
+                  : '';
+              })()}{' '}
+              As of {u.ember.fetchedAt.slice(0, 16).replace('T', ' ')} UTC.
+            </p>
+          ) : null}
         </Card>
         {slug === 'accountable' ||
         slug === 'morpho' ||
         slug === 'lagoon' ||
         slug === 'euler' ||
-        slug === 'upshift' ? (
+        slug === 'upshift' ||
+        slug === 'ember' ? (
           <Card className="min-w-0 p-4 sm:p-5 lg:p-7">
             <CardHeader
               title="Curators"
@@ -267,7 +283,9 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                       ? 'By TVL, entity named in Euler’s labels'
                       : slug === 'upshift'
                         ? 'By TVL, strategist named by Upshift’s API'
-                        : 'By TVL on Ethereum and Monad'
+                        : slug === 'ember'
+                          ? 'By TVL, the first manager Ember’s API names for each vault'
+                          : 'By TVL on Ethereum and Monad'
               }
             />
             <ul className="mt-4">

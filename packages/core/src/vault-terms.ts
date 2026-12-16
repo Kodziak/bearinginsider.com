@@ -190,6 +190,25 @@ function scheduleText(
     : `Nest API schedule commits ${share(first)} of TVL by ${bd(first)}`;
 }
 
+/**
+ * Ember states the withdrawal period as days or as text ("Up to 7 days", "2 Weeks", "Monthly",
+ * "Quarterly"). The text is read for a number and a unit, nothing else.
+ */
+export function emberExitDays(v: {
+  withdrawalDays: number | null;
+  withdrawalText: string | null;
+}): number | null {
+  if (v.withdrawalText) {
+    const t = v.withdrawalText.trim().toLowerCase();
+    const named = { daily: 1, weekly: 7, biweekly: 14, monthly: 30, quarterly: 90 }[t];
+    if (named) return named;
+    const m = /^(?:up to )?(\d+)\s*(d|days?|weeks?|months?)$/.exec(t);
+    if (m) return Number(m[1]) * (m[2]!.startsWith('w') ? 7 : m[2]!.startsWith('m') ? 30 : 1);
+    return null;
+  }
+  return v.withdrawalDays;
+}
+
 /** The fields of a vault summary that terms are derived from (structural, so tests need no app types). */
 export interface TermsInput {
   provider: string;
@@ -223,6 +242,18 @@ export interface TermsInput {
     slug: string;
     tvlUsd: number | null;
     liquiditySchedule: { date: string; businessDays: number | null; usd: number }[];
+  };
+  /** Ember: the withdrawal period, tags and per-chain state its API states. */
+  ember?: {
+    withdrawalDays: number | null;
+    withdrawalText: string | null;
+    withdrawalsDisabled: boolean;
+    withdrawalAllowlist: boolean;
+    isPrivate: boolean;
+    kycRequired: boolean;
+    deprecated: boolean;
+    chains: { status: string | null }[];
+    instant: { fee: number; holdback: number } | null;
   };
   /**
    * Euler: operations routed through the vault's hook contract, the assets withdrawable now (cash)
@@ -331,6 +362,28 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
     }
     return unknown;
   }
+  if (v.ember) {
+    const e = v.ember;
+    if (e.withdrawalsDisabled)
+      return { exit: 'unknown', exitBasis: 'Ember tags the vault “Withdrawal Disabled”' };
+    const days = emberExitDays(e);
+    const stated =
+      e.withdrawalText ??
+      (e.withdrawalDays === null
+        ? null
+        : `${e.withdrawalDays} ${e.withdrawalDays === 1 ? 'day' : 'days'}`);
+    if (stated === null) return unknown;
+    const pctOf = (r: number) => `${Number((r * 100).toFixed(2))}%`;
+    const notes = [
+      `Ember API: withdrawal period “${stated}”`,
+      e.instant
+        ? `an instant exit through Ember Atomic pays ${pctOf(1 - e.instant.holdback)} now for a ${pctOf(e.instant.fee)} fee, while it has capacity`
+        : null,
+      e.withdrawalAllowlist ? 'withdrawals go through an allow-list' : null,
+    ].filter((x) => x !== null);
+    // Longer than a month has no bucket: the basis still says what Ember states.
+    return { exit: days === null ? 'unknown' : daysTerm(days), exitBasis: notes.join('; ') };
+  }
   // Kamino Earn: the kvault program pays a withdrawal from the vault's uninvested balance, then from
   // a reserve it lends to, as far as that reserve has free liquidity (Kamino-Finance/kvault,
   // operations/vault_operations.rs, withdraw).
@@ -400,6 +453,16 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
           accessBasis:
             'Upshift API: requires_kyc is false, which says no KYC check, not that every address can deposit',
         };
+  if (v.ember) {
+    if (v.ember.kycRequired)
+      return { access: 'kyc', accessBasis: 'Ember tags the vault “Kyc_Required”' };
+    if (v.ember.isPrivate) return { access: 'gated', accessBasis: 'Ember marks the vault private' };
+    return {
+      access: 'unknown',
+      accessBasis:
+        'Ember’s API states no KYC requirement for the vault, which does not say that every address can deposit',
+    };
+  }
   if (v.euler) {
     const state = eulerHookState(v.euler.hooks, ['deposit', 'mint']);
     if (state === 'disabled')
@@ -451,6 +514,20 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
   if (v.lagoon?.paused) return { status: 'paused', statusBasis: 'Lagoon API: the vault is paused' };
   if (v.lagoon?.state && /^closed$/i.test(v.lagoon.state))
     return { status: 'closed', statusBasis: 'Lagoon API: vault state is closed' };
+  if (v.ember) {
+    const states = v.ember.chains.map((c) => c.status?.toLowerCase() ?? null);
+    if (states.length > 0 && states.every((s) => s === 'paused'))
+      return { status: 'paused', statusBasis: 'Ember API: the vault is paused on every chain' };
+    if (v.ember.deprecated)
+      return { status: 'unknown', statusBasis: 'Ember tags the vault “Deprecated”' };
+    if (v.capacityUsed === null || v.capacityUsed < CAPPED_AT)
+      return states.includes('active')
+        ? {
+            status: 'open',
+            statusBasis: `Ember API: active${states.includes('paused') ? ' on at least one chain, paused on another' : ''}, below its deposit cap`,
+          }
+        : { status: 'unknown', statusBasis: null };
+  }
   if (v.euler?.supplyCap === 0)
     return { status: 'closed', statusBasis: 'Euler API: the supply cap is zero' };
   if (v.euler && eulerHookState(v.euler.hooks, ['deposit', 'mint']) === 'disabled')

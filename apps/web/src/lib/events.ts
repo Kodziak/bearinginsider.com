@@ -81,6 +81,7 @@ const SNAPSHOT_SOURCE_OF_PREFIX: Record<string, string> = {
   kamino: 'kamino:vaults',
   upshift: 'upshift:vaults',
   nest: 'nest:vaults',
+  ember: 'ember:vaults',
   ...Object.fromEntries(ONCHAIN_PROVIDERS.map((p) => [p, 'onchain:vaults'])),
 };
 

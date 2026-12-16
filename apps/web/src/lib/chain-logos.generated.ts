@@ -7,6 +7,7 @@ export const CHAIN_LOGOS: readonly string[] = [
   '14',
   '143',
   '148',
+  '1672',
   '196',
   '25363',
   '31612',

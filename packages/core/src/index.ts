@@ -27,6 +27,7 @@ export * from './kamino';
 export * from './pegs';
 export * from './morpho-market-params';
 export * from './upshift';
+export * from './ember';
 export * from './nest';
 export * from './equity-issuers';
 export * from './upshift-history';

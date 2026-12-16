@@ -1,0 +1,173 @@
+import {
+  EMBER_API,
+  EMBER_VAULTS_SOURCE,
+  emberInScope,
+  emberPocSchema,
+  emberPriceHistorySchema,
+  emberSeries,
+  emberSnapshotSchema,
+  emberTokenIndex,
+  emberTvl,
+  emberTvlHistorySchema,
+  emberVaultRawSchema,
+  nestClosedDays,
+  readEmberPoc,
+  toEmberVault,
+  type EmberSnapshot,
+  type EmberVault,
+} from '@bearing/core';
+import { apiSnapshots } from '@bearing/db';
+import { JSON_HEADERS } from '../http';
+import { Pipeline } from './base';
+import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults';
+
+/**
+ * Ember vaults from Ember's public Vaults API (no key). Curators set a share price at most once a
+ * day, so one run every 6 hours is enough. A run makes 1 list call, then three calls for each vault
+ * over the TVL floor (share price and TVL history, 120 days, and the capital report): about 55
+ * requests, paced 1.5 s apart.
+ *
+ * Ember documents no rate limit and sent no rate-limit headers when probed. A failed or limited
+ * request is never retried inside the run: the pipeline stays quiet for at least 30 minutes
+ * (doubling to 6 hours on repeated failures, or the longer Retry-After the server gives).
+ */
+const HOUR = 3_600_000;
+const MIN_AGE_MS = 6 * HOUR - 10 * 60_000;
+const FLOOR_USD = 100_000;
+const HISTORY_DAYS = 120;
+const PACE_MS = 1_500;
+const MIN_BACKOFF_MS = 30 * 60_000;
+const MAX_BACKOFF_MS = 6 * HOUR;
+
+export class EmberVaultsPipeline extends Pipeline {
+  readonly name = 'ember-vaults';
+  readonly intervalMs = 15 * 60_000;
+  private blockedUntil = 0;
+  private failures = 0;
+
+  async poll(): Promise<void> {
+    if (Date.now() < this.blockedUntil) return;
+    if ((await this.snapshotAgeMs(EMBER_VAULTS_SOURCE)) < MIN_AGE_MS) return;
+    const counter: Counter = { http: 0 };
+    let snapshot: EmberSnapshot;
+    try {
+      snapshot = await collectEmberSnapshot(counter, (msg) =>
+        this.logger.warn({ pipeline: this.name }, msg),
+      );
+    } catch (err) {
+      this.failures += 1;
+      const wait = err instanceof UpshiftHttpError ? err.waitMs : 0;
+      const backoff = Math.min(MAX_BACKOFF_MS, MIN_BACKOFF_MS * 2 ** (this.failures - 1));
+      this.blockedUntil = Date.now() + Math.max(backoff, wait);
+      throw err;
+    }
+    this.failures = 0;
+    await this.db
+      .insert(apiSnapshots)
+      .values({ source: EMBER_VAULTS_SOURCE, status: 200, payload: snapshot });
+    this.logger.info(
+      {
+        pipeline: this.name,
+        vaults: snapshot.vaults.length,
+        listed: snapshot.listed,
+        httpRequests: counter.http,
+      },
+      'snapshot stored',
+    );
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** `missing`: a 404 is an answer (no capital report for this vault), returned as null. */
+async function getJson(
+  path: string,
+  counter: Counter,
+  warn: (m: string) => void,
+  missing = false,
+): Promise<unknown> {
+  if (counter.http > 0) await sleep(PACE_MS);
+  counter.http += 1;
+  const url = `${EMBER_API}${path}`;
+  const res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(60_000) });
+  const wait = upshiftWaitMs(res.headers);
+  if (missing && res.status === 404) return null;
+  if (!res.ok) throw new UpshiftHttpError(`ember: ${url} -> ${res.status}`, wait);
+  if (wait > 0) warn(`ember: server asks for ${Math.round(wait / 1000)} s before the next call`);
+  return (await res.json()) as unknown;
+}
+
+/** One full run: the list, then history and the capital report of each vault over the floor. */
+export async function collectEmberSnapshot(
+  counter: Counter,
+  warn: (m: string) => void,
+  now = Date.now(),
+): Promise<EmberSnapshot> {
+  const list = (await getJson('', counter, warn)) as unknown;
+  if (!Array.isArray(list) || list.length === 0) throw new Error('ember: empty vault list');
+  const rows = list.flatMap((r) => {
+    const p = emberVaultRawSchema.safeParse(r);
+    if (!p.success) warn(`ember: vault row skipped: ${JSON.stringify(p.error.issues.slice(0, 2))}`);
+    return p.success ? [p.data] : [];
+  });
+  const listed = rows.filter(emberInScope);
+  const index = emberTokenIndex(rows);
+  const at = new Date(now).toISOString();
+
+  const vaults: EmberVault[] = [];
+  let below = { vaults: 0, tvlUsd: 0 };
+  for (const raw of listed) {
+    const usd = emberTvl(raw);
+    if (usd === null || usd < FLOOR_USD) {
+      below = { vaults: below.vaults + 1, tvlUsd: below.tvlUsd + (usd ?? 0) };
+      continue;
+    }
+    const id = encodeURIComponent(raw.id);
+    const prices = emberPriceHistorySchema.parse(
+      await getJson(`/share-price-history/${id}?limit=${HISTORY_DAYS}`, counter, warn),
+    );
+    const tvls = emberTvlHistorySchema.parse(
+      await getJson(`/tvl-history/${id}?limit=${HISTORY_DAYS}`, counter, warn),
+    );
+    const base = toEmberVault(raw, {
+      // Today's row is the live value and still moves: closed days only.
+      history: nestClosedDays(
+        emberSeries(prices.map((p) => ({ timestamp: p.timestamp, value: p.sharePriceE9 }))),
+        at,
+      ),
+      tvlHistory: nestClosedDays(
+        emberSeries(tvls.map((p) => ({ timestamp: p.timestamp, value: p.tvlUsdE9 }))),
+        at,
+      ),
+      capital: null,
+      heldInEmber: [],
+    });
+    const poc = emberPocSchema
+      .nullable()
+      .safeParse(await getJson(`/poc/${id}`, counter, warn, true));
+    if (!poc.success) warn(`ember: ${base.symbol}: capital report not readable`);
+    vaults.push(
+      poc.success && poc.data ? { ...base, ...readEmberPoc(poc.data, base.symbol, index) } : base,
+    );
+  }
+  const parsed = emberSnapshotSchema.safeParse({
+    fetchedAt: at,
+    listed: listed.length,
+    floorUsd: FLOOR_USD,
+    vaults,
+    belowFloor: below,
+  } satisfies EmberSnapshot);
+  if (!parsed.success)
+    throw new Error(
+      `ember: snapshot failed validation: ${JSON.stringify(parsed.error.issues.slice(0, 3))}`,
+    );
+  if (parsed.data.vaults.length === 0) throw new Error('ember: no vault in scope');
+  return parsed.data;
+}
+
+if (import.meta.main) {
+  const counter: Counter = { http: 0 };
+  const snap = await collectEmberSnapshot(counter, (m) => console.error('warn:', m));
+  process.stdout.write(JSON.stringify(snap, null, 2) + '\n');
+  console.error(`requests: http=${counter.http}`);
+}

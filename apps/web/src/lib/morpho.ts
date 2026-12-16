@@ -195,7 +195,7 @@ async function load(): Promise<MorphoData | null> {
 
   const universe = await getUniverse();
   const bySlug = new Map(universe.vaults.map((v) => [v.slug, v]));
-  // Nest share tokens (one address on every chain Nest names) and savings tokens read on-chain:
+  // Nest share tokens (one address on every chain Nest names), Ember's and savings tokens read on-chain:
   // not registry contracts.
   const nestByToken = new Map<string, VaultSummary>(
     universe.vaults.flatMap((v) =>
@@ -204,14 +204,19 @@ async function load(): Promise<MorphoData | null> {
             `${c}:${v.nest!.address.toLowerCase()}`,
             v,
           ])
-        : v.onchain
-          ? [
-              [`${v.onchain.chainId}:${v.onchain.address.toLowerCase()}`, v] as [
-                string,
-                VaultSummary,
-              ],
-            ]
-          : [],
+        : v.ember
+          ? v.ember.chains.map((c): [string, VaultSummary] => [
+              `${c.chainId}:${c.token.toLowerCase()}`,
+              v,
+            ])
+          : v.onchain
+            ? [
+                [`${v.onchain.chainId}:${v.onchain.address.toLowerCase()}`, v] as [
+                  string,
+                  VaultSummary,
+                ],
+              ]
+            : [],
     ),
   );
 

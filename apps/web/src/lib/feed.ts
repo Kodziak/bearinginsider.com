@@ -27,6 +27,7 @@ export const FEED_SOURCE_LABEL: Record<string, string> = {
   'kamino-api': 'Kamino API',
   'upshift-api': 'Upshift API',
   'nest-api': 'Nest API',
+  'ember-api': 'Ember API',
   'onchain-snapshot': 'On-chain reads',
   'contract-facts': 'Contract checks',
   curated: 'Curated',

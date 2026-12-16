@@ -33,6 +33,7 @@ describe('licence policy', () => {
       'euler-api',
       'lagoon-api',
       'accountable-api',
+      'ember-api',
     ] as const)
       expect(LICENCE[k].public).toBe(false);
     for (const k of [

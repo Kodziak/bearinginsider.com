@@ -1,7 +1,7 @@
 import { TVL_FLOOR_USD } from './floor';
 import type { VaultSummary, VaultYield } from './data';
 import { houseApyOf, statedApy } from './house-apy';
-import { earnsIn } from './yield-sources';
+import { earnsIn, sameUnit } from './yield-sources';
 
 export interface PeerDot {
   slug: string;
@@ -92,10 +92,11 @@ function gap(diff: number, than: string): string {
   return `${v.toFixed(2)} pp ${diff > 0 ? 'above' : 'below'} ${than}`;
 }
 
-/** Why a Midas product with NAV data has no APY, in a few words; null when that does not apply. */
-export function midasNoApy(v: VaultSummary): string | null {
+/** Why a product with a price series has no APY, in a few words; null when that does not apply. */
+export function whyNoApy(v: VaultSummary): string | null {
   if (v.apyMissing === 'stale-nav') return 'Newest NAV update is over 30 days old';
   if (v.apyMissing === 'no-30d-observation') return 'No NAV update near 30 days back';
+  if (v.apyMissing === 'price-unchanged') return 'Share price unchanged for 30 days';
   return null;
 }
 
@@ -128,6 +129,7 @@ export function windowOf(v: VaultSummary): string {
     case 'share-price-30d':
     case 'lagoon-api':
     case 'nest-api':
+    case 'ember-api':
       return 'realized 30d share-price APY';
     case 'accountable-api':
       return 'net APY as Accountable reports it';
@@ -149,7 +151,7 @@ export function positionOf(
     .filter(
       (p) =>
         p.slug !== v.slug &&
-        p.denomination === v.denomination &&
+        sameUnit(p, v) &&
         (p.tvlUsd === null || p.tvlUsd >= TVL_FLOOR_USD) &&
         Number.isFinite(houseApyOf(p) ?? NaN),
     )
@@ -182,8 +184,8 @@ export function positionOf(
   const lead = window;
   let sentence = lead;
   if (self === null)
-    sentence = midasNoApy(v)
-      ? `${midasNoApy(v)}, so there is no 30-day APY to place on the scale.`
+    sentence = whyNoApy(v)
+      ? `${whyNoApy(v)}, so there is no 30-day APY to place on the scale.`
       : 'No APY yet, so there is nothing to place on the scale.';
   else if (parts.length) sentence = `${lead}, ${parts.join(', ')}`;
 

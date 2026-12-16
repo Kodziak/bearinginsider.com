@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 
 const REGISTRY_SLUGS = new Set(PRODUCTS.map((p) => p.slug));
 /** Providers whose products are listed from a snapshot API, so their slugs are not in the registry. */
-const SNAPSHOT_SLUG = /^(morpho|lagoon|euler|kamino|upshift|nest|tydro)-/;
+const SNAPSHOT_SLUG = /^(morpho|lagoon|euler|kamino|upshift|nest|ember|tydro)-/;
 const known = (slug: string) =>
   REGISTRY_SLUGS.has(slug) || SNAPSHOT_SLUG.test(slug) || onchainProduct(slug) !== undefined;
 

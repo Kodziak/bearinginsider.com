@@ -156,8 +156,8 @@ async function Body() {
         )}
         <p className="border-t border-rule px-4 py-4 text-[13px] text-muted sm:px-5 lg:px-7">
           Dates are launch dates as their source states them, named in each row: vault creation per
-          the Morpho, Euler or Kamino API, the start date per the Upshift API, the inception date
-          per the Lagoon API, the first token mint seen on-chain (Midas, Accountable, Avant and
+          the Morpho, Euler, Kamino or Ember API, the start date per the Upshift API, the inception
+          date per the Lagoon API, the first token mint seen on-chain (Midas, Accountable, Avant and
           Atoma), or the block that deployed the share token (Nest and the savings tokens read
           on-chain). They are not the date BearingInsider added the product
           {tracking ? `, because API snapshots only began on ${date(tracking)}` : ''}.

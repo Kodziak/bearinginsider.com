@@ -25,6 +25,7 @@ describe('no change', () => {
     ['kamino:vaults', fixture.kamino],
     ['upshift:vaults', fixture.upshift],
     ['nest:vaults', fixture.nest],
+    ['ember:vaults', fixture.ember],
     ['onchain:vaults', fixture.onchain],
   ] as const) {
     test(`${source}: identical snapshots give no events`, () => {
@@ -99,6 +100,44 @@ describe('Nest', () => {
     const [e] = nest(0.99);
     expect(e!.kind).toBe('share-price-drop');
     expect(e!.dedupeKey).toMatch(/^share-price-drop:nest-.*:\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('Ember', () => {
+  const ember = (f: (v: Json) => void) => run('ember:vaults', fixture.ember, (p) => f(p.vaults[0]));
+  test('a redemption fee is an exit fee', () => {
+    const [e, ...rest] = ember((v) => (v.redemptionFee = 0.005));
+    expect(rest).toEqual([]);
+    expect(e!.details).toMatchObject({ fee: 'exit', to: 0.005 });
+    expect(e!.source).toBe('ember-api');
+  });
+  test('managers; an emptied list is not a change', () => {
+    expect(ember((v) => (v.managers = ['Someone else'])).map((e) => e.kind)).toEqual([
+      'curator-change',
+    ]);
+    expect(ember((v) => (v.managers = []))).toEqual([]);
+  });
+  test('a deposit cap is the one of its chain, with that chain’s address', () => {
+    const i = fixture.ember.vaults[0]!.chains.length - 1;
+    const c = fixture.ember.vaults[0]!.chains[i]!;
+    const [e, ...rest] = ember((v) => (v.chains[i].cap = 123));
+    expect(rest).toEqual([]);
+    expect(e!).toMatchObject({ kind: 'limit-change', chainId: c.chainId, address: c.address });
+  });
+  test('state on a chain, withdrawals disabled, withdrawal period', () => {
+    const out = ember((v) => {
+      v.chains[0].status = 'paused';
+      v.withdrawalsDisabled = !v.withdrawalsDisabled;
+      v.withdrawalText = 'Quarterly';
+    });
+    expect(out.every((e) => e.kind === 'setting-change')).toBe(true);
+    expect(out.length).toBe(3);
+  });
+  test('only a daily fall of 0.25% or more is listed, once per day', () => {
+    const fall = (ratio: number) =>
+      ember((v) => (v.history.at(-1)[1] = v.history.at(-2)[1] * ratio));
+    expect(fall(0.998)).toEqual([]);
+    expect(fall(0.9).map((e) => e.kind)).toEqual(['share-price-drop']);
   });
 });
 

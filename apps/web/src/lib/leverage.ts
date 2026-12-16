@@ -20,7 +20,7 @@ import { getMorpho, type MorphoMarket, type MorphoData } from './morpho';
 import { memoized } from './request-memo';
 import { getVaultSeries, type VaultDetail } from './vault';
 import { oldest } from './as-of';
-import { midasNoApy } from './vault-position';
+import { whyNoApy } from './vault-position';
 
 export { MARKET_FLOOR_USD };
 
@@ -150,6 +150,7 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
   'kamino-api': '30-day tokens-per-share growth, annualised, from the Kamino API',
   'upshift-api': 'realised APY over the default window (7 or 30 days) from the Upshift API',
   'nest-api': 'realised 30d APY from the daily share price in the Nest API',
+  'ember-api': 'realised 30d APY from the daily share price in the Ember API',
 };
 
 /** Product behind a token address: the registry, Avant on Ink, Morpho vault and Nest shares. */
@@ -189,6 +190,8 @@ function productIndex(vaults: VaultSummary[]) {
     if (v.earn) map.set(`${v.chains[0]}:${v.earn.address.toLowerCase()}`, v);
     if (v.morpho) map.set(`${v.morpho.chainId}:${v.morpho.address.toLowerCase()}`, v);
     if (v.onchain) map.set(`${v.onchain.chainId}:${v.onchain.address.toLowerCase()}`, v);
+    if (v.ember)
+      for (const c of v.ember.chains) map.set(`${c.chainId}:${c.token.toLowerCase()}`, v);
     // Nest share tokens have one address on every chain Nest names.
     if (v.nest) for (const c of v.nest.chains) map.set(`${c}:${v.nest.address.toLowerCase()}`, v);
   }
@@ -767,7 +770,7 @@ async function loadLeverageData(): Promise<LeverageData> {
         : f.product.apySource
           ? HEADLINE_WINDOW[f.product.apySource]
           : 'no net APY for this product yet',
-      collateralApyMissing: statedApy(f.product) === null ? midasNoApy(f.product) : null,
+      collateralApyMissing: statedApy(f.product) === null ? whyNoApy(f.product) : null,
       borrowApy: f.borrowApy,
       borrowAvg: f.borrowAvg,
       eMode: f.eMode,

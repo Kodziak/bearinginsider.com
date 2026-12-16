@@ -80,9 +80,9 @@ export function ExposureGrid({ exposure }: { exposure: Exposure }) {
         <h3 className="text-[14px] font-medium text-ink">What the products hold</h3>
         <p className="mt-0.5 mb-1 text-[13px] text-muted">
           Look-through where our data breaks a product down: a Morpho vault’s market allocations
-          (its idle assets as their own row) and a Nest vault’s shares of other listed Nest vaults,
-          each in proportion to this address’s position. A product we cannot break down stays as one
-          row under its own name.
+          (its idle assets as their own row) and a Nest or Ember vault’s shares of other vaults of
+          the same provider listed here, each in proportion to this address’s position. A product we
+          cannot break down stays as one row under its own name.
         </p>
         <Rows rows={exposure.by.underlying} total={total} />
       </div>

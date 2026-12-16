@@ -66,6 +66,7 @@ const APY_SOURCE: Record<ApySource, string> = {
   'kamino-api': 'Kamino 30-day tokens-per-share growth, annualised',
   'upshift-api': 'Upshift realised APY over its default window (7 or 30 days)',
   'nest-api': 'Realised 30d APY from Nest’s daily share price on Plume',
+  'ember-api': 'Realised 30d APY from Ember’s daily share price',
 };
 
 export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
@@ -105,6 +106,7 @@ function asOfOf(v: VaultSummary, u: Universe): string | number {
     v.kamino?.fetchedAt ??
     v.upshift?.fetchedAt ??
     v.nest?.fetchedAt ??
+    v.ember?.fetchedAt ??
     v.onchain?.fetchedAt ??
     (v.morpho ? u.morphoFetchedAt : null) ??
     v.chains
@@ -623,6 +625,7 @@ function asOfNote(v: VaultSummary, u: Universe): string {
   if (v.kamino) return 'Kamino API snapshot';
   if (v.upshift) return 'Upshift API snapshot';
   if (v.nest) return 'Nest API snapshot';
+  if (v.ember) return 'Ember API snapshot';
   if (v.atoma || v.onchain) return 'On-chain read';
   if (v.morpho) return u.morphoFetchedAt ? 'Morpho API snapshot' : 'No snapshot time';
   return 'Latest finalized block the indexer has for its chains';
@@ -652,7 +655,13 @@ function Fees({ c }: { c: Col }) {
                 ['Performance', v.kamino.performanceFee],
                 ['Management', v.kamino.managementFee],
               ]
-            : [];
+            : v.ember
+              ? [
+                  ['Performance', v.ember.performanceFee],
+                  ['Management', v.ember.managementFee],
+                  ['Redemption', v.ember.redemptionFee],
+                ]
+              : [];
   const shown = parts.filter(([, x]) => x !== null) as [string, number][];
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
   if (shown.length === 0 && !instant && v.onchain?.product.fees)
@@ -687,7 +696,9 @@ function Fees({ c }: { c: Col }) {
                 ? 'Accountable API'
                 : v.kamino
                   ? 'Kamino API'
-                  : 'Redemption vault contract'}
+                  : v.ember
+                    ? 'Ember API'
+                    : 'Redemption vault contract'}
       </Sub>
     </>
   );

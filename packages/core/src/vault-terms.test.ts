@@ -293,6 +293,40 @@ describe('exit from reviewed facts and provider rules', () => {
       ).exit,
     ).toBe('monthly');
   });
+  test('Ember: the stated period, the instant exit, and tags that close the door', () => {
+    const e = (over: object = {}): TermsInput => ({
+      provider: 'ember',
+      capacityUsed: 0.5,
+      ember: {
+        withdrawalDays: null,
+        withdrawalText: 'Up to 7 days',
+        withdrawalsDisabled: false,
+        withdrawalAllowlist: false,
+        deprecated: false,
+        kycRequired: false,
+        isPrivate: false,
+        instant: null,
+        chains: [{ status: 'active' }, { status: 'paused' }],
+        ...over,
+      } as NonNullable<TermsInput['ember']>,
+    });
+    const at = (over?: object) => deriveTerms(e(over), { now: NOW2 });
+    expect(at()).toMatchObject({ exit: 'weekly', status: 'open', access: 'unknown' });
+    expect(at({ instant: { fee: 0.001, holdback: 0.1 } }).exitBasis).toContain(
+      'pays 90% now for a 0.1% fee',
+    );
+    expect(at({ withdrawalText: 'Quarterly' })).toMatchObject({
+      exit: 'unknown',
+      exitBasis: 'Ember API: withdrawal period “Quarterly”',
+    });
+    expect(at({ withdrawalsDisabled: true, deprecated: true })).toMatchObject({
+      exit: 'unknown',
+      status: 'unknown',
+    });
+    expect(at({ chains: [{ status: 'paused' }] }).status).toBe('paused');
+    expect(at({ kycRequired: true }).access).toBe('kyc');
+    expect(at({ isPrivate: true }).access).toBe('gated');
+  });
   test('Kamino: instant while the vault or a reserve has free liquidity', () => {
     const k = (availableUsd: number | null, utilization: number | null): TermsInput => ({
       provider: 'kamino',

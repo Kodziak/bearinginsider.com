@@ -55,6 +55,7 @@ export function ReturnsSection({ result }: { result: ReturnsResult }) {
             benchmark={result.benchmark}
             apy7={result.apy7}
             apy30={result.apy30}
+            unchanged={result.unchanged}
           />
           <p className="text-[12px] leading-5 text-faint">
             Source: {plain(result.source)}, {result.observations}{' '}

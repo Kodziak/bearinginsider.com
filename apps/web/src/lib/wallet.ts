@@ -1,6 +1,6 @@
 import 'server-only';
 import { CHAINS, XSTOCK_CHAINS } from '@bearing/chains';
-import { nestVaultSlug, type ExitTerm } from '@bearing/core';
+import { emberVaultSlug, nestVaultSlug, type ExitTerm } from '@bearing/core';
 import { PRODUCTS } from '@bearing/registry';
 import { sql } from 'drizzle-orm';
 import { getAave, TYDRO_KEY, type AaveReserveRow } from './aave';
@@ -28,7 +28,7 @@ import { productKey, type ExposureInput } from './wallet-exposure';
  *
  * Two sources, both facts:
  *  1. Indexed share tokens (Midas, Accountable, Avant, Atoma): Transfer logs in raw_logs, one query.
- *  2. Morpho, Lagoon and Euler vault shares, Upshift and Nest share tokens on EVM chains,
+ *  2. Morpho, Lagoon and Euler vault shares, Upshift, Nest and Ember share tokens on EVM chains,
  *     savings tokens, Tydro aTokens: not indexed, so one Multicall3 eth_call per chain against a public RPC, time-boxed.
  *     What could not be read (no RPC configured, no answer in time, a share token we cannot
  *     confirm, a non-EVM chain) is listed as not checked, with the reason.
@@ -298,7 +298,7 @@ function exitOf(slug: string, terms: TermsBySlug): WalletPosition['exit'] {
 /**
  * What a product holds, where our data breaks it down: a Morpho vault's market allocations
  * (restated against total assets, idle assets as their own row) and the shares of other listed
- * Nest vaults a Nest vault holds. Market links only for markets we list.
+ * Nest or Ember vaults a Nest or Ember vault holds. Market links only for markets we list.
  */
 function underlyingOf(
   v: VaultSummary,
@@ -341,6 +341,21 @@ function underlyingOf(
       ];
     });
   }
+  if (v.ember && v.tvlUsd && v.tvlUsd > 0) {
+    const tvl = v.tvlUsd;
+    return v.ember.heldInEmber.flatMap((h) => {
+      const held = h.symbol === null ? undefined : bySlug.get(emberVaultSlug(h.symbol));
+      if (!held) return [];
+      return [
+        {
+          key: productKey(`/vaults/${held.slug}`),
+          label: held.name,
+          href: `/vaults/${held.slug}`,
+          fraction: h.usd / tvl,
+        },
+      ];
+    });
+  }
   return [];
 }
 
@@ -367,7 +382,7 @@ function productFacts(
 
 /* ---- on-chain reads -------------------------------------------------------------------- */
 
-type Kind = 'morpho' | 'tydro' | 'lagoon' | 'euler' | 'upshift' | 'nest' | 'onchain';
+type Kind = 'morpho' | 'tydro' | 'lagoon' | 'euler' | 'upshift' | 'nest' | 'ember' | 'onchain';
 type Read = 'balanceOf' | 'totalSupply' | 'decimals';
 
 interface Target {
@@ -385,6 +400,7 @@ const KIND_NAME: Record<Kind, string> = {
   euler: 'Euler vaults',
   upshift: 'Upshift vaults',
   nest: 'Nest vault shares',
+  ember: 'Ember vault shares',
   onchain: 'Savings tokens',
 };
 
@@ -452,6 +468,17 @@ function onChainTargets(
           add(c, {
             kind: 'nest',
             address: v.nest.address.toLowerCase(),
+            vault: v,
+            reads: ['balanceOf', 'decimals'],
+          });
+      }
+    if (v.ember)
+      for (const c of v.ember.chains) {
+        if (NON_EVM_NAME[c.chainId]) skip(c.chainId, 'Ember vault shares');
+        else
+          add(c.chainId, {
+            kind: 'ember',
+            address: c.token.toLowerCase(),
             vault: v,
             reads: ['balanceOf', 'decimals'],
           });
@@ -665,12 +692,15 @@ export async function getWallet(
         unknownToken.push(t);
         return;
       }
-      if (t.kind === 'nest' && got.decimals == null) {
+      if ((t.kind === 'nest' || t.kind === 'ember') && got.decimals == null) {
         unknownToken.push(t);
         return;
       }
       if (raw == null) {
-        (t.kind === 'upshift' || t.kind === 'nest' ? unknownToken : failed).push(t);
+        (t.kind === 'upshift' || t.kind === 'nest' || t.kind === 'ember'
+          ? unknownToken
+          : failed
+        ).push(t);
         return;
       }
       if (raw === 0n) return;
@@ -809,6 +839,26 @@ export async function getWallet(
           valueBasis: 'Shares read now × the on-chain share price × the deposit asset’s USD price',
           valueAsOf: usd === null ? null : oldest(at, v.asOf),
           supplyShare: o.totalSupply ? shares / o.totalSupply : null,
+        });
+      } else if (t.kind === 'ember') {
+        // Price of the deposit coin as Ember values it: this chain's deposits in USD ÷ in coins.
+        const e = v.ember!;
+        const shares = Number(raw) / 10 ** Number(got.decimals);
+        if (!(shares > 1e-9)) return;
+        const priced = e.chains.find((c) => c.tvlUsd > 0 && c.totalAssets);
+        const coinUsd = priced ? priced.tvlUsd / priced.totalAssets! : null;
+        const usd =
+          e.sharePrice !== null && coinUsd !== null ? shares * e.sharePrice * coinUsd : null;
+        positions.push({
+          ...common,
+          key,
+          chainId,
+          balance: shares,
+          usd,
+          usdNote: usd === null ? 'No share price in Ember’s API snapshot' : null,
+          valueBasis: `Shares read now × the share price in Ember’s API × its USD price of ${e.deposit.symbol}`,
+          valueAsOf: usd === null ? null : oldest(at, e.fetchedAt),
+          supplyShare: null,
         });
       } else {
         // Nest: the same token on several chains and TVL across all of them, so value = shares ×

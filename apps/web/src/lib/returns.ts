@@ -8,6 +8,7 @@ import {
   periodicReturns,
   rateToIndex,
   dailyIndex,
+  emberPriceMoved,
   type Apy,
   type MonthReturn,
   type NavPoint,
@@ -33,6 +34,8 @@ export interface ReturnsReady {
   monthly: MonthReturn[];
   apy7: Apy | null;
   apy30: Apy | null;
+  /** The share price did not change within the window, so there is no APY to state (Ember). */
+  unchanged?: { d7: boolean; d30: boolean };
   /** SOFR compounded index over the same windows. Null when no SOFR snapshot exists. */
   benchmark: {
     label: string;
@@ -168,6 +171,14 @@ export async function getReturns(slug: string, loaded?: VaultDetail): Promise<Re
       summary.apyWindows?.spans?.d7 !== undefined ? summary.apyWindows.spans.d7 : apy(series, 7),
     apy30:
       summary.apyWindows?.spans?.d30 !== undefined ? summary.apyWindows.spans.d30 : apy(series, 30),
+    ...(summary.ember
+      ? {
+          unchanged: {
+            d7: !emberPriceMoved(summary.ember.history, 7),
+            d30: !emberPriceMoved(summary.ember.history, 30),
+          },
+        }
+      : {}),
     benchmark,
     source: detail.priceSource,
     measure,

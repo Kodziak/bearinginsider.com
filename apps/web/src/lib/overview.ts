@@ -563,6 +563,7 @@ const STACK: {
   { key: 'kamino', label: 'Kamino' },
   { key: 'upshift', label: 'Upshift' },
   { key: 'nest', label: 'Nest (Plume)' },
+  { key: 'ember', label: 'Ember' },
   { key: 'sky', label: 'Sky' },
   { key: 'ethena', label: 'Ethena' },
   { key: 'spark', label: 'Spark' },

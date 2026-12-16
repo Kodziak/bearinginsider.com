@@ -32,6 +32,7 @@ const APY_SOURCE: Record<string, string> = {
   'euler-api': 'supply rate now, from the interest rate model',
   'upshift-api': 'Upshift realised APY over its default window',
   'nest-api': 'Realised 30d APY from Nest’s daily share price',
+  'ember-api': 'Realised 30d APY from Ember’s daily share price',
   'tydro-pool': 'pool variable supply rate, without incentives',
 };
 

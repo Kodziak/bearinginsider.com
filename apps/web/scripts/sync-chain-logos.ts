@@ -39,6 +39,7 @@ const CHAINS: Record<string, string> = {
   '43114': 'avalanche',
   '57073': 'ink',
   // Chain ids checked against api.llama.fi/v2/chains (2026-12-14).
+  '1672': 'pharos',
   '4663': 'robinhood-chain',
   '5042': 'arc',
   '98866': 'plume-mainnet',

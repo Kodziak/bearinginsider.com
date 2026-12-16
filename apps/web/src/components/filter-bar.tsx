@@ -181,6 +181,7 @@ export function FilterBar({
           ['euler', 'Euler'],
           ['upshift', 'Upshift'],
           ['nest', 'Nest (Plume)'],
+          ['ember', 'Ember'],
           ['kamino', 'Kamino'],
           ['sky', 'Sky'],
           ['ethena', 'Ethena'],

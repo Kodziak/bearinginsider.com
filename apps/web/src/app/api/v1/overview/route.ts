@@ -38,6 +38,7 @@ const HISTORY_SOURCE: Partial<Record<keyof TvlHistory, SourceKey>> = {
   kamino: PROVIDER_SOURCE.kamino,
   upshift: PROVIDER_SOURCE.upshift,
   nest: PROVIDER_SOURCE.nest,
+  ember: PROVIDER_SOURCE.ember,
 };
 const gatedKeys = (Object.keys(HISTORY_SOURCE) as (keyof TvlHistory)[]).filter(
   (k) => !allPublic([HISTORY_SOURCE[k]!]),

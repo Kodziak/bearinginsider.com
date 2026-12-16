@@ -3,8 +3,10 @@ import { apiSnapshots } from '@bearing/db';
 import { registryContracts } from '@bearing/registry';
 import { desc, eq } from 'drizzle-orm';
 import {
+  EMBER_VAULTS_SOURCE,
   MORPHO_VAULT_CHAINS,
   NEST_VAULTS_SOURCE,
+  emberSnapshotSchema,
   morphoApyHistoryResponseSchema,
   morphoChainsResponseSchema,
   morphoLiquidityResponseSchema,
@@ -27,7 +29,8 @@ const BASE = 'https://api.morpho.org/v0';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const CONCURRENCY = 5;
-// Nest share tokens are not registry contracts: they come from the newest nest:vaults row.
+// Nest and Ember share tokens are not registry contracts: they come from the newest nest:vaults and
+// ember:vaults rows.
 const TRACKED_ROLES = new Set(['midas.token', 'accountable.shares']);
 const HISTORY_SOURCE = 'morpho:history';
 
@@ -43,7 +46,7 @@ interface Parser<T> {
 
 /**
  * Hourly snapshot of Morpho Blue markets where a tracked token (registry Midas and Accountable
- * tokens, and every Nest share token on each chain Nest names) is the collateral or the loan
+ * tokens, and every Nest and Ember share token on each chain its API names) is the collateral or the loan
  * asset (source 'morpho'), plus a daily 7-day hourly history of utilization and APY for the
  * markets that hold supply (source 'morpho:history'). Raw API fields are kept as received.
  */
@@ -106,7 +109,7 @@ export class MorphoMarketsPipeline extends Pipeline {
       if (!TRACKED_ROLES.has(c.role) || !chains.some((x) => x.chain_id === c.chainId)) continue;
       tracked.set(c.chainId, [...(tracked.get(c.chainId) ?? []), c.address]);
     }
-    for (const n of await this.nestTokens()) {
+    for (const n of [...(await this.nestTokens()), ...(await this.emberTokens())]) {
       for (const chainId of n.chains) {
         if (!chains.some((x) => x.chain_id === chainId)) continue;
         tracked.set(chainId, [...(tracked.get(chainId) ?? []), n.address]);
@@ -208,6 +211,23 @@ export class MorphoMarketsPipeline extends Pipeline {
             },
           ]
         : [],
+    );
+  }
+
+  /** Ember share tokens on EVM chains, from the newest ember:vaults row. */
+  private async emberTokens(): Promise<{ address: string; chains: number[] }[]> {
+    const [row] = await this.db
+      .select({ payload: apiSnapshots.payload })
+      .from(apiSnapshots)
+      .where(eq(apiSnapshots.source, EMBER_VAULTS_SOURCE))
+      .orderBy(desc(apiSnapshots.fetchedAt))
+      .limit(1);
+    const parsed = emberSnapshotSchema.safeParse(row?.payload);
+    if (!parsed.success) return [];
+    return parsed.data.vaults.flatMap((v) =>
+      v.chains
+        .filter((c) => /^0x[0-9a-f]{40}$/.test(c.token))
+        .map((c) => ({ address: c.token, chains: [c.chainId] })),
     );
   }
 

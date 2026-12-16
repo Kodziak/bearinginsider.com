@@ -110,7 +110,7 @@
           }
         ],
         "investedUsd": 1806502.61466378,
-        "availableUsd": 0.000001,
+        "availableUsd": 1e-6,
         "allocationsAt": "2026-12-15T00:00:00.000Z",
         "managementFee": 0,
         "performanceFee": 0,
@@ -408,6 +408,97 @@
     "belowFloor": {
       "tvlUsd": 71165.31512539998,
       "vaults": 6
+    }
+  },
+  "ember": {
+    "fetchedAt": "2026-12-16T10:32:45.323Z",
+    "listed": 29,
+    "floorUsd": 100000,
+    "vaults": [
+      {
+        "id": "677398da-8945-431d-afc1-77279f2bb6e8",
+        "symbol": "PPLUS",
+        "name": "Bitwise Premium+ RWA",
+        "strategy": "Levered Credit",
+        "category": "Featured",
+        "description": "Trimmed",
+        "managers": ["Bitwise"],
+        "isPrivate": false,
+        "deprecated": false,
+        "withdrawalsDisabled": false,
+        "withdrawalAllowlist": false,
+        "createdAt": "2026-07-17T16:05:07.813Z",
+        "depositors": 974,
+        "deposit": {
+          "symbol": "USDC"
+        },
+        "chains": [
+          {
+            "chainId": 1,
+            "address": "0xbc5d3722376d44f3bc316c6ea61c9bd553be8cbe",
+            "token": "0xbc5d3722376d44f3bc316c6ea61c9bd553be8cbe",
+            "status": "active",
+            "tvlUsd": 35295058,
+            "depositAddress": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+            "totalAssets": 35302159.20152,
+            "cap": 100000000
+          },
+          {
+            "chainId": 784,
+            "address": "0x33b41edcd060eea264f7c37417ec2891ea12fcbc8b4c8d15d0d5d9ecc917ea53",
+            "token": "0x42e5438786f4d40f9e29c79baa18a10fa646a1fbc52aefbb51861376b7e2f835::pplus::PPLUS",
+            "status": "active",
+            "tvlUsd": 7326880,
+            "depositAddress": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+            "totalAssets": 7328354.750524,
+            "cap": 20000000
+          }
+        ],
+        "tvlUsd": 42621938,
+        "sharePrice": 1.0404175099749118,
+        "performanceFee": 0.15,
+        "managementFee": 0,
+        "redemptionFee": 0.001,
+        "withdrawalDays": null,
+        "withdrawalText": "Up to 7 days",
+        "priceUpdates": "Updated Daily",
+        "targetApy": 0.12,
+        "instant": {
+          "fee": 0.002,
+          "holdback": 0.1,
+          "availableUsd": 837690.701829871
+        },
+        "capital": {
+          "at": "2026-12-16T09:36:03.000Z",
+          "navUsd": 42652400.556617334,
+          "protocols": [
+            {
+              "name": "Fluid",
+              "usd": 12816343.366018914
+            },
+            {
+              "name": "Morpho",
+              "usd": 12128853.37293962
+            }
+          ]
+        },
+        "heldInEmber": [],
+        "history": [
+          [1797033600000, 1.03950293],
+          [1797120000000, 1.039865369],
+          [1797206400000, 1.04013494],
+          [1797292800000, 1.040417509]
+        ],
+        "tvlHistory": [
+          [1797206400000, 42563554],
+          [1797292800000, 42530239]
+        ],
+        "kycRequired": false
+      }
+    ],
+    "belowFloor": {
+      "vaults": 10,
+      "tvlUsd": 98536
     }
   },
   "onchain": {
