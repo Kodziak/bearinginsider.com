@@ -14,7 +14,13 @@ import { Bone } from '@/components/skeleton';
 import { StableLabel } from '@/components/stable-label';
 import { Card, CardHeader } from '@/components/ui';
 import type { Catalog } from '@/lib/strategy/catalog';
-import { decodeLink, encodeLink, isPlanLink, MAX_STRATEGIES } from '@/lib/strategy/codec';
+import {
+  decodeLink,
+  encodeLink,
+  isPlanLink,
+  MAX_STRATEGIES,
+  type Saved,
+} from '@/lib/strategy/codec';
 import { withSeenPrices } from '@/lib/strategy/edit';
 import { examples } from '@/lib/strategy/examples';
 import { PLAN_GLOBAL } from '@/lib/strategy/link';
@@ -92,16 +98,28 @@ export function Strategies() {
     );
   const cat = catalog.status === 'ready' ? catalog.cat : null;
   const open = saved?.list.find((s) => s.id === saved.open) ?? null;
-  // The server does not know which plans are saved here, so it sends both first screens. A script
-  // in <head> (saved-lists-boot.tsx) has marked the page by then, and globals.css shows one.
   return (
     <>
       {notice ? <Notice text={notice} onClose={() => setNotice(null)} /> : null}
       {saved || notice ? null : <NoticeSkeleton />}
       {open && cat ? <Workspace key={open.id} s={open} list={saved!.list} cat={cat} /> : null}
-      {(open && !cat) || !saved ? (
+      {open && cat ? null : <FirstScreen saved={saved} cat={cat} />}
+    </>
+  );
+}
+
+/**
+ * The page before a plan is on the board. The server does not know which plans are saved here, so it
+ * sends both first screens; a script in <head> (saved-lists-boot.tsx) has marked the page by then,
+ * and globals.css shows one.
+ */
+function FirstScreen({ saved, cat }: { saved: Saved | null; cat: Catalog | null }) {
+  const open = saved?.list.find((s) => s.id === saved.open) ?? null;
+  return (
+    <>
+      {open || !saved ? (
         <div className={`flex flex-col gap-6 ${saved ? '' : 'plan-saved'}`}>
-          <StrategiesSkeleton />
+          <StrategiesSkeleton boxes={open?.boxes.length} />
         </div>
       ) : null}
       {open ? null : (
@@ -112,6 +130,9 @@ export function Strategies() {
     </>
   );
 }
+
+/** The same first screen while the page itself is on its way (loading.tsx). */
+export const StrategiesLoading = () => <FirstScreen saved={store.useSaved()} cat={null} />;
 
 function Notice({ text, onClose }: { text: string; onClose: () => void }) {
   return (

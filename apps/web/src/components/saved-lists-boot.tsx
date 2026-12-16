@@ -21,7 +21,8 @@ export function SavedListsBoot() {
   const script = `(function(){var p=location.pathname;
 if(p==='/strategies'){var n=0;
 if(location.hash.indexOf(${JSON.stringify(`#${PLAN_LINK}`)})===0){window[${JSON.stringify(PLAN_GLOBAL)}]=location.hash;history.replaceState(history.state,'',p);n='link'}
-try{n=n||JSON.parse(localStorage.getItem(${JSON.stringify(STRATEGIES_KEY)})).list.length}catch(e){}
+else try{var v=JSON.parse(localStorage.getItem(${JSON.stringify(STRATEGIES_KEY)})),s=v.list.filter(function(x){return x.id===v.open})[0]||v.list[0];
+if(s){n='saved';document.documentElement.style.setProperty('--plan-boxes',+s.boxes.length||0)}}catch(e){}
 if(n)document.documentElement.setAttribute('data-plan',n);return}
 var w=p==='/watchlist';if(!w&&p!=='/compare')return;
 var l=[],q=new URLSearchParams(location.search).get('slugs');

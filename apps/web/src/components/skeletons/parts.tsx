@@ -7,6 +7,8 @@ import { Bone, TextBone } from '../skeleton';
  * (base, md, lg, xl), so a skeleton takes the same box as the content it stands in for.
  */
 export type H4 = readonly [phone: number, ipad: number, laptop: number, desktop: number];
+/** The phone height as a CSS length, where it follows the content, such as a list of saved items. */
+type Heights = H4 | readonly [phone: string, ipad: number, laptop: number, desktop: number];
 
 /** Bone fill for bones that sit on the page background or on a tile, where the default fill vanishes. */
 export const ON_GREY: CSSProperties = { background: 'var(--color-rule)' };
@@ -15,9 +17,9 @@ export const CARD = 'rounded-[20px] border border-rule bg-surface';
 /** Same padding as `<Card className="p-4 sm:p-5 lg:p-7">`. */
 export const PAD = 'p-4 sm:p-5 lg:p-7';
 
-const vars = (p: string, h: H4): CSSProperties =>
+const vars = (p: string, h: Heights): CSSProperties =>
   ({
-    [`--${p}0`]: `${h[0]}px`,
+    [`--${p}0`]: typeof h[0] === 'string' ? h[0] : `${h[0]}px`,
     [`--${p}1`]: `${h[1]}px`,
     [`--${p}2`]: `${h[2]}px`,
     [`--${p}3`]: `${h[3]}px`,
@@ -59,7 +61,7 @@ export function SizedCard({
   children,
 }: {
   label: string;
-  h: H4;
+  h: Heights;
   className?: string;
   children?: ReactNode;
 }) {

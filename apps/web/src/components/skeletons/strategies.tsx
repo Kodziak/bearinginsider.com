@@ -10,13 +10,14 @@ export const EXAMPLES_HEAD = {
 
 /**
  * A saved plan while the list of places loads: the board's card (its toolbar and board have fixed
- * heights) and the results under it. On a phone the boxes are a list of unknown length, so the card
- * fills the screen and what follows it stays out of view.
+ * heights) and the results under it. On a phone the boxes are a list, so the height follows their
+ * number: from the caller, or from the script in <head> (saved-lists-boot.tsx) before React runs.
  */
-export function StrategiesSkeleton() {
+export function StrategiesSkeleton({ boxes }: { boxes?: number }) {
+  const n = boxes === undefined ? 'var(--plan-boxes, 4)' : String(boxes);
   return (
     <>
-      <SizedCard label="Loading your strategies" h={[844, 851, 631, 711]}>
+      <SizedCard label="Loading your strategies" h={[`calc(186px + 122px * ${n})`, 851, 631, 711]}>
         <div className="flex h-[68px] shrink-0 items-center gap-3 px-4 sm:px-5 lg:px-7">
           <TextBone w={150} size={17} />
           <span aria-hidden className="ml-auto flex gap-2">
@@ -26,7 +27,7 @@ export function StrategiesSkeleton() {
         </div>
         <div className="min-h-0 flex-1 border-t border-rule bg-wash" />
       </SizedCard>
-      <SizedCard label="Loading what the plan comes to" h={[757, 613, 609, 609]} className={PAD}>
+      <SizedCard label="Loading what the plan comes to" h={[800, 613, 609, 609]} className={PAD}>
         <CardHeader title="What it comes to" />
       </SizedCard>
     </>
