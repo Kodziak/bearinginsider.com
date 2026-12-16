@@ -153,7 +153,7 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
   'upshift-api': 'realised APY over the default window (7 or 30 days) from the Upshift API',
   'nest-api': 'realised 30d APY from the daily share price in the Nest API',
   'ember-api': 'realised 30d APY from the daily share price in the Ember API',
-  'wildcat-onchain': 'annual rate the borrower set, read from the market contract',
+  'wildcat-onchain': 'rate the borrower set, compounded over a year, read from the market contract',
 };
 
 /** Product behind a token address: the registry, Avant on Ink, Morpho vault and Nest shares. */

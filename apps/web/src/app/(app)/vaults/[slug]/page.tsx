@@ -1118,7 +1118,7 @@ function EarnColumn({ v, tbill }: { v: VaultSummary; tbill: Tbill | null }) {
       <Column
         n={1}
         question="What do I earn?"
-        answer="No APY yet"
+        answer={v.wildcat ? 'No APY' : 'No APY yet'}
         chip={{ text: 'Nothing to compare', tone: 'muted' }}
         rows={[
           {

@@ -1,3 +1,4 @@
+import { pct } from './format';
 import { TVL_FLOOR_USD } from './floor';
 import type { VaultSummary, VaultYield } from './data';
 import { houseApyOf, statedApy } from './house-apy';
@@ -94,6 +95,8 @@ function gap(diff: number, than: string): string {
 
 /** Why a product with a price series has no APY, in a few words; null when that does not apply. */
 export function whyNoApy(v: VaultSummary): string | null {
+  if (v.wildcat?.isClosed) return 'The borrower has closed the market';
+  if (v.wildcat?.isDelinquent) return 'The market is delinquent';
   if (v.apyMissing === 'stale-nav') return 'Newest NAV update is over 30 days old';
   if (v.apyMissing === 'no-30d-observation') return 'No NAV update near 30 days back';
   if (v.apyMissing === 'price-unchanged') return 'Share price unchanged for 30 days';
@@ -121,7 +124,9 @@ export function windowOf(v: VaultSummary): string {
     case 'euler-api':
       return 'supply rate now';
     case 'wildcat-onchain':
-      return 'annual rate the borrower set';
+      return v.wildcat
+        ? `rate the borrower set, ${pct(v.wildcat.apr)} a year, compounded`
+        : 'rate the borrower set, compounded';
     case 'upshift-api':
       return v.upshift?.netApyWindowDays
         ? `realised APY over ${v.upshift.netApyWindowDays}d`

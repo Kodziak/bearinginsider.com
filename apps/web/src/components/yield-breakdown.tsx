@@ -141,7 +141,7 @@ export function YieldCard({
                     : y.source === 'nest-api'
                       ? `Nest API · 30d share price on Plume`
                       : y.source === 'wildcat-onchain'
-                        ? `Wildcat contracts · annual rate the borrower set`
+                        ? `Wildcat contracts · rate the borrower set, compounded`
                         : y.source === 'ember-api'
                           ? `Ember API · 30d share price`
                           : y.source === 'share-price-7d'

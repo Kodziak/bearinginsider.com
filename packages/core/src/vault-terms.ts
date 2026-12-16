@@ -412,7 +412,7 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
     return {
       exit: cooldownTerm(w.withdrawalCycleSeconds),
       exitBasis:
-        'Market contract: a withdrawal request is paid when its cycle ends, from the reserves the borrower holds; the queue is paid first-in first-out',
+        'Market contract: a withdrawal request is paid when its cycle ends, as far as the market’s reserves cover it; what they do not cover waits in a queue paid first-in first-out',
     };
   }
   if (v.ember) {
@@ -523,7 +523,7 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
       ? {
           access: 'permissionless',
           accessBasis:
-            'Market hooks: deposits need a credential, and a shared provider issues one to any address that is not sanctioned',
+            'Market hooks: deposits need no credential, or a provider gives one to an address that never used Wildcat; sanctioned addresses are refused',
         }
       : {
           access: 'gated',
@@ -639,6 +639,10 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
           }
         : { status: 'unknown', statusBasis: null };
   }
+  if (v.wildcat && (v.capacityUsed === null || v.capacityUsed < CAPPED_AT))
+    return v.capacityUsed === null
+      ? { status: 'closed', statusBasis: 'Market contract: the deposit cap is zero' }
+      : { status: 'open', statusBasis: 'Market contract: not closed, below its deposit cap' };
   if (v.euler?.supplyCap === 0)
     return { status: 'closed', statusBasis: 'Euler API: the supply cap is zero' };
   if (v.euler && eulerHookState(v.euler.hooks, ['deposit', 'mint']) === 'disabled')

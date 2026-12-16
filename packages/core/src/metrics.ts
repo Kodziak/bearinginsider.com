@@ -29,7 +29,7 @@ export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
     version: '1.13.0',
     date: '2026-12-16',
     changes: [
-      'Added Wildcat: one product per live V2 market on Ethereum and Plasma with at least $100K of lender supply, read from the contracts (ArchController and each market). Markets below the floor, and V1 markets (a different contract, about $62 of supply in total), are counted on the provider page and not listed.',
+      'Added Wildcat: one product per live V2 market on Ethereum and Plasma with at least $100K of lender supply, read from the contracts (ArchController and each market). Markets below the floor, and V1 markets (a different contract, all seven closed), are counted on the provider page and not listed.',
       'Size is lender supply: what the borrower owes lenders, including withdrawals still waiting in the queue. The reserves a market holds are shown beside it under their own name and never added to it. A market holds a fraction of what it owes, so a figure built from reserves reads far lower than ours.',
       'The rate is what the borrower set (annual, simple), converted to a yearly rate with per-second compounding and labelled as a stated rate, not a realised return. The realised figure is the change of the market’s scale factor, which we show once we hold about 30 days of daily readings. A closed or delinquent market has no APY; its stated rate is listed in its terms.',
     ],

@@ -67,7 +67,7 @@ const APY_SOURCE: Record<ApySource, string> = {
   'upshift-api': 'Upshift realised APY over its default window (7 or 30 days)',
   'nest-api': 'Realised 30d APY from Nest’s daily share price on Plume',
   'ember-api': 'Realised 30d APY from Ember’s daily share price',
-  'wildcat-onchain': 'Annual rate the borrower set, read from the market contract',
+  'wildcat-onchain': 'Rate the borrower set, compounded over a year, read from the market contract',
 };
 
 export default function ComparePage({ searchParams }: PageProps<'/compare'>) {

@@ -9,8 +9,8 @@ import { z } from 'zod';
  * Source: contract reads only, at one block per chain. The ArchController lists every registered
  * market (`getRegisteredMarkets`); each market answers for itself. No subgraph, no app and no
  * Wildcat server is called: Wildcat's Terms of Use (22 Oct 2026, 8.2) bar automated access to its
- * Products or Protocol without written consent, and public chain state is the part that needs
- * none. Prices for the non-dollar assets are Chainlink feeds on Ethereum, read in the same run.
+ * Products or Protocol without written consent. We have no such consent and read public chain
+ * state only. Prices for the non-dollar assets are Chainlink feeds on Ethereum, read in the same run.
  *
  * What the figures mean:
  * - `supply` is `totalSupply()`: market tokens outstanding, the debt the borrower owes lenders.

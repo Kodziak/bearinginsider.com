@@ -92,7 +92,7 @@ export function WildcatExposureColumn({ w, v }: { w: WildcatFacts; v: VaultSumma
         },
         {
           label: 'Reserves held',
-          value: amount(w.held, w.asset.symbol),
+          value: amount(reserve, w.asset.symbol),
         },
         { label: 'Reserve ratio required', value: pct(w.reserveRatio, 1) },
         ...(w.pendingWithdrawals > 0
@@ -131,23 +131,19 @@ export function WildcatExitColumn({ w }: { w: WildcatFacts }) {
           : `Request, paid after the ${cycle} cycle`
       }
       chip={{
-        text: locked
-          ? 'Fixed term'
-          : w.isDelinquent
-            ? 'Delinquent: queue may not be paid'
-            : 'Queue',
+        text: locked ? 'Fixed term' : w.isDelinquent ? 'Delinquent' : 'Queue',
         tone: w.isDelinquent ? 'down' : 'muted',
       }}
       rows={[
         { label: 'Withdrawal cycle', value: cycle },
-        ...(end !== null
+        ...(locked
           ? [{ label: 'No withdrawal requests before', value: date(w.access.fixedTermEnd!) }]
           : []),
         ...(w.pendingWithdrawals > 0
           ? [{ label: 'Withdrawals queued', value: amount(w.pendingWithdrawals, w.asset.symbol) }]
           : []),
         ...(w.unclaimed > 0
-          ? [{ label: 'Paid in, not yet claimed', value: amount(w.unclaimed, w.asset.symbol) }]
+          ? [{ label: 'Set aside, not yet claimed', value: amount(w.unclaimed, w.asset.symbol) }]
           : []),
         {
           label: 'Minimum deposit',
@@ -179,6 +175,7 @@ export function WildcatExitColumn({ w }: { w: WildcatFacts }) {
 }
 
 export function WildcatFactsCard({ v, w }: { v: VaultSummary; w: WildcatFacts }) {
+  const { reserve } = wildcatReserveHeld(w);
   const base = v.netApy;
   const used = wildcatCapacityUsed(w);
   const house = v.houseApy;
@@ -205,8 +202,8 @@ export function WildcatFactsCard({ v, w }: { v: VaultSummary; w: WildcatFacts })
       </p>
       {w.isDelinquent ? (
         <p className="mt-3 text-[14px]">
-          {stateText(w)}. The contract’s isDelinquent flag is set because the reserves are below the
-          ratio required
+          {stateText(w)}. The contract’s isDelinquent flag is set: the market holds less than it
+          must, which is the reserve ratio plus the withdrawals it already owes
           {w.delinquentSince
             ? `; we found the day by reading the market’s state at past blocks (block ${w.delinquentSinceBlock?.toLocaleString('en-US')})`
             : ''}
@@ -220,7 +217,12 @@ export function WildcatFactsCard({ v, w }: { v: VaultSummary; w: WildcatFacts })
           label={<MetricLabel id="wildcat-lender-supply">Lender supply</MetricLabel>}
           value={usd(v.tvlUsd)}
         />
-        <Fact label="Reserves held" value={usd(w.heldUsd)} />
+        <Fact
+          label="Reserves held"
+          value={usd(
+            w.heldUsd === null || w.held <= 0 ? w.heldUsd : w.heldUsd * (reserve / w.held),
+          )}
+        />
         <Fact label="State" value={stateText(w)} />
         <Fact label="Rate the borrower set" value={pct(w.apr)} />
         <Fact label="Penalty rate when delinquent" value={pct(w.delinquencyFee)} />

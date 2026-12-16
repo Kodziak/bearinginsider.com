@@ -251,7 +251,15 @@ function build(
               'The share price is tranchePrice of the AA token on the vault contract: the value of the vault divided by the AA supply, saved when the vault accounts (a deposit, a request or an epoch stop). We read it on-chain.',
             source: 'Vault contract, on-chain',
           }
-        : undefined,
+        : v.wildcat
+          ? {
+              kind: 'onchain-reads',
+              text: 'Set by the market contract',
+              detail:
+                'The share price is the market’s scale factor. The contract raises it by the rate the borrower set, whether or not the borrower has paid the interest in. We read it on-chain.',
+              source: 'Market contract, on-chain',
+            }
+          : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,
