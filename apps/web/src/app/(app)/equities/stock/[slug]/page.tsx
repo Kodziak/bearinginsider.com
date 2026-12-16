@@ -20,7 +20,7 @@ import { chainLabel } from '@/lib/format';
 import { issuerName } from '@/lib/equity-issuers';
 import { stockHref, type EquityGroup } from '@/lib/equity-groups';
 import { initials, usd } from '@/lib/format';
-import { equityLogo } from '@/lib/logos';
+import { equityLogo } from '@/lib/equity-logo';
 import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
 import { EQUITY_ISSUERS, xstockNetwork, type EquityIssuerId } from '@bearing/core';
 

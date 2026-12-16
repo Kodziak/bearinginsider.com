@@ -1,7 +1,7 @@
 'use client';
 
-import { LazyMotion, domMax, m, useReducedMotion } from 'motion/react';
 import { useId, useState, type ReactNode } from 'react';
+import { SlidingMark } from '@/components/sliding-mark';
 
 export interface Panel {
   key: string;
@@ -16,10 +16,9 @@ export interface Panel {
 export function SegmentedPanels({ panels, label }: { panels: Panel[]; label: string }) {
   const [active, setActive] = useState(panels[0]?.key);
   const uid = useId();
-  const reduced = useReducedMotion();
   if (!panels.length) return null;
   return (
-    <LazyMotion features={domMax}>
+    <>
       {panels.length > 1 ? (
         <div role="group" aria-label={label} className="inline-flex rounded-full bg-tile p-1">
           {panels.map((p) => (
@@ -34,14 +33,7 @@ export function SegmentedPanels({ panels, label }: { panels: Panel[]; label: str
               }`}
             >
               {p.key === active ? (
-                <m.span
-                  layoutId={`seg-${uid}`}
-                  aria-hidden
-                  className="absolute inset-0 rounded-full border border-rule bg-surface"
-                  transition={
-                    reduced ? { duration: 0 } : { duration: 0.2, ease: [0.65, 0, 0.35, 1] }
-                  }
-                />
+                <SlidingMark className="absolute inset-0 rounded-full border border-rule bg-surface" />
               ) : null}
               <span className="relative">{p.label}</span>
             </button>
@@ -60,6 +52,6 @@ export function SegmentedPanels({ panels, label }: { panels: Panel[]; label: str
           {p.content}
         </div>
       ))}
-    </LazyMotion>
+    </>
   );
 }

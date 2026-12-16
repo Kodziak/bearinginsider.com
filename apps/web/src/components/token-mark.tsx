@@ -1,5 +1,5 @@
 import { initials } from '@/lib/format';
-import { tokenLogo } from '@/lib/logos';
+import { tokenLogo } from '@/lib/token-logo';
 import { Avatar } from './ui';
 
 /** A token's logo, found by chain and contract address; initials when we have none. */

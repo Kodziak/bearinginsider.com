@@ -1,4 +1,4 @@
-import { apy as trailingApy, type Apy } from '@bearing/core';
+import { apy as trailingApy, type Apy } from '@bearing/core/rates';
 
 /**
  * The house APY: one definition for every product we rank. The realised change of the product's

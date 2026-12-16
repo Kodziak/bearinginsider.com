@@ -1,11 +1,10 @@
 import { FilterMenus, type Menu, type NavigateHandler } from '@/components/filter-menus';
 import {
-  countEquities,
   EQUITY_STATUSES,
   equitiesHref,
   STATUS_LABEL,
   type EquityParams,
-  type StockRow,
+  type FacetCounts,
 } from '@/lib/equities-list';
 
 /** A menu option known on the server: value, display label and logo (null for initials). */
@@ -22,14 +21,15 @@ export interface Facet {
  */
 export function EquityFilters({
   p,
-  rows,
+  counts,
   issuers,
   chains,
   defi = false,
   onNavigate,
 }: {
   p: EquityParams;
-  rows: readonly StockRow[];
+  /** Stocks each option would leave (countFacets). */
+  counts: FacetCounts;
   issuers: Facet[];
   /** Chains in display order. */
   chains: Facet[];
@@ -38,18 +38,24 @@ export function EquityFilters({
   onNavigate?: NavigateHandler;
 }) {
   const href = (patch: Partial<EquityParams>) => equitiesHref(p, { ...patch, page: 1 });
-  const count = (patch: Partial<EquityParams>) => countEquities(rows, p, patch);
+  const inList = (list: [string, number][]) => {
+    const by = new Map(list);
+    return (value: string) => by.get(value) ?? 0;
+  };
+  const ofIssuer = inList(counts.issuer);
+  const ofChain = inList(counts.chain);
+  const ofStatus = inList(counts.status);
 
   // Options that would leave nothing stay out, unless they are the current choice.
   const issuerOpts = issuers
-    .map((f) => ({ ...f, n: count({ issuer: f.value }) }))
+    .map((f) => ({ ...f, n: ofIssuer(f.value) }))
     .filter((o) => o.n > 0 || o.value === p.issuer)
     .toSorted((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'en'));
   const chainOpts = chains
-    .map((f) => ({ ...f, n: count({ chain: f.value }) }))
+    .map((f) => ({ ...f, n: ofChain(f.value) }))
     .filter((o) => o.n > 0 || o.value === p.chain);
-  const exchanges = [...new Set(rows.map((e) => e.exchangeName).filter((x): x is string => !!x))]
-    .map((value) => ({ value, n: count({ exchange: value }) }))
+  const exchanges = counts.exchange
+    .map(([value, n]) => ({ value, n }))
     .filter((o) => o.n > 0 || o.value === p.exchange)
     .toSorted((a, b) => b.n - a.n || a.value.localeCompare(b.value, 'en'));
 
@@ -101,7 +107,7 @@ export function EquityFilters({
         value,
         label: STATUS_LABEL[value],
         href: href({ status: value }),
-        count: count({ status: value }),
+        count: ofStatus(value),
       })),
     },
     ...(defi || p.defi
@@ -116,7 +122,7 @@ export function EquityFilters({
                 value: '1',
                 label: 'Used in DeFi',
                 href: href({ defi: true }),
-                count: count({ defi: true }),
+                count: counts.defi,
               },
             ],
           },

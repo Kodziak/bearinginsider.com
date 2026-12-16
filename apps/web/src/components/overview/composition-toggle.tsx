@@ -1,10 +1,10 @@
 'use client';
 
-import { LazyMotion, domMax, m, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { pct, usd } from '@/lib/format';
 import type { Part } from '@/lib/overview';
+import { SlidingMark } from '@/components/sliding-mark';
 
 interface View {
   key: string;
@@ -21,11 +21,9 @@ const count = (n: number) => `${n} ${n === 1 ? 'product' : 'products'}`;
 /** "Measured TVL by provider, chain or category": one stacked bar and rows, switchable between provider, chain and category. */
 export function CompositionToggle({ views }: { views: View[] }) {
   const [active, setActive] = useState(views[0]!.key);
-  const uid = useId();
-  const reduced = useReducedMotion();
   const view = views.find((v) => v.key === active) ?? views[0]!;
   return (
-    <LazyMotion features={domMax}>
+    <>
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
@@ -47,14 +45,7 @@ export function CompositionToggle({ views }: { views: View[] }) {
                 }`}
               >
                 {v.key === active ? (
-                  <m.span
-                    layoutId={`seg-${uid}`}
-                    aria-hidden
-                    className="absolute inset-0 rounded-full border border-rule bg-surface"
-                    transition={
-                      reduced ? { duration: 0 } : { duration: 0.2, ease: [0.65, 0, 0.35, 1] }
-                    }
-                  />
+                  <SlidingMark className="absolute inset-0 rounded-full border border-rule bg-surface" />
                 ) : null}
                 <span className="relative">{v.label}</span>
               </button>
@@ -116,6 +107,6 @@ export function CompositionToggle({ views }: { views: View[] }) {
           </li>
         </ul>
       </div>
-    </LazyMotion>
+    </>
   );
 }

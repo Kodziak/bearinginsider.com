@@ -1,10 +1,18 @@
+import { productLogo } from '@/lib/logos';
+import { tokenLogo } from '@/lib/token-logo';
 import type { AaveReserveRow } from '@/lib/aave';
 import type { CometRow } from '@/lib/compound';
 import { chainLabel, pct, usd } from '@/lib/format';
 import type { EulerMarketRow } from '@/lib/markets';
-import type { MorphoMarket, MorphoToken } from '@/lib/morpho';
+import type { MorphoMarket } from '@/lib/morpho';
 import { bestEModeLtv, eModeLtvText, flagsOf, fmtMoney, reserveNotes } from './format';
 import type { Platform } from './platform';
+
+/** A token's symbol and logo, looked up here so the browser needs no list of logos. */
+interface Mark {
+  symbol: string;
+  logo: string | null;
+}
 
 /**
  * One lending market from any source (Morpho, the Aave v3 style pools, Euler, Compound v3), on
@@ -23,9 +31,7 @@ export interface UnifiedMarket {
   label: string;
   /** Muted second line: tracked product names, collateral list. */
   sub: string | null;
-  mark:
-    | { kind: 'pair'; collateral: MorphoToken; loan: MorphoToken }
-    | { kind: 'token'; chainId: number; address: string; symbol: string };
+  mark: { kind: 'pair'; main: Mark; second: Mark } | ({ kind: 'token' } & Mark);
   suppliedUsd: number | null;
   /** Shown when there is no USD price: the token amount. */
   suppliedText: string;
@@ -109,7 +115,16 @@ export function fromMorpho(
     chainId: m.chainId,
     label: `${m.collateral.symbol} / ${m.loan.symbol}`,
     sub: prods.join(' · '),
-    mark: { kind: 'pair', collateral: m.collateral, loan: m.loan },
+    mark: {
+      kind: 'pair',
+      main: {
+        symbol: m.collateral.symbol,
+        logo:
+          (m.collateral.product ? productLogo(m.collateral.product) : null) ??
+          tokenLogo(m.chainId, m.collateral.address),
+      },
+      second: { symbol: m.loan.symbol, logo: tokenLogo(m.chainId, m.loan.address) },
+    },
     suppliedUsd: m.supplyUsd,
     suppliedText: fmtMoney(m.supplyUsd, m.supplyAssets, m.loan.symbol),
     suppliedTitle: `${m.supplyAssets.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${m.loan.symbol}${m.supplyUsd === null ? `. No USD price for ${m.loan.symbol}.` : ''}`,
@@ -182,7 +197,7 @@ export function fromAaveReserve(r: AaveReserveRow, blockAt: string): UnifiedMark
     chainId: r.chainId,
     label: r.symbol,
     sub: reserveSub(r, flags),
-    mark: { kind: 'token', chainId: r.chainId, address: r.asset, symbol: r.symbol },
+    mark: { kind: 'token', symbol: r.symbol, logo: tokenLogo(r.chainId, r.asset) },
     suppliedUsd: r.totalSuppliedUsd,
     suppliedText: usd(r.totalSuppliedUsd),
     suppliedTitle: `${r.totalSupplied.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${r.symbol}`,
@@ -258,7 +273,7 @@ export function fromComet(m: CometRow): UnifiedMarket {
     sub: cols.length
       ? `Collateral: ${cols.slice(0, 3).join(', ')}${cols.length > 3 ? ` +${cols.length - 3}` : ''}`
       : (status?.label ?? null),
-    mark: { kind: 'token', chainId: m.chainId, address: m.base.address, symbol: sym },
+    mark: { kind: 'token', symbol: sym, logo: tokenLogo(m.chainId, m.base.address) },
     suppliedUsd: m.totalSuppliedUsd,
     suppliedText: fmtMoney(m.totalSuppliedUsd, m.totalSupplied, sym),
     suppliedTitle: `${m.totalSupplied.toLocaleString('en-US', { maximumSignificantDigits: 6 })} ${sym} lent. Collateral posted is not counted: it is not lent.`,
@@ -297,7 +312,7 @@ export function fromEuler(r: EulerMarketRow, snapshotAt: string): UnifiedMarket 
     sub: cols.length
       ? `Collateral: ${cols.slice(0, 3).join(', ')}${cols.length > 3 ? ` +${cols.length - 3}` : ''}`
       : null,
-    mark: { kind: 'token', chainId: r.chainId, address: r.assetAddress, symbol: r.assetSymbol },
+    mark: { kind: 'token', symbol: r.assetSymbol, logo: tokenLogo(r.chainId, r.assetAddress) },
     suppliedUsd: r.suppliedUsd,
     suppliedText: r.suppliedUsd === null ? '—' : usd(r.suppliedUsd),
     suppliedTitle: `Total supplied in ${r.assetSymbol}, at its USD price`,

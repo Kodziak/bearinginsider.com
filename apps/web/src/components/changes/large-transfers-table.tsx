@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { LazyMotion, domMax, m, useReducedMotion } from 'motion/react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Avatar } from '@/components/ui';
 import { chainLabel, initials, txUrl, usd } from '@/lib/format';
 import type { LargeTransfer } from '@/lib/transfers';
 import { TRANSFER_SIZES, TRANSFERS_PER_TAB } from '@/lib/transfer-sizes';
+import { SlidingMark } from '@/components/sliding-mark';
 
 /** Every row has the same height, and an empty tab keeps the table's height, so tabs never move the page. */
 const ROW_H = 64;
@@ -64,15 +64,13 @@ export function LargeTransfersTable({ rows, days }: { rows: LargeTransfer[]; day
       TRANSFER_SIZES.findLast((s) => rows.some((r) => r.usd >= s.min && r.usd < s.max))?.key ??
       TRANSFER_SIZES[0].key,
   );
-  const uid = useId();
-  const reduced = useReducedMotion();
   const size = TRANSFER_SIZES.find((s) => s.key === active) ?? TRANSFER_SIZES[0];
   const shown = rows
     .filter((r) => r.usd >= size.min && r.usd < size.max)
     .slice(0, TRANSFERS_PER_TAB);
 
   return (
-    <LazyMotion features={domMax}>
+    <>
       <div
         role="tablist"
         aria-label="Size of mint or redemption"
@@ -91,12 +89,7 @@ export function LargeTransfersTable({ rows, days }: { rows: LargeTransfer[]; day
           >
             {s.label}
             {s.key === active ? (
-              <m.span
-                layoutId={`lt-tab-${uid}`}
-                aria-hidden
-                className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-accent"
-                transition={reduced ? { duration: 0 } : { duration: 0.2, ease: [0.65, 0, 0.35, 1] }}
-              />
+              <SlidingMark className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-accent" />
             ) : null}
           </button>
         ))}
@@ -206,6 +199,6 @@ export function LargeTransfersTable({ rows, days }: { rows: LargeTransfer[]; day
           </table>
         )}
       </div>
-    </LazyMotion>
+    </>
   );
 }

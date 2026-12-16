@@ -22,7 +22,8 @@ import {
 import { getPendleSnapshot, trackedByAddress } from '@/lib/fixed-rates.server';
 import { TVL_FLOOR_USD } from '@/lib/floor';
 import { chainLabel, num, usd } from '@/lib/format';
-import { productLogo, tokenLogo } from '@/lib/logos';
+import { productLogo } from '@/lib/logos';
+import { tokenLogo } from '@/lib/token-logo';
 import { PAGE_HEADS } from '@/lib/page-heads';
 import { pageMetadata } from '@/lib/seo';
 

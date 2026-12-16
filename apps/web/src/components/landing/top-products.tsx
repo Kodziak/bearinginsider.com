@@ -3,10 +3,10 @@
 import { Avatar } from '@/components/ui';
 import { initials, signed } from '@/lib/format';
 import Link from 'next/link';
-import { LazyMotion, domMax, m, useReducedMotion } from 'motion/react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Sparkline } from '@/components/charts';
 import { Ph } from '@/components/landing/placeholder';
+import { SlidingMark } from '@/components/sliding-mark';
 
 export interface TopRow {
   slug: string;
@@ -37,11 +37,9 @@ const pp = (v: number) => signed(v, 2, ' pp');
 /** Top products with tabs (Largest, Highest APY, Inflows). Every row links to its product. */
 export function TopProducts({ tabs, total }: { tabs: TopTab[]; total: number }) {
   const [active, setActive] = useState(tabs[0]!.key);
-  const uid = useId();
-  const reduced = useReducedMotion();
   const tab = tabs.find((t) => t.key === active) ?? tabs[0]!;
   return (
-    <LazyMotion features={domMax}>
+    <>
       <div>
         <div
           role="tablist"
@@ -61,14 +59,7 @@ export function TopProducts({ tabs, total }: { tabs: TopTab[]; total: number }) 
             >
               {t.label}
               {t.key === active ? (
-                <m.span
-                  layoutId={`tab-${uid}`}
-                  aria-hidden
-                  className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-accent"
-                  transition={
-                    reduced ? { duration: 0 } : { duration: 0.2, ease: [0.65, 0, 0.35, 1] }
-                  }
-                />
+                <SlidingMark className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-accent" />
               ) : null}
             </button>
           ))}
@@ -161,7 +152,7 @@ export function TopProducts({ tabs, total }: { tabs: TopTab[]; total: number }) 
           </Link>
         </div>
       </div>
-    </LazyMotion>
+    </>
   );
 }
 

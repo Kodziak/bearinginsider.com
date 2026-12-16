@@ -32,7 +32,6 @@ import { asOfLabel, oldest } from '@/lib/as-of';
 import { getUniverse } from '@/lib/data';
 import { getEulerMarkets } from '@/lib/markets';
 import { chainLabel, usd } from '@/lib/format';
-import { tokenLogo } from '@/lib/logos';
 import { MARKET_FLOOR_USD, getMorpho } from '@/lib/morpho';
 import { PAGE_HEADS } from '@/lib/page-heads';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
@@ -109,17 +108,9 @@ async function Body({ searchParams }: { searchParams: PageProps<'/markets'>['sea
     .map((m) => ({ venue: m.platform, chainId: m.chainId, symbols: m.symbols }));
   // Symbol to logo for the Asset menu: the first logo seen for that symbol.
   const assetLogos: Record<string, string | null> = {};
-  for (const m of all) {
-    const tokens =
-      m.mark.kind === 'pair'
-        ? [m.mark.collateral, m.mark.loan].map((t) => ({
-            symbol: t.symbol,
-            address: t.address,
-            chainId: m.chainId,
-          }))
-        : [m.mark];
-    for (const t of tokens) assetLogos[t.symbol] ??= tokenLogo(t.chainId, t.address);
-  }
+  for (const m of all)
+    for (const t of m.mark.kind === 'pair' ? [m.mark.main, m.mark.second] : [m.mark])
+      assetLogos[t.symbol] ??= t.logo;
   const total = facets.filter((r) => rowMatches(r, query)).length;
   const scoped = all.filter(
     (m) =>

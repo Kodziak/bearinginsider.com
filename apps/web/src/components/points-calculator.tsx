@@ -1,6 +1,6 @@
 'use client';
 
-import { impliedPointsApy } from '@bearing/core';
+import { impliedPointsApy } from '@bearing/core/rates';
 import { useState, useSyncExternalStore } from 'react';
 
 export interface PointsRow {

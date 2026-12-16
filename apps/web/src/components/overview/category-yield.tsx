@@ -1,9 +1,9 @@
 'use client';
 
-import { LazyMotion, domMax, m, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { date, pct, usd } from '@/lib/format';
+import { SlidingMark } from '@/components/sliding-mark';
 
 export interface CategoryRow {
   key: string;
@@ -89,11 +89,9 @@ export function CategoryYield({
   note: string;
 }) {
   const [view, setView] = useState<View>('today');
-  const uid = useId();
-  const reduced = useReducedMotion();
   const canTime = lines.length > 0;
   return (
-    <LazyMotion features={domMax}>
+    <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
@@ -121,14 +119,7 @@ export function CategoryYield({
                 }`}
               >
                 {view === k ? (
-                  <m.span
-                    layoutId={`cy-${uid}`}
-                    aria-hidden
-                    className="absolute inset-0 rounded-full border border-rule bg-surface"
-                    transition={
-                      reduced ? { duration: 0 } : { duration: 0.2, ease: [0.65, 0, 0.35, 1] }
-                    }
-                  />
+                  <SlidingMark className="absolute inset-0 rounded-full border border-rule bg-surface" />
                 ) : null}
                 <span className="relative">{label}</span>
               </button>
@@ -144,7 +135,7 @@ export function CategoryYield({
       ) : (
         <Lines lines={lines} weeks={weeks} tbill={tbill} />
       )}
-    </LazyMotion>
+    </>
   );
 }
 

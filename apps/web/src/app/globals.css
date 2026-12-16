@@ -374,3 +374,11 @@ dialog.motion-pop:not([open]) {
   content-visibility: visible;
   display: block;
 }
+
+/* The cookie banner is in every page's HTML; the inline script in <head> asks for it. */
+.consent-banner {
+  display: none;
+}
+html[data-consent='ask'] .consent-banner {
+  display: flex;
+}

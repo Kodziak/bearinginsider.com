@@ -6,8 +6,7 @@ import {
   PROVIDER_LOGOS,
   WORDMARK_LOGOS,
 } from './logos.generated';
-import { EQUITY_LIGHT_LOGOS, EQUITY_LOGOS } from './equity-logos.generated';
-import { TOKEN_LOGOS } from './token-logos.generated';
+import { EQUITY_LIGHT_LOGOS } from './equity-light-logos.generated';
 import { CHAIN_LOGOS } from './chain-logos.generated';
 
 /** Same rule as scripts/sync-logos.ts. */
@@ -55,24 +54,6 @@ export const productLogo = (
     ? (curatorLogo(v.curator) ??
       (v.provider === 'accountable' ? providerLogo('accountable') : null))
     : providerLogo(v.provider));
-
-const TOKENS = new Set(TOKEN_LOGOS);
-
-/**
- * Self-hosted token mark, keyed by chain and contract address (never by symbol: symbols collide).
- * Solana mints are case-sensitive and kept as is. `null` means initials.
- */
-export const tokenLogo = (chain: number | 'solana', address: string | null | undefined) => {
-  if (!address) return null;
-  const key = `${chain}-${chain === 'solana' ? address : address.toLowerCase()}`;
-  return TOKENS.has(key) ? `/logos/tokens/${key}.webp` : null;
-};
-
-const EQUITIES = new Set(EQUITY_LOGOS);
-
-/** Self-hosted xStock mark, keyed by the asset slug (lowercase symbol). `null` means initials. */
-export const equityLogo = (slug: string) =>
-  EQUITIES.has(slug) ? `/logos/equities/${slug}.webp` : null;
 
 const CHAINS = new Set(CHAIN_LOGOS);
 

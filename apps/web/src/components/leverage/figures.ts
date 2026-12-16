@@ -4,7 +4,7 @@ import {
   liquidationBuffer,
   maxInvestment,
   maxLeverage,
-} from '@bearing/core';
+} from '@bearing/core/rates';
 import type { LeverageRow } from '@/lib/leverage';
 
 /** Below this much available to borrow a row cannot be used at any size worth listing first. */

@@ -1,4 +1,4 @@
-import { compareToBenchmark, type YieldVsBenchmark } from '@bearing/core';
+import { compareToBenchmark, type YieldVsBenchmark } from '@bearing/core/rates';
 import type { VaultSummary } from './data';
 
 export type SourceSection =

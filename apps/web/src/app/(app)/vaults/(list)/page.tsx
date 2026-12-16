@@ -8,12 +8,11 @@ import { VaultsSkeleton } from '@/components/skeletons/vaults';
 import { Card } from '@/components/ui';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { BenchmarkCard, HowToRead } from '@/components/yield-view-notes';
-import { VaultTable, type RowNotes } from '@/components/vault-table';
+import { VaultTable } from '@/components/vault-table';
 import { QuickSortChip } from '@/components/quick-sort-chip';
 import { RememberListQuery } from '@/components/list-return';
-import { moveNote } from '@/components/overview/recent-changes';
 import { getChanges } from '@/lib/changes';
-import { categoryStats, DRIVER_LABEL, yieldDrivers } from '@/lib/overview';
+import { categoryStats } from '@/lib/overview';
 import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
 import { getUniverse } from '@/lib/data';
 import { getTbill } from '@/lib/benchmarks';
@@ -25,9 +24,9 @@ import { getRiskFacts } from '@/lib/risk-facts.server';
 import { RISK_KEYS, riskCoverage, type RiskBySlug, type RiskKey } from '@/lib/risk-facts';
 import { AUDITS_CHECKED_AT } from '@bearing/registry';
 import { asOfLabel, isStale, oldest } from '@/lib/as-of';
-import { CATEGORY_LABEL, pct, PROVIDER_NAME, signed, usd } from '@/lib/format';
+import { CATEGORY_LABEL, pct, PROVIDER_NAME, usd } from '@/lib/format';
 import { TVL_FLOOR_USD } from '@/lib/floor';
-import { packRisk, tableRow } from '@/lib/table-rows';
+import { FIRST_ROWS, firstVaultRows, vaultListUrl, vaultTableData } from '@/lib/vault-list.server';
 
 const DESCRIPTION =
   'Every tracked tokenized yield product with APY, base yield and incentives against the 3-month T-bill, TVL, chain and curator. Multi-chain products share a row. Filter, sort and export as CSV.';
@@ -101,41 +100,13 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
     getRiskFacts(u, termsLoad, { holders: withHolders }).catch(() => undefined),
   ]);
   const tbillApy = tbill?.apy ?? null;
-  // Why-tags and notable APY moves per product. The category word is left out: the row shows it.
-  const moves = new Map((changes?.apy ?? []).map((m) => [m.slug, m]));
   const view: View = params.view === 'yield' || params.view === 'risk' ? params.view : 'overview';
   const vaults = applyFilters(u.vaults, params, terms, tbillApy, risk);
-  // Only what the client table reads, for the rows it gets: see tableRow.
-  const rows = vaults.map(tableRow);
-  const rowTerms = terms
-    ? Object.fromEntries(vaults.flatMap((v) => (terms[v.slug] ? [[v.slug, terms[v.slug]!]] : [])))
-    : terms;
-  const rowRisk =
-    risk && view === 'risk'
-      ? packRisk(
-          Object.fromEntries(
-            vaults.flatMap((v) => (risk[v.slug] ? [[v.slug, risk[v.slug]!]] : [])),
-          ),
-        )
-      : undefined;
-  const notes: RowNotes = Object.fromEntries(
-    vaults.map((v) => {
-      const mv = moves.get(v.slug);
-      const big = mv && Math.abs(mv.change) >= ROW_MOVE_MIN && !mv.outlier ? mv : null;
-      return [
-        v.slug,
-        {
-          tags: yieldDrivers(v).filter((t) => t !== DRIVER_LABEL[v.category]),
-          move: big
-            ? {
-                text: `APY ${signed(big.change * 100, 1, ' pp')} in 7d`,
-                note: moveNote(big),
-              }
-            : null,
-        },
-      ];
-    }),
-  );
+  const table = vaultTableData(vaults, { terms, risk, changes, view, tbillApy });
+  // The rows on screen come with the page, the others when the reader starts to use the table. A
+  // URL that names a sort gets every row: the server does not sort.
+  const sorted = 'sort' in (await searchParams);
+  const first = sorted ? null : firstVaultRows(table, tbillApy);
   // Every category with listed products gets a chip; one without a median shows none.
   const scale = categoryStats(u);
   const cats: Cat[] = [
@@ -259,15 +230,13 @@ async function Table({ searchParams }: { searchParams: PageProps<'/vaults'>['sea
         {vaults.length ? (
           <VaultTable
             key={`${view}|${JSON.stringify(params)}`}
-            vaults={rows}
-            terms={rowTerms}
-            risk={rowRisk}
+            {...(first?.data ?? table)}
+            rest={first ? { url: vaultListUrl(params), ...first.counts } : undefined}
             urlSync
             group
             view={view}
             tbillApy={tbillApy}
-            pageSize={50}
-            notes={notes}
+            pageSize={FIRST_ROWS}
           />
         ) : (
           <div className="border-t border-rule px-4 py-12 text-center sm:px-7 sm:py-16">
@@ -415,9 +384,6 @@ type Cat = {
   min?: number;
   max?: number;
 };
-
-/** An APY move this large over 7 days gets a pill in the row (ratio points). */
-const ROW_MOVE_MIN = 0.02;
 
 /** One-click views: the query keys each sets on the current list. */
 const QUICK: { label: string; set: Record<string, string> }[] = [

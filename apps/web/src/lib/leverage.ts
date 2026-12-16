@@ -14,10 +14,11 @@ import { getCompound, type CompoundData } from './compound';
 import { denominationOfAsset, getUniverse, type Denomination, type VaultSummary } from './data';
 import { CATEGORY_LABEL, chainLabel, pct } from './format';
 import { statedApy } from './house-apy';
-import { productLogo, tokenLogo } from './logos';
+import { productLogo } from './logos';
+import { tokenLogo } from './token-logo';
 import { getMorpho, type MorphoMarket, type MorphoData } from './morpho';
 import { memoized } from './request-memo';
-import { getVaultDetail, type VaultDetail } from './vault';
+import { getVaultSeries, type VaultDetail } from './vault';
 import { oldest } from './as-of';
 import { midasNoApy } from './vault-position';
 
@@ -228,12 +229,12 @@ function exitTerms(v: VaultSummary, d: VaultDetail | null): string | null {
   return null;
 }
 
-/** getVaultDetail does seven queries: run a few at a time so one request never opens a flood. */
+/** A few products at a time, so one request never opens a flood of queries. */
 async function detailsFor(slugs: string[]): Promise<Map<string, VaultDetail | null>> {
   const out = new Map<string, VaultDetail | null>();
   for (let i = 0; i < slugs.length; i += 4) {
     const batch = slugs.slice(i, i + 4);
-    const got = await Promise.all(batch.map((s) => getVaultDetail(s).catch(() => null)));
+    const got = await Promise.all(batch.map((s) => getVaultSeries(s).catch(() => null)));
     batch.forEach((s, j) => out.set(s, got[j] ?? null));
   }
   return out;
@@ -685,10 +686,10 @@ function eulerCandidates(
 /**
  * Every market where a tracked product backs a borrow of a same-unit loan asset, with what we need
  * to compute net APY, buffer and max investment at any leverage on the client. Nothing is scored.
+ * Shared between isolates: it reads the share price history of every collateral product.
  */
-/** Memoised 60 s per isolate: it reads the full vault detail of every collateral product. */
 export function getLeverageData(): Promise<LeverageData> {
-  return memoized('leverage', loadLeverageData);
+  return memoized('leverage', loadLeverageData, 2 * 60_000, 30 * 60_000, { shared: true });
 }
 
 async function loadLeverageData(): Promise<LeverageData> {

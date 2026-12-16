@@ -128,7 +128,15 @@ export function getVaultDetail(slug: string): Promise<VaultDetail | null> {
   return oncePerRequest(`vaultDetail:${slug}`, () => loadVaultDetail(slug));
 }
 
-async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
+/**
+ * Only what the share price and the exit terms need: no holders, flows, supply, withdrawals or
+ * measured fees (those fields are empty). For lists that read many products at once.
+ */
+export function getVaultSeries(slug: string): Promise<VaultDetail | null> {
+  return oncePerRequest(`vaultSeries:${slug}`, () => loadVaultDetail(slug, true));
+}
+
+async function loadVaultDetail(slug: string, seriesOnly = false): Promise<VaultDetail | null> {
   const universe = await getUniverse();
   const summary = universe.vaults.find((v) => v.slug === slug);
   const product = PRODUCTS.find((p) => p.slug === slug) ?? null;
@@ -205,13 +213,17 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
             sum((args->>'assets')::numeric) / nullif(sum((args->>'shares')::numeric), 0) as v
           from raw_logs where event in ('Deposit', 'Withdraw') and address in ${sql.raw(inList(holderTokens))}
           group by 1 order by 1`),
-    rows<{ day: Date; net: string }>(sql`
+    seriesOnly
+      ? Promise.resolve([])
+      : rows<{ day: Date; net: string }>(sql`
       select date_trunc('day', block_time) as day,
         sum(case when lower(args->>'from') = ${ZERO} then (args->>'value')::numeric else 0 end)
         - sum(case when lower(args->>'to') = ${ZERO} then (args->>'value')::numeric else 0 end) as net
       from raw_logs where event = 'Transfer' and address in ${sql.raw(inList(holderTokens))}
       group by 1 order by 1`),
-    rows<{ balance: string }>(sql`
+    seriesOnly
+      ? Promise.resolve([])
+      : rows<{ balance: string }>(sql`
       with moves as (
         select lower(args->>'to') as holder, (args->>'value')::numeric as amount
           from raw_logs where event = 'Transfer' and address in ${sql.raw(inList(holderTokens))}
@@ -238,7 +250,7 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
       where address in ${sql.raw(inList(vaults))}
         and event in ('SetMinAmount', 'SetInstantFee', 'SetInstantDailyLimit')
       order by address, event, block_number desc, log_index desc`),
-    isMidas || isAvant
+    seriesOnly || isMidas || isAvant
       ? Promise.resolve([] as { day: Date; v: string }[])
       : isAtoma
         ? // USDC in (Deposit) minus USDC claimed out (WithdrawalClaimed), 6 decimals.
@@ -254,12 +266,12 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
           from raw_logs where event in ('Deposit', 'Withdraw') and address in ${sql.raw(inList(holderTokens))}
             and block_time > now() - interval '30 days'
           group by 1 order by 1`),
-    isMidas || (isAvant && priceStorage.length > 0)
+    seriesOnly || isMidas || (isAvant && priceStorage.length > 0)
       ? Promise.resolve([] as { n: string; last: Date | null }[])
       : rows<{ n: string; last: Date | null }>(sql`
           select count(*) as n, max(block_time) as last
           from raw_logs where event = ${isAtoma ? 'WithdrawalClaimed' : 'Withdraw'} and address in ${sql.raw(inList(holderTokens))}`),
-    isMidas && feeds.length
+    !seriesOnly && isMidas && feeds.length
       ? rows<{
           chain_id: number;
           address: string;
@@ -272,7 +284,7 @@ async function loadVaultDetail(slug: string): Promise<VaultDetail | null> {
           from raw_logs where event = 'AnswerUpdated' and address in ${sql.raw(inList(feeds))}
           order by address, block_number desc, log_index desc`)
       : Promise.resolve([]),
-    isMidas && redemptionVaults.length
+    !seriesOnly && isMidas && redemptionVaults.length
       ? // Instant redemptions log amount, requests amountMTokenIn; both log feeAmount.
         rows<{ kind: string; n: string; with_fee: string; rate: string | null; rates: string }>(sql`
           with r as (

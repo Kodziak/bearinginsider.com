@@ -1,5 +1,5 @@
 import type { VaultSummary, VaultYield } from '@/lib/data';
-import { compareToBenchmark } from '@bearing/core';
+import { compareToBenchmark } from '@bearing/core/rates';
 import { plain } from '@/components/vault/figure-source';
 import { belowHighLong, pct } from '@/lib/format';
 import { pp } from '@/lib/yield-sources';

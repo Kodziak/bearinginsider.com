@@ -18,7 +18,7 @@ import {
   type ActionView,
 } from '@/lib/equity-actions';
 import { date } from '@/lib/format';
-import { equityLogo } from '@/lib/logos';
+import { equityLogo } from '@/lib/equity-logo';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 
 const DESCRIPTION =

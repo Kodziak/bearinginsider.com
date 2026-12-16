@@ -1,31 +1,12 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { EquityExplorer } from '@/components/equities/equity-explorer';
-import type { Facet } from '@/components/equities/equity-filters';
 import { EquitiesHeader, EquitiesSkeleton } from '@/components/skeletons/equities';
 import { Card } from '@/components/ui';
-import { getEquities, getEquityGroups } from '@/lib/equities';
-import { getPriceIndex } from '@/lib/equity-prices';
-import { getDefiIndex } from '@/lib/equity-usage';
+import { firstEquities, getEquityList } from '@/lib/equities-rows.server';
 import { DEX_RULE } from '@bearing/core';
-import {
-  EQUITY_ISSUERS,
-  countStocksWithSupply,
-  hasSupply,
-  packEquities,
-  type EquityRow,
-} from '@/lib/equities-list';
-import { chainLogo, equityLogo, providerLogo } from '@/lib/logos';
-import { XSTOCK_NETWORKS, xstockNetwork } from '@bearing/core';
+import { countStocksWithSupply, hasSupply, pickEquityParams } from '@/lib/equities-list';
 
-/** Chain ids for networks outside the xStocks list. */
-const EXTRA_CHAIN_IDS: Record<string, number> = { Base: 8453, 'Robinhood Chain': 4663 };
-/** Chains in the xStocks order, then the other issuers' chains, then non-EVM networks. */
-const ORDER = [...XSTOCK_NETWORKS.map((n) => n.chainId), 8453, 4663];
-const CHAIN_RANK = (id: number | null) => {
-  const i = ORDER.indexOf(id);
-  return i < 0 ? 99 : i;
-};
 import { usd, utcStamp } from '@/lib/format';
 import { JsonLd, collectionPageJsonLd, pageMetadata } from '@/lib/seo';
 import { AsOf } from '@/components/as-of';
@@ -42,7 +23,7 @@ export const metadata: Metadata = pageMetadata({
   description: DESCRIPTION,
 });
 
-export default function EquitiesPage() {
+export default function EquitiesPage({ searchParams }: PageProps<'/equities'>) {
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6">
       <JsonLd
@@ -55,19 +36,16 @@ export default function EquitiesPage() {
       />
       <EquitiesHeader />
       <Suspense fallback={<EquitiesSkeleton />}>
-        <Body />
+        <Body searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Body() {
-  const [d, g, prices, defi] = await Promise.all([
-    getEquities(),
-    getEquityGroups(),
-    getPriceIndex().catch(() => null),
-    getDefiIndex().catch(() => null),
-  ]);
+async function Body({ searchParams }: { searchParams: PageProps<'/equities'>['searchParams'] }) {
+  const params = pickEquityParams(await searchParams);
+  const list = await getEquityList();
+  const { d, g, prices, rows, columns, usedInDefi, issuerFacets, chainFacets } = list;
   if (!d.equities.length) {
     return (
       <Card className="p-4 sm:p-5 lg:p-7">
@@ -84,57 +62,6 @@ async function Body() {
   const tvl = tvlAssets.reduce((s, e) => s + (e.tvl ?? 0), 0);
   const readIds = Object.keys(d.readBlocks).length;
   const issuers = new Set(d.equities.map((e) => e.issuer));
-  const logoOf = new Map<string, string>();
-  for (const e of d.equities) {
-    const slug = e.logoSlug ?? e.slug;
-    if (equityLogo(slug)) logoOf.set(e.slug, slug);
-  }
-  const rows: EquityRow[] = d.equities.map((e) => ({
-    slug: e.slug,
-    issuer: e.issuer,
-    networks: e.networks,
-    symbol: e.symbol,
-    name: e.name,
-    tokenIsin: e.tokenIsin,
-    underlyingSymbol: e.underlyingSymbol,
-    underlyingIsin: e.underlyingIsin,
-    exchangeName: e.exchangeName,
-    country: e.country,
-    halted: e.halted,
-    redemptionOnly: e.redemptionOnly,
-    circulating: e.circulating,
-    tvl: e.tvl,
-    outsideTotal: e.outsideTotal,
-    chainsDeployed: e.chainsDeployed,
-    ...(e.maxChainSupply !== undefined ? { maxChainSupply: e.maxChainSupply } : {}),
-    refPrice: prices?.bySlug.get(e.slug)?.ref?.value ?? null,
-    dexPrice: prices?.bySlug.get(e.slug)?.dex?.value ?? null,
-    dexDepth: prices?.bySlug.get(e.slug)?.dex?.quoteBalance ?? null,
-    premium: prices?.bySlug.get(e.slug)?.premium.value ?? null,
-    defi: defi?.bySlug.get(e.slug)?.length ?? 0,
-  }));
-  const usedInDefi = rows.filter((r) => (r.defi ?? 0) > 0).length;
-  const columns = {
-    dex: (prices?.traded ?? 0) > 0,
-    premium: (prices?.withPremium ?? 0) > 0,
-    defi: usedInDefi > 0,
-  };
-  const packed = packEquities(rows, (r) => logoOf.get(r.slug) ?? null, g.groups);
-  const issuerFacets: Facet[] = [...issuers].map((id) => ({
-    value: id,
-    label: EQUITY_ISSUERS[id] ?? id,
-    logo: providerLogo(id),
-  }));
-  const chainFacets: Facet[] = d.networks
-    .map((n) => {
-      const x = xstockNetwork(n);
-      const id = x?.chainId ?? EXTRA_CHAIN_IDS[n] ?? null;
-      return { value: n, label: x?.label ?? n, logo: chainLogo(id ?? n.toLowerCase()), order: id };
-    })
-    .toSorted(
-      (a, b) => CHAIN_RANK(a.order) - CHAIN_RANK(b.order) || a.label.localeCompare(b.label, 'en'),
-    )
-    .map(({ order: _o, ...f }) => f);
   const multi = g.groups.filter((x) => x.tokens.length > 1).length;
   // The table lists a stock when at least one of its tokens has supply (see queryEquities).
   const stocksWithSupply = countStocksWithSupply(g.groups, rows);
@@ -245,7 +172,7 @@ async function Body() {
       </Card>
       <Card>
         <EquityExplorer
-          packed={packed}
+          first={firstEquities(list, params)}
           issuers={issuerFacets}
           chains={chainFacets}
           columns={columns}

@@ -189,7 +189,7 @@ export function LeverageTable({
     [rows],
   );
 
-  const head = 'px-3 py-3 font-medium whitespace-nowrap';
+  const head = 'px-3 @min-[1320px]:px-2 py-3 font-medium whitespace-nowrap';
   return (
     <>
       <Controls
@@ -356,7 +356,7 @@ export function LeverageTable({
                   k="available"
                   metric
                   align="end"
-                  className={`hidden @min-[1320px]:table-cell ${head} text-right`}
+                  className={`hidden @min-[1350px]:table-cell ${head} text-right`}
                 >
                   <MetricLabel id="available-to-borrow" align="end">
                     Available to borrow
@@ -593,7 +593,7 @@ function Row({
 }) {
   const f = figures(r, choice, basis, mode);
   const fit = sizeFit(amount, f, r.availableUsd);
-  const num = 'px-3 text-right font-mono tabular-nums align-top py-3.5';
+  const num = 'px-3 @min-[1320px]:px-2 text-right font-mono tabular-nums align-top py-3.5';
   const cellSub = 'mt-0.5 block text-[12px] text-faint';
   const stamp = `As of ${utc(r.asOf)}. Source: ${r.source}.`;
   const capWindow = BASIS_LABEL[basis] || r.headlineWindow;
@@ -661,7 +661,7 @@ function Row({
       label: 'Available to borrow',
       value: availableValue,
       inline: <>Available {availableValue}</>,
-      hide: '@min-[1320px]:hidden',
+      hide: '@min-[1350px]:hidden',
     },
     {
       label: 'Max investment',
@@ -745,7 +745,7 @@ function Row({
           </div>
         </div>
       </td>
-      <td className="hidden px-3 py-3.5 align-top @min-[1500px]:table-cell">
+      <td className="hidden px-3 py-3.5 align-top @min-[1320px]:px-2 @min-[1500px]:table-cell">
         <span className="block truncate text-ink" title={r.collateral.category}>
           {r.collateral.category}
         </span>
@@ -755,7 +755,7 @@ function Row({
           </span>
         ) : null}
       </td>
-      <td className="hidden px-3 py-3.5 align-top @min-[1020px]:table-cell">
+      <td className="hidden px-3 py-3.5 align-top @min-[1020px]:table-cell @min-[1320px]:px-2">
         <span className="flex items-center gap-1.5 whitespace-nowrap text-ink">
           <PlatformMark platform={r.protocol} />
           {r.protocolLabel}
@@ -867,7 +867,7 @@ function Row({
         )}
       </td>
       <td
-        className={`${num} hidden @min-[1320px]:table-cell`}
+        className={`${num} hidden @min-[1350px]:table-cell`}
         title={`Supplied minus borrowed, in USD. Market state as of ${utc(r.asOf)}${r.usdAsOf && r.usdAsOf !== r.asOf ? `, USD price of ${r.loan.symbol} as of ${utc(r.usdAsOf)}` : ''}. Source: ${r.source}.`}
       >
         <span className="flex items-center justify-end gap-2.5">

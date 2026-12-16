@@ -15,7 +15,8 @@ import {
 import { getDb } from './db';
 import { EXIT_LABEL, apyMethodOf, type TermsBySlug } from './filters';
 import { statedApy, type NetApyMethod } from './house-apy';
-import { productLogo, tokenLogo } from './logos';
+import { productLogo } from './logos';
+import { tokenLogo } from './token-logo';
 import { getMorpho } from './morpho';
 import { CALLDATA, decodeAggregate3, encodeAggregate3, MULTICALL3 } from './multicall';
 import { getTerms } from './terms';

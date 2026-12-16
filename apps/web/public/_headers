@@ -6,3 +6,7 @@
 
 /icon-512.png
   Cache-Control: public,max-age=86400
+
+# File names are stable, so a replaced mark shows after a day at the latest.
+/logos/*
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800

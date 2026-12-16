@@ -37,7 +37,7 @@ import { getTokenPrices } from '@/lib/equity-prices';
 import { getIssuerSupplyHistory, issuerName } from '@/lib/equity-issuers';
 import { equityChainColor } from '@/lib/equities-palette';
 import { date, initials, usd } from '@/lib/format';
-import { equityLogo } from '@/lib/logos';
+import { equityLogo } from '@/lib/equity-logo';
 import { JsonLd, breadcrumbJsonLd, pageMetadata } from '@/lib/seo';
 import { XSTOCKS_API, XSTOCK_TRACKED_CHAIN_IDS, type XstockActionRow } from '@bearing/core';
 

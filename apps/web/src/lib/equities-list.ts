@@ -259,6 +259,52 @@ export const countEquities = (
   patch: Partial<EquityParams>,
 ) => matchStocks(all, { ...p, ...patch }, !p.all).length;
 
+/** What each filter option would leave, by option value. */
+export interface FacetCounts {
+  issuer: [string, number][];
+  chain: [string, number][];
+  exchange: [string, number][];
+  status: [EquityStatus, number][];
+  defi: number;
+}
+
+export function countFacets(
+  rows: readonly StockRow[],
+  p: EquityParams,
+  issuers: readonly { value: string }[],
+  chains: readonly { value: string }[],
+): FacetCounts {
+  const n = (patch: Partial<EquityParams>) => countEquities(rows, p, patch);
+  return {
+    issuer: issuers.map((f) => [f.value, n({ issuer: f.value })]),
+    chain: chains.map((f) => [f.value, n({ chain: f.value })]),
+    exchange: [...new Set(rows.flatMap((e) => e.exchangeName || []))].map((value) => [
+      value,
+      n({ exchange: value }),
+    ]),
+    status: EQUITY_STATUSES.map((value) => [value, n({ status: value })]),
+    defi: n({ defi: true }),
+  };
+}
+
+/**
+ * What /equities sends with the page: the rows it shows and the counts around them. The whole list
+ * (/list-data/equities) follows when the reader starts to use it, see lib/use-rest.ts.
+ */
+export interface FirstEquities {
+  /** The URL these rows answer. */
+  href: string;
+  params: EquityParams;
+  packed: PackedEquities;
+  /** Stocks in the whole list. */
+  stocks: number;
+  counts: FacetCounts;
+  total: number;
+  hidden: number;
+  page: number;
+  pages: number;
+}
+
 const sortValue = (v: StockView, s: EquitySort): number | string | null => {
   switch (s) {
     case 'name':

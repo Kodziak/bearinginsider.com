@@ -2,7 +2,7 @@
 
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { TARGET_UTILIZATION } from '@bearing/core';
+import { TARGET_UTILIZATION } from '@bearing/core/rates';
 import { CHAIN_SHORT, pct, usd } from '@/lib/format';
 import type { MorphoMarket } from '@/lib/morpho';
 import { SortTh, useSort, type SortValue } from '../sortable';

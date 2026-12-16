@@ -1,14 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
-import { chainLabel, pct, usd } from '@/lib/format';
+import { useState } from 'react';
+import { chainLabel, initials, pct, usd } from '@/lib/format';
 import { SortTh, useSort, type SortValue } from '../sortable';
-import { TokenMark } from '../token-mark';
 import { fmtApy, MARKET_FLOOR_USD } from './format';
-import { ChainMark } from '../ui';
+import { Avatar, ChainMark } from '../ui';
 import { PLATFORM_LABEL, PlatformLabel } from './platform';
-import { TokenPair } from './token-pair';
+import { PairBadge } from './pair-badge';
 import type { UnifiedMarket } from './unified';
 
 type Col =
@@ -50,7 +49,9 @@ const SHOW = {
   borrow: '@min-[1060px]:table-cell',
 } as const;
 
-const PAGE = 20;
+/** Rows shown until the reader asks for all: the rest is data only, not markup in the page. */
+const PAGE = 25;
+
 function UtilBar({ m }: { m: UnifiedMarket }) {
   const v = m.utilization;
   if (v === null) return <span className="block text-right text-faint">—</span>;
@@ -80,11 +81,9 @@ const dash = <span className="text-faint">—</span>;
 
 export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
   const sort = useSort(rows, ACCESSORS, { key: 'supplied' as Col });
-  // Narrow cards show the first 20 rows and a "Show all" toggle; wide cards show every row. The
-  // toggle is a checkbox the rows read through :has(), so it works without JS.
-  const pagerId = useId();
+  const [all, setAll] = useState(false);
   const total = sort.rows.length;
-  const paged = total > PAGE;
+  const shown = all ? sort.rows : sort.rows.slice(0, PAGE);
   const apy = (m: UnifiedMarket, v: number | null, what: string, note: string | null) => (
     <td
       className={`${TD} pr-3! @min-[600px]:pr-2!`}
@@ -98,7 +97,7 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
   );
   return (
     // No sideways scroll: columns drop by the card's width and fold into the name's muted line.
-    <div className="group/pager @container">
+    <div className="@container">
       <table className="w-full text-[14px]">
         <thead>
           <tr className="border-y border-rule bg-wash text-left align-bottom text-[13px] text-muted">
@@ -168,10 +167,10 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
           </tr>
         </thead>
         <tbody>
-          {sort.rows.map((m, i) => (
+          {shown.map((m) => (
             <tr
               key={m.key}
-              className={`group relative border-b border-rule last:border-0 hover:bg-wash ${i >= PAGE ? 'hidden group-has-[[data-pager]:checked]/pager:table-row @min-[1060px]:table-row' : ''}`}
+              className="group relative border-b border-rule last:border-0 hover:bg-wash"
             >
               <td className="w-full max-w-0 py-3 pr-2 pl-4 sm:pl-5 lg:pl-7">
                 <Link
@@ -179,16 +178,17 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
                   className="flex min-w-0 items-center gap-2.5 after:absolute after:inset-0 after:content-['']"
                 >
                   {m.mark.kind === 'pair' ? (
-                    <TokenPair
-                      collateral={m.mark.collateral}
-                      loan={m.mark.loan}
-                      chainId={m.chainId}
+                    <PairBadge
+                      main={m.mark.main}
+                      second={m.mark.second}
+                      title={`Collateral ${m.mark.main.symbol}, loan ${m.mark.second.symbol}`}
                     />
                   ) : (
-                    <TokenMark
-                      chain={m.mark.chainId}
-                      address={m.mark.address}
-                      symbol={m.mark.symbol}
+                    <Avatar
+                      text={initials(m.mark.symbol)}
+                      src={m.mark.logo}
+                      tone="soft"
+                      size={28}
                     />
                   )}
                   <span className="flex min-h-10 min-w-0 flex-col justify-center">
@@ -308,28 +308,15 @@ export function UnifiedTable({ rows }: { rows: UnifiedMarket[] }) {
           ))}
         </tbody>
       </table>
-      {paged ? (
-        <div className="border-t border-rule px-4 py-2 sm:px-5 @min-[1060px]:hidden">
-          <input
-            id={pagerId}
-            type="checkbox"
-            data-pager
-            aria-label={`Show all ${total} markets`}
-            className="peer sr-only"
-          />
-          {/* The words state no count shown, so the served text stays true at every width. */}
-          <label
-            htmlFor={pagerId}
-            aria-hidden
-            className="inline-flex min-h-11 cursor-pointer items-center text-[14px] text-ink underline decoration-s3 underline-offset-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent hover:decoration-ink"
+      {total > PAGE ? (
+        <div className="border-t border-rule px-4 py-2 sm:px-5 lg:px-7">
+          <button
+            type="button"
+            onClick={() => setAll((v) => !v)}
+            className="inline-flex min-h-11 items-center text-[14px] text-ink underline decoration-s3 underline-offset-4 hover:decoration-ink"
           >
-            <span className="group-has-[[data-pager]:checked]/pager:hidden">
-              Show all {total} markets
-            </span>
-            <span className="hidden group-has-[[data-pager]:checked]/pager:inline">
-              Show the first {PAGE} only
-            </span>
-          </label>
+            {all ? `Show the first ${PAGE} only` : `Show all ${total} markets`}
+          </button>
         </div>
       ) : null}
     </div>

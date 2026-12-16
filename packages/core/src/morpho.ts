@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { PEG_ASSETS, type PegSnapshot } from './pegs';
+import { TARGET_UTILIZATION } from './rates';
+
+export { TARGET_UTILIZATION };
 
 /**
  * Morpho Blue AdaptiveCurveIRM, as the Morpho Read API reports it.
@@ -14,7 +17,6 @@ import { PEG_ASSETS, type PegSnapshot } from './pegs';
  * - rateAtTarget is the per-second rate at 90% utilization, in WAD (1e18). It drifts with
  *   utilization over time, so a curve is only valid for the rateAtTarget it was drawn with.
  */
-export const TARGET_UTILIZATION = 0.9;
 export const CURVE_STEEPNESS = 4;
 export const SECONDS_PER_YEAR = 31_536_000;
 

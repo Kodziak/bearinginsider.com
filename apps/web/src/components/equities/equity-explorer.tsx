@@ -14,13 +14,16 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  countFacets,
   equitiesHref,
   pickEquityParams,
   queryEquities,
   unpackEquities,
   type EquityParams,
+  type FirstEquities,
   type PackedEquities,
 } from '@/lib/equities-list';
+import { useRest } from '@/lib/use-rest';
 import { EquityFilters, type Facet } from './equity-filters';
 import { EquityTable, type EquityColumns } from './equity-table';
 
@@ -31,26 +34,26 @@ const currentParams = () =>
   pickEquityParams(Object.fromEntries(new URLSearchParams(window.location.search)));
 
 /**
- * The /equities list as one client island. Every row arrives with the page, so search, filters,
- * sort and paging run in the browser and never reload or refetch. The URL stays the source of
+ * The /equities list as one client island. The page brings the rows it shows; the whole list follows
+ * once (lib/use-rest.ts), so search, filters, sort and paging run in the browser and never reload. The URL stays the source of
  * truth: changes are written with the History API (push for filters, sort and paging, replace
  * while typing), which Next.js syncs into useSearchParams, so back and forward, shared links and
  * a hard reload all show the same list. Every control is still a real link with the same href,
  * so new tabs and browsers without JavaScript keep working.
  */
 export function EquityExplorer({
-  packed,
+  first,
   issuers,
   chains,
   columns,
 }: {
-  packed: PackedEquities;
+  /** The rows this URL shows, and the counts around them. */
+  first: FirstEquities;
   issuers: Facet[];
   chains: Facet[];
   /** Optional columns with data behind them; the others stay out of the table. */
   columns: EquityColumns;
 }) {
-  const stocks = useMemo(() => unpackEquities(packed), [packed]);
   const sp = useSearchParams();
   const urlP = useMemo(() => pickEquityParams(Object.fromEntries(sp.entries())), [sp]);
 
@@ -74,7 +77,24 @@ export function EquityExplorer({
   );
   // Rendering the table can lag a keystroke behind; the input never does.
   const deferred = useDeferredValue(p);
-  const result = useMemo(() => queryEquities(stocks, deferred), [stocks, deferred]);
+  // Anything but the rows the page came with needs the whole list.
+  const atStart = equitiesHref(p) === first.href;
+  const all = useRest<PackedEquities>('/list-data/equities', !atStart);
+  const stocks = useMemo(() => (all ? unpackEquities(all) : null), [all]);
+  const firstRows = useMemo(
+    () => queryEquities(unpackEquities(first.packed), { ...first.params, page: 1 }).rows,
+    [first],
+  );
+  const result = useMemo(
+    () => (stocks ? queryEquities(stocks, deferred) : { ...first, rows: firstRows }),
+    [stocks, deferred, first, firstRows],
+  );
+  const counts = useMemo(
+    () => (stocks ? countFacets(stocks, p, issuers, chains) : first.counts),
+    [stocks, p, issuers, chains, first],
+  );
+  // What the rows on screen answer: the URL's filters once the list is here.
+  const shown = stocks ? deferred : first.params;
 
   const writeQuery = useCallback((value: string) => {
     if (timer.current) clearTimeout(timer.current);
@@ -139,14 +159,14 @@ export function EquityExplorer({
     writeQuery(value);
   };
 
-  const stale = deferred !== p;
+  const stale = deferred !== p || (!stocks && !atStart);
 
   return (
     <div ref={top} className="scroll-mt-4">
       <div className="flex flex-col-reverse gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-7">
         <EquityFilters
           p={p}
-          rows={stocks}
+          counts={counts}
           issuers={issuers}
           chains={chains}
           defi={columns.defi}
@@ -208,9 +228,9 @@ export function EquityExplorer({
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-rule px-4 py-3 text-[13px] text-muted sm:px-5 lg:px-7">
         <span className="tabular-nums" aria-live="polite">
-          {result.total.toLocaleString('en-US')} of {stocks.length.toLocaleString('en-US')} stocks
+          {result.total.toLocaleString('en-US')} of {first.stocks.toLocaleString('en-US')} stocks
           and funds
-          {deferred.q ? ` matching “${deferred.q}”` : ''}
+          {shown.q ? ` matching “${shown.q}”` : ''}
         </span>
         {p.all ? (
           <NavLink href={equitiesHref(p, { all: false, page: 1 })} onNavigate={go}>
@@ -222,18 +242,21 @@ export function EquityExplorer({
           </NavLink>
         ) : null}
       </div>
-      <div className={`transition-opacity duration-150 ${stale ? 'opacity-70' : ''}`}>
+      <div
+        aria-busy={stale}
+        className={`transition-opacity duration-150 ${stale ? 'opacity-70' : ''}`}
+      >
         {result.rows.length ? (
-          <EquityTable rows={result.rows} p={deferred} columns={columns} onNavigate={go} />
+          <EquityTable rows={result.rows} p={shown} columns={columns} onNavigate={go} />
         ) : (
           <div className="border-t border-rule px-4 py-12 text-center sm:px-7 sm:py-16">
             <p className="text-[15px] text-ink">
-              {deferred.q ? `Nothing matches “${deferred.q}”` : 'Nothing matches these filters'}
+              {shown.q ? `Nothing matches “${shown.q}”` : 'Nothing matches these filters'}
             </p>
             <p className="mt-1 text-[14px] text-muted">
               {result.hidden && !p.all
                 ? `${result.hidden.toLocaleString('en-US')} more have only tokens with no supply, hidden.`
-                : deferred.q
+                : shown.q
                   ? 'Try a ticker such as TSLA, or an ISIN.'
                   : 'Remove a filter to widen the list.'}
             </p>
@@ -255,19 +278,14 @@ export function EquityExplorer({
           aria-label="Pages"
           className="flex items-center justify-between gap-3 border-t border-rule px-4 py-3 text-[13px] text-muted sm:px-5 lg:px-7"
         >
-          <PageLink
-            p={deferred}
-            to={result.page - 1}
-            disabled={result.page <= 1}
-            onNavigate={goPage}
-          >
+          <PageLink p={shown} to={result.page - 1} disabled={result.page <= 1} onNavigate={goPage}>
             Previous
           </PageLink>
           <span className="tabular-nums">
             Page {result.page} of {result.pages}
           </span>
           <PageLink
-            p={deferred}
+            p={shown}
             to={result.page + 1}
             disabled={result.page >= result.pages}
             onNavigate={goPage}

@@ -2,9 +2,11 @@
   "name": "@bearing/core",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./metrics": "./src/metrics.ts",
+    "./rates": "./src/rates.ts",
     "./api": "./src/api/index.ts",
     "./mcp": "./src/mcp/index.ts"
   },

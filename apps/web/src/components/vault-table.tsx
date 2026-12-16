@@ -36,6 +36,7 @@ import { CompareToggle } from './compare-toggle';
 import { WatchToggle } from './watch-toggle';
 import { RiskCell, RiskFold, RISK_COLS } from './risk/risk-cells';
 import type { RiskBySlug, RiskFacts, RiskKey } from '@/lib/risk-facts';
+import { useRest } from '@/lib/use-rest';
 import { unpackRisk, type PackedRisk } from '@/lib/table-rows';
 import { Avatar, ChainTag, Pill, Progress } from './ui';
 import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
@@ -89,22 +90,19 @@ const MORE = 50;
  * the spread to the T-bill.
  */
 export function VaultTable({
-  vaults,
-  terms,
+  vaults: givenVaults,
+  terms: givenTerms,
   urlSync = false,
   group = false,
   view = 'overview',
   tbillApy = null,
   pageSize,
-  notes,
-  risk: packed,
-}: {
-  /** Risk facts (lib/risk-facts.ts), packed by packRisk. The risk view shows them. */
-  risk?: PackedRisk;
-  /** Per product: why-tags (what drives the yield) and a notable APY move, built on the server. */
-  notes?: RowNotes;
-  vaults: VaultSummary[];
-  terms?: TermsBySlug;
+  notes: givenNotes,
+  risk: givenRisk,
+  rest,
+}: VaultTableData & {
+  /** Set when the rows given are only the first ones: where the whole list is and how long it is. */
+  rest?: { url: string; rows: number; noData: number };
   /** Keep the sort in ?sort=&dir= so a sorted view can be shared. */
   urlSync?: boolean;
   /** Merge multi-chain deployments and collapse products with no data. */
@@ -116,6 +114,20 @@ export function VaultTable({
   pageSize?: number;
 }) {
   const yieldView = view === 'yield';
+  // Always read (hooks are unconditional); only used when the sort is kept in the URL.
+  const search = useSearchParams();
+  const [limit, setLimit] = useState(pageSize ?? Infinity);
+  const [noDataOpen, setNoDataOpen] = useState(false);
+  // A sort, more rows or the products without data need the whole list at once.
+  const needsAll = (urlSync && search.has('sort')) || limit > (pageSize ?? Infinity) || noDataOpen;
+  const all = useRest<VaultTableData>(rest?.url ?? null, needsAll);
+  const partial = !!rest && !all;
+  const {
+    vaults,
+    terms,
+    notes,
+    risk: packed,
+  } = all ?? { vaults: givenVaults, terms: givenTerms, notes: givenNotes, risk: givenRisk };
   const risk = useMemo(() => (packed ? unpackRisk(packed) : undefined), [packed]);
   const riskView = view === 'risk' && !!risk;
   const { entries, noData } = useMemo(() => {
@@ -193,16 +205,12 @@ export function VaultTable({
       (e: VaultEntry) => SortValue
     >;
   }, [accessors, yieldView, riskView]);
-  // Always read (hooks are unconditional); only used when the sort is kept in the URL.
-  const search = useSearchParams();
   const sort = useSort(entries, viewAccessors, null, {
     urlSync,
     query: urlSync ? search.toString() : '',
   });
 
-  const [limit, setLimit] = useState(pageSize ?? Infinity);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [noDataOpen, setNoDataOpen] = useState(false);
   const toggle = (key: string) =>
     setOpen((s) => {
       const next = new Set(s);
@@ -210,7 +218,9 @@ export function VaultTable({
       return next;
     });
   const shown = sort.rows.slice(0, limit);
-  const hidden = sort.rows.length - shown.length;
+  const total = partial ? rest.rows : sort.rows.length;
+  const hidden = total - shown.length;
+  const noDataCount = partial ? rest.noData : noData.length;
   const compare = yieldView && tbillApy !== null;
   const rowProps = {
     view: riskView ? 'risk' : yieldView ? 'yield' : 'overview',
@@ -224,7 +234,10 @@ export function VaultTable({
     // No sideways scroll: columns drop by the card's own width (container queries) and what they
     // held moves under the product name. Order of going: category and chain, capacity, 30d, then
     // exit, status and TVL fold into the name and APY cells on phones.
-    <div className="@container">
+    <div
+      aria-busy={partial && needsAll}
+      className={`@container transition-opacity duration-150 ${partial && needsAll ? 'opacity-60' : ''}`}
+    >
       <table className="w-full text-[14px]">
         <thead>
           <tr className="border-y border-rule bg-wash text-left text-[13px] text-muted">
@@ -449,14 +462,13 @@ export function VaultTable({
                   Show {Math.min(MORE, hidden)} more
                 </button>
                 <span className="ml-3 text-[13px] text-muted tabular-nums">
-                  {shown.length} of {sort.rows.length} rows shown (products on several chains share
-                  a row)
+                  {shown.length} of {total} rows shown (products on several chains share a row)
                 </span>
               </td>
             </tr>
           ) : null}
         </tbody>
-        {noData.length ? (
+        {noDataCount ? (
           <tbody>
             <tr className="border-t border-rule bg-wash">
               <th colSpan={12} scope="colgroup" className="p-0 text-left font-normal">
@@ -471,7 +483,7 @@ export function VaultTable({
                     aria-hidden
                     className={`self-center text-faint transition-transform duration-150 ${noDataOpen ? 'rotate-90' : ''}`}
                   />
-                  <span className="font-medium text-ink">No data yet ({noData.length})</span>
+                  <span className="font-medium text-ink">No data yet ({noDataCount})</span>
                   <span className="text-[13px] text-faint">
                     Neither TVL nor APY is known for these products yet.
                   </span>
@@ -488,6 +500,16 @@ export function VaultTable({
       </table>
     </div>
   );
+}
+
+/** The rows and what the cells read beside them. /list-data/vaults answers the same shape. */
+export interface VaultTableData {
+  vaults: VaultSummary[];
+  terms?: TermsBySlug;
+  /** Per product: why-tags (what drives the yield) and a notable APY move, built on the server. */
+  notes?: RowNotes;
+  /** Risk facts (lib/risk-facts.ts), packed by packRisk. The risk view shows them. */
+  risk?: PackedRisk;
 }
 
 export type RowNotes = Record<

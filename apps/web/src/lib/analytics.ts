@@ -8,6 +8,3 @@ export const GA_ID =
 
 /** localStorage key holding the visitor's choice: 'granted' or 'denied'. */
 export const CONSENT_STORAGE_KEY = 'bearinginsider:consent';
-
-/** Global the inline tag defines; the banner calls it after "Accept" to load gtag.js. */
-export const LOAD_GA_FN = '__bearingLoadGa';

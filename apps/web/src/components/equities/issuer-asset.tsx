@@ -9,7 +9,7 @@ import { tokens } from '@/lib/equities-list';
 import { equityChainColor } from '@/lib/equities-palette';
 import { issuerName, type IssuerHistoryPoint } from '@/lib/equity-issuers';
 import { date, initials, shortAddress, usd } from '@/lib/format';
-import { equityLogo } from '@/lib/logos';
+import { equityLogo } from '@/lib/equity-logo';
 import { addressHref } from '@/lib/address-href';
 import { stockHref, type EquityGroup } from '@/lib/equity-groups';
 import type { EquityUsage } from '@/lib/equity-usage';
