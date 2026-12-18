@@ -1806,31 +1806,36 @@ function AvantFactsCard({ v, e }: { v: VaultSummary; e: NonNullable<VaultSummary
         <Fact label="Tranche" value={e.tranche === 'senior' ? 'Senior' : 'Junior'} />
         <Fact label="Cooldown" value={fmtCooldown(e.cooldownSeconds)} />
         <Fact label={`APY, ${days}d`} value={pct(v.netApy)} />
-        <Fact
-          label={
-            e.apyReportedWindowDays === null
-              ? 'Reported APY'
-              : `APY, ${num(e.apyReportedWindowDays, 0)}d`
-          }
-          value={
-            <>
-              {e.apyReported === null ? '—' : pct(e.apyReported)}
-              <span className="block font-sans text-[12px] text-faint">
-                {e.apyReportedWindowDays === null
-                  ? 'Avant API, cross-check only'
-                  : 'On-chain, the window Avant’s app shows'}
-              </span>
-            </>
-          }
-        />
-        <Fact
-          label={
-            e.apyReportedWindowDays === null
-              ? 'On-chain minus reported'
-              : `${num(e.apyReportedWindowDays, 0)}d minus ${days}d`
-          }
-          value={diff === null ? '—' : signed(diff * 100, 2, ' pp')}
-        />
+        {e.apyReportedWindowDays !== null &&
+        Math.round(e.apyReportedWindowDays) === Math.round(days) ? null : (
+          <>
+            <Fact
+              label={
+                e.apyReportedWindowDays === null
+                  ? 'Reported APY'
+                  : `APY, ${num(e.apyReportedWindowDays, 0)}d`
+              }
+              value={
+                <>
+                  {e.apyReported === null ? '—' : pct(e.apyReported)}
+                  <span className="block font-sans text-[12px] text-faint">
+                    {e.apyReportedWindowDays === null
+                      ? 'Avant API, cross-check only'
+                      : 'On-chain, the window Avant’s app shows'}
+                  </span>
+                </>
+              }
+            />
+            <Fact
+              label={
+                e.apyReportedWindowDays === null
+                  ? 'On-chain minus reported'
+                  : `${days}d minus ${num(e.apyReportedWindowDays, 0)}d`
+              }
+              value={diff === null ? '—' : signed(diff * 100, 2, ' pp')}
+            />
+          </>
+        )}
         <Fact label="Total assets" value={`${num(e.totalAssets, 2)} ${e.assetSymbol}`} />
         <Fact label="Total supply" value={`${num(e.totalSupply, 2)} ${e.symbol}`} />
         <Fact
