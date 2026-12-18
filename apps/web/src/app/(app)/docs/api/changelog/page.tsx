@@ -33,6 +33,24 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Euler figures read on-chain are public
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Euler market and vault figures are read from the vault contracts and tagged{' '}
+            <Mono>on-chain</Mono>, so they are returned instead of null. <Mono>apySource</Mono> has
+            a new value, <Mono>euler-onchain</Mono>, and Euler market rows carry{' '}
+            <Mono>meta.blockNumber</Mono>. Rewards, intrinsic yield and <Mono>liveSince</Mono> stay{' '}
+            <Mono>euler-api</Mono> and withheld, and so do <Mono>totalApy</Mono>,{' '}
+            <Mono>incentives</Mono> and <Mono>incentivesRate</Mono> that depend on them. A withheld{' '}
+            <Mono>incentivesRate</Mono> is now null for every provider, as documented, where it was
+            sometimes 0. Clients should accept apySource values they do not know.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Nest read on Plume
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}
