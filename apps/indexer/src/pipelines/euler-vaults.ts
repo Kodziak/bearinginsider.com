@@ -138,7 +138,7 @@ export class EulerVaultsPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(EULER_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(EULER_VAULTS_SOURCE, HOUR - 5 * 60_000)) return;
     const [row] = await this.db
       .select({ payload: apiSnapshots.payload })
       .from(apiSnapshots)

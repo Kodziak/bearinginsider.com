@@ -16,7 +16,7 @@ export class AccountableApiPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs('accountable')) < HOUR - 60_000) return;
+    if (await this.notDue('accountable', HOUR - 60_000)) return;
 
     let res: Response | undefined;
     for (let attempt = 0; attempt < 4; attempt++) {

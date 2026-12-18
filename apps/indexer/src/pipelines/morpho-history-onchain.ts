@@ -120,7 +120,7 @@ export class MorphoHistoryOnchainPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(MORPHO_HISTORY_SOURCE)) < this.intervalMs - 60_000) return;
+    if (await this.notDue(MORPHO_HISTORY_SOURCE, this.intervalMs - 60_000)) return;
 
     const latest = async (source: string) =>
       (

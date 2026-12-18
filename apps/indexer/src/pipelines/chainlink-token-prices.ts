@@ -68,7 +68,7 @@ export class ChainlinkTokenPricesPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(CHAINLINK_TOKENS_SOURCE)) < REFRESH_MS) return;
+    if (await this.notDue(CHAINLINK_TOKENS_SOURCE, REFRESH_MS)) return;
     const morphoKeys = (await this.db.execute(sql`
       select jsonb_object_keys(payload->'tokens') as k from (
         select payload from ${apiSnapshots} where source = ${MORPHO_MARKETS_SOURCE}

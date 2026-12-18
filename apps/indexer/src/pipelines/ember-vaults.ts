@@ -92,7 +92,7 @@ export class EmberVaultsPipeline extends Pipeline {
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
-    if ((await this.snapshotAgeMs(EMBER_VAULTS_SOURCE)) < MIN_AGE_MS) return;
+    if (await this.notDue(EMBER_VAULTS_SOURCE, MIN_AGE_MS)) return;
     const counter: Counter = { http: 0 };
     const warn = (msg: string) => this.logger.warn({ pipeline: this.name }, msg);
     try {

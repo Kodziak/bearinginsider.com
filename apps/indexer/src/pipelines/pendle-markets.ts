@@ -208,7 +208,7 @@ export class PendleMarketsPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(PENDLE_MARKETS_SOURCE)) < this.intervalMs - 60_000) return;
+    if (await this.notDue(PENDLE_MARKETS_SOURCE, this.intervalMs - 60_000)) return;
     const [latest] = await this.db
       .select({ payload: apiSnapshots.payload })
       .from(apiSnapshots)

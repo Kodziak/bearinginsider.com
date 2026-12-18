@@ -62,7 +62,7 @@ export class JupiterLendPipeline extends Pipeline {
   readonly intervalMs = 60 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(JUPITER_LEND_SOURCE)) < this.intervalMs - 60_000) return;
+    if (await this.notDue(JUPITER_LEND_SOURCE, this.intervalMs - 60_000)) return;
     const snapshot = await this.collect();
     await this.db
       .insert(apiSnapshots)

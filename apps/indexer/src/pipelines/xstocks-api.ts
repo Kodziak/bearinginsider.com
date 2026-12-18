@@ -181,7 +181,7 @@ export abstract class XstocksPipeline extends Pipeline {
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
-    if ((await this.snapshotAgeMs(this.source)) < this.everyMs - DUE_SLACK_MS) return;
+    if (await this.notDue(this.source, this.everyMs - DUE_SLACK_MS)) return;
     const ctx = defaultCtx((m) => this.logger.warn({ pipeline: this.name }, m));
     let result: { payload: object; summary: object };
     try {

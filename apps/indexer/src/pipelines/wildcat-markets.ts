@@ -703,7 +703,7 @@ export class WildcatMarketsPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(WILDCAT_MARKETS_SOURCE)) < MIN_AGE_MS) return;
+    if (await this.notDue(WILDCAT_MARKETS_SOURCE, MIN_AGE_MS)) return;
     const [row] = await this.db
       .select({ payload: apiSnapshots.payload })
       .from(apiSnapshots)

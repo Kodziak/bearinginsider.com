@@ -34,7 +34,7 @@ export class UpshiftHistoryPipeline extends Pipeline {
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
-    if ((await this.snapshotAgeMs(UPSHIFT_HISTORY_SOURCE)) < MIN_AGE_MS) return;
+    if (await this.notDue(UPSHIFT_HISTORY_SOURCE, MIN_AGE_MS)) return;
     const counter: Counter = { http: 0 };
     let history: UpshiftHistorySnapshot;
     try {

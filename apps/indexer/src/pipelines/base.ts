@@ -45,9 +45,29 @@ export abstract class Pipeline {
     return last ? Date.now() - last.fetchedAt.getTime() : Infinity;
   }
 
+  /** Set by notDue: when the skipped cycle's snapshot becomes due. */
+  private wakeInMs: number | undefined;
+
+  /**
+   * True when `source`'s newest snapshot is younger than `minAgeMs`: the cycle skips, and the next
+   * one is scheduled for when it becomes due instead of a whole interval later (a restart shortly
+   * before a six-hourly run would otherwise push it back six more hours).
+   */
+  protected async notDue(source: string, minAgeMs: number): Promise<boolean> {
+    const age = await this.snapshotAgeMs(source);
+    if (age < minAgeMs) {
+      this.wakeInMs = minAgeMs - age + 30_000;
+      return true;
+    }
+    this.wakeInMs = undefined;
+    return false;
+  }
+
   /** Return a shorter delay than intervalMs when work is pending (e.g. backfill). */
   nextDelayMs(): number {
-    return this.intervalMs;
+    const wake = this.wakeInMs;
+    this.wakeInMs = undefined;
+    return wake === undefined ? this.intervalMs : Math.min(this.intervalMs, wake);
   }
 
   async runOnce(): Promise<void> {

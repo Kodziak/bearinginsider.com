@@ -109,7 +109,7 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(MORPHO_MARKETS_SOURCE)) < this.intervalMs - 60_000) return;
+    if (await this.notDue(MORPHO_MARKETS_SOURCE, this.intervalMs - 60_000)) return;
     const latest = async (source: string) =>
       (
         await this.db

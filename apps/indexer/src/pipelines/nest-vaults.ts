@@ -161,7 +161,7 @@ export class NestVaultsPipeline extends Pipeline {
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
-    if ((await this.snapshotAgeMs(NEST_VAULTS_SOURCE)) < MIN_AGE_MS) return;
+    if (await this.notDue(NEST_VAULTS_SOURCE, MIN_AGE_MS)) return;
     const counter: Counter = { http: 0 };
     const [row] = await this.db
       .select({ payload: apiSnapshots.payload })

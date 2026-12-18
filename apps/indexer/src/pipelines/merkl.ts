@@ -38,7 +38,7 @@ export class MerklPipeline extends Pipeline {
   requests = 0;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(MERKL_REWARDS_SOURCE)) < FRESH_MS) return;
+    if (await this.notDue(MERKL_REWARDS_SOURCE, FRESH_MS)) return;
 
     const wanted = new Set(registryKeys());
     for (const k of await this.morphoVaultKeys()) wanted.add(k);

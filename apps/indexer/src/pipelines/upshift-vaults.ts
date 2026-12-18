@@ -79,7 +79,7 @@ export class UpshiftVaultsPipeline extends Pipeline {
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
-    if ((await this.snapshotAgeMs(UPSHIFT_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(UPSHIFT_VAULTS_SOURCE, HOUR - 5 * 60_000)) return;
     const counter: Counter = { http: 0 };
     let api: UpshiftSnapshot;
     try {

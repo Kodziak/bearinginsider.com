@@ -31,7 +31,7 @@ export class ReferencePricesPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs('chainlink')) < HOUR - 60_000) return;
+    if (await this.notDue('chainlink', HOUR - 60_000)) return;
 
     const prices: Record<string, { usd: number; updatedAt: string }> = {};
     for (const [symbol, address] of Object.entries(FEEDS)) {

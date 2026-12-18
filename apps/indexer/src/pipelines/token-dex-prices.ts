@@ -135,7 +135,7 @@ export class TokenDexPricesPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(TOKEN_DEX_SOURCE)) < REFRESH_MS) return;
+    if (await this.notDue(TOKEN_DEX_SOURCE, REFRESH_MS)) return;
     const { chainlink, pendleKeys } = await this.loadInputs();
     const snapshot = await this.collect(chainlink, pendleKeys);
     await this.db
