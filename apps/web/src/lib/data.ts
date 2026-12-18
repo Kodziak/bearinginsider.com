@@ -45,6 +45,7 @@ import {
   type OnchainReading,
   type OnchainSnapshot,
   nestVaultSlug,
+  nestWindowOnchain,
   NEST_VAULTS_SOURCE,
   nestClosedDays,
   PLUME_CHAIN_ID,
@@ -288,7 +289,8 @@ export interface ApyWindows {
  * - 'lagoon-api': Lagoon's 30-day share-price performance rate, compounded by us.
  * - 'euler-api': the supply rate an Euler vault pays now, from its interest rate model.
  * - 'upshift-api': Upshift's realised APY over its default window (7 or 30 days), as the API states it.
- * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us.
+ * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us
+ *   (Nest vaults whose 30-day window is not all read on Plume; the rest are 'share-price-30d').
  * - 'ember-api': the same from the daily share price Ember's API reports, in the deposit coin.
  * - 'wildcat-onchain': the annual rate the borrower set, read from the market contract, converted to a yearly rate.
  */
@@ -1043,16 +1045,24 @@ export function upshiftSummary(v: UpshiftVault, fetchedAt: string): VaultSummary
 }
 
 const NEST_BASE =
-  'Base is the realised 30-day APY from the daily share price on Plume that Nest’s API reports, compounded by us, after fees taken in the share price. Nest’s app shows its own navApy (sec30d) instead.';
+  'Base is the realised 30-day change of the daily share price on Plume, compounded by us, after fees taken in the share price. Nest’s app shows its own navApy (sec30d) instead.';
+const NEST_BASE_ONCHAIN =
+  'Base is the realised 30-day change of the share price the vault’s accountant on Plume sets (the rate in effect at the end of each UTC day, from its rate updates read on chain), compounded by us, after fees taken in the share price. Nest’s app shows its own navApy (sec30d) instead.';
 /** Newest Nest share price older than this: the windows would describe the past, so none. */
 const NEST_STALE_MS = 3 * DAY;
 
-/** Nest vault from the snapshot. Net APY is our 30-day APY from Nest's daily share price. */
+/**
+ * Nest vault from the snapshot. Net APY is our 30-day APY from the daily share price: read on Plume
+ * (`share-price-30d`) when the whole window was read on chain, else Nest's API figures
+ * (`nest-api`). TVL is on-chain for hub vaults, Nest's API figure otherwise (`tvlSource`).
+ */
 export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>): VaultSummary {
   const points = v.history.map(([t, nav]) => ({ t, nav }));
   const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
   const windows = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
   const netApy = windows.d30;
+  const onchainApy = nestWindowOnchain(v, 33);
+  const source = onchainApy ? ('share-price-30d' as const) : ('nest-api' as const);
   const held = v.heldInNest.filter((h) => listed.has(h.slug)).reduce((s, h) => s + h.usd, 0);
   return {
     slug: nestVaultSlug(v.slug),
@@ -1064,7 +1074,7 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
     denomination: 'USD',
     tvlUsd: v.tvlUsd,
     netApy,
-    apySource: netApy === null ? null : 'nest-api',
+    apySource: netApy === null ? null : source,
     apyWindows: windows,
     yield:
       netApy === null
@@ -1074,8 +1084,8 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
             incentives: [],
             total: netApy,
             incentivesTracked: false,
-            basis: NEST_BASE,
-            source: 'nest-api',
+            basis: onchainApy ? NEST_BASE_ONCHAIN : NEST_BASE,
+            source,
           },
     capacityUsed: null,
     ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
@@ -1083,7 +1093,7 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
     spark: v.history.slice(-30).map(([, p]) => p),
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: 'nest-api',
+    dataSource: onchainApy && v.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api',
     nest: { ...v, fetchedAt },
   };
 }

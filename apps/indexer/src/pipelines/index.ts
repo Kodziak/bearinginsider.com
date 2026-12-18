@@ -103,7 +103,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new KaminoVaultsPipeline(deps),
     new UpshiftVaultsPipeline(deps),
     new UpshiftHistoryPipeline(deps),
-    new NestVaultsPipeline(deps),
+    new NestVaultsPipeline(deps, rpcPool(98866, deps.logger)),
     new EmberVaultsPipeline(deps),
     new ParetoVaultsPipeline(deps, rpcPool(1, deps.logger)),
     new WildcatMarketsPipeline(

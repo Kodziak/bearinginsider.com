@@ -246,12 +246,14 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     nest: {
-      sources: ['nest-api'],
+      sources: ['nest-api', 'onchain-snapshot'],
       tracks: [
         'accountant and teller contracts',
         'chains the share token is on',
         'accepted deposit assets',
         'target APY Nest states',
+        'management and performance fee (read on Plume)',
+        'accountant and teller pause (read on Plume)',
         DAILY_NAV_DROPS,
       ],
     },

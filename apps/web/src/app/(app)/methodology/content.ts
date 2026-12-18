@@ -170,7 +170,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
   { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
-  { provider: 'nest', from: 'the daily share price Nest’s API reports' },
+  {
+    provider: 'nest',
+    from: 'the accountant’s rate on Plume at the end of each UTC day, rebuilt from its rate updates read on-chain (120 days; earlier days as Nest’s API reports them)',
+  },
   {
     provider: 'concrete',
     from: 'convertToAssets of one share on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days or fewer than 30 days are stored (Stable has no archive node, so its days start at our first read)',

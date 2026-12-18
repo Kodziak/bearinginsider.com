@@ -7,12 +7,13 @@ import { MetricLabel } from '@/components/metric-label';
 import { RollNumber } from '@/components/roll-number';
 import { Card, CardHeader, ChainMark, Marked, Pill } from '@/components/ui';
 import type { NestFacts, VaultSummary } from '@/lib/data';
-import { chainLabel, date, pct, usd } from '@/lib/format';
+import { chainLabel, date, num, pct, usd, utcStamp } from '@/lib/format';
 
 /**
- * Nest (Plume) sections of the vault page. Facts, no verdicts. Every value comes
- * from Nest's public Core API (api.nest.credit/v1); the APY windows are ours, computed from the
- * daily share price the same API gives. Nest's own APY figures are shown beside them.
+ * Nest (Plume) sections of the vault page. Facts, no verdicts. The share price, its daily history,
+ * fees, pause flags and (for hub vaults) TVL are read on Plume by our indexer (`n.onchain`); the
+ * catalogue, holdings, liquidity schedule and Nest's own APY figures come from Nest's public Core
+ * API (api.nest.credit/v1). The APY windows are ours, from the daily share price.
  */
 
 const link = (href: string, text: ReactNode) => (
@@ -207,9 +208,23 @@ const NEST_WINDOWS = [
   ['sec30d', 'Month-end 30 days'],
 ] as const;
 
+const yesNo = (b: boolean | null | undefined) =>
+  b === null || b === undefined ? '—' : b ? 'Yes' : 'No';
+
+/** Where the TVL figure comes from, in one sentence. */
+function tvlNote(n: NestFacts): string {
+  const o = n.onchain;
+  if (n.tvlSource === 'on-chain' && o?.globalShares !== null && o?.globalShares !== undefined)
+    return `TVL is the share count across all chains that Nest’s updater posted on Plume with the last rate (${num(o.globalShares)} ${o.shareSymbol ?? 'shares'}), times the rate, in USD at ${o.baseUsd?.source ?? 'the base asset’s USD price'}.`;
+  if (o)
+    return `TVL is Nest’s API figure. Shares bridged to another chain are burned on Plume and minted there, so Plume’s supply (${num(o.plumeSupply)} ${o.shareSymbol ?? 'shares'}) leaves them out, and we do not read most of those chains.`;
+  return 'TVL is Nest’s API figure; the vault’s contracts were not read on Plume in this snapshot.';
+}
+
 export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
   const base = v.netApy;
   const last = n.history.at(-1);
+  const o = n.onchain;
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <div className="text-[15px] font-medium text-accent">
@@ -223,8 +238,10 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
       </div>
       <p className="mt-2 text-[14px] text-muted">
         {base === null
-          ? 'No APY: Nest’s API gave no share price near 30 days back, or the newest is over 3 days old.'
-          : 'Change of the daily share price on Plume over 30 days, annualised and compounded by us.'}
+          ? 'No APY: no daily share price near 30 days back, or the newest is over 3 days old.'
+          : v.apySource === 'share-price-30d'
+            ? 'Change over 30 days of the share price the accountant on Plume sets, read on chain (the rate at the end of each UTC day), annualised and compounded by us.'
+            : 'Change of the daily share price on Plume over 30 days, as Nest’s API reports it, annualised and compounded by us.'}
       </p>
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
         <Fact label={<MetricLabel id="tvl" />} value={usd(v.tvlUsd)} />
@@ -242,7 +259,25 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
         <Fact label="Share token" value={plume(n.address)} />
         <Fact label="Accountant" value={n.accountant ? plume(n.accountant) : '—'} />
         <Fact label="Teller" value={n.teller ? plume(n.teller) : '—'} />
+        {o ? (
+          <>
+            <Fact
+              label="Last rate update"
+              value={o.lastRateUpdate ? utcStamp(o.lastRateUpdate) : '—'}
+            />
+            <Fact label="Rate stated in" value={o.base.symbol ?? '—'} />
+            <Fact label="Management fee" value={pct(o.managementFee)} />
+            <Fact
+              label="Performance fee"
+              value={o.performanceFee === null ? 'None in the contract' : pct(o.performanceFee)}
+            />
+            {o.family === 'hub' ? <Fact label="Hurdle rate" value={pct(o.hurdleRate)} /> : null}
+            <Fact label="Accountant paused" value={yesNo(o.accountantPaused)} />
+            {n.teller ? <Fact label="Teller paused" value={yesNo(o.tellerPaused)} /> : null}
+          </>
+        ) : null}
       </dl>
+      <p className="mt-3 text-[13px] text-muted">{tvlNote(n)}</p>
       <p className="mt-3 text-[13px] text-muted">
         Share token also on:{' '}
         {n.chains

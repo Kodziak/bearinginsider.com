@@ -597,6 +597,73 @@ export interface components {
                 usd: number;
             }[];
             /**
+             * @description Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api.
+             * @enum {string}
+             */
+            tvlSource: "on-chain" | "nest-api";
+            /** @description Reads on Plume by our indexer. Null when the accountant could not be read. */
+            onchain: {
+                /** @description Plume block of the read. */
+                block: number;
+                /**
+                 * Format: date-time
+                 * @description Time of the block. ISO 8601 UTC.
+                 */
+                readAt: string;
+                /**
+                 * @description Contract family: boring (Veda BoringVault and accountant) or hub (NestShareOFT and NestHubAccountant).
+                 * @enum {string}
+                 */
+                family: "boring" | "hub";
+                /** @description Share token name. */
+                shareName: string | null;
+                /** @description Share token symbol. */
+                shareSymbol: string | null;
+                /** @description Share token decimals. */
+                decimals: number;
+                /** @description Shares on Plume (totalSupply). Bridged shares are burned on Plume and minted on the other chain, so this leaves them out. */
+                plumeSupply: number;
+                /** @description Hub vaults only: share count across all chains, as posted with the last rate update. */
+                globalShares: number | null;
+                /** @description Share price in the base asset, as the accountant sets it. */
+                rate: number;
+                /** @description Asset the rate is stated in. */
+                base: {
+                    /** @description Base asset on Plume, lowercase. */
+                    address: string;
+                    /** @description Base asset symbol. */
+                    symbol: string | null;
+                    /** @description Base asset decimals. */
+                    decimals: number;
+                };
+                /** @description USD price of the base asset used for TVL. */
+                baseUsd: {
+                    /** @description USD per base unit. */
+                    price: number;
+                    /**
+                     * Format: date-time
+                     * @description Time of the price. ISO 8601 UTC.
+                     */
+                    at: string;
+                    /** @description Price source. */
+                    source: string;
+                } | null;
+                /** @description Time of the accountant’s last rate update. */
+                lastRateUpdate: string | null;
+                /** @description Accountant pause flag. */
+                accountantPaused: boolean | null;
+                /** @description Boring vaults only: teller pause flag (deposits and bridging). */
+                tellerPaused: boolean | null;
+                /** @description Annual management fee taken from the rate. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                managementFee: number | null;
+                /** @description Hub vaults only: fee on gains above the high-water mark. Null where the accountant has none. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                performanceFee: number | null;
+                /** @description Hub vaults only: annual hurdle rate before the performance fee. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                hurdleRate: number | null;
+                /** @description First day of the daily share price read on chain; earlier days are Nest API figures. */
+                historyFrom: string | null;
+            } | null;
+            /**
              * Format: date-time
              * @description Time of the Nest API read. ISO 8601 UTC.
              */

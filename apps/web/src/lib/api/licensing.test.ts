@@ -160,3 +160,35 @@ describe('sample responses', () => {
     expect(j.meta.attribution[0]).toBe('Data: BearingInsider, https://bearinginsider.com');
   });
 });
+
+describe('Nest rows: figures read on Plume are on-chain, the rest stay nest-api', () => {
+  const nest = (tvlSource: 'on-chain' | 'nest-api', apySource: string) =>
+    ({
+      ...base,
+      provider: 'nest',
+      apySource,
+      dataSource: 'nest-api',
+      nest: { tvlSource, history: [[1, 1]], historyOnchainFrom: 1 },
+    }) as unknown as VaultSummary;
+  const tagged = (v: VaultSummary, field: string) =>
+    tagsOf(gateSummary(v, withPolicy({ 'nest-api': false })))
+      .sources.filter((s) => s.field === field)
+      .map((s) => s.source);
+
+  test('hub TVL and an on-chain APY window are served even with the API gated', () => {
+    const v = nest('on-chain', 'share-price-30d');
+    const g = gateSummary(v, withPolicy({ 'nest-api': false }));
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    expect(tagged(v, 'tvlUsd')).toEqual(['on-chain']);
+    expect(apySourceKey(v)).toBe('on-chain');
+  });
+
+  test('API TVL and an API APY window carry nest-api', () => {
+    const v = nest('nest-api', 'nest-api');
+    const g = gateSummary(v, withPolicy({ 'nest-api': false }));
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBeNull();
+    expect(tagsOf(g).gated).toEqual(['nest-api']);
+  });
+});

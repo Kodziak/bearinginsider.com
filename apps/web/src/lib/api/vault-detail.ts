@@ -158,7 +158,27 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       rules.push({ path: `morpho.apy.${w}`, sources: [amounts] });
     rules.push({ path: 'morpho.allocations', sources: [amounts], blank: [] });
   }
-  if (v.nest) rules.push({ path: 'nest', sources: ['nest-api'] });
+  if (v.nest) {
+    // Catalogue, holdings, schedule and Nest's own APY figures come from its API; `onchain` is read
+    // on Plume by our indexer.
+    for (const f of [
+      'address',
+      'accountant',
+      'teller',
+      'chains',
+      'depositAssets',
+      'holders',
+      'targetApy',
+      'navApy',
+      'compositionApy',
+      'composition',
+      'heldInNest',
+      'liquiditySchedule',
+      'fetchedAt',
+    ])
+      rules.push({ path: `nest.${f}`, sources: ['nest-api'] });
+    rules.push({ path: 'nest.onchain', sources: ['on-chain'] });
+  }
   return rules;
 }
 
@@ -186,6 +206,32 @@ function nestDto(n: NonNullable<VaultDetail['summary']['nest']>): VaultDetailDto
       businessDays: l.businessDays,
       usd: round(l.usd, 0) ?? 0,
     })),
+    tvlSource: n.tvlSource ?? 'nest-api',
+    onchain: n.onchain
+      ? {
+          block: n.onchain.block,
+          readAt: toIso(n.onchain.readAt) ?? n.onchain.readAt,
+          family: n.onchain.family,
+          shareName: n.onchain.shareName,
+          shareSymbol: n.onchain.shareSymbol,
+          decimals: n.onchain.decimals,
+          plumeSupply: round(n.onchain.plumeSupply, 6) ?? 0,
+          globalShares: round(n.onchain.globalShares, 6),
+          rate: n.onchain.rate,
+          base: n.onchain.base,
+          baseUsd: n.onchain.baseUsd,
+          lastRateUpdate: n.onchain.lastRateUpdate,
+          accountantPaused: n.onchain.accountantPaused,
+          tellerPaused: n.onchain.tellerPaused,
+          managementFee: round(n.onchain.managementFee, 6),
+          performanceFee: round(n.onchain.performanceFee, 6),
+          hurdleRate: round(n.onchain.hurdleRate, 6),
+          historyFrom:
+            n.historyOnchainFrom === null || n.historyOnchainFrom === undefined
+              ? null
+              : new Date(n.historyOnchainFrom).toISOString().slice(0, 10),
+        }
+      : null,
     fetchedAt: toIso(n.fetchedAt) ?? n.fetchedAt,
   };
 }

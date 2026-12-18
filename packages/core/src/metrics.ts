@@ -356,10 +356,16 @@ const defs = {
           'tvl from the hourly snapshot of api.upshift.finance/v1/tokenized_vaults (equal to latest_reported_tvl, USD), with freshness.apy_computed_at as the time Upshift last recomputed it. Wrapper vaults over another vault are left out so a deposit is counted once.',
       },
       {
-        kind: 'nest-api',
-        scope: 'Nest (Plume)',
+        kind: 'on-chain',
+        scope: 'Nest (Plume), hub vaults',
         detail:
-          'tvl per vault from api.nest.credit/v1/vaults/tvl (USD, one reading per UTC day), every 6 hours. Where a vault holds shares of another listed Nest vault (positions endpoint), totals leave those dollars out so they are counted once.',
+          'NestHubAccountant on Plume: totalSharesLastUpdate (the share count across all chains Nest’s updater posts with each rate) × getRate, in USD at the base asset’s Chainlink USDC price, every 6 hours. Where a vault holds shares of another listed Nest vault (positions endpoint), totals leave those dollars out so they are counted once.',
+      },
+      {
+        kind: 'nest-api',
+        scope: 'Nest (Plume), boring vaults',
+        detail:
+          'tvl per vault from api.nest.credit/v1/vaults/tvl (USD, one reading per UTC day), every 6 hours. Bridging burns shares on Plume and mints them on the other chain, so Plume’s totalSupply leaves bridged shares out, and most of those chains are not read. Held Nest vaults are left out as for hub vaults.',
       },
       {
         kind: 'on-chain',
@@ -698,10 +704,10 @@ const defs = {
           'historical_compound_apy (historical_apy where it is missing) over default_apy_horizon days from api.upshift.finance/v1/tokenized_vaults.',
       },
       {
-        kind: 'nest-api',
+        kind: 'on-chain',
         scope: 'Nest (Plume)',
         detail:
-          'Daily share price on Plume from api.nest.credit/v1/vaults/{slug}/price-history (our own 30-day growth, compounded). Nest’s navApy and compositionApy are kept as a cross-check.',
+          'Daily share price on Plume: the accountant’s rate in effect at the end of each UTC day, rebuilt from its ExchangeRateUpdated events over the last 120 days (our own 30-day growth, compounded). Days before that window, or for an accountant that cannot be read, are Nest’s API figures (api.nest.credit/v1/vaults/{slug}/price-history), and the APY is tagged nest-api while its window uses them. Nest’s navApy and compositionApy are kept as a cross-check.',
       },
       {
         kind: 'on-chain',

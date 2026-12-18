@@ -10,6 +10,8 @@ const RULE =
 function measuredFrom(v: V): string {
   // A product with no APY right now is described by what it would be measured from.
   const source = v.apySource ?? (v.provider === 'midas' ? 'nav-30d' : null);
+  if (v.provider === 'nest' && source === 'share-price-30d')
+    return 'Change of the share price the vault’s accountant on Plume sets, read on chain: the rate in effect at the end of each UTC day, from its rate updates, compounded by us. After fees taken in the price. Nest’s app shows navApy over a month-end window (sec30d), so its figure can differ.';
   if (v.provider === 'pareto' && source === 'share-price-30d')
     return 'Change of the vault’s share price (tranchePrice) between two on-chain reads about 30 days apart, compounded by us. After the performance and management fees. The price steps when an epoch settles, so a window in which it did not move has no figure. The stated rate for the epoch is shown apart.';
   switch (source) {

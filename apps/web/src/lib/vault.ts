@@ -2,6 +2,7 @@ import 'server-only';
 import {
   dropNavOutliers,
   MORPHO_VAULT_HISTORY_SOURCE,
+  nestHistoryOnchain,
   morphoVaultHistoryEntrySchema,
   type MorphoVaultHistoryEntry,
 } from '@bearing/core';
@@ -804,9 +805,10 @@ function upshiftDetail(
 }
 
 /**
- * A Nest (Plume) vault comes from a snapshot of Nest's Core API taken every 6 hours, which carries
- * the vault's daily share price on Plume for the last 120 days. No contract sync: the addresses
- * (share token, accountant, teller) are in the Nest facts card, linked to Plume's explorer.
+ * A Nest (Plume) vault comes from the nest:vaults snapshot taken every 6 hours: Nest's Core API for
+ * the catalogue, Plume reads for the share price, whose daily history (120 days) is rebuilt from the
+ * accountant's rate updates. No contract sync: the addresses (share token, accountant, teller) are
+ * in the Nest facts card, linked to Plume's explorer.
  */
 function nestDetail(
   summary: VaultSummary,
@@ -824,10 +826,12 @@ function nestDetail(
     priceUnavailable:
       priceSeries.length >= 2
         ? null
-        : 'Nest’s API gave fewer than two days of this vault’s share price.',
+        : 'Fewer than two days of this vault’s share price are stored.',
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Nest API, daily share price on Plume (USD per share), last 120 days',
+    priceSource: nestHistoryOnchain(n)
+      ? 'Accountant rate on Plume at the end of each UTC day, read on chain (base asset per share), last 120 days'
+      : 'Daily share price on Plume (USD per share), last 120 days: from the accountant’s rate updates read on chain, earlier days as Nest’s API reports them',
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

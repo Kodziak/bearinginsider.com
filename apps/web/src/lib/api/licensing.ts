@@ -9,6 +9,7 @@ import {
   type SourceKey,
   type SourceTag,
 } from '@bearing/core/api';
+import { nestHistoryOnchain } from '@bearing/core';
 import type { Universe, VaultSummary } from '@/lib/data';
 import type { Provider } from '@bearing/registry';
 
@@ -89,6 +90,8 @@ function tvlSources(v: VaultSummary): SourceKey[] {
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
+  // Nest hub vaults: global shares × rate read on Plume, priced by Chainlink; others from the API.
+  if (v.nest) return [v.nest.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api'];
   return [PROVIDER_SOURCE[v.provider]];
 }
 
@@ -101,8 +104,14 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
   // Deposit and Withdraw events by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
+  // Nest: rebuilt from the accountant's rate updates on Plume, except days carried from the API.
+  if (v.nest) return nestPriceSource(v.nest);
   return PROVIDER_SOURCE[v.provider];
 }
+
+/** 'on-chain' when every stored daily price of a Nest vault was read on Plume, else 'nest-api'. */
+export const nestPriceSource = (n: Parameters<typeof nestHistoryOnchain>[0]): SourceKey =>
+  nestHistoryOnchain(n) ? 'on-chain' : 'nest-api';
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
 const capacitySource = (v: VaultSummary): SourceKey => PROVIDER_SOURCE[v.provider];

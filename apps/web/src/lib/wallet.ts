@@ -949,7 +949,7 @@ export async function getWallet(
         });
       } else {
         // Nest: the same token on several chains and TVL across all of them, so value = shares ×
-        // the latest daily share price Nest's API reports (in its dollar deposit unit).
+        // the newest share price in the snapshot (the accountant's rate on Plume, in its dollar base).
         const n = v.nest!;
         const shares = Number(raw) / 10 ** Number(got.decimals);
         if (!(shares > 1e-9)) return;
@@ -961,8 +961,10 @@ export async function getWallet(
           chainId,
           balance: shares,
           usd,
-          usdNote: usd === null ? 'No share price in Nest’s API snapshot' : null,
-          valueBasis: 'Shares read now × the latest daily share price in Nest’s API (USD unit)',
+          usdNote: usd === null ? 'No share price in the Nest snapshot' : null,
+          valueBasis: n.onchain
+            ? `Shares read now × the accountant’s rate on Plume (${n.onchain.base.symbol ?? 'USD'} per share, counted as USD)`
+            : 'Shares read now × the latest daily share price in Nest’s API (USD unit)',
           valueAsOf: usd === null || !last ? null : oldest(at, last[0], n.fetchedAt),
           supplyShare: null,
         });

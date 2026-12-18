@@ -101,6 +101,39 @@ describe('Nest', () => {
     expect(e!.kind).toBe('share-price-drop');
     expect(e!.dedupeKey).toMatch(/^share-price-drop:nest-.*:\d{4}-\d{2}-\d{2}$/);
   });
+  test('fees and pause flags read on Plume are on-chain events', () => {
+    const onchain = {
+      block: 1,
+      readAt: '2026-12-15T10:00:00.000Z',
+      family: 'hub',
+      shareName: 'x',
+      shareSymbol: 'x',
+      decimals: 6,
+      plumeSupply: 1,
+      globalShares: 2,
+      rate: 1.05,
+      base: { address: '0x0', symbol: 'USDC', decimals: 6 },
+      baseUsd: null,
+      lastRateUpdate: null,
+      accountantPaused: false,
+      tellerPaused: null,
+      managementFee: 0.005,
+      performanceFee: 0.05,
+      hurdleRate: 0,
+    };
+    const before = structuredClone(fixture.nest) as Json;
+    before.vaults[0].onchain = onchain;
+    const out = run('nest:vaults', before, (p) => {
+      p.vaults[0].onchain.managementFee = 0.01;
+      p.vaults[0].onchain.accountantPaused = true;
+    });
+    expect(out.map((e) => [e.kind, e.source])).toEqual([
+      ['fee-change', 'onchain-snapshot'],
+      ['setting-change', 'onchain-snapshot'],
+    ]);
+    expect(out[0]!.details).toMatchObject({ fee: 'management', from: 0.005, to: 0.01 });
+    expect(out[1]!.details).toMatchObject({ setting: 'accountant-paused', to: true });
+  });
 });
 
 describe('Ember', () => {

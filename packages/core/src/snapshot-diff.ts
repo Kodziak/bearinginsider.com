@@ -560,11 +560,33 @@ export function diffNestVault(pair: SnapshotPair<NestVault>): ProductEventDraft[
       from: ratioText(prev.targetApy),
       to: ratioText(cur.targetApy!),
     });
+  // Read on Plume (both snapshots carry `onchain`): fees and pause flags.
+  const onchainTarget = { ...target, source: 'onchain-snapshot' } as const;
+  const a = prev.onchain;
+  const b = cur.onchain;
+  if (a && b) {
+    const chain = collector(pair, onchainTarget);
+    if (bothSet(a.managementFee, b.managementFee))
+      fee(chain.emit, 'management', a.managementFee, b.managementFee);
+    if (bothSet(a.performanceFee, b.performanceFee))
+      fee(chain.emit, 'performance', a.performanceFee, b.performanceFee);
+    flag(
+      chain.emit,
+      'accountant-paused',
+      'Accountant paused',
+      a.accountantPaused,
+      b.accountantPaused,
+    );
+    flag(chain.emit, 'teller-paused', 'Teller paused', a.tellerPaused, b.tellerPaused);
+    out.push(...chain.out);
+  }
   const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  // Daily prices from the accountant's rate updates on Plume, else from Nest's API.
+  const onchainFrom = cur.historyOnchainFrom ?? Number.POSITIVE_INFINITY;
   out.push(
     ...dailySharePriceDrops(
       cur.history.filter(([t]) => t >= since),
-      target,
+      since >= onchainFrom ? onchainTarget : target,
       NAV_DROP_MIN,
     ),
   );
