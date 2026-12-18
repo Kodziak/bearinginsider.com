@@ -128,7 +128,7 @@ const PRINCIPLES: Entry[] = [
   },
   {
     title: 'Sources here, read times in one place',
-    body: 'This page says where each figure comes from and how it is computed; product pages link here instead of repeating it. When each source was last read is shown in the data status in the corner of every page, and a source that is late is marked there. A figure built from several inputs is as old as its oldest input.',
+    body: 'This page says where each figure comes from and how it is computed; product pages link here instead of repeating it. A figure built from several inputs is as old as its oldest input.',
   },
   {
     title: 'No interpolation',
@@ -160,7 +160,10 @@ const PRINCIPLES: Entry[] = [
 export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'midas', from: 'the NAV Midas posts on-chain in its price feeds' },
   { provider: 'morpho', from: 'the vault share price we read on-chain' },
-  { provider: 'atoma', from: 'the vault share price we read on-chain' },
+  {
+    provider: 'atoma',
+    from: 'convertToAssets of 1e18 share units on the vault contract, read at the block nearest 30 days back and now on an archive node, annualised from the two blocks’ timestamps. The daily series behind the chart is the same read (with totalAssets) at the last block of each UTC day since the contract was deployed. Deposit cap, pause state, fees and the withdrawal epoch are contract reads too. Only what no contract holds is Atoma’s API: venue points and their daily return, venue balances and margin of the off-chain positions, idle funds, depositor count and Atoma’s stated APR',
+  },
   {
     provider: 'accountable',
     from: 'convertToAssets of one share on the share contract, read every hour, against our daily on-chain reading about 30 days earlier (from the first day with shares for a younger vault). TVL is the share supply times that price; the vault list comes from Accountable’s vault-factory logs, capacity, fees and terms from the loan and its FeeManager, names, borrowers and incentives from Accountable’s API, and a vault with fewer than seven days of our readings keeps Accountable’s net APY',
@@ -171,7 +174,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'upshift',
-    from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum and Monad (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure',
+    from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum, Monad and Base (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure. Total assets, caps, pauses, the withdrawal lag and the fees are read from the contract too; the vault list, names, strategists, rewards and the KYC flag are Upshift’s API, because the vaults come from several deployer contracts and no one factory or registry lists them',
   },
   {
     provider: 'lagoon',
@@ -179,11 +182,11 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'kamino',
-    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state',
+    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state. Holders (owners of a non-zero share balance or of a stake in the vault’s farm, from the token accounts and the farm’s user accounts) and the farm reward APY (the farm account’s current reward rate a year, at the reward token’s price stored on a Kamino Lend reserve, over the value of the shares staked) are read on Solana too. Kamino’s own APY windows, the vault incentive APY and the reserve reward APYs stay Kamino’s API: the reserve rewards are paid off-chain, and the incentive farm is found through a list Kamino keeps',
   },
   {
     provider: 'nest',
-    from: 'the accountant’s rate on Plume at the end of each UTC day, rebuilt from its rate updates read on-chain (120 days; earlier days as Nest’s API reports them)',
+    from: 'the accountant’s rate on Plume at the end of each UTC day, rebuilt from its rate updates read on-chain (120 days; earlier days as Nest’s API reports them). Which Nest vaults exist, with their accountants and tellers, is read from the logs of the CreateX deployer Nest uses on Plume, keeping only contracts whose creation was sent by Nest’s deployer accounts, and an accountant only when its authority is the vault’s own; our registry, or Nest’s public list, says which of them are listed. TVL is the share count across all chains that Nest’s updater posts on Plume with each rate update, times the rate, in USD; Nest’s API figure when no count was posted in the last 7 days. Holdings in other Nest vaults are the vault’s share balances on Plume, Ethereum and Monad at the held vault’s rate. Target composition, holders, deposit assets, the chains a share is on and the liquidity schedule are Nest’s API',
   },
   {
     provider: 'concrete',
@@ -191,7 +194,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'ember',
-    from: 'the vault’s share price in the deposit coin, read on-chain at the last block of each UTC day from the rate its manager sets (one share is 1e18 ÷ rate), on Ethereum or Monad where the vault is deployed there, 120 days back; a vault only on Sui, Base or Pharos uses the daily share price Ember’s API reports. None while the price has not changed for 30 days',
+    from: 'the vault’s share price in the deposit coin, read on-chain at the last block of each UTC day from the rate its manager sets (one share is 1e18 ÷ rate), on Ethereum, Monad or Base where the vault is deployed there, 120 days back; a vault only on Sui or Pharos uses the daily share price Ember’s API reports. None while the price has not changed for 30 days. Total assets, the cap, pauses, the management fee and the redemption fee are read from the contracts and, on Sui, from the vault objects (supply ÷ rate, in 1e9 there) through Sui’s public GraphQL service; a Sui vault counts only when Ember’s package announced it (VaultCreatedEvent). The vault list, names, managers, the performance fee, the withdrawal period, the target and the proof of capital are Ember’s API: they have no getter',
   },
   {
     provider: 'pareto',

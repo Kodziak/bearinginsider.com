@@ -101,8 +101,7 @@ function CompassRule() {
 
 /**
  * The site footer, on graphite under the page: the tagline with the three main destinations, a
- * compass rule, the rest of the site in one line, and the operator. Data freshness lives only in the shell's
- * data-status widget.
+ * compass rule, the rest of the site in one line, and the operator.
  */
 export async function Footer() {
   const u = await getUniverse();

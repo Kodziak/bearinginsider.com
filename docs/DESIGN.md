@@ -1,6 +1,6 @@
 # Bearing design system: graphite and pine
 
-The interface is greys. Pine is the only accent, and it always means something. Facts only: no ratings, scores or verdicts; read times and source state live in the data-status widget, not next to figures. The rules in `CLAUDE.md` (responsive at 390/820/1180/1440, sentence case, no uppercase or letter-spaced labels) apply to everything below.
+The interface is greys. Pine is the only accent, and it always means something. Facts only: no ratings, scores or verdicts; read times and source state are not shown next to figures. The rules in `CLAUDE.md` (responsive at 390/820/1180/1440, sentence case, no uppercase or letter-spaced labels) apply to everything below.
 
 The current screens are in `institutional.pen`, page "App" (imported from the live site on Dec 16, 2026, long tables cut to 12 rows). Social post templates and banners are on page "Social templates".
 
@@ -130,7 +130,7 @@ Motion is feedback, not decoration. Tokens and shared classes are in `app/global
 
 ## Don't
 
-- No source or as-of line beside a figure, and no stale warning in the page: the data-status widget in the bottom corner carries freshness; sources are on the methodology page and in "Verify the data".
+- No source or as-of line beside a figure, and no stale warning in the page; sources are on the methodology page and in "Verify the data".
 - No dead-end detail pages: link to related vaults, markets, providers and addresses.
 - One value per metric per page; headline, sentence and stat share one number.
 - No placeholders ("Soon"). Empty states state the recorded window.

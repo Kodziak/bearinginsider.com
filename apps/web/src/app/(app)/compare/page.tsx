@@ -1,4 +1,4 @@
-import { afterLastRebase, curatedIncidentsForProduct } from '@bearing/core';
+import { afterLastRebase, curatedIncidentsForProduct, emberOnchainFee } from '@bearing/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
@@ -631,8 +631,17 @@ function Fees({ c }: { c: Col }) {
                   : v.ember
                     ? [
                         ['Performance', v.ember.performanceFee],
-                        ['Management', v.ember.managementFee],
-                        ['Redemption', v.ember.redemptionFee],
+                        // Read on-chain when every open chain was read and they agree.
+                        [
+                          'Management',
+                          emberOnchainFee(v.ember.chains, (x) => x.managementFee) ??
+                            v.ember.managementFee,
+                        ],
+                        [
+                          'Redemption',
+                          emberOnchainFee(v.ember.chains, (x) => x.redemptionFee) ??
+                            v.ember.redemptionFee,
+                        ],
                       ]
                     : v.upshift?.onchain?.fees
                       ? [
@@ -696,7 +705,10 @@ function Fees({ c }: { c: Col }) {
                   : v.pareto || v.concrete || v.upshift
                     ? 'Vault contract'
                     : v.ember
-                      ? 'Ember API'
+                      ? emberOnchainFee(v.ember.chains, (x) => x.managementFee) !== null &&
+                        emberOnchainFee(v.ember.chains, (x) => x.redemptionFee) !== null
+                        ? 'Performance fee: Ember API. Others: vault contracts'
+                        : 'Ember API'
                       : v.wildcat
                         ? 'Market contract'
                         : 'Redemption vault contract'}

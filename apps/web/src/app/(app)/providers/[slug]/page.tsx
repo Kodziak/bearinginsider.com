@@ -586,15 +586,15 @@ function AtomaSection({ vaults }: { vaults: VaultSummary[] }) {
       <AtomaSplitTable rows={rows} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         {rows.map((r) => {
-          const series = r.facts.issuer?.performance ?? [];
+          const series = r.facts.performance ?? r.facts.issuer?.performance ?? [];
           return (
             <Card key={r.slug} className="min-w-0 p-4 sm:p-5 lg:p-7">
               <CardHeader
                 title={`${r.name}: base vs points return`}
                 subtitle={
                   series.length >= 2
-                    ? `Cumulative since ${date(series[0]!.t)}, Atoma’s daily series`
-                    : 'Atoma’s daily series since the first deposit'
+                    ? `Cumulative since ${date(series[0]!.t)}, share price read on-chain daily`
+                    : 'Share price read on-chain at the last block of each UTC day'
                 }
               />
               <div className="mt-5">
@@ -605,7 +605,8 @@ function AtomaSection({ vaults }: { vaults: VaultSummary[] }) {
                 )}
               </div>
               <p className="mt-3 text-[12px] text-faint">
-                Points at Atoma’s valuation, the third line is Atoma’s sum, not our total
+                Base on-chain; points at Atoma’s valuation (its API); the third line is their sum,
+                not our total
               </p>
             </Card>
           );

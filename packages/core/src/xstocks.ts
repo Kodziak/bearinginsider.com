@@ -32,6 +32,10 @@ export const XSTOCKS_MARKET_SOURCE = 'xstocks:market';
 export const XSTOCKS_SUPPLY_SOURCE = 'xstocks:supply';
 export const XSTOCKS_ACTIONS_SOURCE = 'xstocks:corporate-actions';
 /** Oracle feeds and bridge routes from Backed's public API, one full restatement a day. */
+/** Topic of the log a token emits when its multiplier is set: (newMultiplier, activationTime). */
+export const XSTOCK_MULTIPLIER_TOPIC =
+  '0x0fc82f15d800f52869be69bb6dec5615511ff09b246f46c6fe20618c2a845d20' as const;
+
 export const XSTOCKS_FEEDS_SOURCE = 'xstocks:feeds';
 
 /** URL slug of an asset page: the lower-cased symbol, e.g. `tslax`. */
@@ -346,12 +350,16 @@ export const xstocksSupplySnapshotSchema = z.object({
   chains: z.record(z.string(), z.object({ block: z.number(), blockTime: z.string() })),
   /** Chains that failed this run (kept out of `assets`, shown as "not read"). */
   failed: z.array(z.number()),
+  /** Chains whose tokens' isPaused() was read this run (on-chain; absent in older snapshots). */
+  pauseRead: z.array(z.number()).optional(),
   systemWallets: z.array(z.string()),
   assets: z.record(
     z.string(),
     z.object({
       /** Rebasing multiplier read on Ethereum (1 = no corporate action applied yet). */
       multiplier: z.number().nullable(),
+      /** Chains (as string keys) where the token contract answers isPaused() with true. */
+      pausedOn: z.array(z.string()).optional(),
       /** chain id (as a string key) -> [totalSupply, systemHeld]. */
       chains: z.record(z.string(), xstockChainSupplySchema),
     }),
@@ -377,10 +385,38 @@ export const xstockActionRowSchema = z.object({
 });
 export type XstockActionRow = z.infer<typeof xstockActionRowSchema>;
 
+/**
+ * One multiplier change read from a token contract on Ethereum: the log the token emits when Backed
+ * sets a new multiplier (two words: the new multiplier, 18 decimals, and the unix time it takes effect).
+ */
+export const xstockMultiplierEventSchema = z.object({
+  symbol: z.string(),
+  address: z.string(),
+  block: z.number(),
+  txHash: z.string(),
+  multiplierNew: z.number(),
+  /** When the new multiplier applies, from the log. */
+  activatesAt: z.string(),
+  /** When the block was mined. */
+  loggedAt: z.string().nullable(),
+});
+export type XstockMultiplierEvent = z.infer<typeof xstockMultiplierEventSchema>;
+
 export const xstocksActionsSnapshotSchema = z.object({
   fetchedAt: z.string(),
   upcoming: z.array(xstockActionRowSchema),
   history: z.array(xstockActionRowSchema),
+  /** Multiplier changes read from the token contracts on Ethereum (the dividend and split amounts above stay Backed's). */
+  onchain: z
+    .object({
+      chainId: z.number(),
+      /** Logs read up to this block. */
+      toBlock: z.number(),
+      /** First block of the window these events cover. */
+      fromBlock: z.number(),
+      events: z.array(xstockMultiplierEventSchema),
+    })
+    .optional(),
 });
 export type XstocksActionsSnapshot = z.infer<typeof xstocksActionsSnapshotSchema>;
 

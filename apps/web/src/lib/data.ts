@@ -244,7 +244,7 @@ export interface VaultSummary {
   kamino?: KaminoFacts;
   /** Upshift vaults only: the snapshot entry from Upshift's REST API. */
   upshift?: UpshiftFacts;
-  /** Nest (Plume) vaults only: the snapshot entry from Nest's Core API. */
+  /** Nest (Plume) vaults only: the snapshot entry, read on Plume with Nest's Core API fields. */
   nest?: NestFacts;
   /** Ember vaults only: the snapshot entry from Ember's Vaults API. */
   ember?: EmberFacts;
@@ -367,7 +367,11 @@ export type LagoonFacts = LagoonVault & { fetchedAt: string };
 
 export type UpshiftFacts = UpshiftVault & { fetchedAt: string };
 
-export type NestFacts = NestVault & { fetchedAt: string };
+/**
+ * `apiFetchedAt`: when the fields only Nest's API has (holders, targets, composition, schedule, its
+ * APY windows) were read; older than fetchedAt when the API failed and they were carried.
+ */
+export type NestFacts = NestVault & { fetchedAt: string; apiFetchedAt: string | null };
 
 export type EmberFacts = EmberVault & { fetchedAt: string };
 
@@ -1243,9 +1247,14 @@ const NEST_STALE_MS = 3 * DAY;
 /**
  * Nest vault from the snapshot. Net APY is our 30-day APY from the daily share price: read on Plume
  * (`share-price-30d`) when the whole window was read on chain, else Nest's API figures
- * (`nest-api`). TVL is on-chain for hub vaults, Nest's API figure otherwise (`tvlSource`).
+ * (`nest-api`). TVL is the share count posted on Plume × rate when fresh, else Nest's API (`tvlSource`).
  */
-export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>): VaultSummary {
+export function nestSummary(
+  v: NestVault,
+  fetchedAt: string,
+  listed: Set<string>,
+  apiFetchedAt: string | null = fetchedAt,
+): VaultSummary {
   const points = v.history.map(([t, nav]) => ({ t, nav }));
   const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
   const windows = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
@@ -1283,7 +1292,7 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
     dataSource: onchainApy && v.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api',
-    nest: { ...v, fetchedAt },
+    nest: { ...v, fetchedAt, apiFetchedAt },
   };
 }
 
@@ -1851,7 +1860,10 @@ const kaminoSeriesMixed = (v: KaminoVault) =>
 export const kaminoApySource = (basis: KaminoFacts['apyBasis']): ApySource | null =>
   basis === 'share-price' ? 'kamino-share-price' : basis === 'api-30d' ? 'kamino-api' : null;
 
-/** Kamino's base APY: realised share growth, else its own 30-day figure less the rewards it states. */
+/**
+ * Kamino's base APY: realised share growth, else its own 30-day figure less the farm and incentive
+ * rewards (the farm figure is our chain read on snapshots since 2026-12-18 evening; see kaminoYield).
+ */
 export function kaminoBase(v: KaminoVault): {
   base: number | null;
   basis: KaminoFacts['apyBasis'];
@@ -1862,9 +1874,14 @@ export function kaminoBase(v: KaminoVault): {
   return { base: Math.max(0, d30 - v.incentives.farm - v.incentives.incentives), basis: 'api-30d' };
 }
 
+/** True when the farm APY in the row is our read of the farm account on Solana. */
+const kaminoFarmOnchain = (v: KaminoVault) => v.farmRewards?.src === 'chain';
+
 function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBasis']): VaultYield {
-  // Rewards come from Kamino's API; a vault it has never answered for has no reward figures.
+  // The farm APY is read on Solana; the vault incentive APY is Kamino's API figure, so a vault the
+  // API has never answered for has no complete reward figures.
   const rewardsKnown = v.api === undefined || v.api.at !== null;
+  const farmChain = kaminoFarmOnchain(v);
   const incentives: VaultIncentive[] = [];
   if (v.incentives.farm > 0)
     incentives.push({
@@ -1874,7 +1891,9 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
       apy: v.incentives.farm,
       unit: 'apr',
       inTotal: true,
-      note: 'Reward APY on the vault’s farm as Kamino’s API states it now (apyFarmRewards), not a trailing average',
+      note: farmChain
+        ? 'Reward APY of the vault’s farm, read on Solana: the farm’s current reward rate a year, at the reward token’s price stored on a Kamino Lend reserve, over the value of the shares staked in it; now, not a trailing average'
+        : 'Reward APY on the vault’s farm as Kamino’s API states it now (apyFarmRewards), not a trailing average',
     });
   if (v.incentives.incentives > 0)
     incentives.push({
@@ -1889,8 +1908,13 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
   const added = incentives.reduce((a, i) => a + (i.apy ?? 0), 0);
   const basis =
     apyBasis === 'api-30d'
-      ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
+      ? farmChain
+        ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm reward APY read on Solana and the incentive APY Kamino’s API states.'
+        : 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
       : KAMINO_BASE + (v.realised?.onchain ? KAMINO_SERIES_CHAIN : kaminoSeriesMixed(v));
+  const stated = farmChain
+    ? 'the farm reward APY read on Solana and the incentive APY Kamino’s API states'
+    : 'the farm and incentive APY Kamino’s API states';
   return {
     base,
     incentives,
@@ -1899,8 +1923,10 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
     basis: !rewardsKnown
       ? `${basis} Kamino’s API has not answered for this vault, so its rewards are unknown.`
       : added
-        ? `${basis} Total adds the farm and incentive APY Kamino’s API states now, a simple sum.`
-        : `${basis} Kamino’s API states no farm or incentive reward for this vault now, so rewards count as 0.`,
+        ? `${basis} Total adds ${stated} now, a simple sum.`
+        : farmChain
+          ? `${basis} The vault’s farm issues nothing now and Kamino’s API states no incentive, so rewards count as 0.`
+          : `${basis} Kamino’s API states no farm or incentive reward for this vault now, so rewards count as 0.`,
     source: kaminoApySource(apyBasis) ?? 'kamino-api',
   };
 }
@@ -2900,7 +2926,14 @@ async function loadUniverse(): Promise<Universe> {
   const nestListed = new Set((nestSnap?.snapshot.vaults ?? []).map((n) => n.slug));
   for (const raw of nestSnap?.snapshot.vaults ?? []) {
     const n = { ...raw, history: nestClosedDays(raw.history, nestSnap!.fetchedAt) };
-    const v = nestSummary(n, nestSnap!.fetchedAt, nestListed);
+    const v = nestSummary(
+      n,
+      nestSnap!.fetchedAt,
+      nestListed,
+      nestSnap!.snapshot.apiFetchedAt === undefined
+        ? nestSnap!.fetchedAt
+        : nestSnap!.snapshot.apiFetchedAt,
+    );
     vaults.push(v);
     navSeriesOf.set(v.slug, {
       points: n.history.map(([t, nav]) => ({ t, v: nav })),

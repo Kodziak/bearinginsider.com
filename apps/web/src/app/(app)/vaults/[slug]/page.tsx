@@ -2879,7 +2879,16 @@ function AtomaFactsCard({ d, a }: { d: VaultDetail; a: NonNullable<VaultSummary[
             )
           }
         />
-        <Fact label="First deposit" value={i?.firstDepositAt ? date(i.firstDepositAt) : '—'} />
+        <Fact
+          label="First day with shares"
+          value={
+            a.firstDayOnChain
+              ? date(a.firstDayOnChain)
+              : i?.firstDepositAt
+                ? date(i.firstDepositAt)
+                : '—'
+          }
+        />
         <Fact
           label="Operator"
           value={

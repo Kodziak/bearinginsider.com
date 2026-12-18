@@ -4,6 +4,9 @@ import {
   XSTOCKS_CATALOG_SOURCE,
   XSTOCKS_FEEDS_SOURCE,
   XSTOCKS_MARKET_SOURCE,
+  XSTOCK_MULTIPLIER_TOPIC,
+  xstocksActionsSnapshotSchema,
+  xstocksCatalogSnapshotSchema,
   trimXstockAction,
   trimXstockAsset,
   trimXstockBridge,
@@ -25,9 +28,17 @@ import {
   type XstocksMarketSnapshot,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
-import { and, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt } from 'drizzle-orm';
 import { JSON_HEADERS } from '../http';
+import { rpcPool } from '../rpc/pool';
 import { Pipeline } from './base';
+import {
+  MULTIPLIER_CHAIN,
+  LOG_RANGE,
+  collectMultiplierEvents,
+  ethereumTokens,
+  type EventSource,
+} from './xstocks-multiplier-events';
 
 /**
  * Backed's public xStocks API (api.xstocks.fi, no key): catalog, proof of reserves with quotes, and
@@ -413,10 +424,77 @@ export class XstocksActionsPipeline extends XstocksPipeline {
 
   protected async collect(ctx: XstocksCtx) {
     const payload = await collectXstocksActions(ctx);
+    // Multiplier changes from the token contracts; a failed scan leaves the API rows as they are.
+    const prev = await this.latest(XSTOCKS_ACTIONS_SOURCE, (v) =>
+      xstocksActionsSnapshotSchema.parse(v),
+    );
+    try {
+      payload.onchain = await this.scanMultipliers(prev?.onchain);
+    } catch (err) {
+      payload.onchain = prev?.onchain;
+      ctx.warn(`xstocks: multiplier log scan failed: ${String(err).slice(0, 200)}`);
+    }
     return {
       payload,
-      summary: { upcoming: payload.upcoming.length, history: payload.history.length },
+      summary: {
+        upcoming: payload.upcoming.length,
+        history: payload.history.length,
+        multiplierEvents: payload.onchain?.events.length ?? null,
+        scannedTo: payload.onchain?.toBlock ?? null,
+      },
     };
+  }
+
+  private async latest<T>(source: string, parse: (v: unknown) => T): Promise<T | null> {
+    const [row] = await this.db
+      .select({ payload: apiSnapshots.payload })
+      .from(apiSnapshots)
+      .where(eq(apiSnapshots.source, source))
+      .orderBy(desc(apiSnapshots.fetchedAt))
+      .limit(1);
+    if (!row) return null;
+    try {
+      return parse(row.payload);
+    } catch {
+      return null;
+    }
+  }
+
+  private async scanMultipliers(prev: XstocksActionsSnapshot['onchain']) {
+    const catalog = await this.latest(XSTOCKS_CATALOG_SOURCE, (v) =>
+      xstocksCatalogSnapshotSchema.parse(v),
+    );
+    if (!catalog) throw new Error('no xStocks catalog snapshot yet');
+    const pool = rpcPool(MULTIPLIER_CHAIN, this.logger);
+    const src: EventSource = {
+      head: () => pool.call('any', (c) => c.getBlockNumber()),
+      logs: (from, to) =>
+        pool
+          .call(
+            'logs',
+            (c) =>
+              c.request({
+                method: 'eth_getLogs',
+                params: [
+                  {
+                    topics: [XSTOCK_MULTIPLIER_TOPIC],
+                    fromBlock: `0x${from.toString(16)}`,
+                    toBlock: `0x${to.toString(16)}`,
+                  },
+                ],
+              }) as Promise<
+                { address: string; blockNumber: string; transactionHash: string; data: string }[]
+              >,
+            { minRange: LOG_RANGE },
+          )
+          .then((logs) => logs.map((l) => ({ ...l, blockNumber: BigInt(l.blockNumber) }))),
+      blockTime: async (block) =>
+        new Date(
+          Number((await pool.call('any', (c) => c.getBlock({ blockNumber: block }))).timestamp) *
+            1000,
+        ).toISOString(),
+    };
+    return collectMultiplierEvents(src, ethereumTokens(catalog.assets), prev);
   }
 }
 

@@ -338,15 +338,15 @@ export function ReturnSplitChart({
 /** Card with the chart for a vault page. */
 export function ReturnSplitCard({ a }: { a: AtomaFacts }) {
   const i = a.issuer;
-  const series = i?.performance ?? [];
+  const series = a.performance ?? i?.performance ?? [];
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
         title="Base vs points return"
         subtitle={
           series.length >= 2
-            ? `Cumulative since ${date(series[0]!.t)}, Atoma’s daily series`
-            : 'Atoma’s daily series since the first deposit'
+            ? `Cumulative since ${date(series[0]!.t)}, share price read on-chain at the last block of each UTC day`
+            : 'Share price read on-chain at the last block of each UTC day'
         }
       />
       <div className="mt-5">
@@ -356,14 +356,15 @@ export function ReturnSplitCard({ a }: { a: AtomaFacts }) {
           <p className="text-[14px] text-muted">
             —{' '}
             {i
-              ? 'Atoma’s performance series is not in this snapshot yet.'
+              ? 'The on-chain daily series is not in this snapshot yet.'
               : 'Atoma’s API was unavailable at the snapshot.'}
           </p>
         )}
       </div>
       <p className="mt-4 text-[12px] text-muted">
-        Base is the share-price return. Points are valued at the USD-per-point figures Atoma uses
-        each day, and the third line is Atoma’s own sum, not our total.
+        Base is the on-chain share-price return. Points are valued at the USD-per-point figures
+        Atoma uses each day (Atoma’s API), and the third line is base plus those points, not our
+        total.
       </p>
       <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
         {i?.performanceUrl ? (
@@ -374,7 +375,7 @@ export function ReturnSplitCard({ a }: { a: AtomaFacts }) {
               rel="noopener noreferrer"
               className="underline decoration-rule underline-offset-2 hover:text-ink"
             >
-              vault/performance
+              points series (Atoma API)
             </a>
           </>
         ) : null}

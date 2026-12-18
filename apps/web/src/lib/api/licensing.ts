@@ -40,8 +40,8 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   // Read from the vault contracts by our indexer since 2026-12-18; the catalog (labels, rewards,
   // intrinsic yield, creation time) stays on Euler's API, see eulerKey and incentiveSourceKey.
   euler: 'on-chain',
-  // Vault state, AUM, fees and prices read from Solana since 2026-12-18; holders and rewards stay
-  // Kamino API (incentiveSourceKey, the kamino rules below).
+  // Vault state, AUM, fees, prices, holders and the farm reward APY read from Solana since
+  // 2026-12-18; the vault incentive APY stays Kamino API (incentiveSourceKey, the kamino rules below).
   kamino: 'on-chain',
   upshift: 'upshift-api',
   nest: 'nest-api',
@@ -113,7 +113,12 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
     return v.yield?.incentives.length ? 'accountable-api' : apySourceKey(v);
   // Euler's reward campaigns and the deposit asset's intrinsic yield come from its API.
   if (v.provider === 'euler') return 'euler-api';
-  if (v.provider === 'kamino') return 'kamino-api';
+  // Kamino: the farm reward row is read on Solana; the vault incentive row is Kamino's API, and so
+  // is a farm figure the chain read could not value.
+  if (v.provider === 'kamino')
+    return v.kamino?.farmRewards?.src === 'chain' && !(v.kamino.incentives.incentives > 0)
+      ? 'on-chain'
+      : 'kamino-api';
   return PROVIDER_SOURCE[v.provider];
 }
 
@@ -171,7 +176,7 @@ function tvlSources(v: VaultSummary): SourceKey[] {
       ? ['on-chain', 'coingecko']
       : ['on-chain'];
   }
-  // Nest hub vaults: global shares × rate read on Plume, priced by Chainlink; others from the API.
+  // Nest: the share count posted on Plume × rate, priced by Chainlink; the API when none is fresh.
   if (v.nest) return [v.nest.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api'];
   // A Kamino snapshot from before the chain reads carries the API's TVL.
   if (v.kamino && !v.kamino.chain) return ['kamino-api'];

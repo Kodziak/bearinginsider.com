@@ -390,7 +390,7 @@ export function UpshiftFactsCard({ v, u }: { v: VaultSummary; u: UpshiftFacts })
             or period.{' '}
             {u.chainId === 1 || u.chainId === 143
               ? 'No contract read is stored for this vault yet.'
-              : `BearingInsider reads Upshift vaults on-chain on Ethereum and Monad, not on ${chainLabel(u.chainId)}.`}
+              : `BearingInsider reads Upshift vaults on-chain on Ethereum, Monad and Base, not on ${chainLabel(u.chainId)}.`}
           </>
         )}{' '}
         The operator-entered APY is a figure the vault’s operator types in, often long out of date;

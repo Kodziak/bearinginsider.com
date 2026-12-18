@@ -33,6 +33,23 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Nest catalogue and TVL read on Plume
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            <Mono>nest.address</Mono>, <Mono>accountant</Mono> and <Mono>teller</Mono> are found
+            on-chain. <Mono>nest.tvlSource</Mono> <Mono>on-chain</Mono> now also covers boring
+            vaults. New fields: <Mono>nest.heldSource</Mono>, <Mono>nest.apiFetchedAt</Mono> (when
+            the fields only Nest&apos;s API has were read) and{' '}
+            <Mono>nest.onchain.sharesPostedBy</Mono>, <Mono>sharesPostedAt</Mono> and{' '}
+            <Mono>supply</Mono>. <Mono>nest.fetchedAt</Mono> is now the time of our chain reads.
+            Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Morpho read on-chain
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}
@@ -75,11 +92,13 @@ export default function ChangelogPage() {
             </time>
           </h2>
           <P>
-            On Upshift and Ember rows for vaults on Ethereum and Monad, <Mono>tvlUsd</Mono>,{' '}
-            <Mono>netApy</Mono>, <Mono>apyWindows</Mono>, price history and returns, and
-            Ember&apos;s <Mono>capacityUsed</Mono> are served when they were read on-chain.{' '}
-            <Mono>sources</Mono> tags each one; the rest stays <Mono>upshift-api</Mono> or{' '}
-            <Mono>ember-api</Mono> and withheld. Additive only.
+            On Upshift and Ember rows for vaults on Ethereum, Monad and Base (and Ember on Sui),{' '}
+            <Mono>tvlUsd</Mono>, <Mono>netApy</Mono>, <Mono>apyWindows</Mono>, price history and
+            returns, and Ember&apos;s <Mono>capacityUsed</Mono> are served when they were read
+            on-chain. <Mono>sources</Mono> tags each one; the rest stays <Mono>upshift-api</Mono> or{' '}
+            <Mono>ember-api</Mono> and withheld. Ember rows on Sui and Base, and Upshift rows on
+            Base, also take <Mono>tvlUsd</Mono> from chain reads where the coin has a Chainlink USD
+            price. Additive only.
           </P>
         </article>
         <article className="border-b border-rule py-8">
@@ -107,8 +126,10 @@ export default function ChangelogPage() {
             Kamino rows read on Solana have <Mono>dataSource</Mono> <Mono>on-chain</Mono> and{' '}
             <Mono>tvlUsd</Mono> tagged <Mono>on-chain</Mono>. <Mono>apySource</Mono> has a new
             value, <Mono>kamino-share-price</Mono>, used once 30 days of our own reads exist; until
-            then the APY stays <Mono>kamino-api</Mono>. Holders and rewards stay{' '}
-            <Mono>kamino-api</Mono>. Additive only.
+            then the APY stays <Mono>kamino-api</Mono>. <Mono>incentives</Mono> and{' '}
+            <Mono>incentivesRate</Mono> are tagged <Mono>on-chain</Mono> when the farm reward APY is
+            our Solana read and Kamino states no vault incentive; otherwise <Mono>kamino-api</Mono>.
+            Additive only.
           </P>
         </article>
         <article className="border-b border-rule py-8">

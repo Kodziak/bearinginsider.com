@@ -35,7 +35,8 @@ export function equitiesSection(): Section {
           'Supply is Backed’s reported circulating supply. Price is Backed’s indicative quote, fetched by us.',
           'TVL is circulating supply × the quote.',
           'Supply outside Backed’s wallets is on-chain total supply minus the system wallets Backed lists, on the EVM chains we read. It is an upper bound on what holders have, not circulating supply, because Backed’s own circulating figure leaves out more than the listed wallets.',
-          'Corporate actions, trading hours, allowed operations and halts are copied from Backed’s API and not interpreted by us.',
+          'Corporate actions, trading hours and allowed operations are copied from Backed’s API and not interpreted by us. The names, ISINs and token list, the proof-of-reserves share holdings, the indicative quote and the dividend and split amounts exist only in Backed’s API.',
+          'Read from the token contracts: total supply and the multiplier on every chain we track, the paused state (isPaused) of each token at the same block, and the multiplier changes on Ethereum (the log each token emits with the new multiplier and the time it applies). A pause shown here is the contract’s state; the halt flag in Backed’s API is a separate field.',
         ],
       },
       {
@@ -102,6 +103,7 @@ export function equitiesSection(): Section {
         list: [
           'Multiplier: the number of underlying shares one token stands for. Balances are scaled by it, so a cash dividend reinvested by raising the multiplier grows balances with no mint or transfer, and supply steps on a corporate action.',
           'Status: copied from Backed’s API and not interpreted by us.',
+          'Multiplier changes are also read from the token contracts on Ethereum: the new multiplier, the time it takes effect and the block it was set in. They carry no amount in dollars, so the dividend and split amounts stay Backed’s.',
         ],
       },
     ],

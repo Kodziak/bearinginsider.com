@@ -3,12 +3,12 @@
 import { Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { Logo } from './shell/logo';
 import { NAV_GROUPS, NAV_ITEMS, useIsActive, useNavHref } from './nav-links';
 
 /** Below 1280px: the sidebar's links in a graphite sheet, closed on every navigation. */
-export function MobileMenu({ status }: { status?: ReactNode }) {
+export function MobileMenu() {
   const ref = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
   const isActive = useIsActive();
@@ -86,7 +86,6 @@ export function MobileMenu({ status }: { status?: ReactNode }) {
               </div>
             ))}
           </nav>
-          {status ? <div className="mt-auto shrink-0 px-3 pb-4">{status}</div> : null}
         </div>
       </dialog>
     </div>

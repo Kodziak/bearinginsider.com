@@ -250,4 +250,35 @@ describe('Ember on-chain', () => {
     expect(v.netApy).toBeCloseTo(0.1, 2);
     expect(v.fieldSources?.price).toBe('ember-api');
   });
+
+  test('a vault only on Sui: TVL from the vault object, APY from the API series', () => {
+    const v = emberSummary(
+      {
+        ...ember([chain(784, '0xsui', chainRead(2_600_000, { block: 357_374_226 }))]),
+        onchain: null,
+      },
+      fetchedAt,
+      new Set(),
+    );
+    expect(v.tvlUsd).toBe(2_600_000);
+    expect(v.fieldSources).toMatchObject({ tvl: ['on-chain'], price: 'ember-api' });
+    expect(v.apySource).toBe('ember-api');
+    expect(v.netApy).toBeCloseTo(0.1, 2);
+    expect(v.dataSource).toBe('ember-api');
+  });
+
+  test('a Sui coin with no USD price: the API TVL', () => {
+    const v = emberSummary(
+      {
+        ...ember([
+          chain(784, '0xsui', chainRead(null, { totalAssets: 4_000_000, assetUsd: null })),
+        ]),
+        onchain: null,
+      },
+      fetchedAt,
+      new Set(),
+    );
+    expect(v.tvlUsd).toBe(3_000_000);
+    expect(v.fieldSources?.tvl).toEqual(['ember-api']);
+  });
 });

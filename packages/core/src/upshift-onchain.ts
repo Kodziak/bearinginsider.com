@@ -22,8 +22,14 @@ import { DAY_MS, utcDayStart } from './history';
  * the amount redeemed. A vault behind an implementation not in that list keeps its share price and
  * totals (same getters, checked against each other) but no fee figures.
  *
- * Discovery stays on Upshift's API: the vault proxies were deployed by plain accounts, no factory
- * or registry lists them.
+ * Discovery stays on Upshift's API. Vaults come from deployer contracts, not one factory or
+ * registry. Of the 21 Ethereum vaults listed on 2026-12-18, Blockscout named a creator for 12:
+ * MasterDeployer 0x1262…e2a6 (6), 0x2701…13a8 (2), 0x5230…ee1d, 0x82eb…136a, 0xcc26…9193 and
+ * 0xe5a6…f555 (1 each), all contracts; the other 9 and the Monad vaults were not checked. The
+ * vault addresses are not the CREATE addresses of those deployers' nonces, and the two deployers
+ * whose creation logs we read emit different events (MasterDeployer 0x26ad9f07…, 0xe5a6…
+ * 0x1b5b8bc5…). No complete log scan was done. Upshift's API also hides about 120 vaults the
+ * chain would show, so the API decides what is listed.
  */
 
 export const UPSHIFT_ONCHAIN_CHECKED_AT = '2026-12-18';

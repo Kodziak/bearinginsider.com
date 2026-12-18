@@ -42,9 +42,15 @@ const carriedNote = (k: KaminoFacts) => {
   const at = carriedAt(k);
   return at ? `, as of ${at} (its last answer)` : '';
 };
+/** Holders: our scan on Solana (dated when carried from an earlier run), else Kamino's figure. */
+const holdersCarried = (k: KaminoFacts) =>
+  k.holdersRead ? k.holdersRead.carried : (k.api?.carried ?? false);
 const holders = (k: KaminoFacts) => {
-  const at = carriedAt(k);
-  return k.holders === null ? '—' : at ? `${num(k.holders)} as of ${at}` : num(k.holders);
+  if (k.holders === null) return '—';
+  const read = k.holdersRead;
+  const at = read ? (read.carried && read.at ? date(read.at) : null) : carriedAt(k);
+  const via = read?.src === 'api' ? ' (Kamino’s API)' : '';
+  return `${num(k.holders)}${at ? ` as of ${at}` : ''}${via}`;
 };
 
 type Row = { label: string; value: ReactNode; tone?: 'faint' | 'stale' };
@@ -169,7 +175,7 @@ export function KaminoExitColumn({ k }: { k: KaminoFacts }) {
               ? 'stale'
               : undefined,
         },
-        { label: 'Holders', value: holders(k), tone: k.api?.carried ? 'stale' : undefined },
+        { label: 'Holders', value: holders(k), tone: holdersCarried(k) ? 'stale' : undefined },
         {
           label: 'Performance fee',
           value: k.performanceFee === null ? '—' : pct(k.performanceFee, 1),
@@ -283,7 +289,9 @@ export function KaminoFactsCard({ v, k }: { v: VaultSummary; k: KaminoFacts }) {
         Values are Kamino’s API figures for this vault{carriedNote(k)}. Its 30-day figure can
         include farm rewards, so it can differ from the realised growth above.{' '}
         {k.chain
-          ? 'TVL, tokens per share, fees and interest earned are read from the vault account on Solana; holders come from Kamino’s API.'
+          ? k.holdersRead?.src === 'chain'
+            ? 'TVL, tokens per share, fees and interest earned are read from the vault account on Solana; holders are the owners of a non-zero share balance or a stake in the vault’s farm, also read on Solana.'
+            : 'TVL, tokens per share, fees and interest earned are read from the vault account on Solana; holders come from Kamino’s API.'
           : 'BearingInsider does not read the vault on-chain.'}{' '}
         {link(k.detailUrl, 'Kamino API response')}
       </p>

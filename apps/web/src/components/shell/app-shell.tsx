@@ -2,7 +2,6 @@ import { Suspense, type ReactNode } from 'react';
 import { Footer } from '../footer';
 import { SidebarNav } from '../nav-links';
 import { Topbar } from '../topbar';
-import { DataStatus, DataStatusFallback } from './data-status';
 import { Logo } from './logo';
 import { NavProgress } from './nav-progress';
 
@@ -23,11 +22,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Suspense fallback={null}>
           <SidebarNav />
         </Suspense>
-        <div className="mt-auto shrink-0">
-          <Suspense fallback={<DataStatusFallback />}>
-            <DataStatus />
-          </Suspense>
-        </div>
       </aside>
       <div className="flex min-w-0 flex-col">
         <Topbar />

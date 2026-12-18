@@ -29,13 +29,17 @@ export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
     version: '1.19.0',
     date: '2026-12-18',
     changes: [
+      'Ember: total assets, cap, pauses, management and redemption fees are read from the vault contracts and, on Sui, from the vault objects; Base is read for Upshift and Ember. Vault lists, performance fees, withdrawal periods and the share-price history of Sui-only vaults remain the providers’ API.',
+      'Nest: which vaults exist, their accountants and tellers are read from the logs of the CreateX deployer Nest uses on Plume, counting only contracts created by Nest’s deployer accounts. TVL of every Nest vault, Veda ones included, is the share count Nest’s updater posts on Plume × rate, in USD; Nest’s API figure when no count was posted in 7 days. Holdings in other Nest vaults are share balances on Plume, Ethereum and Monad. Holders, target composition and APY, deposit assets, chains and the liquidity schedule stay on Nest’s API.',
+      'Atoma: the daily share price and TVL series is read on-chain at the last block of each UTC day, through an archive node; the chart’s base return and each day’s 30-day APY come from it. Points, venue balances and margin, idle funds and Atoma’s stated APR remain Atoma’s API, because no contract holds them.',
+      'Tokenized equities: the paused state of each xStock token and its multiplier changes are read from the token contracts. The token list, names, ISINs, share holdings, quotes and dividend amounts stay with the issuers’ APIs.',
       'Morpho is read on-chain: markets are listed from Morpho Blue’s CreateMarket logs (created at that block’s time), and vault names, assets, curators, owners, fees, timelocks, allocations and caps from the vault contracts. Curator names come from our registry by address. The vault list is Morpho’s listing of 4 December 2026 plus vaults we review. Reallocatable liquidity is no longer shown. Share-price and TVL history before 5 December 2026 stays as Morpho’s API reported it.',
       'Where Chainlink has no feed in its Feed Registry, USD prices are read from the feed contract directly (for example RLUSD, PYUSD, USDe, and AUSD and mUSD on Monad). Tokens with no feed at all take the price of their deepest on-chain pool (Uniswap v3 or Curve, at least $10,000 on each side, the quote token at its own Chainlink price), and the source names the pool. CoinGecko is used only where neither exists.',
       'Avant’s APY is computed from the chain instead of read from Avant’s API: the 24-hour share-price change for savkBTC, the 7-day price change for avkBTCx, the windows Avant’s app shows.',
       'Euler v2 figures are read from each vault’s contract on-chain: borrow APY compounds interestRate() per second over 365.2425 days, supply APY is borrow APY × utilization × (1 − fee), and USD comes from the vault’s own oracle router (Chainlink for an ETH, BTC or EUR unit of account). Euler’s API stays for which vaults are listed, labels and curators, rewards, intrinsic yield and the creation date.',
       'Upshift and Ember vaults on Ethereum and Monad: TVL, share price and APY are read from the vault contracts, at the last block of each UTC day, with 120 days backfilled. Vaults on other chains, and Ember vaults that also live on Sui, Base or Pharos, keep the provider’s figures; names, rewards and Ember’s held-in-vaults figure stay on the providers’ APIs.',
       'Added Blockhouse: the Bedrock vault (a Pareto credit vault) and the Royco Senior and Junior tranches over it, read on Ethereum. APY comes from each product’s share price or NAV per token, only when it changed in the window. The tranches’ TVL sits inside Bedrock’s and is counted once.',
-      'Kamino vaults are read from Solana: vault state, AUM, tokens per share, fees and reserves come from the vault and Kamino Lend accounts, and USD prices from the oracle price stored in the reserve. APY is the 30-day growth of tokens per share from our daily reads; history before the switch stays Kamino API data and is tagged so. Holders and reward APYs stay on Kamino’s API.',
+      'Kamino vaults are read from Solana: vault state, AUM, tokens per share, fees and reserves come from the vault and Kamino Lend accounts, and USD prices from the oracle price stored in the reserve. APY is the 30-day growth of tokens per share from our daily reads; history before the switch stays Kamino API data and is tagged so. Holders and the vault farm’s reward APY are read on Solana too: holders are the owners of a non-zero share balance or a stake in the vault’s farm, and the farm APY is the farm account’s current reward rate for a year, at the reward token’s price stored on a Kamino Lend reserve, over the value of the staked shares. Kamino’s own APY windows, the vault incentive APY and the reserve reward APYs stay on Kamino’s API.',
       'Lagoon vaults on chains we read: TVL, share price, supply and fees are read from the vault contracts, and USD is total assets times our price of the asset. The 30-day APY is measured between valuations, because the share price only moves when a valuation is settled: the window starts at the valuation in effect at or before 30 days before the latest one, so it is never shorter than 30 days and a markdown inside the period is never skipped, and ends at the latest valuation. A vault younger than that starts at its first valuation; under 7 days between valuations, Lagoon’s own figure is shown. The vault list, curator names and incentives stay on Lagoon’s API.',
       'Accountable vaults on Ethereum and Monad: TVL is the share supply times convertToAssets, read from the share contract, in USD at our price of the asset (Chainlink, including AUSD on Monad). The 7 and 30-day APY are the compounded change of the daily share price read on-chain. A vault whose asset we cannot price keeps Accountable’s USD figure; the vault list, capacity, fees, terms and incentives stay on Accountable’s API.',
       'Nest: the daily share price is the accountant’s rate on Plume at the end of each UTC day, rebuilt from its rate updates (120 days; earlier days as Nest’s API reported them), so the 1, 7 and 30-day APY are on-chain. Hub vaults’ TVL is the share count across all chains that Nest posts on Plume, times the rate, in USD at Chainlink’s USDC price; Veda vaults keep Nest’s API TVL because bridged shares are burned on Plume and minted on chains we do not read.',
@@ -723,7 +727,7 @@ const defs = {
         kind: 'kamino-api',
         scope: 'Kamino',
         detail:
-          'apy30d, apyFarmRewards and apyIncentives from /kvaults/{address}/metrics for the fallback when fewer than 7 days are stored.',
+          'apy30d and apyIncentives from /kvaults/{address}/metrics for the fallback when fewer than 7 days are stored; the farm reward APY taken off it is our read of the farm account on Solana (apyFarmRewards where that cannot be valued).',
       },
       {
         kind: 'upshift-api',
@@ -1175,7 +1179,7 @@ const defs = {
     definition:
       'What a holder of a Kamino Earn vault earned over about the last 30 days: the growth of the tokens one share redeems for, annualised and compounded. It is after the vault’s performance and management fees, because those are taken out of what shares are worth.',
     formula:
-      'APY = (tokens per share today ÷ tokens per share ~30 days earlier) ^ (365 ÷ days between) − 1, from the stored daily series.\nTokens per share = (tokens held + Σ cTokens × reserve exchange rate − fees not yet charged) ÷ shares issued, read from the vault and reserve accounts on Solana.\nTotal = APY + the farm and incentive reward APYs Kamino’s API states now. Reserve-level rewards are not added again.',
+      'APY = (tokens per share today ÷ tokens per share ~30 days earlier) ^ (365 ÷ days between) − 1, from the stored daily series.\nTokens per share = (tokens held + Σ cTokens × reserve exchange rate − fees not yet charged) ÷ shares issued, read from the vault and reserve accounts on Solana.\nTotal = APY + the farm reward APY + the incentive APY Kamino’s API states now. Farm reward APY = Σ rewards (reward per second ÷ 10^decimals × seconds a year × reward token price) ÷ (shares staked in the farm × tokens per share × deposit token price), read from the farm account on Solana. Reserve-level rewards are not added again.',
     unit: 'percent per year',
     window:
       '30 days, needs at least 7 days of history; otherwise Kamino’s own 30-day APY less its stated rewards',
@@ -1184,20 +1188,20 @@ const defs = {
         kind: 'on-chain',
         scope: 'Kamino',
         detail:
-          'Tokens per share read hourly from the kvault VaultState account and the Kamino Lend reserves it lends into; the first read of each UTC day is added to the stored daily series.',
+          'Tokens per share read hourly from the kvault VaultState account and the Kamino Lend reserves it lends into; the first read of each UTC day is added to the stored daily series. The farm reward APY from the vault’s FarmState account (Kamino farms program), its reward tokens priced at the oracle price stored on a Kamino Lend reserve of that token.',
       },
       {
         kind: 'kamino-api',
         scope: 'Kamino',
         detail:
-          'Daily points before the move to chain reads in December 2026 and a newly listed vault’s first 90 days from /kvaults/{address}/metrics/history; apyFarmRewards, apyIncentives and apy30d from /kvaults/{address}/metrics.',
+          'Daily points before the move to chain reads in December 2026 and a newly listed vault’s first 90 days from /kvaults/{address}/metrics/history; apyIncentives and apy30d from /kvaults/{address}/metrics, and apyFarmRewards where the farm account cannot be valued (a reward token with no stored price, or a farm that issues per slot).',
       },
     ],
     caveats: [
       'For about 30 days after the move to chain reads, the start of the 30-day window is a point Kamino’s API reported, not our read. Where both were taken at the same moment they agreed within 0.1 basis point of tokens per share.',
       'A day the indexer did not read stays empty: there is no past account state to read it later.',
       'Kamino’s own 30-day figure (apy30d) can include farm rewards (seen on a vault whose apy30d was about 3 points above its share growth); we do not use it when share growth is available.',
-      'Reward APYs are Kamino’s current rates, not a trailing average.',
+      'Reward APYs are current rates, not a trailing average. Our farm figure matched Kamino’s apyFarmRewards within rounding when both were read at the same time (December 2026).',
     ],
   },
   'upshift-apy': {

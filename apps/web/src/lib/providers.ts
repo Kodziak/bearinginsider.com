@@ -67,9 +67,10 @@ export const PROVIDERS: Record<
     about:
       'Runs two USDC vaults on Arbitrum that trade hedged positions on perpetual DEXs: long one contract and short another on the same underlying. Atoma RWA trades stock and commodity perpetuals (cross-venue spread and funding arbitrage); Atoma Index rotates capital across venues to earn their points. Withdrawals settle in 3-day epochs.',
     dataSources: [
-      'TVL, share price and the 30-day APY: ERC-4626 views of each vault contract (AtomaVault, verified on Sourcify) read on Arbitrum at one block, hourly. The 7- and 30-day-old share prices are read at the block nearest that time on an archive node',
+      'TVL, share price, deposit cap, pause state, fees, withdrawal epoch and the 30-day APY: views of each vault contract (AtomaVault, verified on Sourcify) read on Arbitrum at one block, hourly. The 7- and 30-day-old share prices are read at the block nearest that time on an archive node',
+      'Daily history: share price (convertToAssets) and totalAssets at the last block of each UTC day since the contract was deployed, read through an archive node. The chart’s base return and each day’s 30-day APY come from that series',
       'The share price is the NAV per share Atoma’s operator posts on-chain (updateTotalAssets, TotalAssetsUpdated events, hourly per Atoma’s docs). It is the issuer’s figure recorded by the contract, not an independent valuation of the positions on the venues',
-      'Cross-check, venue balances and points: Atoma’s own API (atoma.fi/api/vault/stats and /health, vault_id 1 and 2), hourly. Its APR and points APR are shown as Atoma states them; points are never added to the total',
+      'Only what no contract holds comes from Atoma’s own API (atoma.fi/api/vault/stats, /health and /performance, vault_id 1 and 2), hourly: venue points and their daily return, venue balances and margin of the off-chain positions, idle funds, depositor count and Atoma’s stated APR. Its APR and points APR are shown as Atoma states them; points are never added to the total',
       'Holders, deposits and withdrawal requests: share-token events on Arbitrum (own indexer)',
       'Category and terms (fees, epochs, venues): docs.atoma.fi/vaults',
     ],

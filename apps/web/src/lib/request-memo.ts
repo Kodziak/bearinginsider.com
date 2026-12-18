@@ -14,8 +14,8 @@ const shared = new Map<string, { at: number; value: Promise<unknown> }>();
 const renderScope = cache(() => new Map<string, Promise<unknown>>());
 
 /**
- * Shares one in-flight load between the callers of one request (page, metadata, footer and the
- * data-status widgets all ask for the universe).
+ * Shares one in-flight load between the callers of one request (page, metadata and footer all ask
+ * for the universe).
  *
  * - Workers: scoped to the current render only. A promise is never held at module level, because
  *   a pending promise holds sockets owned by the request that started it, and another request

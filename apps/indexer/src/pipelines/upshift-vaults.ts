@@ -21,7 +21,7 @@ import { readUpshiftOnchain, type ImplementationCache } from './upshift-onchain'
  * the same row, so there are no per-vault calls. `load_snapshots=false` keeps it to about 0.6 MB.
  * We do not call the keyed institutional /api/v1 routes.
  *
- * Then every EVM vault on a chain we have an RPC pool for (Ethereum, Monad today) is read from its
+ * Then every EVM vault on a chain we have an RPC pool for (Ethereum, Monad, Base today) is read from its
  * contract (upshift-onchain.ts): share price, total assets, caps, pauses, lag and fees, and a daily
  * share-price history backfilled through archive RPCs and kept in the snapshot. Its TVL is total
  * assets times the asset's USD price from the fallback map (loadFallbackPrices). The API keeps the
