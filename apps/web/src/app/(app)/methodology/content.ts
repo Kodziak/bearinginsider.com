@@ -173,7 +173,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'lagoon',
-    from: 'convertToAssets of one share on the vault contract, read every hour, against our daily on-chain reading about 30 days earlier; none when no valuation was settled in the window or the curator turned annualisation off in Lagoon. Fees, pending requests, the high-water mark and the roles are read from the contract too; the vault list, curator names, category and incentives are Lagoon’s API',
+    from: 'convertToAssets of one share on the vault contract at its latest valuation, against the price at the valuation nearest 30 days earlier (valuation times are lastFeeTime, read on-chain), compounded over the days between the two; Lagoon’s own figure when they are under seven days apart, none when the curator turned annualisation off in Lagoon. Fees, pending requests, the high-water mark and the roles are read from the contract too; the vault list, curator names, category and incentives are Lagoon’s API',
   },
   { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
   { provider: 'nest', from: 'the daily share price Nest’s API reports' },

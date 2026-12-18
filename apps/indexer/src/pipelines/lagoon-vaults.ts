@@ -9,7 +9,8 @@ import {
   lagoonListUrl,
   lagoonSnapshotSchema,
   lagoonVaultUrl,
-  lagoonWindowStart,
+  lagoonNearestValuation,
+  lagoonStartCandidates,
   slotAddress,
   slotState,
   slotUint,
@@ -21,6 +22,7 @@ import {
   type LagoonDetail,
   type LagoonListItem,
   type LagoonOnchain,
+  type LagoonValuation,
   type LagoonSlot,
   type LagoonSnapshot,
   type LagoonVault,
@@ -47,8 +49,11 @@ import { multicallAt } from './onchain-vaults';
  * Chain: per chain, at the finalized block, two multicalls (getters, then the share price, the
  * silo balances and the protocol rate that need the first answers) and nine eth_getStorageAt per
  * vault for the values that have no getter (LAGOON_SLOTS). About 50 multicall sub-calls and 450
- * storage reads an hour in all. The 7- and 30-day windows start from the daily on-chain share
- * price that vault-tvl-history stores in vault_tvl_daily (one read query, no archive calls here).
+ * storage reads an hour in all. The share price only moves when a valuation settles, so the 7- and
+ * 30-day windows run between valuations: from the latest (lastFeeTime now, at the current price) back
+ * to the one nearest 30 (or at least 7) days earlier, found as lastFeeTime read at the block of a
+ * daily reading in vault_tvl_daily (written by vault-tvl-history), with that reading's price. Those
+ * archive reads are a few per vault once a day; a time read once is carried in the snapshot.
  * A vault whose required reads fail keeps the API's figures with `onchain: null`.
  */
 const HOUR = 3_600_000;
@@ -173,6 +178,10 @@ export class LagoonVaultsPipeline extends Pipeline {
     };
     if (base.vaults.length === 0)
       throw new Error('lagoon: no vault list (API failed, no previous)');
+    const cache = new Map<string, number>();
+    for (const v of prev?.vaults ?? [])
+      for (const r of v.onchain?.valuationReads ?? [])
+        cache.set(`${v.chainId}:${v.address}:${r.block}`, r.at);
     const chains: NonNullable<LagoonSnapshot['chains']> = [];
     const reads = new Map<string, LagoonOnchain | null>();
     const errors: string[] = [];
@@ -181,7 +190,7 @@ export class LagoonVaultsPipeline extends Pipeline {
         const pool = this.pools.get(chainId);
         if (!pool) return;
         try {
-          const r = await readChain(pool, list, prices, history);
+          const r = await readChain(pool, list, prices, history, cache);
           chains.push(r.chain);
           for (const [k, v] of r.reads) reads.set(k, v);
         } catch (err) {
@@ -224,6 +233,8 @@ export async function readChain(
   list: LagoonVault[],
   prices: ReadonlyMap<string, FallbackPrice>,
   history: ReadonlyMap<string, LagoonDailyPrice[]>,
+  /** lastFeeTime already read at a past block, by `${chainId}:${vault}:${block}`. */
+  cache: ReadonlyMap<string, number> = new Map(),
 ): Promise<{
   chain: { chainId: number; blockNumber: number; blockTime: number };
   reads: Map<string, LagoonOnchain | null>;
@@ -395,7 +406,6 @@ export async function readChain(
     const pendingAssets = ok<bigint>(r2.pendingAssets);
     const pendingShares = ok<bigint>(r2.pendingShares);
     const price = assetPrice(chainId, asset, prices, ok<bigint>(r2.reth), v.asset.priceUsd);
-    const hist = history.get(key(v)) ?? [];
     reads.set(key(v), {
       blockNumber: Number(block),
       blockTime,
@@ -432,10 +442,67 @@ export async function readChain(
       priceUsd: price.price,
       priceSource: price.source,
       priceAt: price.at,
-      from7d: lagoonWindowStart(hist, blockTime, 7),
-      from30d: lagoonWindowStart(hist, blockTime, 30, true),
+      from7d: null,
+      from30d: null,
       window7dDays: null,
       apy7d: null,
+    });
+  }
+
+  // Window starts: lastFeeTime (the time of the valuation in effect) at the blocks of the daily
+  // readings around 30 and 7 days before the latest valuation. Past blocks never change, so a
+  // time read once is carried in the snapshot and not read again.
+  const want = new Map<string, { v: LagoonVault; block: number }>();
+  const plans = new Map<string, { c30: LagoonDailyPrice[]; c7: LagoonDailyPrice[] }>();
+  for (const v of list) {
+    const oc = reads.get(key(v));
+    if (!oc || oc.lastValuationAt === null) continue;
+    const hist = history.get(key(v)) ?? [];
+    const c30 = lagoonStartCandidates(hist, oc.lastValuationAt, 30);
+    // The 7-day window starts at or before its cutoff only, so it never falls under seven days.
+    const c7 = lagoonStartCandidates(hist, oc.lastValuationAt, 7).slice(0, 1);
+    plans.set(key(v), { c30, c7 });
+    for (const c of [...c30, ...c7]) {
+      const k = `${key(v)}:${c.block}`;
+      if (!cache.has(k)) want.set(k, { v, block: c.block! });
+    }
+  }
+  const times = new Map(cache);
+  for (const part of chunks([...want], SLOTS_PER_CALL)) {
+    try {
+      const got = await Promise.all(
+        part.map(([, w]) =>
+          pool.call('archive', (c) =>
+            c.getStorageAt({
+              address: addr(w.v),
+              slot: LAGOON_SLOTS.lastFeeTime,
+              blockNumber: BigInt(w.block),
+            }),
+          ),
+        ),
+      );
+      part.forEach(([k], i) => {
+        const t = slotUint(got[i] ?? null);
+        if (t !== null) times.set(k, Number(t));
+      });
+    } catch {
+      // Left unread: the window falls back to Lagoon's figure this run.
+    }
+  }
+  for (const v of list) {
+    const oc = reads.get(key(v));
+    const plan = plans.get(key(v));
+    if (!oc || !plan || oc.lastValuationAt === null) continue;
+    const withAt = (c: LagoonDailyPrice[]): LagoonValuation[] =>
+      c.flatMap((p) => {
+        const at = times.get(`${key(v)}:${p.block}`);
+        return at === undefined ? [] : [{ ...p, at }];
+      });
+    oc.from30d = lagoonNearestValuation(withAt(plan.c30), oc.lastValuationAt, 30);
+    oc.from7d = lagoonNearestValuation(withAt(plan.c7), oc.lastValuationAt, 7);
+    oc.valuationReads = [...plan.c30, ...plan.c7].flatMap((p) => {
+      const at = times.get(`${key(v)}:${p.block}`);
+      return at === undefined ? [] : [{ block: p.block!, at }];
     });
   }
   return { chain: { chainId, blockNumber: Number(block), blockTime }, reads };
@@ -476,22 +543,24 @@ function chunks<T>(list: T[], size: number): T[][] {
 }
 
 /**
- * Daily on-chain share prices of every Lagoon vault over the last 40 days (vault_tvl_daily, written
+ * Daily on-chain share prices of every Lagoon vault over the last 75 days (vault_tvl_daily, written
  * by vault-tvl-history), by `${chainId}:${address}`, in asset units.
  */
 export async function loadLagoonHistory(
   db: PipelineDeps['db'],
 ): Promise<Map<string, LagoonDailyPrice[]>> {
   const rows = (await db.execute(sql`
-    select chain_id, vault, day::text as day, share_price::text as share_price, asset_decimals
+    select chain_id, vault, day::text as day, share_price::text as share_price, asset_decimals,
+      block_number::text as block
     from vault_tvl_daily
-    where provider = 'lagoon' and share_price is not null and day >= current_date - 40
+    where provider = 'lagoon' and share_price is not null and day >= current_date - 75
     order by day`)) as unknown as {
     chain_id: number;
     vault: string;
     day: string;
     share_price: string;
     asset_decimals: number;
+    block: string;
   }[];
   const out = new Map<string, LagoonDailyPrice[]>();
   for (const r of rows) {
@@ -499,7 +568,7 @@ export async function loadLagoonHistory(
     if (!(v > 0)) continue;
     const k = `${r.chain_id}:${r.vault.toLowerCase()}`;
     const list = out.get(k) ?? [];
-    list.push({ day: r.day, sharePrice: v });
+    list.push({ day: r.day, sharePrice: v, block: Number(r.block) });
     out.set(k, list);
   }
   return out;

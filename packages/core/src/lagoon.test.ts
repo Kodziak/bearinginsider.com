@@ -4,7 +4,10 @@ import {
   lagoonDetailSchema,
   lagoonListItemSchema,
   lagoonUnits,
+  lagoonNearestValuation,
   lagoonSpan,
+  lagoonStartCandidates,
+  lagoonValuationSpan,
   lagoonWindowDays,
   lagoonWindowStart,
   lagoonVaultSlug,
@@ -193,8 +196,9 @@ describe('withLagoonOnchain', () => {
     priceUsd: 0.999,
     priceSource: 'Chainlink USDC/USD',
     priceAt: null,
-    from7d: { day: '2026-12-11', sharePrice: 1.118 },
-    from30d: { day: '2026-11-18', sharePrice: 1.11 },
+    // Valuation times: Dec 10 and Nov 17, 00:00 UTC; the latest valuation is Dec 17, 12:00.
+    from7d: { day: '2026-12-11', sharePrice: 1.118, at: Date.parse('2026-12-10T00:00:00Z') / 1000 },
+    from30d: { day: '2026-11-18', sharePrice: 1.11, at: Date.parse('2026-11-17T00:00:00Z') / 1000 },
     window7dDays: null,
     apy7d: null,
   };
@@ -216,11 +220,65 @@ describe('withLagoonOnchain', () => {
     expect(v.onchain?.window7dDays).toBeCloseTo(7.5, 6);
     expect(v.onchain?.apy7d).toBeCloseTo(compoundPeriodReturn(1.12 / 1.118 - 1, 7.5)!, 10);
   });
+  test('under seven days between valuations: Lagoon’s 30-day figure stays', () => {
+    const api = toLagoonVault(item, detail(), NOW);
+    const short = withLagoonOnchain(api, {
+      ...oc,
+      from30d: { day: '2026-12-14', sharePrice: 1.11, at: now - 5 * 86_400 },
+    });
+    expect(short.apy30d).toBe(api.apy30d);
+    expect(short.window30dDays).toBe(api.window30dDays);
+    expect(short.onchain?.apy30d).toBeNull();
+  });
   test('no price: TVL unknown; no read: API row', () => {
     const api = toLagoonVault(item, detail(), NOW);
     expect(withLagoonOnchain(api, { ...oc, priceUsd: null }).tvlUsd).toBeNull();
     const none = withLagoonOnchain(api, null);
     expect(none.onchain).toBeNull();
     expect(none.apy30d).toBe(api.apy30d);
+  });
+});
+
+describe('valuation windows', () => {
+  const t = (iso: string) => Date.parse(iso) / 1000;
+  const row = (day: string, sharePrice: number, block: number) => ({ day, sharePrice, block });
+  // Weekly valuations: the price steps on Nov 13, Nov 20, Nov 27 and Dec 17.
+  const hist = [
+    row('2026-11-12', 1.0, 100),
+    row('2026-11-13', 1.01, 101),
+    row('2026-11-17', 1.01, 105),
+    row('2026-11-18', 1.01, 106),
+    row('2026-11-20', 1.02, 108),
+    row('2026-12-17', 1.05, 135),
+  ];
+  const endAt = t('2026-12-17T10:00:00Z');
+
+  test('candidates: the reading at or before the cutoff and the first later price change', () => {
+    const c = lagoonStartCandidates(hist, endAt, 30);
+    expect(c.map((x) => x.block)).toEqual([105, 108]);
+    // A vault younger than the window starts from its first reading.
+    expect(lagoonStartCandidates(hist.slice(4), endAt, 30).map((x) => x.block)).toEqual([108, 135]);
+  });
+
+  test('the valuation nearest the cutoff wins', () => {
+    const a = { ...hist[2]!, at: t('2026-11-12T18:00:00Z') };
+    const b = { ...hist[4]!, at: t('2026-11-19T15:00:00Z') };
+    // Cutoff Nov 17 10:00: Nov 19 15:00 is 2.2 days away, Nov 12 18:00 is 4.7.
+    expect(lagoonNearestValuation([a, b], endAt, 30)).toBe(b);
+    expect(lagoonNearestValuation([a], endAt, 30)).toBe(a);
+    expect(lagoonNearestValuation([{ ...a, at: endAt }], endAt, 30)).toBeNull();
+  });
+
+  test('APY between the two valuations, none under seven days', () => {
+    const from = { sharePrice: 1.02, at: t('2026-11-19T15:00:00Z') };
+    const s = lagoonValuationSpan(1.05, from, endAt, true);
+    const days = (endAt - from.at) / 86_400;
+    expect(s.days).toBeCloseTo(days, 10);
+    expect(s.apy).toBeCloseTo(compoundPeriodReturn(1.05 / 1.02 - 1, days)!, 10);
+    expect(
+      lagoonValuationSpan(1.05, { ...from, at: endAt - 6 * 86_400 }, endAt, true).apy,
+    ).toBeNull();
+    expect(lagoonValuationSpan(1.05, from, endAt, false).apy).toBeNull();
+    expect(lagoonValuationSpan(1.05, { sharePrice: 1.02 }, endAt, true).ret).toBeNull();
   });
 });

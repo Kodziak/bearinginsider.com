@@ -901,14 +901,15 @@ function lagoonDenomination(v: LagoonVault): Denomination {
 const LAGOON_BASE =
   'Base is Lagoon’s 30-day share-price performance rate, compounded to a year over its real window, after the vault’s fees.';
 const LAGOON_ONCHAIN_BASE =
-  'Base is the change of the vault’s share price over about 30 days, read from the vault contract (convertToAssets) against our daily on-chain reading, compounded to a year over the real window, after the vault’s fees.';
+  'Base is the change of the vault’s share price between its latest valuation and the valuation nearest 30 days earlier, read from the vault contract (convertToAssets and the valuation time), compounded to a year over the days between them, after the vault’s fees. The share price moves only when a valuation settles.';
 
 function lagoonYield(v: LagoonVault, base: number): VaultYield {
   const young = v.window30dDays !== null && v.window30dDays < 29.5;
-  const onchain = !!v.onchain;
+  // Measured on-chain only when the two valuations are at least seven days apart.
+  const onchain = !!v.onchain && v.onchain.apy30d != null;
   const basis = onchain
     ? young
-      ? `${LAGOON_ONCHAIN_BASE} The vault is younger than 30 days, so the window starts at its first daily reading, ${Math.round(v.window30dDays!)} days ago.`
+      ? `${LAGOON_ONCHAIN_BASE} No valuation sits nearer 30 days back, so the window is the ${Math.round(v.window30dDays!)} days between the two.`
       : LAGOON_ONCHAIN_BASE
     : young
       ? `${LAGOON_BASE} The vault is younger than 30 days, so the window is the ${Math.round(v.window30dDays!)} days Lagoon measures over.`
@@ -948,7 +949,7 @@ function lagoonYield(v: LagoonVault, base: number): VaultYield {
   };
 }
 
-/** A Lagoon window read on-chain, as the returns card shows it: the two share prices behind it. */
+/** A Lagoon window read on-chain, as the returns card shows it: between two valuations. */
 function lagoonSpan(
   apy: number | null,
   ret: number | null,
@@ -956,7 +957,7 @@ function lagoonSpan(
   oc: NonNullable<LagoonVault['onchain']>,
 ): Apy | null {
   if (apy === null || ret === null || days === null || !Number.isFinite(apy)) return null;
-  const toT = oc.blockTime * 1000;
+  const toT = (oc.lastValuationAt ?? oc.blockTime) * 1000;
   return { apy, cumulative: ret, actualDays: days, fromT: toT - days * DAY, toT };
 }
 
@@ -967,7 +968,9 @@ function lagoonSpan(
 function lagoonSummary(v: LagoonVault, fetchedAt: string): VaultSummary {
   const netApy = v.apy30d !== null && Number.isFinite(v.apy30d) ? v.apy30d : null;
   const curator = v.curators[0]?.name ?? null;
-  const oc = v.onchain ?? null;
+  // On-chain when the snapshot has its reads and the two valuations are at least seven days apart;
+  // otherwise the 30-day figure is Lagoon's own.
+  const oc = v.onchain && v.onchain.apy30d != null ? v.onchain : null;
   return {
     slug: lagoonVaultSlug(v.chainId, v.address),
     provider: 'lagoon',
@@ -1000,7 +1003,7 @@ function lagoonSummary(v: LagoonVault, fetchedAt: string): VaultSummary {
     spark: [],
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: oc ? 'on-chain' : 'lagoon-api',
+    dataSource: v.onchain ? 'on-chain' : 'lagoon-api',
     lagoon: { ...v, fetchedAt },
   };
 }

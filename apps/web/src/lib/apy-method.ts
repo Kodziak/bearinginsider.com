@@ -10,6 +10,8 @@ const RULE =
 function measuredFrom(v: V): string {
   // A product with no APY right now is described by what it would be measured from.
   const source = v.apySource ?? (v.provider === 'midas' ? 'nav-30d' : null);
+  if (v.provider === 'lagoon' && source === 'share-price-30d')
+    return 'Change of the vault’s share price between its latest valuation and the valuation nearest 30 days earlier (7 for the 7d figure), read on-chain, compounded over the days between them. After fees. The price moves only when a valuation settles; under seven days between the two, Lagoon’s own figure is shown.';
   if (v.provider === 'pareto' && source === 'share-price-30d')
     return 'Change of the vault’s share price (tranchePrice) between two on-chain reads about 30 days apart, compounded by us. After the performance and management fees. The price steps when an epoch settles, so a window in which it did not move has no figure. The stated rate for the epoch is shown apart.';
   switch (source) {

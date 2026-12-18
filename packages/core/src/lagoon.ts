@@ -138,6 +138,13 @@ const extraOut = z.object({
 const addr = z.string().nullable();
 
 /** Contract reads of one vault at one block (pipeline lagoon-vaults). Amounts are decimal-adjusted. */
+const lagoonValuationPointSchema = z.object({
+  day: z.string(),
+  sharePrice: z.number(),
+  at: z.number().optional(),
+  block: z.number().optional(),
+});
+
 export const lagoonOnchainSchema = z.object({
   blockNumber: z.number(),
   /** Unix seconds of that block. */
@@ -187,10 +194,19 @@ export const lagoonOnchainSchema = z.object({
   priceSource: z.string().nullable(),
   priceAt: z.string().nullable(),
   /** The daily on-chain share price each window starts from (vault_tvl_daily), null when none. */
-  from7d: z.object({ day: z.string(), sharePrice: z.number() }).nullable(),
-  from30d: z.object({ day: z.string(), sharePrice: z.number() }).nullable(),
+  /**
+   * The valuation a window starts from: its time (`at`, lastFeeTime read at `block`), and the share
+   * price then, from the daily reading (`day`) at that block. The window ends at lastValuationAt.
+   */
+  from7d: lagoonValuationPointSchema.nullable(),
+  from30d: lagoonValuationPointSchema.nullable(),
   window7dDays: z.number().nullable(),
   apy7d: z.number().nullable(),
+  /** The 30-day window measured on-chain; null when under seven days (Lagoon's figure stays). */
+  window30dDays: z.number().nullable().optional(),
+  apy30d: z.number().nullable().optional(),
+  /** lastFeeTime read at past blocks, kept so the next run does not read them again. */
+  valuationReads: z.array(z.object({ block: z.number(), at: z.number() })).optional(),
 });
 
 export const lagoonVaultSchema = z.object({
@@ -482,6 +498,74 @@ export function units(raw: bigint, decimals: number): number {
 export interface LagoonDailyPrice {
   day: string;
   sharePrice: number;
+  /** Block of the reading. */
+  block?: number;
+}
+
+/** A valuation: its time (lastFeeTime) and the share price it set. */
+export interface LagoonValuation extends LagoonDailyPrice {
+  at: number;
+}
+
+const dayStart = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000;
+
+/**
+ * Daily readings that can start a window ending at the valuation `endAt`: the newest reading at
+ * or before `endAt - days` (the valuation in effect then is at or before the cutoff), and the first
+ * later reading whose price differs from it (the first valuation after the cutoff). A vault younger
+ * than the window uses its first reading. The valuation time of each is lastFeeTime at its block.
+ */
+export function lagoonStartCandidates(
+  history: readonly LagoonDailyPrice[],
+  endAt: number,
+  days: number,
+): LagoonDailyPrice[] {
+  const cutoff = endAt - days * 86_400;
+  const rows = history
+    .filter((p) => p.sharePrice > 0 && p.block !== undefined && dayStart(p.day) <= endAt)
+    .toSorted((a, b) => (a.day < b.day ? -1 : 1));
+  if (rows.length === 0) return [];
+  const before = rows.filter((p) => dayStart(p.day) <= cutoff).at(-1);
+  const a = before ?? rows[0]!;
+  const b = rows.find(
+    (p) => p.day > a.day && dayStart(p.day) > cutoff && p.sharePrice !== a.sharePrice,
+  );
+  return b ? [a, b] : [a];
+}
+
+/** The candidate valuation nearest to `endAt - days`, ties to the earlier one. */
+export function lagoonNearestValuation(
+  candidates: readonly LagoonValuation[],
+  endAt: number,
+  days: number,
+): LagoonValuation | null {
+  const cutoff = endAt - days * 86_400;
+  const ok = candidates.filter((c) => c.at > 0 && c.at < endAt);
+  return (
+    ok.toSorted((x, y) => Math.abs(x.at - cutoff) - Math.abs(y.at - cutoff) || x.at - y.at)[0] ??
+    null
+  );
+}
+
+/**
+ * Return between two valuations and the return compounded over the days between them:
+ * (price at the latest valuation / price at the start valuation) ^ (365 / days) - 1. The share
+ * price only moves at a valuation, so the current price is the latest valuation's. No APY under
+ * MIN_WINDOW_DAYS or when the curator turned annualisation off in Lagoon.
+ */
+export function lagoonValuationSpan(
+  sharePrice: number | null,
+  from: { sharePrice: number; at?: number } | null,
+  endAt: number | null,
+  annualise: boolean,
+): { ret: number | null; days: number | null; apy: number | null } {
+  if (sharePrice === null || !(sharePrice > 0) || !from || from.at === undefined || endAt === null)
+    return { ret: null, days: null, apy: null };
+  const days = (endAt - from.at) / 86_400;
+  if (!(days > 0)) return { ret: null, days: null, apy: null };
+  const ret = sharePrice / from.sharePrice - 1;
+  const apy = annualise && days >= MIN_WINDOW_DAYS ? compoundPeriodReturn(ret, days) : null;
+  return { ret, days, apy };
 }
 
 /**
@@ -541,8 +625,11 @@ export function lagoonSpan(
 export function withLagoonOnchain(v: LagoonVault, oc: LagoonOnchain | null): LagoonVault {
   if (!oc) return { ...v, onchain: null };
   const annualise = !v.disableAnnualization;
-  const w30 = lagoonSpan(oc.sharePrice, oc.from30d, oc.blockTime, annualise, oc.lastValuationAt);
-  const w7 = lagoonSpan(oc.sharePrice, oc.from7d, oc.blockTime, annualise, oc.lastValuationAt);
+  // Between valuations: the latest one (lastFeeTime now) and the one nearest 30 or 7 days earlier.
+  const w30 = lagoonValuationSpan(oc.sharePrice, oc.from30d, oc.lastValuationAt, annualise);
+  const w7 = lagoonValuationSpan(oc.sharePrice, oc.from7d, oc.lastValuationAt, annualise);
+  // Under seven days between the two valuations (or none read): Lagoon's own 30-day figure stays.
+  const own30 = w30.apy !== null;
   return {
     ...v,
     // Name and symbol stay Lagoon's display names (several contracts carry an older or working
@@ -559,12 +646,12 @@ export function withLagoonOnchain(v: LagoonVault, oc: LagoonOnchain | null): Lag
     sharePrice: oc.sharePrice,
     highWaterMark: oc.highWaterMark,
     return7d: w7.ret,
-    return30d: w30.ret,
+    return30d: own30 ? w30.ret : v.return30d,
     // Lagoon vaults start at one asset per share (the ERC-4626 virtual offset), so the change
     // since inception is the share price minus one.
     returnSinceInception: oc.sharePrice === null ? null : oc.sharePrice - 1,
-    apy30d: w30.apy,
-    window30dDays: w30.days,
+    apy30d: own30 ? w30.apy : v.apy30d,
+    window30dDays: own30 ? w30.days : v.window30dDays,
     fees: {
       management: oc.fees.management,
       performance: oc.fees.performance,
@@ -577,6 +664,12 @@ export function withLagoonOnchain(v: LagoonVault, oc: LagoonOnchain | null): Lag
     whitelist: oc.whitelist,
     asyncOnly: oc.asyncOnly,
     version: oc.version,
-    onchain: { ...oc, window7dDays: w7.days, apy7d: w7.apy },
+    onchain: {
+      ...oc,
+      window7dDays: w7.days,
+      apy7d: w7.apy,
+      window30dDays: own30 ? w30.days : null,
+      apy30d: own30 ? w30.apy : null,
+    },
   };
 }
