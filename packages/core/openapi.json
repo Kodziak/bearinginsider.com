@@ -36,7 +36,7 @@
     },
     {
       "name": "Markets",
-      "description": "Morpho markets and Tydro reserves."
+      "description": "Lending markets: Morpho, Tydro, Aave, SparkLend, Compound, Euler and Curvance."
     },
     {
       "name": "Events",
@@ -112,7 +112,7 @@
             "name": "chain",
             "in": "query",
             "required": false,
-            "description": "Chain id: 1 Ethereum, 42161 Arbitrum, 143 Monad, 57073 Ink.",
+            "description": "Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -466,23 +466,23 @@
         "operationId": "listMarkets",
         "tags": ["Markets"],
         "summary": "List lending markets",
-        "description": "Morpho markets and Tydro (Aave v3 on Ink) reserves in one flat list, paged (limit default 50, at most 500). The protocol field says which; each item has the same fields as /markets/{id}.",
+        "description": "Lending markets of Morpho, Tydro (Aave v3 on Ink), Aave v3 pools on Ethereum, SparkLend, Compound v3, Euler v2 and Curvance in one flat list, paged (limit default 50, at most 500). The protocol field says which; each item has the same fields as /markets/{id}.",
         "parameters": [
           {
             "name": "protocol",
             "in": "query",
             "required": false,
-            "description": "Protocol.",
+            "description": "Platform: morpho, tydro (Aave v3 on Ink), aave (Aave v3 pools on Ethereum), spark (SparkLend), compound (Compound v3), euler (Euler v2) or curvance.",
             "schema": {
               "type": "string",
-              "enum": ["morpho", "tydro"]
+              "enum": ["morpho", "tydro", "aave", "spark", "compound", "euler", "curvance"]
             }
           },
           {
             "name": "chain",
             "in": "query",
             "required": false,
-            "description": "Chain id: 1 Ethereum, 42161 Arbitrum, 143 Monad, 57073 Ink.",
+            "description": "Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -591,7 +591,7 @@
         "operationId": "getMarket",
         "tags": ["Markets"],
         "summary": "One market",
-        "description": "A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address, or tydro-euro-asset address in the Euro pool). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.",
+        "description": "A market by the id /markets lists: Morpho chainId:marketId; Tydro chainId:asset address (tydro-euro-asset address in the Euro pool); Aave and Spark pool-asset address (aave-core-0x…, sparklend-0x…); Compound chainId:Comet address; Euler chainId:vault address; Curvance chainId:lend token address. Morpho: tokens, LLTV, oracle, IRM, fee. Tydro, Aave, Spark: caps, risk parameters, rate model, incentives. Compound: collateral factors and rate model. Euler: asset, curator, collateral. Curvance: tokens, limits, flags. Figures from sources that do not allow redistribution are null and listed in withheld.",
         "parameters": [
           {
             "name": "id",
@@ -4994,7 +4994,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.",
+            "description": "Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.",
             "example": "1:0x0000000000000000000000000000000000000000000000000000000000000000"
           },
           "chainId": {
@@ -5215,7 +5215,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.",
+            "description": "Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.",
             "example": "1:0x0000000000000000000000000000000000000000000000000000000000000000"
           },
           "chainId": {
@@ -5270,14 +5270,6 @@
               "$ref": "#/components/schemas/SourceTag"
             },
             "description": "For each figure that is present, its source. One entry per field and source."
-          },
-          "protocol": {
-            "type": "string",
-            "const": "tydro"
-          },
-          "historyUrl": {
-            "type": "string",
-            "description": "Stored samples of this reserve: /api/v1/markets/aave/{id}/history."
           },
           "asset": {
             "type": "object",
@@ -5440,6 +5432,595 @@
               },
               "required": ["side", "name", "symbol", "url"]
             }
+          },
+          "protocol": {
+            "type": "string",
+            "const": "tydro"
+          },
+          "historyUrl": {
+            "type": "string",
+            "description": "Stored samples of this reserve: /api/v1/markets/aave/{id}/history."
+          }
+        },
+        "required": [
+          "id",
+          "chainId",
+          "chain",
+          "url",
+          "supplyUsd",
+          "borrowUsd",
+          "liquidityUsd",
+          "utilization",
+          "supplyApy",
+          "borrowApy",
+          "small",
+          "withheld",
+          "sources",
+          "asset",
+          "totalSupplied",
+          "totalBorrowed",
+          "incentivesSupplyApr",
+          "incentivesBorrowApr",
+          "ltv",
+          "liquidationThreshold",
+          "liquidationBonus",
+          "reserveFactor",
+          "supplyCap",
+          "borrowCap",
+          "flags",
+          "contracts",
+          "rateModel",
+          "points",
+          "protocol",
+          "historyUrl"
+        ]
+      },
+      "AaveReserve": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.",
+            "example": "1:0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "chainId": {
+            "type": "integer"
+          },
+          "chain": {
+            "type": "string",
+            "description": "Chain name."
+          },
+          "url": {
+            "type": "string",
+            "description": "Page on BearingInsider."
+          },
+          "supplyUsd": {
+            "description": "Supplied. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowUsd": {
+            "description": "Borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidityUsd": {
+            "description": "Supplied minus borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "utilization": {
+            "description": "Borrowed over supplied, 0 to 1.",
+            "type": ["number", "null"]
+          },
+          "supplyApy": {
+            "description": "Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowApy": {
+            "description": "Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "small": {
+            "type": "boolean",
+            "description": "Under the market floor: rates are not shown in tables."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceTag"
+            },
+            "description": "For each figure that is present, its source. One entry per field and source."
+          },
+          "asset": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "decimals": {
+                "type": "integer"
+              },
+              "priceUsd": {
+                "description": "Price per token. In USD. Null when unknown.",
+                "type": ["number", "null"]
+              }
+            },
+            "required": ["address", "symbol", "decimals", "priceUsd"],
+            "description": "Reserve asset."
+          },
+          "totalSupplied": {
+            "description": "Supplied, in asset units.",
+            "type": ["number", "null"]
+          },
+          "totalBorrowed": {
+            "description": "Borrowed, in asset units.",
+            "type": ["number", "null"]
+          },
+          "incentivesSupplyApr": {
+            "description": "Live Merkl reward APR for suppliers. Simple interest. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "incentivesBorrowApr": {
+            "description": "Live Merkl reward APR for borrowers. Simple interest. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "ltv": {
+            "description": "Loan-to-value. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidationThreshold": {
+            "description": "Liquidation threshold. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidationBonus": {
+            "description": "Bonus on top of the collateral value, 0.075 is 7.5%. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "reserveFactor": {
+            "description": "Share of interest kept by the protocol. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "supplyCap": {
+            "description": "Supply cap in whole tokens. Null: no cap.",
+            "type": ["number", "null"]
+          },
+          "borrowCap": {
+            "description": "Borrow cap in whole tokens. Null: no cap.",
+            "type": ["number", "null"]
+          },
+          "flags": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "frozen": {
+                "type": "boolean"
+              },
+              "paused": {
+                "type": "boolean"
+              },
+              "borrowingEnabled": {
+                "type": "boolean"
+              },
+              "usableAsCollateral": {
+                "type": "boolean"
+              }
+            },
+            "required": ["active", "frozen", "paused", "borrowingEnabled", "usableAsCollateral"]
+          },
+          "contracts": {
+            "type": "object",
+            "properties": {
+              "aToken": {
+                "type": "string"
+              },
+              "variableDebtToken": {
+                "type": "string"
+              },
+              "oracleSource": {
+                "type": "string"
+              }
+            },
+            "required": ["aToken", "variableDebtToken", "oracleSource"]
+          },
+          "rateModel": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "strategy": {
+                    "type": "string",
+                    "description": "Rate strategy contract."
+                  },
+                  "optimalUsageRatio": {
+                    "type": "number",
+                    "description": "Utilization where the slope changes. Fraction."
+                  },
+                  "baseVariableBorrowRate": {
+                    "type": "number",
+                    "description": "Borrow rate at zero utilization. Fraction."
+                  },
+                  "variableRateSlope1": {
+                    "type": "number",
+                    "description": "Added rate up to the optimal utilization. Fraction."
+                  },
+                  "variableRateSlope2": {
+                    "type": "number",
+                    "description": "Added rate above the optimal utilization. Fraction."
+                  }
+                },
+                "required": [
+                  "strategy",
+                  "optimalUsageRatio",
+                  "baseVariableBorrowRate",
+                  "variableRateSlope1",
+                  "variableRateSlope2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Interest rate model."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "side": {
+                  "type": "string",
+                  "enum": ["supply", "borrow"],
+                  "description": "Who earns the points."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Programme."
+                },
+                "symbol": {
+                  "type": "string",
+                  "description": "Symbol."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Merkl opportunity page."
+                }
+              },
+              "required": ["side", "name", "symbol", "url"]
+            }
+          },
+          "protocol": {
+            "type": "string",
+            "enum": ["aave", "spark"],
+            "description": "aave: an Aave v3 pool on Ethereum. spark: SparkLend."
+          },
+          "pool": {
+            "type": "string",
+            "description": "Pool key: aave-core, aave-prime, aave-etherfi, aave-horizon or sparklend.",
+            "example": "aave-core"
+          },
+          "poolName": {
+            "type": "string",
+            "description": "Pool name, for example Aave v3 Core."
+          },
+          "debtCeilingUsd": {
+            "description": "Isolation mode: debt ceiling when the reserve is isolated collateral, else null. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowableInIsolation": {
+            "description": "Borrowable against isolated collateral. Null when not read.",
+            "type": ["boolean", "null"]
+          }
+        },
+        "required": [
+          "id",
+          "chainId",
+          "chain",
+          "url",
+          "supplyUsd",
+          "borrowUsd",
+          "liquidityUsd",
+          "utilization",
+          "supplyApy",
+          "borrowApy",
+          "small",
+          "withheld",
+          "sources",
+          "asset",
+          "totalSupplied",
+          "totalBorrowed",
+          "incentivesSupplyApr",
+          "incentivesBorrowApr",
+          "ltv",
+          "liquidationThreshold",
+          "liquidationBonus",
+          "reserveFactor",
+          "supplyCap",
+          "borrowCap",
+          "flags",
+          "contracts",
+          "rateModel",
+          "points",
+          "protocol",
+          "pool",
+          "poolName",
+          "debtCeilingUsd",
+          "borrowableInIsolation"
+        ]
+      },
+      "CompoundMarket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.",
+            "example": "1:0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "chainId": {
+            "type": "integer"
+          },
+          "chain": {
+            "type": "string",
+            "description": "Chain name."
+          },
+          "url": {
+            "type": "string",
+            "description": "Page on BearingInsider."
+          },
+          "supplyUsd": {
+            "description": "Supplied. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowUsd": {
+            "description": "Borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidityUsd": {
+            "description": "Supplied minus borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "utilization": {
+            "description": "Borrowed over supplied, 0 to 1.",
+            "type": ["number", "null"]
+          },
+          "supplyApy": {
+            "description": "Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowApy": {
+            "description": "Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "small": {
+            "type": "boolean",
+            "description": "Under the market floor: rates are not shown in tables."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceTag"
+            },
+            "description": "For each figure that is present, its source. One entry per field and source."
+          },
+          "protocol": {
+            "type": "string",
+            "const": "compound"
+          },
+          "comet": {
+            "type": "string",
+            "description": "Comet contract address."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the Comet, for example Compound USDC."
+          },
+          "symbol": {
+            "type": "string",
+            "description": "Symbol of the Comet, for example cUSDCv3."
+          },
+          "base": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              },
+              "decimals": {
+                "type": "integer"
+              },
+              "priceUsd": {
+                "description": "Price per token. In USD. Null when unknown.",
+                "type": ["number", "null"]
+              }
+            },
+            "required": ["address", "symbol", "decimals", "priceUsd"],
+            "description": "Base asset: the token lent and borrowed."
+          },
+          "totalSupplied": {
+            "description": "Supplied, in base units.",
+            "type": ["number", "null"]
+          },
+          "totalBorrowed": {
+            "description": "Borrowed, in base units.",
+            "type": ["number", "null"]
+          },
+          "supplyApr": {
+            "description": "Supply rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowApr": {
+            "description": "Borrow rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "baseBorrowMin": {
+            "description": "Smallest borrow the market allows, in base units.",
+            "type": ["number", "null"]
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "supply": {
+                    "type": "boolean"
+                  },
+                  "transfer": {
+                    "type": "boolean"
+                  },
+                  "withdraw": {
+                    "type": "boolean"
+                  },
+                  "absorb": {
+                    "type": "boolean"
+                  },
+                  "buy": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["supply", "transfer", "withdraw", "absorb", "buy"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pause flags of the Comet. Null when not read."
+          },
+          "rateModel": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "supplyKink": {
+                    "type": "number",
+                    "description": "Utilization where the supply slope changes."
+                  },
+                  "supplySlopeLow": {
+                    "type": "number",
+                    "description": "Yearly simple rate added per unit of utilization up to the kink."
+                  },
+                  "supplySlopeHigh": {
+                    "type": "number",
+                    "description": "Same, above the kink."
+                  },
+                  "supplyBase": {
+                    "type": "number",
+                    "description": "Supply rate at zero utilization."
+                  },
+                  "borrowKink": {
+                    "type": "number",
+                    "description": "Utilization where the borrow slope changes."
+                  },
+                  "borrowSlopeLow": {
+                    "type": "number",
+                    "description": "Yearly simple rate added per unit of utilization up to the kink."
+                  },
+                  "borrowSlopeHigh": {
+                    "type": "number",
+                    "description": "Same, above the kink."
+                  },
+                  "borrowBase": {
+                    "type": "number",
+                    "description": "Borrow rate at zero utilization."
+                  }
+                },
+                "required": [
+                  "supplyKink",
+                  "supplySlopeLow",
+                  "supplySlopeHigh",
+                  "supplyBase",
+                  "borrowKink",
+                  "borrowSlopeLow",
+                  "borrowSlopeHigh",
+                  "borrowBase"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kinked interest rate model, yearly simple rates."
+          },
+          "collaterals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "asset": {
+                  "type": "string",
+                  "description": "Collateral token address."
+                },
+                "symbol": {
+                  "type": "string",
+                  "description": "Symbol."
+                },
+                "decimals": {
+                  "type": "integer",
+                  "description": "Decimals."
+                },
+                "priceUsd": {
+                  "description": "Price per token. In USD. Null when unknown.",
+                  "type": ["number", "null"]
+                },
+                "borrowCollateralFactor": {
+                  "description": "Most that can be borrowed against it, as a share of its value. Fraction: 0.0642 is 6.42%. Null when unknown.",
+                  "type": ["number", "null"]
+                },
+                "liquidateCollateralFactor": {
+                  "description": "Past this share of its value a position can be absorbed. Fraction: 0.0642 is 6.42%. Null when unknown.",
+                  "type": ["number", "null"]
+                },
+                "liquidationPenalty": {
+                  "description": "Share of its value lost on absorption. Fraction: 0.0642 is 6.42%. Null when unknown.",
+                  "type": ["number", "null"]
+                },
+                "supplyCap": {
+                  "description": "Most the market accepts, in token units. 0: no new supply accepted.",
+                  "type": ["number", "null"]
+                },
+                "totalSupplied": {
+                  "description": "Posted, in token units.",
+                  "type": ["number", "null"]
+                },
+                "totalSuppliedUsd": {
+                  "description": "Posted. In USD. Null when unknown.",
+                  "type": ["number", "null"]
+                }
+              },
+              "required": [
+                "asset",
+                "symbol",
+                "decimals",
+                "priceUsd",
+                "borrowCollateralFactor",
+                "liquidateCollateralFactor",
+                "liquidationPenalty",
+                "supplyCap",
+                "totalSupplied",
+                "totalSuppliedUsd"
+              ]
+            }
+          },
+          "carried": {
+            "type": "boolean",
+            "description": "True when the last run failed for this Comet: its numbers are from an earlier block."
           }
         },
         "required": [
@@ -5457,22 +6038,427 @@
           "withheld",
           "sources",
           "protocol",
-          "historyUrl",
-          "asset",
+          "comet",
+          "name",
+          "symbol",
+          "base",
           "totalSupplied",
           "totalBorrowed",
-          "incentivesSupplyApr",
-          "incentivesBorrowApr",
-          "ltv",
-          "liquidationThreshold",
-          "liquidationBonus",
-          "reserveFactor",
-          "supplyCap",
-          "borrowCap",
-          "flags",
-          "contracts",
+          "supplyApr",
+          "borrowApr",
+          "baseBorrowMin",
+          "paused",
           "rateModel",
-          "points"
+          "collaterals",
+          "carried"
+        ]
+      },
+      "EulerMarket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.",
+            "example": "1:0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "chainId": {
+            "type": "integer"
+          },
+          "chain": {
+            "type": "string",
+            "description": "Chain name."
+          },
+          "url": {
+            "type": "string",
+            "description": "Page on BearingInsider."
+          },
+          "supplyUsd": {
+            "description": "Supplied. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowUsd": {
+            "description": "Borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidityUsd": {
+            "description": "Supplied minus borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "utilization": {
+            "description": "Borrowed over supplied, 0 to 1.",
+            "type": ["number", "null"]
+          },
+          "supplyApy": {
+            "description": "Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowApy": {
+            "description": "Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "small": {
+            "type": "boolean",
+            "description": "Under the market floor: rates are not shown in tables."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceTag"
+            },
+            "description": "For each figure that is present, its source. One entry per field and source."
+          },
+          "protocol": {
+            "type": "string",
+            "const": "euler"
+          },
+          "vault": {
+            "type": "string",
+            "description": "Vault address."
+          },
+          "name": {
+            "type": "string",
+            "description": "Vault name."
+          },
+          "asset": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              }
+            },
+            "required": ["address", "symbol"],
+            "description": "Asset the vault lends."
+          },
+          "entity": {
+            "description": "Curator named in Euler labels.",
+            "type": ["string", "null"]
+          },
+          "maxBorrowLtv": {
+            "description": "Highest borrow LTV among the accepted collaterals. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "collateralSymbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Symbols of the accepted collaterals."
+          }
+        },
+        "required": [
+          "id",
+          "chainId",
+          "chain",
+          "url",
+          "supplyUsd",
+          "borrowUsd",
+          "liquidityUsd",
+          "utilization",
+          "supplyApy",
+          "borrowApy",
+          "small",
+          "withheld",
+          "sources",
+          "protocol",
+          "vault",
+          "name",
+          "asset",
+          "entity",
+          "maxBorrowLtv",
+          "collateralSymbols"
+        ]
+      },
+      "CurvanceMarket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.",
+            "example": "1:0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "chainId": {
+            "type": "integer"
+          },
+          "chain": {
+            "type": "string",
+            "description": "Chain name."
+          },
+          "url": {
+            "type": "string",
+            "description": "Page on BearingInsider."
+          },
+          "supplyUsd": {
+            "description": "Supplied. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowUsd": {
+            "description": "Borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidityUsd": {
+            "description": "Supplied minus borrowed. In USD. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "utilization": {
+            "description": "Borrowed over supplied, 0 to 1.",
+            "type": ["number", "null"]
+          },
+          "supplyApy": {
+            "description": "Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowApy": {
+            "description": "Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "small": {
+            "type": "boolean",
+            "description": "Under the market floor: rates are not shown in tables."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceTag"
+            },
+            "description": "For each figure that is present, its source. One entry per field and source."
+          },
+          "protocol": {
+            "type": "string",
+            "const": "curvance"
+          },
+          "market": {
+            "type": "string",
+            "description": "Market name: the two underlying assets."
+          },
+          "manager": {
+            "type": "string",
+            "description": "Market manager contract address."
+          },
+          "token": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "cToken address."
+              },
+              "asset": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "decimals": {
+                    "type": "integer"
+                  },
+                  "priceUsd": {
+                    "description": "Price per token. In USD. Null when unknown.",
+                    "type": ["number", "null"]
+                  }
+                },
+                "required": ["address", "symbol", "decimals", "priceUsd"],
+                "description": "Underlying asset."
+              }
+            },
+            "required": ["address", "asset"],
+            "description": "The lend token: what lenders deposit and borrowers take."
+          },
+          "collateral": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "cToken address."
+              },
+              "asset": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "decimals": {
+                    "type": "integer"
+                  },
+                  "priceUsd": {
+                    "description": "Price per token. In USD. Null when unknown.",
+                    "type": ["number", "null"]
+                  }
+                },
+                "required": ["address", "symbol", "decimals", "priceUsd"],
+                "description": "Underlying asset."
+              }
+            },
+            "required": ["address", "asset"],
+            "description": "The other token of the market, borrowed against."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "paused", "matured", "deposits-paused"],
+            "description": "open; paused (redemptions and liquidations frozen by the manager); matured (principal-token collateral past maturity); deposits-paused."
+          },
+          "totalAssets": {
+            "description": "Deposited, in underlying units.",
+            "type": ["number", "null"]
+          },
+          "debt": {
+            "description": "Borrowed, in underlying units.",
+            "type": ["number", "null"]
+          },
+          "debtCap": {
+            "description": "Most that can be borrowed, in underlying units.",
+            "type": ["number", "null"]
+          },
+          "interestFee": {
+            "description": "Share of interest kept by the protocol. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "borrowApr": {
+            "description": "Borrow rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "supplyApr": {
+            "description": "Supply rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "maxLtv": {
+            "description": "Borrow limit against the collateral token. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidationLtv": {
+            "description": "LTV where liquidation starts, with the collateral token. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "hardLiquidationLtv": {
+            "description": "LTV of hard liquidation, with the collateral token. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidationBonus": {
+            "description": "Liquidator bonus as a share of the repaid debt. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "liquidationBonusMax": {
+            "description": "Highest liquidator bonus in an auction. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "closeFactor": {
+            "description": "Share of the debt a liquidation may repay. Fraction: 0.0642 is 6.42%. Null when unknown.",
+            "type": ["number", "null"]
+          },
+          "collateralCap": {
+            "description": "Most collateral shares that may be posted, of the collateral token. 0: closed.",
+            "type": ["number", "null"]
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maturity of the principal-token collateral, when there is one. ISO 8601 UTC. Null when unknown."
+          },
+          "flags": {
+            "type": "object",
+            "properties": {
+              "redeemPaused": {
+                "type": "boolean"
+              },
+              "liquidationPaused": {
+                "type": "boolean"
+              },
+              "transferPaused": {
+                "type": "boolean"
+              },
+              "mintPaused": {
+                "type": "boolean"
+              },
+              "borrowPaused": {
+                "type": "boolean"
+              },
+              "collateralizationPaused": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "redeemPaused",
+              "liquidationPaused",
+              "transferPaused",
+              "mintPaused",
+              "borrowPaused",
+              "collateralizationPaused"
+            ]
+          },
+          "blockNumber": {
+            "type": "integer",
+            "description": "Block the market was read at."
+          },
+          "carried": {
+            "type": "boolean",
+            "description": "True when the last run failed for this market: its numbers are from an earlier block."
+          }
+        },
+        "required": [
+          "id",
+          "chainId",
+          "chain",
+          "url",
+          "supplyUsd",
+          "borrowUsd",
+          "liquidityUsd",
+          "utilization",
+          "supplyApy",
+          "borrowApy",
+          "small",
+          "withheld",
+          "sources",
+          "protocol",
+          "market",
+          "manager",
+          "token",
+          "collateral",
+          "state",
+          "totalAssets",
+          "debt",
+          "debtCap",
+          "interestFee",
+          "borrowApr",
+          "supplyApr",
+          "maxLtv",
+          "liquidationLtv",
+          "hardLiquidationLtv",
+          "liquidationBonus",
+          "liquidationBonusMax",
+          "closeFactor",
+          "collateralCap",
+          "expiry",
+          "flags",
+          "blockNumber",
+          "carried"
         ]
       },
       "Market": {
@@ -5482,14 +6468,31 @@
           },
           {
             "$ref": "#/components/schemas/TydroReserve"
+          },
+          {
+            "$ref": "#/components/schemas/AaveReserve"
+          },
+          {
+            "$ref": "#/components/schemas/CompoundMarket"
+          },
+          {
+            "$ref": "#/components/schemas/EulerMarket"
+          },
+          {
+            "$ref": "#/components/schemas/CurvanceMarket"
           }
         ],
-        "description": "A Morpho market or a Tydro (Aave v3 on Ink) reserve. The protocol field says which.",
+        "description": "A lending market: Morpho (morpho), a Tydro reserve (tydro), an Aave v3 or SparkLend reserve (aave, spark), a Compound v3 market (compound), an Euler v2 vault (euler) or a Curvance lend token (curvance). The protocol field says which.",
         "discriminator": {
           "propertyName": "protocol",
           "mapping": {
             "morpho": "#/components/schemas/MorphoMarket",
-            "tydro": "#/components/schemas/TydroReserve"
+            "tydro": "#/components/schemas/TydroReserve",
+            "aave": "#/components/schemas/AaveReserve",
+            "spark": "#/components/schemas/AaveReserve",
+            "compound": "#/components/schemas/CompoundMarket",
+            "euler": "#/components/schemas/EulerMarket",
+            "curvance": "#/components/schemas/CurvanceMarket"
           }
         }
       },
@@ -5531,7 +6534,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Block the Tydro reserves were read at. Null for Morpho."
+                    "description": "Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler."
                   }
                 },
                 "required": ["blockNumber"]

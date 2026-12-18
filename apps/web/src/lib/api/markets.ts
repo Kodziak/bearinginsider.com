@@ -1,6 +1,17 @@
 import 'server-only';
-import type { MarketDto, MorphoMarketDto, TydroReserveDto } from '@bearing/core/api';
-import { getAave, type AaveReserveRow } from '@/lib/aave';
+import type {
+  AaveReserveDto,
+  CompoundMarketDto,
+  CurvanceMarketDto,
+  EulerMarketDto,
+  MarketDto,
+  MorphoMarketDto,
+  TydroReserveDto,
+} from '@bearing/core/api';
+import { getAaveMarkets, type AaveReserveRow } from '@/lib/aave';
+import { getCompound, type CometRow } from '@/lib/compound';
+import { getCurvance, type CurvanceRow } from '@/lib/curvance';
+import { getEulerMarkets, type EulerMarketRow } from '@/lib/markets';
 import { chainLabel } from '@/lib/format';
 import { getMorpho, type MorphoMarket, type MorphoToken } from '@/lib/morpho';
 import { SITE_URL } from '@/lib/site';
@@ -72,6 +83,75 @@ const TYDRO_RULES: FieldRule[] = [
   { path: 'points', sources: ['merkl'], blank: [] },
 ];
 
+/** Aave v3 pools on Ethereum and SparkLend: the same on-chain reads and Merkl rewards as Tydro. */
+const AAVE_RULES: FieldRule[] = [...TYDRO_RULES, { path: 'debtCeilingUsd', sources: ['on-chain'] }];
+
+/** Compound v3: every figure is read from the Comet and its price feeds on-chain. */
+const COMPOUND_RULES: FieldRule[] = [
+  ...[
+    'supplyUsd',
+    'borrowUsd',
+    'liquidityUsd',
+    'totalSupplied',
+    'totalBorrowed',
+    'utilization',
+    'supplyApy',
+    'borrowApy',
+    'supplyApr',
+    'borrowApr',
+    'baseBorrowMin',
+    'base.priceUsd',
+    'rateModel',
+  ].map((path): FieldRule => ({ path, sources: ['on-chain'] })),
+  { path: 'collaterals', sources: ['on-chain'], blank: [] },
+];
+
+/** Euler figures come from Euler's Data API: withheld while its terms do not allow reuse. */
+const EULER_RULES: FieldRule[] = [
+  'supplyUsd',
+  'borrowUsd',
+  'liquidityUsd',
+  'utilization',
+  'supplyApy',
+  'borrowApy',
+  'maxBorrowLtv',
+].map((path): FieldRule => ({ path, sources: ['euler-api'] }));
+
+/** Curvance: market manager and cToken reads, prices from Curvance's OracleManager on-chain. */
+const CURVANCE_RULES: FieldRule[] = [
+  'supplyUsd',
+  'borrowUsd',
+  'liquidityUsd',
+  'utilization',
+  'supplyApy',
+  'borrowApy',
+  'supplyApr',
+  'borrowApr',
+  'totalAssets',
+  'debt',
+  'debtCap',
+  'interestFee',
+  'maxLtv',
+  'liquidationLtv',
+  'hardLiquidationLtv',
+  'liquidationBonus',
+  'liquidationBonusMax',
+  'closeFactor',
+  'collateralCap',
+  'token.asset.priceUsd',
+  'collateral.asset.priceUsd',
+].map((path): FieldRule => ({ path, sources: ['on-chain'] }));
+
+const RULES: Record<MarketDto['protocol'], FieldRule[]> = {
+  morpho: MORPHO_RULES,
+  tydro: TYDRO_RULES,
+  aave: AAVE_RULES,
+  spark: AAVE_RULES,
+  compound: COMPOUND_RULES,
+  euler: EULER_RULES,
+  curvance: CURVANCE_RULES,
+};
+
 export interface LicensedMarket {
   dto: MarketDto;
   sources: SourceKey[];
@@ -80,7 +160,7 @@ export interface LicensedMarket {
 
 /** Withheld and sources of a market row, ready for the meta of the response. */
 export function licenseMarket(m: MarketDto, policy: LicencePolicy = LICENCE): LicensedMarket {
-  const r = applyLicence(m, m.protocol === 'morpho' ? MORPHO_RULES : TYDRO_RULES, policy);
+  const r = applyLicence(m, RULES[m.protocol], policy);
   const dto = { ...r.row, withheld: r.withheld, sources: r.sources as SourceTag[] } as MarketDto;
   return { dto, sources: r.sources.map((s) => s.source), gated: r.gated };
 }
@@ -129,14 +209,13 @@ export function aaveReserveDto(
   return licenseMarket(rawAaveReserve(r), policy).dto as TydroReserveDto;
 }
 
-export function rawAaveReserve(r: AaveReserveRow): TydroReserveDto {
+/** Fields every Aave v3 style reserve has, Tydro or not. */
+function reserveFields(r: AaveReserveRow) {
   return {
     id: apiId(r.id),
-    protocol: 'tydro',
     chainId: r.chainId,
     chain: chainLabel(r.chainId),
     url: `${SITE_URL}/markets/aave/${r.id}`,
-    historyUrl: `${SITE_URL}/api/v1/markets/aave/${apiId(r.id)}/history`,
     asset: { address: r.asset, symbol: r.symbol, decimals: r.decimals, priceUsd: fin(r.priceUsd) },
     supplyUsd: round(r.totalSuppliedUsd, 0),
     borrowUsd: round(r.totalBorrowedUsd, 0),
@@ -191,6 +270,159 @@ export function rawAaveReserve(r: AaveReserveRow): TydroReserveDto {
       })),
     ],
     small: r.small,
+    withheld: [] as string[],
+    sources: [] as SourceTag[],
+  };
+}
+
+export function rawAaveReserve(r: AaveReserveRow): TydroReserveDto {
+  return {
+    ...reserveFields(r),
+    protocol: 'tydro',
+    historyUrl: `${SITE_URL}/api/v1/markets/aave/${apiId(r.id)}/history`,
+  };
+}
+
+/** A reserve of an Aave v3 pool on Ethereum or of SparkLend. */
+export function rawAavePoolReserve(r: AaveReserveRow): AaveReserveDto {
+  return {
+    ...reserveFields(r),
+    protocol: r.platform === 'spark' ? 'spark' : 'aave',
+    pool: r.marketKey,
+    poolName: r.marketName,
+    debtCeilingUsd: round(r.debtCeilingUsd, 0),
+    borrowableInIsolation: r.borrowableInIsolation ?? null,
+  };
+}
+
+export function rawCometMarket(m: CometRow): CompoundMarketDto {
+  return {
+    id: apiId(m.id),
+    protocol: 'compound',
+    chainId: m.chainId,
+    chain: chainLabel(m.chainId),
+    url: `${SITE_URL}/markets/compound/${m.id}`,
+    comet: m.comet,
+    name: m.name,
+    symbol: m.symbol,
+    base: {
+      address: m.base.address,
+      symbol: m.base.symbol,
+      decimals: m.base.decimals,
+      priceUsd: fin(m.base.priceUsd),
+    },
+    supplyUsd: round(m.totalSuppliedUsd, 0),
+    borrowUsd: round(m.totalBorrowedUsd, 0),
+    liquidityUsd: round(m.liquidityUsd, 0),
+    totalSupplied: fin(m.totalSupplied),
+    totalBorrowed: fin(m.totalBorrowed),
+    utilization: round(m.utilization, 6),
+    supplyApy: round(m.supplyApy, 6),
+    borrowApy: round(m.borrowApy, 6),
+    supplyApr: round(m.supplyApr, 6),
+    borrowApr: round(m.borrowApr, 6),
+    baseBorrowMin: fin(m.baseBorrowMin),
+    paused: m.paused,
+    rateModel: m.irm,
+    collaterals: m.collaterals.map((c) => ({
+      asset: c.asset,
+      symbol: c.symbol,
+      decimals: c.decimals,
+      priceUsd: fin(c.priceUsd),
+      borrowCollateralFactor: round(c.borrowCollateralFactor, 4),
+      liquidateCollateralFactor: round(c.liquidateCollateralFactor, 4),
+      liquidationPenalty: round(c.liquidationPenalty, 4),
+      supplyCap: fin(c.supplyCap),
+      totalSupplied: fin(c.totalSupplied),
+      totalSuppliedUsd: round(c.totalSuppliedUsd, 0),
+    })),
+    carried: m.carried,
+    small: m.small,
+    withheld: [],
+    sources: [],
+  };
+}
+
+export function rawEulerMarket(r: EulerMarketRow): EulerMarketDto {
+  return {
+    id: apiId(`${r.chainId}-${r.address.toLowerCase()}`),
+    protocol: 'euler',
+    chainId: r.chainId,
+    chain: chainLabel(r.chainId),
+    url: `${SITE_URL}/vaults/${r.slug}`,
+    vault: r.address,
+    name: r.name,
+    asset: { address: r.assetAddress, symbol: r.assetSymbol },
+    entity: r.entity,
+    supplyUsd: round(r.suppliedUsd, 0),
+    borrowUsd: round(r.borrowedUsd, 0),
+    liquidityUsd: round(r.liquidityUsd, 0),
+    utilization: round(r.utilization, 6),
+    supplyApy: round(r.supplyApy, 6),
+    borrowApy: round(r.borrowApy, 6),
+    maxBorrowLtv: round(r.maxBorrowLtv, 4),
+    collateralSymbols: r.collateralSymbols,
+    small: r.small,
+    withheld: [],
+    sources: [],
+  };
+}
+
+const curvanceToken = (t: CurvanceRow['token']) => ({
+  address: t.address,
+  asset: {
+    address: t.asset.address,
+    symbol: t.asset.symbol,
+    decimals: t.asset.decimals,
+    priceUsd: fin(t.asset.priceUsd),
+  },
+});
+
+export function rawCurvanceMarket(r: CurvanceRow, blockNumber: number): CurvanceMarketDto {
+  const t = r.token;
+  const c = r.collateral;
+  return {
+    id: apiId(r.id),
+    protocol: 'curvance',
+    chainId: r.chainId,
+    chain: chainLabel(r.chainId),
+    url: `${SITE_URL}/markets/curvance/${r.id}`,
+    market: r.market.name,
+    manager: r.market.manager,
+    token: curvanceToken(t),
+    collateral: curvanceToken(c),
+    state: r.state,
+    supplyUsd: round(r.suppliedUsd, 0),
+    borrowUsd: round(r.borrowedUsd, 0),
+    liquidityUsd: round(r.liquidityUsd, 0),
+    utilization: round(t.utilization, 6),
+    supplyApy: round(t.supplyApy, 6),
+    borrowApy: round(t.borrowApy, 6),
+    totalAssets: fin(t.totalAssets),
+    debt: fin(t.debt),
+    debtCap: fin(t.debtCap),
+    interestFee: round(t.interestFee, 6),
+    borrowApr: round(t.borrowApr, 6),
+    supplyApr: round(t.supplyApr, 6),
+    maxLtv: round(c.maxLtv, 4),
+    liquidationLtv: round(c.liquidationLtv, 4),
+    hardLiquidationLtv: round(c.hardLiquidationLtv, 4),
+    liquidationBonus: round(c.liquidationBonus, 4),
+    liquidationBonusMax: round(c.liquidationBonusMax, 4),
+    closeFactor: round(c.closeFactor, 4),
+    collateralCap: fin(c.collateralCap),
+    expiry: r.market.expiry === null ? null : toIso(r.market.expiry * 1000),
+    flags: {
+      redeemPaused: r.market.redeemPaused,
+      liquidationPaused: r.market.liquidationPaused,
+      transferPaused: r.market.transferPaused,
+      mintPaused: t.mintPaused,
+      borrowPaused: t.borrowPaused,
+      collateralizationPaused: c.collateralizationPaused,
+    },
+    blockNumber,
+    carried: r.carried,
+    small: r.small,
     withheld: [],
     sources: [],
   };
@@ -206,18 +438,52 @@ export const marketFacts = (d: MarketDto) => ({
 });
 
 export async function loadMarkets(policy: LicencePolicy = LICENCE) {
-  const [morpho, aave] = await Promise.all([getMorpho(), getAave()]);
+  const [morpho, pools, euler, compound, curvance] = await Promise.all([
+    getMorpho(),
+    getAaveMarkets(),
+    getEulerMarkets(),
+    getCompound(),
+    getCurvance(),
+  ]);
+  // Tydro: every pool it runs on Ink (Core and Euro), as getAave() joins them.
+  const tydro = pools.filter((p) => p.platform === 'tydro');
+  const others = pools.filter((p) => p.platform !== 'tydro');
   const licensed = [
     ...(morpho?.markets ?? []).map((m) => licenseMarket(rawMorphoMarket(m), policy)),
-    ...(aave?.reserves ?? []).map((r) => licenseMarket(rawAaveReserve(r), policy)),
+    ...tydro.flatMap((p) => p.reserves).map((r) => licenseMarket(rawAaveReserve(r), policy)),
+    ...others.flatMap((p) => p.reserves).map((r) => licenseMarket(rawAavePoolReserve(r), policy)),
+    ...(compound?.markets ?? []).map((m) => licenseMarket(rawCometMarket(m), policy)),
+    ...(euler?.rows ?? []).map((r) => licenseMarket(rawEulerMarket(r), policy)),
+    ...(curvance?.rows ?? []).map((r) =>
+      licenseMarket(rawCurvanceMarket(r, curvance!.blockNumber), policy),
+    ),
   ];
   return {
     morpho,
-    aave,
+    pools,
+    compound,
+    euler,
+    curvance,
     licensed,
     // Gated before sorting and filtering, so a withheld figure cannot be recovered from the order.
     items: licensed.map((l) => l.dto),
+    // The oldest snapshot among the included sources.
     asOf:
-      [morpho?.snapshotAt, aave?.snapshotAt].filter((x): x is string => !!x).toSorted()[0] ?? null,
+      [
+        morpho?.snapshotAt,
+        // A pool carried forward from an earlier run is as old as its block.
+        ...pools.map((p) =>
+          p.carried ? new Date(p.market.blockTimestamp * 1000).toISOString() : p.snapshotAt,
+        ),
+        euler?.snapshotAt,
+        compound?.snapshotAt,
+        curvance?.snapshotAt,
+      ]
+        .filter((x): x is string => !!x)
+        .toSorted()[0] ?? null,
   };
 }
+
+/** Source line for meta.source of the markets responses. */
+export const MARKETS_SOURCE =
+  'Morpho Read API and on-chain market parameters; on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler Data API; on-chain Curvance reads; Merkl incentives';

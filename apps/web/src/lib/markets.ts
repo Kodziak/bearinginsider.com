@@ -12,6 +12,8 @@ export interface EulerMarketRow {
   /** Vault page slug, also the row key. */
   slug: string;
   chainId: number;
+  /** Vault contract address. */
+  address: string;
   name: string;
   assetSymbol: string;
   assetAddress: string;
@@ -45,6 +47,7 @@ export async function getEulerMarkets(): Promise<EulerMarkets | null> {
     rows.push({
       slug: v.slug,
       chainId: e.chainId,
+      address: e.address,
       name: e.name,
       assetSymbol: e.asset.symbol,
       assetAddress: e.asset.address,

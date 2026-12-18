@@ -289,13 +289,19 @@ function returns(e: Envelope): string {
 function marketName(m: Row): string {
   return m.protocol === 'morpho'
     ? `${text(m.collateral?.symbol)} / ${text(m.loan?.symbol)}`
-    : `${text(m.asset?.symbol)} reserve`;
+    : m.protocol === 'compound'
+      ? `${text(m.base?.symbol)} (${text(m.name)})`
+      : m.protocol === 'euler'
+        ? text(m.name)
+        : m.protocol === 'curvance'
+          ? text(m.market)
+          : `${text(m.asset?.symbol)} reserve`;
 }
 
 function listMarkets(e: Envelope): string {
   const rows = arr(e.data);
   return [
-    `Lending markets (Morpho markets and Tydro reserves). ${showing(rows.length, e.meta)}`,
+    `Lending markets (Morpho, Tydro, Aave, Spark, Compound, Euler, Curvance). ${showing(rows.length, e.meta)}`,
     NOTE,
     '',
     table(
@@ -340,6 +346,20 @@ function getMarket(e: Envelope): string {
     lines.push(
       `LLTV ${pct(m.lltv, 1)}; oracle ${text(m.oracle)}; IRM ${text(m.irm)} (${text(m.irmKind)}); fee ${pct(m.fee)}; borrow APY at 90% utilization ${pct(m.borrowApyAtTarget)}.`,
       `Collateral ${text(m.collateral?.symbol)} ${text(m.collateral?.address)}; loan ${text(m.loan?.symbol)} ${text(m.loan?.address)}.`,
+    );
+  } else if (m.protocol === 'compound') {
+    lines.push(
+      `Collaterals ${arr(m.collaterals)
+        .map((c) => `${text(c.symbol)} (borrow factor ${pct(c.borrowCollateralFactor, 1)})`)
+        .join(', ')}.`,
+    );
+  } else if (m.protocol === 'euler') {
+    lines.push(
+      `Asset ${text((m.asset as Row | undefined)?.symbol)}; highest borrow LTV ${pct(m.maxBorrowLtv, 1)}; collaterals ${arr(m.collateralSymbols).join(', ')}.`,
+    );
+  } else if (m.protocol === 'curvance') {
+    lines.push(
+      `State ${text(m.state)}; max LTV ${pct(m.maxLtv, 1)}; liquidation LTV ${pct(m.liquidationLtv, 1)}; interest fee ${pct(m.interestFee, 1)}.`,
     );
   } else {
     lines.push(

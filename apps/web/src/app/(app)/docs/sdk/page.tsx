@@ -29,7 +29,7 @@ const METHODS: [string, string, string][] = [
   ['bi.vaults.get(slug)', '/vaults/{slug}', 'One vault with contracts, access and holders.'],
   ['bi.vaults.history(slug, params?)', '/vaults/{slug}/history', 'Daily price, TVL or flows.'],
   ['bi.vaults.returns(slug)', '/vaults/{slug}/returns', 'Returns over fixed windows.'],
-  ['bi.markets.list(params?)', '/markets', 'Morpho markets and Tydro reserves.'],
+  ['bi.markets.list(params?)', '/markets', 'Lending markets on every platform.'],
   ['bi.markets.get(id)', '/markets/{id}', 'One market or reserve.'],
   ['bi.markets.history(id, params?)', '/markets/aave/{id}/history', 'Tydro reserve rate history.'],
   ['bi.events.list(params?)', '/events', 'Detected incidents and changes.'],

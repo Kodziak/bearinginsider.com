@@ -1,5 +1,5 @@
 import { guardQuery } from '@/lib/api/guards';
-import { loadMarkets, marketFacts } from '@/lib/api/markets';
+import { loadMarkets, MARKETS_SOURCE, marketFacts } from '@/lib/api/markets';
 import { metaFor } from '@/lib/api/licensing';
 import { handle, ok, options, page, parseQuery } from '@/lib/api/http';
 import { marketsQuery } from '@/lib/api/schemas';
@@ -31,7 +31,7 @@ export function GET(req: Request) {
     const { items: rows, ...paging } = page(list, q.limit, q.offset);
     const shown = new Set(rows.map((r) => r.id));
     return ok(rows, {
-      source: 'On-chain Aave v3 reads on Ink (Tydro reserves), Morpho market parameters on-chain',
+      source: MARKETS_SOURCE,
       ...metaFor(
         licensed
           .filter((l) => shown.has(l.dto.id))

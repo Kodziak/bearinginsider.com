@@ -33,6 +33,26 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Every lending market in /markets
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            <Mono>/api/v1/markets</Mono>, <Mono>/api/v1/markets/{'{id}'}</Mono> and the MCP tools{' '}
+            <Mono>list_markets</Mono> and <Mono>get_market</Mono> now cover every market the site
+            lists. The <Mono>protocol</Mono> field has five new values: <Mono>aave</Mono> (Aave v3
+            pools on Ethereum, with a <Mono>pool</Mono> key such as <Mono>aave-core</Mono>),{' '}
+            <Mono>spark</Mono> (SparkLend), <Mono>compound</Mono> (Compound v3, one Comet),{' '}
+            <Mono>euler</Mono> (Euler v2 vaults) and <Mono>curvance</Mono> (one lend token). Ids of
+            Morpho and Tydro rows are unchanged. Euler figures come from Euler&apos;s Data API and
+            are null and listed in <Mono>withheld</Mono> while its terms do not allow
+            redistribution. Clients should accept protocol values they do not know. No field was
+            added to or removed from the Morpho and Tydro rows.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             A new provider, Wildcat
             <time dateTime="2026-12-16" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-16')}

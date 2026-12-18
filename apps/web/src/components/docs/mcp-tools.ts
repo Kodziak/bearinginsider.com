@@ -37,7 +37,7 @@ export const MCP_TOOLS: { name: string; purpose: string; api: string }[] = [
   {
     name: 'list_markets',
     purpose:
-      'Lending markets (Morpho markets, Tydro reserves): rates, utilization, oracle, collateral.',
+      'Lending markets (Morpho, Tydro, Aave, Spark, Compound, Euler, Curvance): rates, utilization, oracle, collateral.',
     api: '/markets',
   },
   {

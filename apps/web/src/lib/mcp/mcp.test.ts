@@ -146,6 +146,12 @@ function suite(rpc: Rpc, isLive: boolean) {
     for (const t of result.tools) {
       expect(t.description.length).toBeGreaterThan(80);
       expect(t.description).toContain('fractions');
+      // Descriptions state what a tool returns: no instructions to the model, no other tool names.
+      const text = JSON.stringify([t.description, t.inputSchema]);
+      expect(text).not.toMatch(
+        /\b(search|list_vaults|get_vault|compare_vaults|list_markets|get_market|list_events|list_incidents|get_overview|get_benchmarks|get_vault_history|get_vault_returns)\b/,
+      );
+      expect(text).not.toMatch(/\b(should|must|cite|quote|do not|never)\b/i);
       expect(t.inputSchema.type).toBe('object');
       expect(t.outputSchema.type).toBe('object');
       expect(Object.keys(t.outputSchema.properties)).toEqual(['data', 'meta']);

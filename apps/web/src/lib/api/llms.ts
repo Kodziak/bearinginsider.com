@@ -68,7 +68,7 @@ ${METHODOLOGY_PUBLIC ? `- [Methodology](${u('/methodology')}): how every metric 
 ## Data
 
 ${API_PUBLIC ? `- [All vaults as JSON](${u('/api/v1/vaults?limit=500')}): headline numbers of every tracked product, up to 500 a page\n` : ''}- [All vaults as CSV](${u('/vaults.csv')})
-${API_PUBLIC ? `- [Lending markets as JSON](${u('/api/v1/markets')}): Morpho markets and Tydro reserves\n` : ''}${API_PUBLIC ? `- [Overview as JSON](${u('/api/v1/overview')}): tracked TVL by provider, category and chain\n` : ''}${API_PUBLIC ? `- [Benchmarks as JSON](${u('/api/v1/benchmarks')}): T-bill and SOFR\n` : ''}${API_PUBLIC ? `- [Events as JSON](${u('/api/v1/events')}): detected incidents and changes\n` : ''}${API_PUBLIC ? `- [Documented incidents as JSON](${u('/api/v1/incidents/curated')})\n` : ''}- [Incidents RSS feed](${u('/incidents/feed.xml')})
+${API_PUBLIC ? `- [Lending markets as JSON](${u('/api/v1/markets')}): lending markets on Morpho, Tydro, Aave, SparkLend, Compound, Euler and Curvance\n` : ''}${API_PUBLIC ? `- [Overview as JSON](${u('/api/v1/overview')}): tracked TVL by provider, category and chain\n` : ''}${API_PUBLIC ? `- [Benchmarks as JSON](${u('/api/v1/benchmarks')}): T-bill and SOFR\n` : ''}${API_PUBLIC ? `- [Events as JSON](${u('/api/v1/events')}): detected incidents and changes\n` : ''}${API_PUBLIC ? `- [Documented incidents as JSON](${u('/api/v1/incidents/curated')})\n` : ''}- [Incidents RSS feed](${u('/incidents/feed.xml')})
 - [Changes RSS feed](${u('/changes/feed.xml')}): launches, configuration changes and rule-detected drops labelled "Detected, unverified"
 
 ## Pages

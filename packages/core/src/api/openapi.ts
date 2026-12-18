@@ -45,6 +45,10 @@ const NAMED: z.ZodType[] = [
   R.VaultReturnsResponse,
   R.MorphoMarket,
   R.TydroReserve,
+  R.AaveReserve,
+  R.CompoundMarket,
+  R.EulerMarket,
+  R.CurvanceMarket,
   R.Market,
   R.MarketListResponse,
   R.MarketResponse,
@@ -100,6 +104,11 @@ function componentSchemas(): Json {
       mapping: {
         morpho: '#/components/schemas/MorphoMarket',
         tydro: '#/components/schemas/TydroReserve',
+        aave: '#/components/schemas/AaveReserve',
+        spark: '#/components/schemas/AaveReserve',
+        compound: '#/components/schemas/CompoundMarket',
+        euler: '#/components/schemas/EulerMarket',
+        curvance: '#/components/schemas/CurvanceMarket',
       },
     };
   }
@@ -204,7 +213,7 @@ const OPS: Op[] = [
     id: 'listMarkets',
     tag: 'Markets',
     summary: 'List lending markets',
-    description: `Morpho markets and Tydro (Aave v3 on Ink) reserves in one flat list, paged (limit default ${LIST_LIMIT_DEFAULT}, at most ${LIST_LIMIT_MAX}). The protocol field says which; each item has the same fields as /markets/{id}.`,
+    description: `Lending markets of Morpho, Tydro (Aave v3 on Ink), Aave v3 pools on Ethereum, SparkLend, Compound v3, Euler v2 and Curvance in one flat list, paged (limit default ${LIST_LIMIT_DEFAULT}, at most ${LIST_LIMIT_MAX}). The protocol field says which; each item has the same fields as /markets/{id}.`,
     query: marketsQuery,
     response: R.MarketListResponse,
   },
@@ -214,7 +223,7 @@ const OPS: Op[] = [
     tag: 'Markets',
     summary: 'One market',
     description:
-      'A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address, or tydro-euro-asset address in the Euro pool). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.',
+      'A market by the id /markets lists: Morpho chainId:marketId; Tydro chainId:asset address (tydro-euro-asset address in the Euro pool); Aave and Spark pool-asset address (aave-core-0x…, sparklend-0x…); Compound chainId:Comet address; Euler chainId:vault address; Curvance chainId:lend token address. Morpho: tokens, LLTV, oracle, IRM, fee. Tydro, Aave, Spark: caps, risk parameters, rate model, incentives. Compound: collateral factors and rate model. Euler: asset, curator, collateral. Curvance: tokens, limits, flags. Figures from sources that do not allow redistribution are null and listed in withheld.',
     pathParams: [marketIdParam('Market id from /markets.')],
     response: R.MarketResponse,
     notFound: true,
@@ -354,7 +363,11 @@ export function buildOpenApi(siteUrl: string): Json {
     security: [{}, { apiKey: [] }],
     tags: [
       { name: 'Vaults', description: 'Tokenized yield products: figures, history and returns.' },
-      { name: 'Markets', description: 'Morpho markets and Tydro reserves.' },
+      {
+        name: 'Markets',
+        description:
+          'Lending markets: Morpho, Tydro, Aave, SparkLend, Compound, Euler and Curvance.',
+      },
       { name: 'Events', description: 'Detected and documented incidents and changes.' },
       { name: 'Aggregates', description: 'Providers, totals and benchmark rates.' },
     ],

@@ -22,7 +22,10 @@ const from = (what: string) => qTime.optional().meta({ description: what, exampl
 const upper = (v: unknown) => (typeof v === 'string' ? v.toUpperCase() : v);
 const chain = qInt(1, 2 ** 31 - 1)
   .optional()
-  .meta({ description: 'Chain id: 1 Ethereum, 42161 Arbitrum, 143 Monad, 57073 Ink.' });
+  .meta({
+    description:
+      'Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink.',
+  });
 
 /** limit and offset of every list. */
 const paging = {
@@ -89,11 +92,22 @@ export const historyQuery = z
   })
   .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, fromBeforeTo);
 
-export const MARKET_PROTOCOLS = ['morpho', 'tydro'] as const;
+export const MARKET_PROTOCOLS = [
+  'morpho',
+  'tydro',
+  'aave',
+  'spark',
+  'compound',
+  'euler',
+  'curvance',
+] as const;
 export const MARKET_SORTS = ['supply', 'borrow', 'supplyApy', 'borrowApy', 'utilization'] as const;
 
 export const marketsQuery = z.object({
-  protocol: z.enum(MARKET_PROTOCOLS).optional().meta({ description: 'Protocol.' }),
+  protocol: z.enum(MARKET_PROTOCOLS).optional().meta({
+    description:
+      'Platform: morpho, tydro (Aave v3 on Ink), aave (Aave v3 pools on Ethereum), spark (SparkLend), compound (Compound v3), euler (Euler v2) or curvance.',
+  }),
   chain,
   minSupplyUsd: qNumber.min(0).optional().meta({ description: 'Minimum supplied, USD.' }),
   sort: z.enum(MARKET_SORTS).default('supply').meta({ description: 'Sort key.' }),

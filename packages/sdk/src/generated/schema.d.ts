@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * List lending markets
-         * @description Morpho markets and Tydro (Aave v3 on Ink) reserves in one flat list, paged (limit default 50, at most 500). The protocol field says which; each item has the same fields as /markets/{id}.
+         * @description Lending markets of Morpho, Tydro (Aave v3 on Ink), Aave v3 pools on Ethereum, SparkLend, Compound v3, Euler v2 and Curvance in one flat list, paged (limit default 50, at most 500). The protocol field says which; each item has the same fields as /markets/{id}.
          */
         get: operations["listMarkets"];
         put?: never;
@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * One market
-         * @description A Morpho market (chainId:marketId) or a Tydro reserve (chainId:asset address, or tydro-euro-asset address in the Euro pool). Morpho: tokens, LLTV, oracle, IRM, fee. Tydro: caps, risk parameters, rate model, incentives.
+         * @description A market by the id /markets lists: Morpho chainId:marketId; Tydro chainId:asset address (tydro-euro-asset address in the Euro pool); Aave and Spark pool-asset address (aave-core-0x…, sparklend-0x…); Compound chainId:Comet address; Euler chainId:vault address; Curvance chainId:lend token address. Morpho: tokens, LLTV, oracle, IRM, fee. Tydro, Aave, Spark: caps, risk parameters, rate model, incentives. Compound: collateral factors and rate model. Euler: asset, curator, collateral. Curvance: tokens, limits, flags. Figures from sources that do not allow redistribution are null and listed in withheld.
          */
         get: operations["getMarket"];
         put?: never;
@@ -1416,7 +1416,7 @@ export interface components {
         };
         MorphoMarket: {
             /**
-             * @description Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.
+             * @description Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.
              * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
              */
             id: string;
@@ -1502,7 +1502,7 @@ export interface components {
         };
         TydroReserve: {
             /**
-             * @description Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.
+             * @description Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.
              * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
              */
             id: string;
@@ -1529,13 +1529,6 @@ export interface components {
             withheld: string[];
             /** @description For each figure that is present, its source. One entry per field and source. */
             sources: components["schemas"]["SourceTag"][];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            protocol: "tydro";
-            /** @description Stored samples of this reserve: /api/v1/markets/aave/{id}/history. */
-            historyUrl: string;
             /** @description Reserve asset. */
             asset: {
                 address: string;
@@ -1602,9 +1595,398 @@ export interface components {
                 /** @description Merkl opportunity page. */
                 url: string;
             }[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            protocol: "tydro";
+            /** @description Stored samples of this reserve: /api/v1/markets/aave/{id}/history. */
+            historyUrl: string;
         };
-        /** @description A Morpho market or a Tydro (Aave v3 on Ink) reserve. The protocol field says which. */
-        Market: components["schemas"]["MorphoMarket"] | components["schemas"]["TydroReserve"];
+        AaveReserve: {
+            /**
+             * @description Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.
+             * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
+             */
+            id: string;
+            chainId: number;
+            /** @description Chain name. */
+            chain: string;
+            /** @description Page on BearingInsider. */
+            url: string;
+            /** @description Supplied. In USD. Null when unknown. */
+            supplyUsd: number | null;
+            /** @description Borrowed. In USD. Null when unknown. */
+            borrowUsd: number | null;
+            /** @description Supplied minus borrowed. In USD. Null when unknown. */
+            liquidityUsd: number | null;
+            /** @description Borrowed over supplied, 0 to 1. */
+            utilization: number | null;
+            /** @description Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            supplyApy: number | null;
+            /** @description Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            borrowApy: number | null;
+            /** @description Under the market floor: rates are not shown in tables. */
+            small: boolean;
+            /** @description Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown. */
+            withheld: string[];
+            /** @description For each figure that is present, its source. One entry per field and source. */
+            sources: components["schemas"]["SourceTag"][];
+            /** @description Reserve asset. */
+            asset: {
+                address: string;
+                symbol: string;
+                decimals: number;
+                /** @description Price per token. In USD. Null when unknown. */
+                priceUsd: number | null;
+            };
+            /** @description Supplied, in asset units. */
+            totalSupplied: number | null;
+            /** @description Borrowed, in asset units. */
+            totalBorrowed: number | null;
+            /** @description Live Merkl reward APR for suppliers. Simple interest. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            incentivesSupplyApr: number | null;
+            /** @description Live Merkl reward APR for borrowers. Simple interest. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            incentivesBorrowApr: number | null;
+            /** @description Loan-to-value. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            ltv: number | null;
+            /** @description Liquidation threshold. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            liquidationThreshold: number | null;
+            /** @description Bonus on top of the collateral value, 0.075 is 7.5%. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            liquidationBonus: number | null;
+            /** @description Share of interest kept by the protocol. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            reserveFactor: number | null;
+            /** @description Supply cap in whole tokens. Null: no cap. */
+            supplyCap: number | null;
+            /** @description Borrow cap in whole tokens. Null: no cap. */
+            borrowCap: number | null;
+            flags: {
+                active: boolean;
+                frozen: boolean;
+                paused: boolean;
+                borrowingEnabled: boolean;
+                usableAsCollateral: boolean;
+            };
+            contracts: {
+                aToken: string;
+                variableDebtToken: string;
+                oracleSource: string;
+            };
+            /** @description Interest rate model. */
+            rateModel: {
+                /** @description Rate strategy contract. */
+                strategy: string;
+                /** @description Utilization where the slope changes. Fraction. */
+                optimalUsageRatio: number;
+                /** @description Borrow rate at zero utilization. Fraction. */
+                baseVariableBorrowRate: number;
+                /** @description Added rate up to the optimal utilization. Fraction. */
+                variableRateSlope1: number;
+                /** @description Added rate above the optimal utilization. Fraction. */
+                variableRateSlope2: number;
+            } | null;
+            points: {
+                /**
+                 * @description Who earns the points.
+                 * @enum {string}
+                 */
+                side: "supply" | "borrow";
+                /** @description Programme. */
+                name: string;
+                /** @description Symbol. */
+                symbol: string;
+                /** @description Merkl opportunity page. */
+                url: string;
+            }[];
+            /**
+             * @description aave: an Aave v3 pool on Ethereum. spark: SparkLend. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            protocol: "aave" | "spark";
+            /**
+             * @description Pool key: aave-core, aave-prime, aave-etherfi, aave-horizon or sparklend.
+             * @example aave-core
+             */
+            pool: string;
+            /** @description Pool name, for example Aave v3 Core. */
+            poolName: string;
+            /** @description Isolation mode: debt ceiling when the reserve is isolated collateral, else null. In USD. Null when unknown. */
+            debtCeilingUsd: number | null;
+            /** @description Borrowable against isolated collateral. Null when not read. */
+            borrowableInIsolation: boolean | null;
+        };
+        CompoundMarket: {
+            /**
+             * @description Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.
+             * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
+             */
+            id: string;
+            chainId: number;
+            /** @description Chain name. */
+            chain: string;
+            /** @description Page on BearingInsider. */
+            url: string;
+            /** @description Supplied. In USD. Null when unknown. */
+            supplyUsd: number | null;
+            /** @description Borrowed. In USD. Null when unknown. */
+            borrowUsd: number | null;
+            /** @description Supplied minus borrowed. In USD. Null when unknown. */
+            liquidityUsd: number | null;
+            /** @description Borrowed over supplied, 0 to 1. */
+            utilization: number | null;
+            /** @description Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            supplyApy: number | null;
+            /** @description Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            borrowApy: number | null;
+            /** @description Under the market floor: rates are not shown in tables. */
+            small: boolean;
+            /** @description Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown. */
+            withheld: string[];
+            /** @description For each figure that is present, its source. One entry per field and source. */
+            sources: components["schemas"]["SourceTag"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            protocol: "compound";
+            /** @description Comet contract address. */
+            comet: string;
+            /** @description Name of the Comet, for example Compound USDC. */
+            name: string;
+            /** @description Symbol of the Comet, for example cUSDCv3. */
+            symbol: string;
+            /** @description Base asset: the token lent and borrowed. */
+            base: {
+                address: string;
+                symbol: string;
+                decimals: number;
+                /** @description Price per token. In USD. Null when unknown. */
+                priceUsd: number | null;
+            };
+            /** @description Supplied, in base units. */
+            totalSupplied: number | null;
+            /** @description Borrowed, in base units. */
+            totalBorrowed: number | null;
+            /** @description Supply rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            supplyApr: number | null;
+            /** @description Borrow rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            borrowApr: number | null;
+            /** @description Smallest borrow the market allows, in base units. */
+            baseBorrowMin: number | null;
+            /** @description Pause flags of the Comet. Null when not read. */
+            paused: {
+                supply: boolean;
+                transfer: boolean;
+                withdraw: boolean;
+                absorb: boolean;
+                buy: boolean;
+            } | null;
+            /** @description Kinked interest rate model, yearly simple rates. */
+            rateModel: {
+                /** @description Utilization where the supply slope changes. */
+                supplyKink: number;
+                /** @description Yearly simple rate added per unit of utilization up to the kink. */
+                supplySlopeLow: number;
+                /** @description Same, above the kink. */
+                supplySlopeHigh: number;
+                /** @description Supply rate at zero utilization. */
+                supplyBase: number;
+                /** @description Utilization where the borrow slope changes. */
+                borrowKink: number;
+                /** @description Yearly simple rate added per unit of utilization up to the kink. */
+                borrowSlopeLow: number;
+                /** @description Same, above the kink. */
+                borrowSlopeHigh: number;
+                /** @description Borrow rate at zero utilization. */
+                borrowBase: number;
+            } | null;
+            collaterals: {
+                /** @description Collateral token address. */
+                asset: string;
+                /** @description Symbol. */
+                symbol: string;
+                /** @description Decimals. */
+                decimals: number;
+                /** @description Price per token. In USD. Null when unknown. */
+                priceUsd: number | null;
+                /** @description Most that can be borrowed against it, as a share of its value. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                borrowCollateralFactor: number | null;
+                /** @description Past this share of its value a position can be absorbed. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                liquidateCollateralFactor: number | null;
+                /** @description Share of its value lost on absorption. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                liquidationPenalty: number | null;
+                /** @description Most the market accepts, in token units. 0: no new supply accepted. */
+                supplyCap: number | null;
+                /** @description Posted, in token units. */
+                totalSupplied: number | null;
+                /** @description Posted. In USD. Null when unknown. */
+                totalSuppliedUsd: number | null;
+            }[];
+            /** @description True when the last run failed for this Comet: its numbers are from an earlier block. */
+            carried: boolean;
+        };
+        EulerMarket: {
+            /**
+             * @description Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.
+             * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
+             */
+            id: string;
+            chainId: number;
+            /** @description Chain name. */
+            chain: string;
+            /** @description Page on BearingInsider. */
+            url: string;
+            /** @description Supplied. In USD. Null when unknown. */
+            supplyUsd: number | null;
+            /** @description Borrowed. In USD. Null when unknown. */
+            borrowUsd: number | null;
+            /** @description Supplied minus borrowed. In USD. Null when unknown. */
+            liquidityUsd: number | null;
+            /** @description Borrowed over supplied, 0 to 1. */
+            utilization: number | null;
+            /** @description Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            supplyApy: number | null;
+            /** @description Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            borrowApy: number | null;
+            /** @description Under the market floor: rates are not shown in tables. */
+            small: boolean;
+            /** @description Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown. */
+            withheld: string[];
+            /** @description For each figure that is present, its source. One entry per field and source. */
+            sources: components["schemas"]["SourceTag"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            protocol: "euler";
+            /** @description Vault address. */
+            vault: string;
+            /** @description Vault name. */
+            name: string;
+            /** @description Asset the vault lends. */
+            asset: {
+                address: string;
+                symbol: string;
+            };
+            /** @description Curator named in Euler labels. */
+            entity: string | null;
+            /** @description Highest borrow LTV among the accepted collaterals. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            maxBorrowLtv: number | null;
+            /** @description Symbols of the accepted collaterals. */
+            collateralSymbols: string[];
+        };
+        CurvanceMarket: {
+            /**
+             * @description Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.
+             * @example 1:0x0000000000000000000000000000000000000000000000000000000000000000
+             */
+            id: string;
+            chainId: number;
+            /** @description Chain name. */
+            chain: string;
+            /** @description Page on BearingInsider. */
+            url: string;
+            /** @description Supplied. In USD. Null when unknown. */
+            supplyUsd: number | null;
+            /** @description Borrowed. In USD. Null when unknown. */
+            borrowUsd: number | null;
+            /** @description Supplied minus borrowed. In USD. Null when unknown. */
+            liquidityUsd: number | null;
+            /** @description Borrowed over supplied, 0 to 1. */
+            utilization: number | null;
+            /** @description Supply APY, without incentives. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            supplyApy: number | null;
+            /** @description Borrow APY. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            borrowApy: number | null;
+            /** @description Under the market floor: rates are not shown in tables. */
+            small: boolean;
+            /** @description Field paths that are null because their source does not allow redistribution yet (see meta.attribution and the licensing section of the docs). A field that is null and not listed here is unknown. */
+            withheld: string[];
+            /** @description For each figure that is present, its source. One entry per field and source. */
+            sources: components["schemas"]["SourceTag"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            protocol: "curvance";
+            /** @description Market name: the two underlying assets. */
+            market: string;
+            /** @description Market manager contract address. */
+            manager: string;
+            /** @description The lend token: what lenders deposit and borrowers take. */
+            token: {
+                /** @description cToken address. */
+                address: string;
+                /** @description Underlying asset. */
+                asset: {
+                    address: string;
+                    symbol: string;
+                    decimals: number;
+                    /** @description Price per token. In USD. Null when unknown. */
+                    priceUsd: number | null;
+                };
+            };
+            /** @description The other token of the market, borrowed against. */
+            collateral: {
+                /** @description cToken address. */
+                address: string;
+                /** @description Underlying asset. */
+                asset: {
+                    address: string;
+                    symbol: string;
+                    decimals: number;
+                    /** @description Price per token. In USD. Null when unknown. */
+                    priceUsd: number | null;
+                };
+            };
+            /**
+             * @description open; paused (redemptions and liquidations frozen by the manager); matured (principal-token collateral past maturity); deposits-paused.
+             * @enum {string}
+             */
+            state: "open" | "paused" | "matured" | "deposits-paused";
+            /** @description Deposited, in underlying units. */
+            totalAssets: number | null;
+            /** @description Borrowed, in underlying units. */
+            debt: number | null;
+            /** @description Most that can be borrowed, in underlying units. */
+            debtCap: number | null;
+            /** @description Share of interest kept by the protocol. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            interestFee: number | null;
+            /** @description Borrow rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            borrowApr: number | null;
+            /** @description Supply rate as a yearly simple rate. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            supplyApr: number | null;
+            /** @description Borrow limit against the collateral token. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            maxLtv: number | null;
+            /** @description LTV where liquidation starts, with the collateral token. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            liquidationLtv: number | null;
+            /** @description LTV of hard liquidation, with the collateral token. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            hardLiquidationLtv: number | null;
+            /** @description Liquidator bonus as a share of the repaid debt. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            liquidationBonus: number | null;
+            /** @description Highest liquidator bonus in an auction. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            liquidationBonusMax: number | null;
+            /** @description Share of the debt a liquidation may repay. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            closeFactor: number | null;
+            /** @description Most collateral shares that may be posted, of the collateral token. 0: closed. */
+            collateralCap: number | null;
+            /** @description Maturity of the principal-token collateral, when there is one. ISO 8601 UTC. Null when unknown. */
+            expiry: string | null;
+            flags: {
+                redeemPaused: boolean;
+                liquidationPaused: boolean;
+                transferPaused: boolean;
+                mintPaused: boolean;
+                borrowPaused: boolean;
+                collateralizationPaused: boolean;
+            };
+            /** @description Block the market was read at. */
+            blockNumber: number;
+            /** @description True when the last run failed for this market: its numbers are from an earlier block. */
+            carried: boolean;
+        };
+        /** @description A lending market: Morpho (morpho), a Tydro reserve (tydro), an Aave v3 or SparkLend reserve (aave, spark), a Compound v3 market (compound), an Euler v2 vault (euler) or a Curvance lend token (curvance). The protocol field says which. */
+        Market: components["schemas"]["MorphoMarket"] | components["schemas"]["TydroReserve"] | components["schemas"]["AaveReserve"] | components["schemas"]["CompoundMarket"] | components["schemas"]["EulerMarket"] | components["schemas"]["CurvanceMarket"];
         MarketListResponse: {
             data: components["schemas"]["Market"][];
             meta: components["schemas"]["ListMeta"];
@@ -1612,7 +1994,7 @@ export interface components {
         MarketResponse: {
             data: components["schemas"]["Market"];
             meta: components["schemas"]["Meta"] & {
-                /** @description Block the Tydro reserves were read at. Null for Morpho. */
+                /** @description Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler. */
                 blockNumber: number | null;
             };
         };
@@ -2083,7 +2465,7 @@ export interface operations {
                 provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Category. */
                 category?: "tbill" | "fixed-income" | "private-credit" | "basis" | "lending" | "strategy" | "leveraged-yield" | "other";
-                /** @description Chain id: 1 Ethereum, 42161 Arbitrum, 143 Monad, 57073 Ink. */
+                /** @description Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink. */
                 chain?: number;
                 /** @description Minimum TVL in USD. Products with unknown TVL are left out. */
                 minTvl?: number;
@@ -2244,9 +2626,9 @@ export interface operations {
     listMarkets: {
         parameters: {
             query?: {
-                /** @description Protocol. */
-                protocol?: "morpho" | "tydro";
-                /** @description Chain id: 1 Ethereum, 42161 Arbitrum, 143 Monad, 57073 Ink. */
+                /** @description Platform: morpho, tydro (Aave v3 on Ink), aave (Aave v3 pools on Ethereum), spark (SparkLend), compound (Compound v3), euler (Euler v2) or curvance. */
+                protocol?: "morpho" | "tydro" | "aave" | "spark" | "compound" | "euler" | "curvance";
+                /** @description Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink. */
                 chain?: number;
                 /** @description Minimum supplied, USD. */
                 minSupplyUsd?: number;

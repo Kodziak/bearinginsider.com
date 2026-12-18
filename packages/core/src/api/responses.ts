@@ -553,7 +553,7 @@ const MarketToken = z.object({
 
 const marketCommon = {
   id: str(
-    'Stable id, chainId:marketId (Morpho) or chainId:assetAddress (Tydro Core) or pool-assetAddress (other Tydro pools, e.g. tydro-euro-0x…). Use it in /markets/{id}.',
+    'Stable id: chainId:marketId (Morpho), chainId:assetAddress (Tydro Core, and Compound with the Comet address, Euler with the vault address, Curvance with the lend token address) or pool-assetAddress (other Tydro pools such as tydro-euro-0x…, Aave and Spark pools such as aave-core-0x… and sparklend-0x…). The id of /markets/{id}.',
     '1:0x0000000000000000000000000000000000000000000000000000000000000000',
   ),
   chainId,
@@ -600,61 +600,240 @@ const PointsProgram = z.object({
   url: str('Merkl opportunity page.'),
 });
 
+const reserveFields = {
+  ...marketCommon,
+  asset: d(
+    z.object({
+      address: z.string(),
+      symbol: z.string(),
+      decimals: z.number().int(),
+      priceUsd: usd('Price per token.'),
+    }),
+    'Reserve asset.',
+  ),
+  totalSupplied: nullableOf(z.number(), 'Supplied, in asset units.'),
+  totalBorrowed: nullableOf(z.number(), 'Borrowed, in asset units.'),
+  incentivesSupplyApr: rate('Live Merkl reward APR for suppliers. Simple interest.'),
+  incentivesBorrowApr: rate('Live Merkl reward APR for borrowers. Simple interest.'),
+  ltv: rate('Loan-to-value.'),
+  liquidationThreshold: rate('Liquidation threshold.'),
+  liquidationBonus: rate('Bonus on top of the collateral value, 0.075 is 7.5%.'),
+  reserveFactor: rate('Share of interest kept by the protocol.'),
+  supplyCap: nullableOf(z.number(), 'Supply cap in whole tokens. Null: no cap.'),
+  borrowCap: nullableOf(z.number(), 'Borrow cap in whole tokens. Null: no cap.'),
+  flags: z.object({
+    active: z.boolean(),
+    frozen: z.boolean(),
+    paused: z.boolean(),
+    borrowingEnabled: z.boolean(),
+    usableAsCollateral: z.boolean(),
+  }),
+  contracts: z.object({
+    aToken: z.string(),
+    variableDebtToken: z.string(),
+    oracleSource: z.string(),
+  }),
+  rateModel: nullableOf(
+    z.object({
+      strategy: str('Rate strategy contract.'),
+      optimalUsageRatio: d(fraction, 'Utilization where the slope changes. Fraction.'),
+      baseVariableBorrowRate: d(fraction, 'Borrow rate at zero utilization. Fraction.'),
+      variableRateSlope1: d(fraction, 'Added rate up to the optimal utilization. Fraction.'),
+      variableRateSlope2: d(fraction, 'Added rate above the optimal utilization. Fraction.'),
+    }),
+    'Interest rate model.',
+  ),
+  points: z.array(PointsProgram),
+};
+
 export const TydroReserve = z
   .object({
-    ...marketCommon,
+    ...reserveFields,
     protocol: z.literal('tydro'),
     historyUrl: str('Stored samples of this reserve: /api/v1/markets/aave/{id}/history.'),
-    asset: d(
+  })
+  .meta({ id: 'TydroReserve' });
+
+export const AaveReserve = z
+  .object({
+    ...reserveFields,
+    protocol: d(z.enum(['aave', 'spark']), 'aave: an Aave v3 pool on Ethereum. spark: SparkLend.'),
+    pool: str(
+      'Pool key: aave-core, aave-prime, aave-etherfi, aave-horizon or sparklend.',
+      'aave-core',
+    ),
+    poolName: str('Pool name, for example Aave v3 Core.'),
+    debtCeilingUsd: usd(
+      'Isolation mode: debt ceiling when the reserve is isolated collateral, else null.',
+    ),
+    borrowableInIsolation: d(
+      z.boolean().nullable(),
+      'Borrowable against isolated collateral. Null when not read.',
+    ),
+  })
+  .meta({ id: 'AaveReserve' });
+
+const CompoundCollateral = z.object({
+  asset: str('Collateral token address.'),
+  symbol: str('Symbol.'),
+  decimals: int('Decimals.'),
+  priceUsd: usd('Price per token.'),
+  borrowCollateralFactor: rate('Most that can be borrowed against it, as a share of its value.'),
+  liquidateCollateralFactor: rate('Past this share of its value a position can be absorbed.'),
+  liquidationPenalty: rate('Share of its value lost on absorption.'),
+  supplyCap: nullableOf(
+    z.number(),
+    'Most the market accepts, in token units. 0: no new supply accepted.',
+  ),
+  totalSupplied: nullableOf(z.number(), 'Posted, in token units.'),
+  totalSuppliedUsd: usd('Posted.'),
+});
+
+export const CompoundMarket = z
+  .object({
+    ...marketCommon,
+    protocol: z.literal('compound'),
+    comet: str('Comet contract address.'),
+    name: str('Name of the Comet, for example Compound USDC.'),
+    symbol: str('Symbol of the Comet, for example cUSDCv3.'),
+    base: d(
       z.object({
         address: z.string(),
         symbol: z.string(),
         decimals: z.number().int(),
         priceUsd: usd('Price per token.'),
       }),
-      'Reserve asset.',
+      'Base asset: the token lent and borrowed.',
     ),
-    totalSupplied: nullableOf(z.number(), 'Supplied, in asset units.'),
-    totalBorrowed: nullableOf(z.number(), 'Borrowed, in asset units.'),
-    incentivesSupplyApr: rate('Live Merkl reward APR for suppliers. Simple interest.'),
-    incentivesBorrowApr: rate('Live Merkl reward APR for borrowers. Simple interest.'),
-    ltv: rate('Loan-to-value.'),
-    liquidationThreshold: rate('Liquidation threshold.'),
-    liquidationBonus: rate('Bonus on top of the collateral value, 0.075 is 7.5%.'),
-    reserveFactor: rate('Share of interest kept by the protocol.'),
-    supplyCap: nullableOf(z.number(), 'Supply cap in whole tokens. Null: no cap.'),
-    borrowCap: nullableOf(z.number(), 'Borrow cap in whole tokens. Null: no cap.'),
-    flags: z.object({
-      active: z.boolean(),
-      frozen: z.boolean(),
-      paused: z.boolean(),
-      borrowingEnabled: z.boolean(),
-      usableAsCollateral: z.boolean(),
-    }),
-    contracts: z.object({
-      aToken: z.string(),
-      variableDebtToken: z.string(),
-      oracleSource: z.string(),
-    }),
+    totalSupplied: nullableOf(z.number(), 'Supplied, in base units.'),
+    totalBorrowed: nullableOf(z.number(), 'Borrowed, in base units.'),
+    supplyApr: rate('Supply rate as a yearly simple rate.'),
+    borrowApr: rate('Borrow rate as a yearly simple rate.'),
+    baseBorrowMin: nullableOf(z.number(), 'Smallest borrow the market allows, in base units.'),
+    paused: d(
+      z
+        .object({
+          supply: z.boolean(),
+          transfer: z.boolean(),
+          withdraw: z.boolean(),
+          absorb: z.boolean(),
+          buy: z.boolean(),
+        })
+        .nullable(),
+      'Pause flags of the Comet. Null when not read.',
+    ),
     rateModel: nullableOf(
       z.object({
-        strategy: str('Rate strategy contract.'),
-        optimalUsageRatio: d(fraction, 'Utilization where the slope changes. Fraction.'),
-        baseVariableBorrowRate: d(fraction, 'Borrow rate at zero utilization. Fraction.'),
-        variableRateSlope1: d(fraction, 'Added rate up to the optimal utilization. Fraction.'),
-        variableRateSlope2: d(fraction, 'Added rate above the optimal utilization. Fraction.'),
+        supplyKink: d(fraction, 'Utilization where the supply slope changes.'),
+        supplySlopeLow: d(
+          z.number(),
+          'Yearly simple rate added per unit of utilization up to the kink.',
+        ),
+        supplySlopeHigh: d(z.number(), 'Same, above the kink.'),
+        supplyBase: d(z.number(), 'Supply rate at zero utilization.'),
+        borrowKink: d(fraction, 'Utilization where the borrow slope changes.'),
+        borrowSlopeLow: d(
+          z.number(),
+          'Yearly simple rate added per unit of utilization up to the kink.',
+        ),
+        borrowSlopeHigh: d(z.number(), 'Same, above the kink.'),
+        borrowBase: d(z.number(), 'Borrow rate at zero utilization.'),
       }),
-      'Interest rate model.',
+      'Kinked interest rate model, yearly simple rates.',
     ),
-    points: z.array(PointsProgram),
+    collaterals: z.array(CompoundCollateral),
+    carried: d(
+      z.boolean(),
+      'True when the last run failed for this Comet: its numbers are from an earlier block.',
+    ),
   })
-  .meta({ id: 'TydroReserve' });
+  .meta({ id: 'CompoundMarket' });
 
-export const Market = z.discriminatedUnion('protocol', [MorphoMarket, TydroReserve]).meta({
-  id: 'Market',
-  description:
-    'A Morpho market or a Tydro (Aave v3 on Ink) reserve. The protocol field says which.',
+export const EulerMarket = z
+  .object({
+    ...marketCommon,
+    protocol: z.literal('euler'),
+    vault: str('Vault address.'),
+    name: str('Vault name.'),
+    asset: d(z.object({ address: z.string(), symbol: z.string() }), 'Asset the vault lends.'),
+    entity: nstr('Curator named in Euler labels.'),
+    maxBorrowLtv: rate('Highest borrow LTV among the accepted collaterals.'),
+    collateralSymbols: d(z.array(z.string()), 'Symbols of the accepted collaterals.'),
+  })
+  .meta({ id: 'EulerMarket' });
+
+const CurvanceTokenFacts = z.object({
+  address: str('cToken address.'),
+  asset: d(
+    z.object({
+      address: z.string(),
+      symbol: z.string(),
+      decimals: z.number().int(),
+      priceUsd: usd('Price per token.'),
+    }),
+    'Underlying asset.',
+  ),
 });
+
+export const CurvanceMarket = z
+  .object({
+    ...marketCommon,
+    protocol: z.literal('curvance'),
+    market: str('Market name: the two underlying assets.'),
+    manager: str('Market manager contract address.'),
+    token: d(CurvanceTokenFacts, 'The lend token: what lenders deposit and borrowers take.'),
+    collateral: d(CurvanceTokenFacts, 'The other token of the market, borrowed against.'),
+    state: d(
+      z.enum(['open', 'paused', 'matured', 'deposits-paused']),
+      'open; paused (redemptions and liquidations frozen by the manager); matured (principal-token collateral past maturity); deposits-paused.',
+    ),
+    totalAssets: nullableOf(z.number(), 'Deposited, in underlying units.'),
+    debt: nullableOf(z.number(), 'Borrowed, in underlying units.'),
+    debtCap: nullableOf(z.number(), 'Most that can be borrowed, in underlying units.'),
+    interestFee: rate('Share of interest kept by the protocol.'),
+    borrowApr: rate('Borrow rate as a yearly simple rate.'),
+    supplyApr: rate('Supply rate as a yearly simple rate.'),
+    maxLtv: rate('Borrow limit against the collateral token.'),
+    liquidationLtv: rate('LTV where liquidation starts, with the collateral token.'),
+    hardLiquidationLtv: rate('LTV of hard liquidation, with the collateral token.'),
+    liquidationBonus: rate('Liquidator bonus as a share of the repaid debt.'),
+    liquidationBonusMax: rate('Highest liquidator bonus in an auction.'),
+    closeFactor: rate('Share of the debt a liquidation may repay.'),
+    collateralCap: nullableOf(
+      z.number(),
+      'Most collateral shares that may be posted, of the collateral token. 0: closed.',
+    ),
+    expiry: nat('Maturity of the principal-token collateral, when there is one.'),
+    flags: z.object({
+      redeemPaused: z.boolean(),
+      liquidationPaused: z.boolean(),
+      transferPaused: z.boolean(),
+      mintPaused: z.boolean(),
+      borrowPaused: z.boolean(),
+      collateralizationPaused: z.boolean(),
+    }),
+    blockNumber: d(z.number().int(), 'Block the market was read at.'),
+    carried: d(
+      z.boolean(),
+      'True when the last run failed for this market: its numbers are from an earlier block.',
+    ),
+  })
+  .meta({ id: 'CurvanceMarket' });
+
+export const Market = z
+  .discriminatedUnion('protocol', [
+    MorphoMarket,
+    TydroReserve,
+    AaveReserve,
+    CompoundMarket,
+    EulerMarket,
+    CurvanceMarket,
+  ])
+  .meta({
+    id: 'Market',
+    description:
+      'A lending market: Morpho (morpho), a Tydro reserve (tydro), an Aave v3 or SparkLend reserve (aave, spark), a Compound v3 market (compound), an Euler v2 vault (euler) or a Curvance lend token (curvance). The protocol field says which.',
+  });
 export const MARKET_PROTOCOL_IDS = MARKET_PROTOCOLS;
 
 export const MarketListResponse = envelope(z.array(Market), ListMeta).meta({
@@ -665,7 +844,7 @@ export const MarketResponse = envelope(
   metaWith(Meta, {
     blockNumber: nullableOf(
       z.number().int(),
-      'Block the Tydro reserves were read at. Null for Morpho.',
+      'Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler.',
     ),
   }),
 ).meta({ id: 'MarketResponse' });
@@ -899,6 +1078,10 @@ export type VaultDetailDto = z.output<typeof VaultDetail>;
 export type MarketDto = z.output<typeof Market>;
 export type MorphoMarketDto = z.output<typeof MorphoMarket>;
 export type TydroReserveDto = z.output<typeof TydroReserve>;
+export type AaveReserveDto = z.output<typeof AaveReserve>;
+export type CompoundMarketDto = z.output<typeof CompoundMarket>;
+export type EulerMarketDto = z.output<typeof EulerMarket>;
+export type CurvanceMarketDto = z.output<typeof CurvanceMarket>;
 export type EventDto = z.output<typeof Event>;
 export type CuratedIncidentDto = z.output<typeof CuratedIncident>;
 export type ProviderDto = z.output<typeof Provider>;

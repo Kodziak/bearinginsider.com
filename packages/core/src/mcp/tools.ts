@@ -123,7 +123,7 @@ const slug = z
   .string()
   .min(1)
   .max(200)
-  .describe('Vault slug, for example midas-mfone. Find slugs with list_vaults or search.');
+  .describe('Vault slug, for example midas-mfone: the slug field of a vault result.');
 const chain = z
   .number()
   .int()
@@ -159,9 +159,7 @@ const SearchResult = z.object({
   id: z
     .string()
     .nullable()
-    .describe(
-      'Vault slug, provider id, curator name or market id (chainId:id). Use it in the other tools.',
-    ),
+    .describe('An id: vault slug, provider id, curator name or market id (chainId:id).'),
   url: z.string().describe('Page on BearingInsider.'),
 });
 export const SearchResponse = envelope(
@@ -184,7 +182,7 @@ export const TOOLS = [
   defineTool({
     name: 'search',
     title: 'Search products, providers, curators and markets',
-    description: `Find vaults (tokenized yield products), providers, curators and lending markets by name, token symbol, slug or contract address. Returns up to 'limit' matches, each with a kind, a name, an id for the other tools (vault slug, provider id, curator name or market id) and the BearingInsider page URL. Use it first when you only have a name. ${FACTS}`,
+    description: `Find vaults (tokenized yield products), providers, curators and lending markets by name, token symbol, slug or contract address. Returns up to 'limit' matches, each with a kind, a name, an id (vault slug, provider id, curator name or market id) and the BearingInsider page URL. ${FACTS}`,
     inputSchema: {
       query: z
         .string()
@@ -205,7 +203,7 @@ export const TOOLS = [
   defineTool({
     name: 'list_vaults',
     title: 'List tracked vaults',
-    description: `List tracked tokenized-yield products with headline numbers: TVL in USD (tvlUsd), net APY (netApy, a fraction, with apySource saying how it is measured), base APY, incentives and total APY, 30-day net flows in USD, provider, curators, category, chains and denomination, plus APY over trailing 1, 7 and 30 days with the observations behind them (apyWindows), the read time (asOf) and factual flags (belowHigh, apyOutlier). Filter by provider, category, chain, minimum TVL, denomination, curator or an APY range; sort by tvl, apy, apy1d, apy7d, apy30d, flows, name or asOf. A null number means unknown, not zero (tvlGap says why TVL is missing). Page with limit and offset; the result reports the total. ${FACTS}`,
+    description: `List tracked tokenized-yield products with headline numbers: TVL in USD (tvlUsd), net APY (netApy, a fraction, with apySource saying how it is measured), base APY, incentives and total APY, 30-day net flows in USD, provider, curators, category, chains and denomination, plus APY over trailing 1, 7 and 30 days with the observations behind them (apyWindows), the read time (asOf) and factual flags (belowHigh, apyOutlier). Filters: provider, category, chain, minimum TVL, denomination, curator or an APY range; sort by tvl, apy, apy1d, apy7d, apy30d, flows, name or asOf. A null number means unknown, not zero (tvlGap says why TVL is missing). Paged with limit and offset; the result reports the total. ${FACTS}`,
     inputSchema: {
       provider: z.enum(PROVIDER_IDS).optional().describe(`Provider. ${providerHint}`),
       category: z
@@ -257,7 +255,7 @@ export const TOOLS = [
   defineTool({
     name: 'get_vault',
     title: 'Get the facts of one vault',
-    description: `Everything tracked about one product: TVL in USD, net APY and its split into base yield, incentives and total (all fractions, each with its source), 30-day net flows, capacity used, holder concentration, curator, access (where and how to deposit and redeem, as the provider states it), price series summary, APY over trailing windows, Morpho allocations and Nest facts (Nest's own APY windows, holdings, liquidity schedule) where relevant, deployed contracts and contract facts read at a block. Unknown values are null, not zero. Cite the vault page URL in the result. ${FACTS}`,
+    description: `Everything tracked about one product: TVL in USD, net APY and its split into base yield, incentives and total (all fractions, each with its source), 30-day net flows, capacity used, holder concentration, curator, access (where and how to deposit and redeem, as the provider states it), price series summary, APY over trailing windows, Morpho allocations and Nest facts (Nest's own APY windows, holdings, liquidity schedule) where relevant, deployed contracts and contract facts read at a block. Unknown values are null, not zero. Each result includes the vault page URL. ${FACTS}`,
     inputSchema: { slug },
     output: light(item('VaultDetail')),
     full: VaultResponse,
@@ -297,7 +295,7 @@ export const TOOLS = [
   defineTool({
     name: 'compare_vaults',
     title: 'Compare vaults side by side',
-    description: `Facts of 2 to ${COMPARE_MAX} products side by side: the same fields as get_vault for each slug, in the order given. The tool lines facts up; it does not rank or score them, and neither should you. A blank (null) cell means the source does not state it. ${FACTS}`,
+    description: `Facts of 2 to ${COMPARE_MAX} products side by side: the same fields as a single vault result for each slug, in the order given. The tool lines facts up. It does not rank or score them. A blank (null) cell means the source does not state it. ${FACTS}`,
     inputSchema: {
       slugs: z.array(slug).min(2).max(COMPARE_MAX).describe(`2 to ${COMPARE_MAX} vault slugs.`),
     },
@@ -308,9 +306,12 @@ export const TOOLS = [
   defineTool({
     name: 'list_markets',
     title: 'List lending markets',
-    description: `List lending markets: Morpho markets and Tydro (Aave v3 on Ink) reserves. Each row has supplied and borrowed USD, liquidity, utilization (a fraction), supply APY and borrow APY (fractions, without incentives), and for Morpho the loan and collateral tokens, LLTV and oracle. Filter by protocol, chain or minimum supplied USD; sort by supply, borrow, supplyApy, borrowApy or utilization. ${FACTS}`,
+    description: `List lending markets across Morpho, Tydro, Aave v3 pools, SparkLend, Compound v3, Euler v2 and Curvance. Each row has supplied and borrowed USD, liquidity, utilization (a fraction), supply APY and borrow APY (fractions, without incentives), and per platform the tokens, loan-to-value limits, caps and flags. Filters: protocol, chain or minimum supplied USD; sort by supply, borrow, supplyApy, borrowApy or utilization. Figures from sources whose terms do not allow redistribution are null and listed in withheld. ${FACTS}`,
     inputSchema: {
-      protocol: z.enum(MARKET_PROTOCOLS).optional().describe('morpho or tydro.'),
+      protocol: z
+        .enum(MARKET_PROTOCOLS)
+        .optional()
+        .describe(`Platform. One of ${MARKET_PROTOCOLS.join(', ')}.`),
       chain,
       minSupplyUsd: z.number().min(0).optional().describe('Minimum supplied, USD.'),
       sort: z.enum(MARKET_SORTS).default('supply').describe('Sort key. Default supply.'),
@@ -325,13 +326,15 @@ export const TOOLS = [
   defineTool({
     name: 'get_market',
     title: 'Get one lending market',
-    description: `One lending market by id (chainId:marketId for Morpho, chainId:assetAddress for a Tydro reserve; ids come from list_markets or search): supplied, borrowed, utilization, supply and borrow APY (fractions), tokens, LLTV, oracle and interest rate model for Morpho; caps, risk parameters, flags and rate model for Tydro. ${FACTS}`,
+    description: `One lending market by id (chainId:marketId for Morpho; chainId:assetAddress for a Tydro Core reserve; pool-assetAddress for the other Aave v3 style pools, such as aave-core-0x…, aave-prime-0x…, sparklend-0x… or tydro-euro-0x…; chainId:cometAddress for Compound v3; chainId:vaultAddress for Euler v2; chainId:lendTokenAddress for Curvance): supplied, borrowed, utilization, supply and borrow APY (fractions), and per platform tokens, LLTV or collateral factors, oracle, caps, flags and rate model. Figures from sources whose terms do not allow redistribution are null and listed in withheld. ${FACTS}`,
     inputSchema: {
       id: z
         .string()
         .min(1)
         .max(200)
-        .describe('Market id, chainId:0x... as returned by list_markets or search.'),
+        .describe(
+          'Market id: chainId:0x… for Morpho, Tydro Core, Compound v3, Euler v2 and Curvance; pool-0x… for the other Aave v3 style pools (aave-core-0x…, sparklend-0x…, tydro-euro-0x…).',
+        ),
     },
     output: light(item('Market')),
     full: MarketResponse,
@@ -340,7 +343,7 @@ export const TOOLS = [
   defineTool({
     name: 'list_events',
     title: 'List detected incidents and changes',
-    description: `Events our detectors recorded on tracked products, newest first: category incident or change, a kind (for example apy-drop or control-change), the vault slug, time, chain, transaction and the evidence. Detected automatically from on-chain data and hourly provider snapshots, so an event is a signal to check, not a verified incident. Filter by provider, vault slug, category or since date. ${FACTS}`,
+    description: `Events our detectors recorded on tracked products, newest first: category incident or change, a kind (for example apy-drop or control-change), the vault slug, time, chain, transaction and the evidence. Detected automatically from on-chain data and hourly provider snapshots, so an event is a signal to check, not a verified incident. Filters: provider, vault slug, category or since date. ${FACTS}`,
     inputSchema: {
       provider: z.enum(PROVIDER_IDS).optional().describe(`Provider. ${providerHint}`),
       slug: z.string().min(1).max(200).optional().describe('Vault slug.'),
@@ -356,7 +359,7 @@ export const TOOLS = [
   defineTool({
     name: 'list_incidents',
     title: 'List documented incidents',
-    description: `Incidents we documented by hand from public sources, newest first: date, title, summary and impact as the sources state them, status when verified, the sources with links, the providers, products and curators named. Each entry was checked on the day in verifiedOn. Filter by provider or vault slug. ${FACTS}`,
+    description: `Incidents we documented by hand from public sources, newest first: date, title, summary and impact as the sources state them, status when verified, the sources with links, the providers, products and curators named. Each entry was checked on the day in verifiedOn. Filters: provider or vault slug. ${FACTS}`,
     inputSchema: {
       provider: z.enum(PROVIDER_IDS).optional().describe(`Provider. ${providerHint}`),
       slug: z.string().min(1).max(200).optional().describe('Vault slug named by the incident.'),
@@ -370,12 +373,12 @@ export const TOOLS = [
   defineTool({
     name: 'get_overview',
     title: 'Get the market overview',
-    description: `Tracked totals: TVL in USD (products and Tydro), product counts, median net APY (a fraction), and the same by provider, by category and by chain. Optionally the per-provider TVL history (daily for 90d, weekly for 1y, month starts for all). Compare the median APY with get_benchmarks for the T-bill rate. ${FACTS}`,
+    description: `Tracked totals: TVL in USD (products and Tydro), product counts, median net APY (a fraction), and the same by provider, by category and by chain. Optionally the per-provider TVL history (daily for 90d, weekly for 1y, month starts for all). ${FACTS}`,
     inputSchema: {
       history: z
         .enum(['none', '90d', '1y', 'all'])
         .default('none')
-        .describe('Include the per-provider TVL history. Default none.'),
+        .describe('Per-provider TVL history to include. Default none.'),
     },
     output: light(item('Overview')),
     full: OverviewResponse,
@@ -386,7 +389,10 @@ export const TOOLS = [
     title: 'Get T-bill and SOFR benchmark rates',
     description: `The 3-month (13-week) U.S. Treasury bill rate as coupon yield and APY, with the Treasury curve (4 to 52 weeks), and SOFR. All rates are fractions. The latest observation always comes back; the daily series is optional (series true, within from and to). Sources: U.S. Treasury and the Federal Reserve Bank of New York. ${FACTS}`,
     inputSchema: {
-      series: z.boolean().default(false).describe('Include the daily series. Default false.'),
+      series: z
+        .boolean()
+        .default(false)
+        .describe('Whether the daily series is included. Default false.'),
       ...range,
     },
     output: light(item('Benchmarks')),
