@@ -33,6 +33,18 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Lagoon and Accountable terms read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            <Mono>capacityUsed</Mono> and the access fields of Lagoon and Accountable rows are read
+            from the contracts where we read them; <Mono>sources</Mono> says which. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Nest catalogue and TVL read on Plume
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}
