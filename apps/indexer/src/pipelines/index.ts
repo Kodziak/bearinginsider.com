@@ -43,6 +43,7 @@ import { MorphoVaultHistoryPipeline, MorphoVaultsPipeline } from './morpho-vault
 import { MorphoVaultsOnchainPipeline } from './morpho-vaults-onchain';
 import { MorphoMarketsOnchainPipeline } from './morpho-markets-onchain';
 import { MorphoHistoryOnchainPipeline } from './morpho-history-onchain';
+import { MorphoDiscoveryPipeline } from './morpho-discovery';
 import { SupplyBackfillPipeline } from './supply-backfill';
 import { ReferencePricesPipeline } from './reference-prices';
 import { SnapshotChangesPipeline } from './snapshot-changes';
@@ -76,6 +77,10 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new MorphoMarketsPipeline(deps),
     new MorphoVaultsPipeline(deps),
     new MorphoVaultHistoryPipeline(deps),
+    new MorphoDiscoveryPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
     new MorphoVaultsOnchainPipeline(
       deps,
       new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),

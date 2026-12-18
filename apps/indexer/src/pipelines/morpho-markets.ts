@@ -4,6 +4,8 @@ import { registryContracts } from '@bearing/registry';
 import { desc, eq } from 'drizzle-orm';
 import {
   EMBER_VAULTS_SOURCE,
+  MORPHO_API_HISTORY_SOURCE,
+  MORPHO_API_MARKETS_SOURCE,
   MORPHO_VAULT_CHAINS,
   NEST_VAULTS_SOURCE,
   emberSnapshotSchema,
@@ -16,10 +18,10 @@ import {
   morphoStateHistoryResponseSchema,
   morphoTokenResponseSchema,
   type MorphoHistorySnapshot,
+  morphoApiCrosscheck,
   type MorphoSnapshot,
 } from '@bearing/core';
 import { Pipeline } from './base';
-import { apiOriginMorpho } from './morpho-markets-onchain';
 
 /**
  * Morpho Read API. The GraphQL API (blue-api.morpho.org) shuts down on 2027-01-31, so this
@@ -32,7 +34,7 @@ const CONCURRENCY = 5;
 // Nest and Ember share tokens are not registry contracts: they come from the newest nest:vaults and
 // ember:vaults rows.
 const TRACKED_ROLES = new Set(['midas.token', 'accountable.shares']);
-const HISTORY_SOURCE = 'morpho:history';
+const HISTORY_SOURCE = MORPHO_API_HISTORY_SOURCE;
 
 type Market = MorphoSnapshot['markets'][number];
 type MarketConfig = Market['config'];
@@ -45,6 +47,9 @@ interface Parser<T> {
 }
 
 /**
+ * Optional cross-check (MORPHO_API_CROSSCHECK=1), writing to MORPHO_API_MARKETS_SOURCE and
+ * MORPHO_API_HISTORY_SOURCE: the site reads the on-chain rows of morpho-markets-onchain.
+ *
  * Hourly snapshot of Morpho Blue markets where a tracked token (registry Midas and Accountable
  * tokens, and every Nest and Ember share token on each chain its API names) is the collateral or the loan
  * asset (source 'morpho'), plus a daily 7-day hourly history of utilization and APY for the
@@ -53,21 +58,17 @@ interface Parser<T> {
 export class MorphoMarketsPipeline extends Pipeline {
   readonly name = 'morpho-markets';
   readonly intervalMs = 5 * 60_000;
+  override readonly enabled = morphoApiCrosscheck();
 
   async poll(): Promise<void> {
-    // Only API-origin rows count: hourly on-chain rows must not make this pipeline skip its run.
-    const [api] = await this.db
-      .select({ fetchedAt: apiSnapshots.fetchedAt })
-      .from(apiSnapshots)
-      .where(apiOriginMorpho)
-      .orderBy(desc(apiSnapshots.fetchedAt))
-      .limit(1);
-    if (api && Date.now() - api.fetchedAt.getTime() < HOUR - 60_000) return;
+    if ((await this.snapshotAgeMs(MORPHO_API_MARKETS_SOURCE)) < HOUR - 60_000) return;
 
     const snapshot = await this.collect();
-    await this.db
-      .insert(apiSnapshots)
-      .values({ source: 'morpho', status: 200, payload: { ...snapshot, origin: 'api' } });
+    await this.db.insert(apiSnapshots).values({
+      source: MORPHO_API_MARKETS_SOURCE,
+      status: 200,
+      payload: { ...snapshot, origin: 'api' },
+    });
     this.logger.info(
       {
         pipeline: this.name,

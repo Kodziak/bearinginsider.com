@@ -21,6 +21,7 @@ import {
   type MidasConfigEventName,
   type MidasEventRole,
   type MorphoVault,
+  type MorphoVaultsSnapshot,
   type NavUpdate,
   type PauseLog,
   type ProductEventDraft,
@@ -568,7 +569,10 @@ export class DerivePipeline extends Pipeline {
     let last = wm.morphoSnapshotId ?? null;
     const morphoStart = await this.trackingStart(MORPHO_VAULTS_SOURCE);
 
-    let prev: { at: Date; vaults: Map<string, MorphoVault> } | null = null;
+    let prev: { at: Date; metaAt: Date; vaults: Map<string, MorphoVault> } | null = null;
+    // Rows before on-chain metadata carried fees, timelock and curator from the API row.
+    const metaAt = (at: Date, s: MorphoVaultsSnapshot) =>
+      !s.metadataOnchain && s.baseFetchedAt ? new Date(s.baseFetchedAt) : at;
     if (last !== null) {
       const [row] = await this.db
         .select()
@@ -576,7 +580,11 @@ export class DerivePipeline extends Pipeline {
         .where(and(eq(apiSnapshots.source, MORPHO_VAULTS_SOURCE), eq(apiSnapshots.id, last)));
       const parsed = row ? morphoVaultsSnapshotSchema.safeParse(row.payload) : null;
       if (row && parsed?.success)
-        prev = { at: row.fetchedAt, vaults: vaultMap(parsed.data.vaults) };
+        prev = {
+          at: row.fetchedAt,
+          metaAt: metaAt(row.fetchedAt, parsed.data),
+          vaults: vaultMap(parsed.data.vaults),
+        };
     }
 
     for (;;) {
@@ -603,13 +611,14 @@ export class DerivePipeline extends Pipeline {
                 prev: before,
                 cur,
                 prevAt: prev.at,
+                prevMetaAt: prev.metaAt,
                 at: snap.fetchedAt,
                 snapshotId: snap.id,
               }),
             );
           }
         }
-        prev = { at: snap.fetchedAt, vaults };
+        prev = { at: snap.fetchedAt, metaAt: metaAt(snap.fetchedAt, parsed.data), vaults };
         counts.snapshots!++;
       }
       const kept = applyHoldback(drafts, morphoStart);

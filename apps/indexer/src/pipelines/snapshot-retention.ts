@@ -1,6 +1,8 @@
 import {
   CHAINLINK_TOKENS_SOURCE,
   DAY_MS,
+  MORPHO_API_HISTORY_SOURCE,
+  MORPHO_DISCOVERY_SOURCE,
   MORPHO_MARKET_PARAMS_SOURCE,
   MORPHO_VAULTS_SOURCE,
   KAMINO_HISTORY_SOURCE,
@@ -41,6 +43,9 @@ const DERIVE_WATERMARKS: Record<string, string> = {
 const LATEST_ONLY = [
   // Each row restates the whole 7-day window.
   'morpho:history',
+  MORPHO_API_HISTORY_SOURCE,
+  // The scan cursor and everything found so far live in the newest row.
+  MORPHO_DISCOVERY_SOURCE,
   MORPHO_VAULT_HISTORY_SOURCE,
   MORPHO_MARKET_PARAMS_SOURCE,
   PEG_SOURCE,
