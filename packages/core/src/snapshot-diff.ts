@@ -239,11 +239,10 @@ export function diffLagoonVault(pair: SnapshotPair<LagoonVault>): ProductEventDr
   // API-only rows: everything below comes from the per-vault detail call, which can fail on its own.
   if (!chain && (!prev.detailOk || !cur.detailOk)) return api.out;
   const { emit } = figures;
-  fee(emit, 'management', prev.fees.management, cur.fees.management);
-  fee(emit, 'performance', prev.fees.performance, cur.fees.performance);
-  fee(emit, 'protocol', prev.fees.protocol, cur.fees.protocol);
-  fee(emit, 'entry', prev.fees.entry, cur.fees.entry);
-  fee(emit, 'exit', prev.fees.exit, cur.fees.exit);
+  // Only a known fee that moved is a change: one that was unknown (unread, or not stated) and now
+  // has a value, or the reverse (a storage read that failed this hour), is not.
+  for (const kind of ['management', 'performance', 'protocol', 'entry', 'exit'] as const)
+    if (bothSet(prev.fees[kind], cur.fees[kind])) fee(emit, kind, prev.fees[kind], cur.fees[kind]);
 
   if (bothSet(prev.state, cur.state) && prev.state !== cur.state)
     emit('state-change', '', { from: prev.state, to: cur.state });

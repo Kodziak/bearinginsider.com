@@ -400,7 +400,7 @@ export const CATEGORY_RULES: CategoryRule[] = [
   },
   {
     provider: 'lagoon',
-    how: 'The strategy category the vault’s curator set in Lagoon, as Lagoon’s app showed it on 2026-12-18, kept in our registry by vault address. A vault with none, one not listed here, or one found later in Lagoon’s factory logs, is Other.',
+    how: 'The strategy category the vault’s curator set in Lagoon, as Lagoon’s app showed it on 2026-12-18, kept in our registry by vault address. A vault with none, or one not listed here, is Other. A vault found later in Lagoon’s factory logs is listed once it is added to the registry.',
     mappings: tableMappings(LAGOON_STRATEGY_CATEGORY),
     sources: [{ href: LAGOON_CATEGORY_SOURCE, label: 'Lagoon app API, strategyCategory' }],
   },

@@ -1226,10 +1226,12 @@ export function detectAccountableChanges(pair: SnapshotPair<AccountableLoan>): P
       }),
     );
   }
+  // Only a known value that moved is a change: a field that was unknown (null or missing) and has
+  // a value now, or the reverse, is not.
   if (
     !sameNullable(prev.loan_state, cur.loan_state) &&
-    prev.loan_state !== undefined &&
-    cur.loan_state !== undefined
+    prev.loan_state != null &&
+    cur.loan_state != null
   ) {
     out.push(
       buildEvent('state-change', base('state-change'), {
@@ -1239,11 +1241,7 @@ export function detectAccountableChanges(pair: SnapshotPair<AccountableLoan>): P
       }),
     );
   }
-  if (
-    !sameNullable(prev.capacity, cur.capacity) &&
-    prev.capacity !== undefined &&
-    cur.capacity !== undefined
-  ) {
+  if (!sameNullable(prev.capacity, cur.capacity) && prev.capacity != null && cur.capacity != null) {
     out.push(
       buildEvent('capacity-change', base('capacity-change'), {
         from: prev.capacity ?? null,
@@ -1254,12 +1252,16 @@ export function detectAccountableChanges(pair: SnapshotPair<AccountableLoan>): P
       }),
     );
   }
-  if (!sameNullable(prev.performance_fee, cur.performance_fee)) {
+  if (
+    prev.performance_fee != null &&
+    cur.performance_fee != null &&
+    prev.performance_fee !== cur.performance_fee
+  ) {
     out.push(
       buildEvent('fee-change', base('fee-change'), {
         fee: 'performance',
-        from: prev.performance_fee === null ? null : performanceFeeToRatio(prev.performance_fee),
-        to: cur.performance_fee === null ? null : performanceFeeToRatio(cur.performance_fee),
+        from: performanceFeeToRatio(prev.performance_fee),
+        to: performanceFeeToRatio(cur.performance_fee),
         ...obs,
       }),
     );

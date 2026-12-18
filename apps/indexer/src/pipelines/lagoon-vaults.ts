@@ -34,7 +34,7 @@ import {
   type LagoonVault,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
-import { LAGOON_CURATORS, LAGOON_UNLISTED, LAGOON_VAULTS } from '@bearing/registry';
+import { LAGOON_CURATORS, LAGOON_VAULTS } from '@bearing/registry';
 import { desc, eq, sql } from 'drizzle-orm';
 import { parseAbi } from 'viem';
 import type { RpcPool } from '../rpc/pool';
@@ -47,10 +47,11 @@ import { multicallAt } from './onchain-vaults';
  * logs (lagoon-discovery), every figure from the vault contracts, display facts from our registry,
  * and Lagoon's app API only for what no contract holds.
  *
- * List: per chain, every vault lagoon:discovery found once its scan reached the head (until then,
- * the previous snapshot's list of that chain), less LAGOON_UNLISTED. A vault the registry knows is
- * listed whatever its TVL; any other is screened with two cheap multicalls (asset, totalAssets,
- * the asset's decimals) and listed at or above the $100K floor.
+ * List: per chain, the vaults lagoon:discovery found (once its scan reached the head; until then,
+ * also the previous snapshot's list of that chain) that our registry knows (LAGOON_VAULTS): those
+ * are listed whatever their TVL. Every other discovered vault is screened with two cheap multicalls
+ * (asset, totalAssets, the asset's decimals); the ones at or above the $100K floor are stored in
+ * `lists` (count and addresses) and not listed, until a registry entry names them.
  *
  * Chain: per chain, at the finalized block, two multicalls (getters, then the share price, the
  * silo balances and the protocol rate that need the first answers) and nine eth_getStorageAt per
@@ -259,8 +260,6 @@ export class LagoonVaultsPipeline extends Pipeline {
         if (!done)
           for (const v of prev?.vaults ?? [])
             if (v.chainId === chainId) candidates.add(v.address.toLowerCase());
-        for (const a of candidates)
-          if (LAGOON_UNLISTED[vkey(chainId, a)] !== undefined) candidates.delete(a);
         if (candidates.size === 0) return;
         const apiPrice = (a: string) =>
           api?.items.get(vkey(chainId, a))?.asset.priceUsd ??
@@ -269,18 +268,23 @@ export class LagoonVaultsPipeline extends Pipeline {
         try {
           const block = (await pool.call('any', (c) => c.getBlock({ blockTag: 'finalized' })))
             .number;
-          const unknown = [...candidates].filter(
-            (a) => !lagoonRegistry(chainId, a) && !(!done && prevRows.has(vkey(chainId, a))),
-          );
+          // Listed: what the registry knows (and, while the scan catches up, the previous list).
+          const known = (a: string) =>
+            lagoonRegistry(chainId, a) !== null || (!done && prevRows.has(vkey(chainId, a)));
+          const listed = [...candidates].filter(known);
+          const unknown = [...candidates].filter((a) => !known(a));
           const tvl = await screenTvl(pool, block, unknown, prices, apiPrice);
-          const listed = [...candidates].filter(
-            (a) => !unknown.includes(a) || (tvl.get(a) ?? 0) >= FLOOR_USD,
-          );
+          const unlistedVaults = unknown
+            .map((address) => ({ address, tvlUsd: tvl.get(address) ?? 0 }))
+            .filter((v) => v.tvlUsd >= FLOOR_USD)
+            .toSorted((a, b) => b.tvlUsd - a.tvlUsd);
           lists.push({
             chainId,
             source: done ? 'factory-logs' : 'previous',
             discovered: found.size,
             listed: listed.length,
+            unlisted: unlistedVaults.length,
+            unlistedVaults,
           });
           const targets = listed.map((address) => ({
             address,

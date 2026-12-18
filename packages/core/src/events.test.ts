@@ -211,6 +211,16 @@ describe('accountable changes', () => {
     });
   });
 
+  test('a field that was unknown before and has a value now is not a change', () => {
+    const before = loan({ loan_state: null, capacity: null, performance_fee: null });
+    expect(detectAccountableChanges(pairOf(before, loan()))).toEqual([]);
+    const missing = loan();
+    delete (missing as { loan_state?: number }).loan_state;
+    delete (missing as { capacity?: number }).capacity;
+    expect(detectAccountableChanges(pairOf(missing, loan({ loan_state: 4 })))).toEqual([]);
+    expect(detectAccountableChanges(pairOf(loan(), before))).toEqual([]);
+  });
+
   test('unpause is a change, not an incident', () => {
     const [e] = detectAccountableChanges(pairOf(loan({ is_paused: true }), loan()));
     expect(e!.kind).toBe('unpaused');

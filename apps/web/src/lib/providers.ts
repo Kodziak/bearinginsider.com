@@ -82,10 +82,10 @@ export const PROVIDERS: Record<
     about:
       'Vault platform for ERC-7540 asynchronous vaults. Each vault is run by its own curator, who sets the strategy, fees and valuation; deposits and redemptions settle when the curator posts a new NAV. We list vaults on the chains we index with at least $100K TVL.',
     dataSources: [
-      'Vault list: ProxyDeployed and BeaconProxyDeployed logs of Lagoon’s factories on Ethereum, Arbitrum and Monad, plus six early vaults deployed without a factory, scanned every 30 minutes. A vault is listed when our registry knows it or its TVL is $100K or more',
+      'Vault list: ProxyDeployed and BeaconProxyDeployed logs of Lagoon’s factories on Ethereum, Arbitrum and Monad, plus six early vaults deployed without a factory, scanned every 30 minutes. A vault is listed when our registry knows it; one found later is counted, not listed, until it is added',
       'TVL, share price, fees, deposit cap (v0.6), high-water mark, pending requests, valuation manager, whitelist and pause: the vault contract, read every hour (own indexer)',
       'APY: the share-price change between two valuations read on-chain, compounded to a year. Lagoon’s own figure stays only where two valuations are under seven days apart',
-      'Curator, strategy category and display name: our registry, mapped from Lagoon’s app on 2026-12-18; a vault found later has its contract name and no curator until added',
+      'Curator, strategy category and display name: our registry, mapped from Lagoon’s app on 2026-12-18',
       'Incentives, native yields, description, settlement time and Lagoon’s own APRs: Lagoon’s app API (app.lagoon.finance/api), one request per listed vault, paced (no contract holds them). Native yield of the deposit asset is added to the total as Lagoon states it; airdrops and points are shown apart, never added',
       'Vaults on Base, Avalanche, HyperEVM and other chains we do not index are left out',
     ],

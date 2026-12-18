@@ -8,8 +8,8 @@ import { z } from 'zod';
  * The vault list is on-chain: every vault Lagoon's factories created (pipeline lagoon-discovery,
  * see vault-discovery.ts) on the chains we read, listed when our registry knows it
  * (packages/registry/src/lagoon.ts: the vaults Lagoon's app showed on 2026-12-18, with their
- * curators, strategy category and display name) or when its on-chain TVL is at or above the
- * $100K floor, less the vaults the registry marks as not shown by Lagoon.
+ * curators, strategy category and display name). Discovered vaults the registry does not know, at
+ * or above the $100K floor, are counted in the snapshot (`lists`) and not listed.
  *
  * Every figure is read from the vault contract at one block by the same pipeline (`onchain`):
  * total assets and supply, share price, fees, deposit cap (v0.6), high-water mark, pending
@@ -306,8 +306,14 @@ export const lagoonSnapshotSchema = z.object({
         source: z.enum(['factory-logs', 'previous']),
         /** Vaults the factories created (and seeds), all of them. */
         discovered: z.number(),
-        /** Of those, listed: known to the registry, or at or above the floor. */
+        /** Of those, listed: the ones our registry knows (packages/registry, LAGOON_VAULTS). */
         listed: z.number(),
+        /**
+         * Discovered vaults our registry does not know, at or above the $100K floor: stored and
+         * counted, not listed, until a registry entry names them.
+         */
+        unlisted: z.number().optional(),
+        unlistedVaults: z.array(z.object({ address: z.string(), tvlUsd: z.number() })).optional(),
       }),
     )
     .optional(),

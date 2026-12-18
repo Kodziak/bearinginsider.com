@@ -139,6 +139,32 @@ describe('Lagoon', () => {
     expect(switched).toEqual([]);
   });
 
+  test('a fee that was unknown and now has a value is not a change', () => {
+    const before = clone(fixture.lagoon) as Json;
+    before.vaults[0].onchain = onchain(before.vaults[0]);
+    before.vaults[0].fees.protocol = null;
+    before.vaults[0].onchain.fees.protocol = null;
+    const out = run('lagoon:vaults', before, (p) => {
+      p.vaults[0].fees.protocol = 0.1;
+      p.vaults[0].onchain.fees.protocol = 0.1;
+    })!;
+    expect(out).toEqual([]);
+    // A known fee that moves still is.
+    const moved = run('lagoon:vaults', before, (p) => {
+      p.vaults[0].fees.performance = 0.3;
+    })!;
+    expect(moved.map((e) => e.kind)).toEqual(['fee-change']);
+    // A known fee whose read failed this hour is not a change either.
+    const after = clone(before) as Json;
+    after.vaults[0].fees.protocol = 0.1;
+    after.vaults[0].onchain.fees.protocol = 0.1;
+    const lost = run('lagoon:vaults', after, (p) => {
+      p.vaults[0].fees.protocol = null;
+      p.vaults[0].onchain.fees.protocol = null;
+    })!;
+    expect(lost).toEqual([]);
+  });
+
   test('fee, state, pause, whitelist, version, async-only, curators', () => {
     const out = run('lagoon:vaults', fixture.lagoon, (p) => {
       const v = p.vaults[0];
