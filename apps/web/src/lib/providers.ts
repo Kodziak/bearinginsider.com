@@ -159,7 +159,9 @@ export const PROVIDERS: Record<
     about:
       'Ember tokenizes funds and strategies as vaults on Ethereum, Sui, Base, Monad and Pharos. Depositors put in USDC, BTC or SUI tokens and hold a receipt token whose price moves with the vault; the manager sets the price daily to quarterly, depending on the vault. Managers include Bitwise, Tulipa Capital, Hilbert, Y10K Capital and Ember itself. Some vaults pay out at once through Ember Atomic, for a fee, while it has capacity. We list live vaults with at least $100K.',
     dataSources: [
-      'Vault list, managers, strategy, fees, caps, withdrawal period and TVL in USD: Ember’s public Vaults API (vaults.api.prod.ember.so/api/v2/vaults), one run every 6 hours',
+      'Which vaults exist on Ethereum, Monad and Base: their VaultCreated logs, read on-chain every hour and kept when an Ember account created the vault or it runs Ember’s vault code. On Sui: the vaults Ember’s package announced. A vault found on chain that Ember’s API does not list is not listed here',
+      'Whether a vault is live, strategy, performance fee, withdrawal period, target APY, depositors, and TVL where a chain is not read: Ember’s public Vaults API (vaults.api.prod.ember.so/api/v2/vaults), one run every 6 hours. Names and managers: our registry, else the contract’s name()',
+      'Share price, total assets, cap, pauses, platform and redemption fees: the vault contracts on Ethereum, Monad and Base and the vault objects on Sui, read on-chain every run',
       'APY: the realised 1, 7 and 30-day change of the daily share price in the deposit coin (/share-price-history), annualised and compounded by us, after fees taken in the price. A window in which the price did not change has no figure',
       'Not used as a yield: Ember’s target APY, shown as a target, and its reported APY, which is before the performance fee',
       'Positions: Ember’s proof of capital report per vault (/poc). It also says how much of a vault sits in other Ember vaults; totals leave those dollars out so they are counted once, also where the report names Ember but not the vault',

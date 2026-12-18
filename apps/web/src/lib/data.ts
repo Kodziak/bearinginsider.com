@@ -34,6 +34,7 @@ import {
   wildcatSnapshotSchema,
   emberPriceMoved,
   emberCapUsed,
+  emberChainTvl,
   onchainSeriesCovers,
   upshiftOnchainUsable,
   upshiftTidyPrice,
@@ -1336,9 +1337,7 @@ export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<strin
   const chains = v.chains.filter((c) => c.status === 'active' || c.tvlUsd > 0);
   const open = chains.filter((c) => c.status === 'active');
   const lives = chains.length ? chains : v.chains;
-  const chainTvl = lives.every((c) => c.onchain?.tvlUsd != null)
-    ? lives.reduce((s, c) => s + c.onchain!.tvlUsd!, 0)
-    : null;
+  const chainTvl = emberChainTvl(v);
   const tvlUsd = chainTvl ?? v.tvlUsd;
   const tvl: SourceKey[] =
     chainTvl !== null

@@ -237,6 +237,28 @@ export const emberSnapshotSchema = z.object({
   belowFloor: z.object({ vaults: z.number(), tvlUsd: z.number() }),
   /** The run's contract reads: blocks, history days still to read, errors. */
   onchain: emberOnchainRunSchema.optional(),
+  /**
+   * Which EVM vaults exist, from their VaultCreated logs (ember-discovery.ts): per chain the block
+   * the scan reached; vaults found there that Ember's API does not list (not shown); API
+   * deployments on those chains the scan did not find (left out).
+   */
+  discovery: z
+    .object({
+      chains: z.record(z.string(), z.object({ scannedTo: z.number(), head: z.number() })),
+      notInApi: z.array(
+        z.object({
+          chainId: z.number(),
+          address: z.string(),
+          symbol: z.string(),
+          name: z.string(),
+          tvlUsd: z.number().nullable(),
+        }),
+      ),
+      notOnChain: z.array(
+        z.object({ chainId: z.number(), address: z.string(), symbol: z.string() }),
+      ),
+    })
+    .optional(),
 });
 export type EmberSnapshot = z.infer<typeof emberSnapshotSchema>;
 
@@ -257,6 +279,18 @@ const COIN_NAME: Record<string, string> = { CBBTC: 'cbBTC' };
 
 export const emberTvl = (raw: Pick<EmberVaultRaw, 'totalDepositsInUsdE9'>) =>
   emberScaled(raw.totalDepositsInUsdE9, 9);
+
+/**
+ * USD in the vault from contract reads: the sum over the chains it lives on (open, or closed and
+ * still holding deposits) when every one of them was read and priced, else null.
+ */
+export function emberChainTvl(v: Pick<EmberVault, 'chains'>): number | null {
+  const open = v.chains.filter((c) => c.status === 'active' || c.tvlUsd > 0);
+  const lives = open.length ? open : v.chains;
+  return lives.every((c) => c.onchain?.tvlUsd != null)
+    ? lives.reduce((s, c) => s + c.onchain!.tvlUsd!, 0)
+    : null;
+}
 
 /**
  * Listed here: live vaults with a receipt token. Ember's ATOMIC type is left out: it is the pool

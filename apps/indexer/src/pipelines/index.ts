@@ -35,6 +35,7 @@ import {
   EquitySupplyPipeline,
   RobinhoodCatalogPipeline,
 } from './equity-issuers';
+import { EmberDiscoveryPipeline } from './ember-discovery';
 import { EmberVaultsPipeline } from './ember-vaults';
 import { ParetoVaultsPipeline } from './pareto-vaults';
 import { BlockhouseVaultsPipeline } from './blockhouse-vaults';
@@ -150,6 +151,10 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new NestVaultsPipeline(
       deps,
       new Map([98866, 1, 143].map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
+    new EmberDiscoveryPipeline(
+      deps,
+      new Map([1, 143, 8453].map((id) => [id, rpcPool(id, deps.logger)])),
     ),
     new EmberVaultsPipeline(
       deps,

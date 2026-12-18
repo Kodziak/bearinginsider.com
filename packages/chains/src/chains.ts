@@ -95,8 +95,9 @@ export type ReadOnlyChain = Omit<ChainConfig, 'slug'> & { slug: string };
  */
 export const READ_ONLY_CHAINS: Record<number, ReadOnlyChain> = {
   // Base (Upshift and Ember vaults), measured 2026-12-18: mainnet.base.org, Tenderly and drpc
-  // answer multicall3 at a block 100 days back; publicnode keeps about 30 days of state. No log
-  // scans use it.
+  // answer multicall3 at a block 100 days back; publicnode keeps about 30 days of state. Logs:
+  // Tenderly answers 10,000 blocks (20,000 refused), drpc's free plan 100; mainnet.base.org allows
+  // 5 requests a second and is kept for reads.
   8453: {
     id: 8453,
     slug: 'base',
@@ -105,8 +106,8 @@ export const READ_ONLY_CHAINS: Record<number, ReadOnlyChain> = {
     blockTimeSec: 2,
     rpc: [
       { url: 'https://mainnet.base.org', maxLogRange: 0, archive: true },
-      { url: 'https://base.gateway.tenderly.co', maxLogRange: 0, archive: true },
-      { url: 'https://base.drpc.org', maxLogRange: 0, archive: true },
+      { url: 'https://base.gateway.tenderly.co', maxLogRange: 10_000, archive: true },
+      { url: 'https://base.drpc.org', maxLogRange: 100, archive: true },
       { url: 'https://base-rpc.publicnode.com', maxLogRange: 0, archive: false },
     ],
   },

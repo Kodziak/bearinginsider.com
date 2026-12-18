@@ -14,10 +14,10 @@ import { JSON_HEADERS } from '../http';
 
 /**
  * Ember's Sui vault objects, read through Sui's public GraphQL service (packages/core/src/
- * ember-onchain.ts says what each field means). Three requests a run, whatever the number of
- * vaults: the VaultCreatedEvent list of Ember's package (every vault it ever created, 50 a page),
- * the listed vault objects with their dynamic fields in one multiGetObjects, and the decimals of
- * their coins in one aliased query. Only an object whose type is Ember's `vault::Vault` and whose
+ * ember-onchain.ts says what each field means). A run: the VaultCreatedEvent list of Ember's
+ * package (every vault it ever created, 50 a page), the vault objects with their dynamic fields
+ * (multiGetObjects, 8 a request), and the decimals of their coins (aliased coinMetadata, 20 a
+ * request): about four requests for Ember's 15 or so live Sui vaults. Only an object whose type is Ember's `vault::Vault` and whose
  * id is in the created list is read. A failed request fails the Sui read for the run; the caller
  * keeps the previous readings.
  */
@@ -104,6 +104,9 @@ export interface EmberSuiResult {
   errors: string[];
 }
 
+const batches = <T>(xs: T[], n: number): T[][] =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
 /** Reads every listed Sui vault of Ember's package. Throws when Sui does not answer. */
 export async function readEmberSui(o: {
   vaults: EmberVault[];
@@ -126,26 +129,32 @@ export async function readEmberSui(o: {
     errors.push(`sui ${id}: not created by Ember's vault package, not read`);
     return false;
   });
-  const data = await gql<{
-    checkpoint: { sequenceNumber: number; timestamp: string };
-    multiGetObjects: (SuiObject | null)[];
-  }>(
-    `query($keys: [ObjectKey!]!) {
-      checkpoint { sequenceNumber timestamp }
-      multiGetObjects(keys: $keys) {
-        address
-        asMoveObject { contents { type { repr } json } }
-        dynamicFields { nodes { name { json } value { ... on MoveValue { json } } } }
-      }
-    }`,
-    { keys: known.map((address) => ({ address })) },
-    fetchFn,
-  );
-  const checkpoint = {
-    number: Number(data.checkpoint.sequenceNumber),
-    time: new Date(data.checkpoint.timestamp).toISOString(),
-  };
-  const objects = data.multiGetObjects.filter((x): x is SuiObject => x !== null);
+  // Sui's public service answers at most 21 backing-store lookups a request (an object with its
+  // dynamic fields is two, a coin's metadata one): batches of 8 objects and of 20 coins.
+  const objects: SuiObject[] = [];
+  let checkpoint = { number: 0, time: '' };
+  for (const keys of batches(known, 8)) {
+    const data = await gql<{
+      checkpoint: { sequenceNumber: number; timestamp: string };
+      multiGetObjects: (SuiObject | null)[];
+    }>(
+      `query($keys: [ObjectKey!]!) {
+        checkpoint { sequenceNumber timestamp }
+        multiGetObjects(keys: $keys) {
+          address
+          asMoveObject { contents { type { repr } json } }
+          dynamicFields { nodes { name { json } value { ... on MoveValue { json } } } }
+        }
+      }`,
+      { keys: keys.map((address) => ({ address })) },
+      fetchFn,
+    );
+    checkpoint = {
+      number: Number(data.checkpoint.sequenceNumber),
+      time: new Date(data.checkpoint.timestamp).toISOString(),
+    };
+    objects.push(...data.multiGetObjects.filter((x): x is SuiObject => x !== null));
+  }
   const coinsOf = new Map(
     objects.map((x) => [
       x.address.toLowerCase(),
@@ -156,15 +165,15 @@ export async function readEmberSui(o: {
     ...new Set([...coinsOf.values()].flatMap((c) => (c ? [c.deposit, c.receipt] : []))),
   ];
   const decimals = new Map<string, number>();
-  if (coinTypes.length) {
+  for (const group of batches(coinTypes, 20)) {
     const meta = await gql<Record<string, { decimals: number | null } | null>>(
-      `query { ${coinTypes
+      `query { ${group
         .map((t, i) => `c${i}: coinMetadata(coinType: ${JSON.stringify(t)}) { decimals }`)
         .join('\n')} }`,
       {},
       fetchFn,
     );
-    coinTypes.forEach((t, i) => {
+    group.forEach((t, i) => {
       const d = meta[`c${i}`]?.decimals;
       if (typeof d === 'number') decimals.set(t, d);
     });
