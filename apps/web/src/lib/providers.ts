@@ -35,9 +35,11 @@ export const PROVIDERS: Record<
     role: 'Vault infrastructure; vaults run by independent curators',
     url: 'https://app.morpho.org',
     about:
-      'Lending protocol with ERC-4626 vaults (MetaMorpho V1 and V2). Each vault is run by a curator who picks the markets it lends into and sets the caps. We list vaults of curators Morpho marks as verified.',
+      'Lending protocol with ERC-4626 vaults (MetaMorpho V1 and V2). Each vault is run by a curator who picks the markets it lends into and sets the caps. We list the vaults Morpho listed with a curator it marks as verified (its list of 4 December 2026), plus vaults added after our review.',
     dataSources: [
-      'Vaults, TVL, realized APY, allocations, share-price history: Morpho REST Read API (api.morpho.org), snapshot every hour',
+      'Vaults, TVL, realized APY, allocations with caps, fees, timelock, roles and share-price history: read on-chain from the vault contracts and Morpho Blue every hour; curator names from our curator registry by address; creation dates from the factory logs',
+      'Asset USD prices: Chainlink where it has a feed, else CoinGecko, else the last Morpho Read API price, dated',
+      'Long share-price history before December 2026: Morpho REST Read API (api.morpho.org), stored',
       'Rewards: live campaign APR from the Merkl API (api.merkl.xyz), snapshot every hour, added to the base APY as a total. MORPHO token rewards outside Merkl are not seen',
     ],
   },

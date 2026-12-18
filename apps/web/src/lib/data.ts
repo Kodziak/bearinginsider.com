@@ -1843,7 +1843,7 @@ function morphoSummary(
     spark: m.history.slice(-30).map(([, price]) => price),
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    // Amounts read on-chain while the API is unavailable (see morpho-vaults-onchain).
+    // Rows of the on-chain pipeline (see morpho-vaults-onchain).
     dataSource: m.onchainAt ? 'on-chain' : 'morpho-api',
     // The windows on the entry are the ones the headline uses, so every page reads one set.
     morpho: { ...withVaultShares(m), apy: { ...m.apy, ...morphoApyFields(m, windows) } },

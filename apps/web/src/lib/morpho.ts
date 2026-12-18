@@ -96,14 +96,21 @@ export interface MorphoMarket {
   /** Under MARKET_FLOOR_USD supplied (priced markets only). Rates are not shown in tables. */
   small: boolean;
   /**
-   * Exit-liquidity facts from the Read API's liquidity endpoint, in loan-token units. Null when
-   * the snapshot has no liquidity entry for this market or the field is missing.
-   * reallocatable: liquidity that vault reallocations could move into this market.
-   * borrowToTarget: how much more would have to be borrowed to reach the 90% target utilization.
+   * Exit-liquidity facts, in loan-token units. Null when the snapshot has no liquidity entry for
+   * this market or the field is missing.
+   * reallocatable: liquidity that vault reallocations could move into this market (Read API rows
+   * only; on-chain rows do not compute it).
+   * borrowToTarget: how much more would have to be borrowed to reach the 90% target utilization
+   * (on Read API rows, after the reallocatable liquidity came in).
    */
   exitLiquidity: { reallocatable: number | null; borrowToTarget: number | null } | null;
   /** True when the totals, fee and rates were read on-chain (an on-chain overlay row). */
   onchain?: boolean;
+  /**
+   * True when the market was listed from Morpho Blue's CreateMarket logs and createdAt is that
+   * log's block time (rows of the on-chain market pipeline), not the Read API's.
+   */
+  listedOnchain?: boolean;
 }
 
 export interface MorphoData {
@@ -116,8 +123,8 @@ export interface MorphoData {
    */
   apiAt: string | null;
   /**
-   * On-chain rows: date of the API row that still supplies token names and reallocatable liquidity
-   * (baseFetchedAt). Null on API rows.
+   * Older on-chain overlay rows: date of the API row that still supplied reallocatable liquidity
+   * (baseFetchedAt). Null on API rows and on rows whose exit liquidity was read on-chain.
    */
   liquidityAt: string | null;
   chainsServed: { chainId: number; name: string }[];
@@ -290,6 +297,7 @@ async function load(): Promise<MorphoData | null> {
       small: usdOf(supplyAssets) !== null && usdOf(supplyAssets)! < MARKET_FLOOR_USD,
       exitLiquidity: exitLiquidityOf(m.liquidity, scale),
       onchain: snap.origin === 'onchain',
+      listedOnchain: snap.source === 'morpho-blue-onchain',
     };
   });
   markets.sort((a, b) => (b.supplyUsd ?? -1) - (a.supplyUsd ?? -1));
@@ -322,7 +330,10 @@ async function load(): Promise<MorphoData | null> {
       snap.origin === 'onchain'
         ? String(snap.loanPriceAsOf ?? snap.priceAsOf ?? snap.baseFetchedAt ?? snap.fetchedAt)
         : null,
-    liquidityAt: snap.origin === 'onchain' ? String(snap.baseFetchedAt ?? snap.fetchedAt) : null,
+    liquidityAt:
+      snap.origin === 'onchain' && !snap.liquidityOnchain
+        ? String(snap.baseFetchedAt ?? snap.fetchedAt)
+        : null,
     chainsServed: snap.chains.map((c) => ({ chainId: c.chain_id, name: c.name })),
     history: hist?.success
       ? {

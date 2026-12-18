@@ -148,11 +148,12 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       rules.push({ path: `access.${f}`, sources: ['on-chain'] });
   }
   if (v.morpho) {
-    // Fees and timelock are carried from the API snapshot even on overlay rows; amounts and APY
-    // windows are on-chain reads on overlay rows only.
+    // Fees and timelock are vault reads on rows with on-chain metadata (they carry `roles`), else
+    // the Read API's; amounts and APY windows are on-chain reads on overlay rows.
     const amounts: SourceKey = v.morpho.onchainAt ? 'on-chain' : 'morpho-api';
+    const meta: SourceKey = v.morpho.roles ? 'on-chain' : 'morpho-api';
     for (const f of ['performanceFee', 'managementFee', 'timelockSeconds'])
-      rules.push({ path: `morpho.${f}`, sources: ['morpho-api'] });
+      rules.push({ path: `morpho.${f}`, sources: [meta] });
     rules.push({ path: 'morpho.withdrawableAssets', sources: [amounts] });
     for (const w of ['d1', 'd7', 'd30', 'd90'])
       rules.push({ path: `morpho.apy.${w}`, sources: [amounts] });

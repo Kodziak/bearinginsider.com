@@ -2,7 +2,7 @@ import 'server-only';
 import type { VaultDetail } from '@/lib/vault';
 import { dayPoints } from './vaults';
 import { allPublic, type SourceKey } from '@bearing/core/api';
-import { LICENCE, priceSourceKey, type LicencePolicy } from './licensing';
+import { LICENCE, morphoAssetPriceKey, priceSourceKey, type LicencePolicy } from './licensing';
 
 export type HistoryMetric = 'price' | 'tvl' | 'flows';
 
@@ -31,7 +31,15 @@ export function historyOf(
 ): HistoryResult {
   const r = rawHistory(d, metric);
   const source: SourceKey =
-    metric === 'tvl' ? (d.summary.morpho ? 'morpho-api' : 'on-chain') : priceSourceKey(d.summary);
+    metric === 'tvl'
+      ? d.summary.morpho
+        ? // Total assets times the asset's USD price: on-chain amounts on overlay rows, priced
+          // from wherever the asset's price came from.
+          d.summary.morpho.onchainAt
+          ? morphoAssetPriceKey(d.summary.morpho.asset?.priceSource)
+          : 'morpho-api'
+        : 'on-chain'
+      : priceSourceKey(d.summary);
   if (allPublic([source], policy) || r.points.length === 0) {
     return { ...r, source, withheld: false };
   }

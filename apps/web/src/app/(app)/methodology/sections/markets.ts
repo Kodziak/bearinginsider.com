@@ -38,10 +38,11 @@ export function marketsSection(): Section {
       collapsed: true,
       body: 'Morpho Blue markets, with the rate curve defined by the market’s rate model.',
       list: [
-        'Supply, borrow, fee and rate at target are read on-chain from Morpho Blue and the market’s rate model, with interest accrued. Market list, token names, USD prices and reallocatable liquidity come from Morpho’s public market data, so a market created very recently can be missing. Where the on-chain read is not available, market configuration, supply, borrow, fee and rate at target come from Morpho’s public market data.',
+        'The market list comes from Morpho Blue’s CreateMarket logs: a market is listed when a token we track (a Midas, Accountable, Nest or Ember token) is its collateral or the asset it lends, plus a few markets we reviewed by hand. The market’s parameters come from the same log, its creation date from that block’s time, and token names and decimals from the token contracts.',
+        'Supply, borrow, fee and rate at target are read on-chain from Morpho Blue and the market’s rate model, with interest accrued. Borrow to reach target is 90% of supply minus borrow. Reallocatable liquidity (what vaults could move into a market) is not shown: our reading of the PublicAllocator’s flow caps did not match the figure Morpho’s data gave, so we leave it out rather than show a different number.',
         'Supply and borrow APY are computed here from rate at target and utilization with the AdaptiveCurveIRM formula, which we checked against the IRM contracts on Ethereum and Monad. Markets on any other rate model show no APY. Rewards and incentives are not included: Morpho’s market data does not carry them.',
         'Net APY at max leverage uses the collateral yield from our own data (30-day NAV change for Midas, API net APY for Accountable). It shows a dash when the collateral is not ours, has no yield yet, or is quoted in a different unit than the loan.',
-        `USD values use token prices that Morpho’s data takes from DefiLlama. The utilization bar marks the ${targetPct} target.`,
+        `USD values use Chainlink where it has a feed for the token, a collateral’s own market oracle times the loan token’s price, else CoinGecko, else the last price Morpho’s data gave, with its date. The utilization bar marks the ${targetPct} target.`,
         'Rate curve: the rate is 4× the target-utilization rate at 100% utilization, 2.5× at 95% and a quarter of it at 0%. Only its height moves, as the market adjusts the rate at target over time toward its own equilibrium. The ticks along the bottom of the curve are the market’s utilization at each hour of the last 7 days.',
       ],
     },

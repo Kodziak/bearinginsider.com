@@ -306,6 +306,18 @@ describe('Morpho licence by source', () => {
     expect(gated).toEqual(['createdAt']);
   });
 
+  test('a market listed from CreateMarket logs has an on-chain createdAt: nothing withheld', () => {
+    const rules = morphoRules({
+      onchain: true,
+      listedOnchain: true,
+      loan: { priceSource: 'Chainlink USDC/USD on Ethereum' },
+      collateral: {
+        priceSource: 'Morpho market oracle (x in USDC) × Chainlink USDC/USD on Ethereum',
+      },
+    } as MorphoMarket);
+    expect(rules.filter((r) => r.sources.some((s) => s !== 'on-chain'))).toEqual([]);
+  });
+
   test('a CoinGecko loan price withholds the USD amounts, not the token amounts', () => {
     const rules = morphoRules({
       onchain: true,

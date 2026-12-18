@@ -28,7 +28,8 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   atoma: 'on-chain',
   tydro: 'on-chain',
   accountable: 'accountable-api',
-  morpho: 'morpho-api',
+  // Morpho vaults and markets are read on-chain (morpho-vaults-onchain, morpho-markets-onchain).
+  morpho: 'on-chain',
   lagoon: 'lagoon-api',
   euler: 'euler-api',
   kamino: 'kamino-api',
@@ -82,10 +83,23 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
   return PROVIDER_SOURCE[v.provider];
 }
 
-/** TVL in USD is an amount times a USD price. Morpho prices its assets from its API snapshot. */
+/**
+ * Where a Morpho vault asset's USD price came from: Chainlink is on-chain, CoinGecko is CoinGecko,
+ * anything else (no stated source) is the last Read API price.
+ */
+export function morphoAssetPriceKey(priceSource: string | null | undefined): SourceKey {
+  const s = priceSource ?? '';
+  if (s.startsWith('Chainlink')) return 'on-chain';
+  if (s.startsWith('CoinGecko')) return 'coingecko';
+  return 'morpho-api';
+}
+
+/** TVL in USD is an amount times a USD price. */
 function tvlSources(v: VaultSummary): SourceKey[] {
   if (v.provider === 'morpho')
-    return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
+    return v.morpho?.onchainAt
+      ? [...new Set<SourceKey>(['on-chain', morphoAssetPriceKey(v.morpho.asset?.priceSource)])]
+      : ['morpho-api'];
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
@@ -101,6 +115,9 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
   // Deposit and Withdraw events by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
+  // Morpho: the daily share price is read on-chain on overlay rows (its older points came with the
+  // Read API rows the series started from).
+  if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
   return PROVIDER_SOURCE[v.provider];
 }
 

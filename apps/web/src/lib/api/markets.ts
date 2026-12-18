@@ -51,7 +51,8 @@ export function morphoPriceSourceKey(priceSource: string | null | undefined): So
  * Morpho market rules per row. The market parameters (LLTV, oracle, IRM) are the immutable
  * on-chain parameters of the market id. Totals, fee, rates and the block are on-chain on an
  * on-chain overlay row, else from the Read API. USD amounts also carry the loan token's price
- * source; the collateral price its own. createdAt comes from the Read API's market list.
+ * source; the collateral price its own. createdAt is the CreateMarket block's time on rows listed
+ * on-chain, else the Read API's market list.
  */
 export function morphoRules(m: MorphoMarket): FieldRule[] {
   const state: SourceKey = m.onchain ? 'on-chain' : 'morpho-api';
@@ -62,7 +63,7 @@ export function morphoRules(m: MorphoMarket): FieldRule[] {
     sources: [...new Set(sources)],
   });
   return [
-    rule('createdAt', ['morpho-api']),
+    rule('createdAt', [m.listedOnchain ? 'on-chain' : 'morpho-api']),
     ...[
       'fee',
       'supplyAssets',
@@ -526,4 +527,4 @@ export async function loadMarkets(policy: LicencePolicy = LICENCE) {
 
 /** Source line for meta.source of the markets responses. */
 export const MARKETS_SOURCE =
-  'Morpho Blue read on-chain (market list and createdAt from the Morpho Read API; USD prices from Chainlink and market oracles, else CoinGecko); on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler Data API; on-chain Curvance reads; Merkl incentives';
+  'Morpho Blue read on-chain (market list from its CreateMarket logs; USD prices from Chainlink and market oracles, else CoinGecko); on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler Data API; on-chain Curvance reads; Merkl incentives';

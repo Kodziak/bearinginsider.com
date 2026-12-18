@@ -106,6 +106,12 @@ describe('gateSummary', () => {
     expect(c.netApy).toBe(0.05);
     expect(c.tvlUsd).toBeNull(); // the USD price is Morpho's
     expect(tagsOf(c).withheld).toContain('tvlUsd');
+    // An asset priced from Chainlink makes the on-chain TVL servable.
+    const priced = {
+      ...morphoChain,
+      morpho: { onchainAt: '2026-12-18T00:00:00Z', asset: { priceSource: 'Chainlink USDC/USD' } },
+    } as unknown as VaultSummary;
+    expect(gateSummary(priced).tvlUsd).toBe(morphoChain.tvlUsd);
   });
 
   test('the newer fields follow the same sources: withheld on a gated row, kept on-chain', () => {
