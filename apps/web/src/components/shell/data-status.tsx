@@ -133,7 +133,9 @@ export async function DataStatus() {
     ),
     ...timed('Curvance, on-chain', curvance?.snapshotAt, API_STALE_MS),
     ...timed('Pendle, on-chain', pendle?.fetchedAt, API_STALE_MS),
-    ...timed('Tokenized equities', times.equities, API_STALE_MS),
+    // Supply, multipliers, pause state, DEX prices and Backpack are contract reads; the token
+    // names, ISINs and issuer catalogues, Backed's quotes and dividend amounts are the issuers' APIs.
+    ...timed('Tokenized equities, on-chain (catalogue: issuer APIs)', times.equities, API_STALE_MS),
     ...(u.rewardsFetchedAt
       ? timed('Merkl rewards', u.rewardsFetchedAt, Number.POSITIVE_INFINITY).map((r) => ({
           ...r,

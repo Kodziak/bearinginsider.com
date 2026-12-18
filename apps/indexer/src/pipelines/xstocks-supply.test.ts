@@ -8,6 +8,7 @@ import {
   callsPerToken,
   chunk,
   evmWallets,
+  parsePaused,
   parseResults,
   type CallResult,
   type ChainRead,
@@ -194,5 +195,41 @@ describe('buildPayload', () => {
   test('no multiplier when Ethereum was not read', () => {
     const p = buildPayload(new Date(), [W1], new Map([[57073, ink]]), [1]);
     expect(p.assets.TSLAx!.multiplier).toBeNull();
+  });
+});
+
+describe('pause state', () => {
+  const t = [
+    { symbol: 'TSLAx', address: '0x01' as const },
+    { symbol: 'SPYx', address: '0x02' as const },
+    { symbol: 'AAPLx', address: '0x03' as const },
+  ];
+  const ok = (result: unknown) => ({ status: 'success' as const, result });
+  const bad = { status: 'failure' as const };
+
+  test('lists the paused symbols and ignores failed answers', () => {
+    expect(parsePaused(t, [ok(true), ok(false), bad])).toEqual({ read: true, symbols: ['TSLAx'] });
+  });
+
+  test('nothing answered is not read', () => {
+    expect(parsePaused(t, [bad, bad, bad])).toEqual({ read: false, symbols: [] });
+  });
+
+  test('rejects a result list of the wrong length', () => {
+    expect(() => parsePaused(t, [ok(true)])).toThrow();
+  });
+
+  test('buildPayload records the paused chains and which chains were read', () => {
+    const eth: ChainRead = {
+      block: 1,
+      blockTime: '2026-12-08T10:00:00.000Z',
+      reads: [{ symbol: 'TSLAx', total: 5n * E18, held: 0n, multiplier: E18 }],
+      failedTokens: [],
+      paused: { read: true, symbols: ['TSLAx', 'GONEx'] },
+    };
+    const p = buildPayload(new Date(), [], new Map([[1, eth]]), []);
+    expect(p.pauseRead).toEqual([1]);
+    expect(p.assets.TSLAx!.pausedOn).toEqual(['1']);
+    expect(p.assets.GONEx).toBeUndefined();
   });
 });

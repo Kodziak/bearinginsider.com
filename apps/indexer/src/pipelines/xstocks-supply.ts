@@ -30,7 +30,8 @@ import { Pipeline } from './base';
  * multicall3 reads of totalSupply() and the balance of
  * each Backed EVM system wallet for every token deployed there, plus multiplier() on Ethereum.
  * totalSupply and balanceOf already include the rebasing multiplier. The multiplier is stored for
- * display only and never applied here.
+ * display only and never applied here. isPaused() is read from every token at the same block. The
+ * list of Backed's system wallets is the one input that has no chain source (Backed's API).
  */
 
 /** Due again once the newest snapshot is older than this (the pipeline ticks hourly). */
@@ -47,6 +48,7 @@ const ERC20 = parseAbi([
   'function balanceOf(address) view returns (uint256)',
   'function multiplier() view returns (uint256)',
 ]);
+const PAUSE = parseAbi(['function isPaused() view returns (bool)']);
 
 export interface SupplyToken {
   symbol: string;
@@ -175,6 +177,27 @@ export interface ChainRead {
   reads: TokenRead[];
   /** Tokens whose calls failed on this chain (left out). */
   failedTokens: string[];
+  /** Symbols read as paused (isPaused() true) and symbols whose isPaused() answered at all. */
+  paused?: { read: boolean; symbols: string[] };
+}
+
+/** Symbols whose token answered isPaused() with true; null when no answer was usable. */
+export function parsePaused(
+  tokens: readonly SupplyToken[],
+  results: readonly CallResult[],
+): { read: boolean; symbols: string[] } {
+  if (results.length !== tokens.length) {
+    throw new Error(`expected ${tokens.length} pause results, got ${results.length}`);
+  }
+  const symbols: string[] = [];
+  let answered = 0;
+  tokens.forEach((t, i) => {
+    const r = results[i];
+    if (r?.status !== 'success' || typeof r.result !== 'boolean') return;
+    answered += 1;
+    if (r.result) symbols.push(t.symbol);
+  });
+  return { read: answered > 0, symbols };
 }
 
 const toTokens = (v: bigint) => Number(formatUnits(v, DECIMALS));
@@ -188,8 +211,10 @@ export function buildPayload(
 ): XstocksSupplySnapshot {
   const chains: XstocksSupplySnapshot['chains'] = {};
   const assets: XstocksSupplySnapshot['assets'] = {};
+  const pauseRead: number[] = [];
   for (const [chainId, read] of chainReads) {
     chains[String(chainId)] = { block: read.block, blockTime: read.blockTime };
+    if (read.paused?.read) pauseRead.push(chainId);
     for (const t of read.reads) {
       const mult = chainId === ETHEREUM && t.multiplier !== null ? toTokens(t.multiplier) : null;
       if (t.total > 0n) {
@@ -198,11 +223,16 @@ export function buildPayload(
       }
       if (mult !== null && assets[t.symbol]) assets[t.symbol]!.multiplier = mult;
     }
+    for (const symbol of read.paused?.symbols ?? []) {
+      const asset = assets[symbol];
+      if (asset) asset.pausedOn = [...(asset.pausedOn ?? []), String(chainId)];
+    }
   }
   return xstocksSupplySnapshotSchema.parse({
     fetchedAt: fetchedAt.toISOString(),
     chains,
     failed: [...failedChains],
+    ...(pauseRead.length > 0 ? { pauseRead } : {}),
     systemWallets: [...wallets],
     assets,
   });
@@ -367,6 +397,34 @@ export class XstocksSupplyPipeline extends Pipeline {
     }
     out.reads = parsed.reads;
     out.failedTokens = parsed.failed;
+    // Pause state, from the token contracts at the same block. A failed read leaves it unknown.
+    try {
+      const live = tokens.filter((t) => parsed.reads.some((r) => r.symbol === t.symbol));
+      const pauseCalls = live.map((t) => ({
+        address: t.address,
+        abi: PAUSE,
+        functionName: 'isPaused' as const,
+      }));
+      const pauseResults: CallResult[] = [];
+      const pauseChunks = chunk(pauseCalls, cfg.maxBatch);
+      for (let i = 0; i < pauseChunks.length; i++) {
+        await sleep(CHUNK_PAUSE_MS);
+        pauseResults.push(
+          ...((await client.multicall({
+            contracts: pauseChunks[i]!,
+            allowFailure: true,
+            batchSize: 0,
+            blockNumber,
+          })) as CallResult[]),
+        );
+      }
+      out.paused = parsePaused(live, pauseResults);
+    } catch (err) {
+      this.logger.warn(
+        { pipeline: this.name, chain: chainId, err: String(err) },
+        'pause read failed',
+      );
+    }
     this.logger.info(
       {
         pipeline: this.name,
