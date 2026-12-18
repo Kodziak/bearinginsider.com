@@ -20,6 +20,11 @@
 - No placeholders ("Soon", "Not read yet" beyond the budget in the audit config). Empty states say which window was recorded.
 - Run `bun run --cwd apps/web audit:site` (dev server on :3000, or `BASE=https://bearinginsider.com`) before calling work done and before deploy. It must exit 0. A push to `main` deploys (`.github/workflows/deploy.yml`), so run it before pushing. Config (patterns, budgets) is at the top of `apps/web/scripts/site-audit.mjs`.
 
+## Data sources
+
+- On-chain first: every figure that can be read on-chain is read on-chain (state, share price, totals, caps, fees, USD prices from Chainlink or the market's own oracle). A provider API stays only where there is no chain path (off-chain NAV, catalogs, rewards, SOFR and T-bills, chains we have no RPC for), and the pipeline says which fields still come from it.
+- Moving a figure from an API to the chain: run both side by side and compare first, backfill history with archive reads before the source flips, then update `LICENCE` and the FieldRules, contract tests, the API changelog, methodology and its version, and the data-status label in the same change.
+
 ## Adding a provider
 
 A provider is done when every place that describes providers knows it, in the same change that adds it. `apps/web/src/lib/provider-coverage.test.ts` fails while the first five are missing.
