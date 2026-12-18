@@ -181,6 +181,14 @@ export async function getReturns(slug: string, loaded?: VaultDetail): Promise<Re
           },
         }
       : {}),
+    ...(summary.royco
+      ? {
+          unchanged: {
+            d7: !paretoPriceMoved(summary.royco.history, 7),
+            d30: !paretoPriceMoved(summary.royco.history, 30),
+          },
+        }
+      : {}),
     ...(summary.concrete
       ? {
           unchanged: {

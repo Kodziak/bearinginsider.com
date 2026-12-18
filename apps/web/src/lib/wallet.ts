@@ -395,6 +395,7 @@ type Kind =
   | 'pareto'
   | 'wildcat'
   | 'concrete'
+  | 'royco'
   | 'onchain';
 type Read = 'balanceOf' | 'totalSupply' | 'decimals';
 
@@ -417,6 +418,7 @@ const KIND_NAME: Record<Kind, string> = {
   pareto: 'Pareto vault shares',
   wildcat: 'Wildcat market tokens',
   concrete: 'Concrete vault shares',
+  royco: 'Royco tranche tokens (Blockhouse)',
   onchain: 'Savings tokens',
 };
 
@@ -517,6 +519,13 @@ function onChainTargets(
       add(v.concrete.chainId, {
         kind: 'concrete',
         address: v.concrete.address.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf', 'decimals'],
+      });
+    if (v.royco)
+      add(v.royco.chainId, {
+        kind: 'royco',
+        address: v.royco.address.toLowerCase(),
         vault: v,
         reads: ['balanceOf', 'decimals'],
       });
@@ -891,6 +900,22 @@ export async function getWallet(
           valueBasis: `Shares read now ÷ the AA token supply read at the vault’s last snapshot × the vault’s value in USD (${p.asset.symbol} at the Chainlink price)`,
           valueAsOf: usd === null ? null : oldest(at, p.blockAt),
           supplyShare: p.totalSupply ? shares / p.totalSupply : null,
+        });
+      } else if (t.kind === 'royco') {
+        // Tranche tokens: the address's share of the supply times the tranche's NAV in USD.
+        const r = v.royco!;
+        const shares = Number(raw) / 10 ** (got.decimals == null ? 18 : Number(got.decimals));
+        if (!(shares > 1e-9)) return;
+        const usd = r.tvlUsd !== null && r.totalSupply ? (shares / r.totalSupply) * r.tvlUsd : null;
+        positions.push({
+          ...common,
+          balance: shares,
+          usd,
+          usdNote: usd === null ? 'No USD price for USDC' : null,
+          valueBasis:
+            'Tokens read now ÷ the tranche supply read at the last snapshot × the tranche’s NAV in USD (USDC at the Chainlink price)',
+          valueAsOf: usd === null ? null : oldest(at, r.blockAt),
+          supplyShare: r.totalSupply ? shares / r.totalSupply : null,
         });
       } else if (t.kind === 'wildcat') {
         // The market token rebases: its balance is already what the market owes the holder, in

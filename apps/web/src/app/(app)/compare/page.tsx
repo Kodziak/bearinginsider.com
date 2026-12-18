@@ -626,6 +626,17 @@ function Fees({ c }: { c: Col }) {
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
   if (shown.length === 0 && !instant && v.onchain?.product.fees)
     return <Sub>{v.onchain.product.fees.basis}</Sub>;
+  if (v.royco)
+    return (
+      <>
+        <Dash />
+        <Sub>
+          Tranche fee not read (the market’s accountant is not verified source); Royco’s docs state
+          0% for Senior and Junior tranches. The Bedrock vault’s performance fee is in the price of
+          the shares it holds.
+        </Sub>
+      </>
+    );
   if (shown.length === 0 && !instant)
     return (
       <>

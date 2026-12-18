@@ -204,6 +204,21 @@ export const PROVIDERS: Record<
       'Left out: Earn V1 vaults, vaults under $100K, empty and test vaults and vaults whose strategy accounting has expired. The count and size are on the methodology page',
     ],
   },
+  blockhouse: {
+    name: 'Blockhouse',
+    role: 'Trading platform; its credit vault runs on Pareto and Royco contracts on Ethereum',
+    url: 'https://crypto.blockhouse.app/strategies',
+    about:
+      'Blockhouse (Blockhouse Labs, Inc.) runs a trading terminal and strategy accounts, and offers one on-chain credit vault, “Systematic Trading”. Depositors put in USDC and choose one of three positions. Base deposits into the Bedrock vault, a Pareto credit vault that lends to a systematic market-making facility in cycles at a rate set for each cycle; the share price steps up when a cycle settles. Senior and Junior are the two tranches of a Royco market that holds Bedrock shares: Junior takes a loss first and Senior pays it part of the yield for that cover. A withdrawal is requested between cycles and paid when the next cycle completes. Blockhouse says it is not a party to the credit facility and does not hold deposits; Pareto requires a Keyring identity check, and the vault is not offered to US persons. Its other strategies, the HFT Market Making vault (VIP only), the closed Funding Rate Arbitrage vault and the exchange-connected strategy accounts, publish no contract and are not listed.',
+    dataSources: [
+      'Vault list: the contracts on Blockhouse’s vault page (Technical specifications, crypto.blockhouse.app, 2026-12-18), kept as config here. The Senior and Junior tranche tokens are read from the Royco market; their implementations match Royco’s Key Addresses page',
+      'Bedrock vault: the same contract reads as every Pareto vault (TVL, share price, stated rate, fees, cycle dates, wallet check, default flag), hourly at one block on Ethereum',
+      'Senior and Junior: totalAssets and convertToAssets of each tranche (NAV in USDC and the claim on Bedrock shares), the market’s coverage and its minimum, and the EntryPoint’s request delays, at the same block. The yield share Senior pays Junior is set in the market’s accountant, which is not verified source: not read',
+      'APY: realised change of each share price over 30 days, from daily archive reads since the contracts were deployed. The prices step when a cycle settles, so a window with no step has no figure. Blockhouse’s stated APYs are not used',
+      'Counted once: the Senior and Junior tranches hold Bedrock shares and nothing else, so totals count the Bedrock vault and leave the tranches out',
+      'USD price: Chainlink USDC/USD on Ethereum',
+    ],
+  },
   sky: {
     name: 'Sky',
     role: 'Savings rate on USDS, set by Sky governance',
@@ -410,6 +425,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'avant',
   'pareto',
   'concrete',
+  'blockhouse',
   'atoma',
   'tydro',
   'curvance',
@@ -434,5 +450,6 @@ export const SNAPSHOT_PROVIDERS: Provider[] = [
   'centrifuge',
   'pareto',
   'concrete',
+  'blockhouse',
 ];
 export type { VaultSummary };

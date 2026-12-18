@@ -13,6 +13,9 @@ import {
   EMBER_VAULTS_SOURCE,
   PARETO_VAULTS_SOURCE,
   paretoSnapshotSchema,
+  BLOCKHOUSE_BEDROCK,
+  BLOCKHOUSE_ROYCO,
+  blockhouseSlug,
   CONCRETE_VAULTS_SOURCE,
   concreteSnapshotSchema,
   type ConcreteSnapshot,
@@ -351,6 +354,27 @@ export function buildTargets(opts: CollectOptions) {
       kind: 'token',
       role: 'concrete.vault',
       productSlug: v.slug,
+      morphoVersion: null,
+    });
+  }
+
+  // Blockhouse: the Bedrock vault's share token (a Pareto AA tranche token) and the two Royco
+  // tranche tokens. Fixed addresses (packages/core/src/blockhouse.ts), so no snapshot is needed.
+  for (const [address, role, slug] of [
+    [BLOCKHOUSE_BEDROCK.aa, 'blockhouse.shares', blockhouseSlug(BLOCKHOUSE_BEDROCK.key)],
+    ...BLOCKHOUSE_ROYCO.tranches.map(
+      (t) => [t.address, 'blockhouse.tranche', blockhouseSlug(t.key)] as const,
+    ),
+  ] as const) {
+    const chainId = BLOCKHOUSE_ROYCO.chainId;
+    if (!chainOk(chainId) || !opts.pools.has(chainId)) continue;
+    const a = address.toLowerCase() as Addr;
+    contracts.set(key(chainId, a), {
+      chainId,
+      address: a,
+      kind: 'token',
+      role,
+      productSlug: slug,
       morphoVersion: null,
     });
   }

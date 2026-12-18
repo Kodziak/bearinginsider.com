@@ -56,6 +56,12 @@ function contractOf(address: string, vaults: VaultSummary[]) {
         { address: v.wildcat.address, chainId: v.wildcat.chainId, role: 'market and token' },
         { address: v.wildcat.borrower, chainId: v.wildcat.chainId, role: 'borrower' },
       );
+    if (v.royco)
+      own.push(
+        { address: v.royco.address, chainId: v.royco.chainId, role: 'tranche token' },
+        { address: v.royco.kernel, chainId: v.royco.chainId, role: 'Royco market' },
+        { address: v.royco.entryPoint, chainId: v.royco.chainId, role: 'Royco EntryPoint' },
+      );
     if (v.concrete)
       own.push(
         { address: v.concrete.address, chainId: v.concrete.chainId, role: 'vault and share token' },
@@ -220,9 +226,9 @@ async function Wallet({
           <p className="text-[13px] text-muted">
             Covers products BearingInsider tracks: Midas, Accountable, Avant and Atoma share tokens
             from indexed Transfer events, plus Morpho, Lagoon and Euler vault shares, Upshift, Nest
-            Ember, Pareto and Concrete share tokens, Wildcat market tokens, savings tokens (Sky,
-            Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Curvance) and Tydro supplied balances
-            read from the chain now (balanceOf), on{' '}
+            Ember, Pareto, Concrete and Blockhouse share tokens, Wildcat market tokens, savings
+            tokens (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Curvance) and Tydro
+            supplied balances read from the chain now (balanceOf), on{' '}
             {wallet.checkedChains.length
               ? wallet.checkedChains.map(chainLabel).join(', ')
               : 'no chain this time'}
@@ -287,7 +293,7 @@ async function Wallet({
         <div className="px-4 pt-5 pb-4 sm:px-5 lg:px-7 lg:pt-6">
           <CardHeader
             title="Positions"
-            subtitle="Value: indexed tokens = balance × the product’s TVL ÷ circulating tokens; Morpho, Lagoon and Euler = shares × share price in USD; Upshift = share of token supply × the TVL its API states; Nest = shares × Nest’s latest daily share price; Ember = shares × the share price and coin price in its API; Pareto = share of the AA token supply × the vault’s value in USD; Concrete = share of the share token supply × the vault’s TVL in USD where it has a price; Tydro = balance × oracle price. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. APY is the product’s 30-day figure where we compute one, else the provider’s, with its method on the badge. Exit is the redemption term the vault list shows, with what it rests on."
+            subtitle="Value: indexed tokens = balance × the product’s TVL ÷ circulating tokens; Morpho, Lagoon and Euler = shares × share price in USD; Upshift = share of token supply × the TVL its API states; Nest = shares × Nest’s latest daily share price; Ember = shares × the share price and coin price in its API; Pareto = share of the AA token supply × the vault’s value in USD; Concrete = share of the share token supply × the vault’s TVL in USD where it has a price; Blockhouse Senior and Junior = share of the tranche token supply × the tranche’s NAV in USD (Blockhouse usually holds vault shares in an investing account it creates for the wallet, not in the wallet itself); Tydro = balance × oracle price. Minted and burned are tokens issued to or destroyed from this address; received and sent or redeemed are transfers with any other address, so balance = minted + received − burned − sent. APY is the product’s 30-day figure where we compute one, else the provider’s, with its method on the badge. Exit is the redemption term the vault list shows, with what it rests on."
           />
         </div>
         {wallet.positions.length > 0 ? (
