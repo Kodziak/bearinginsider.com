@@ -267,7 +267,14 @@ function build(
                   'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets is the cached amount plus what each strategy reports through off-chain accounting, which moves in steps no larger than the threshold the strategy sets and stops (the read reverts) when its validity period passes. We read it on-chain.',
                 source: 'Vault contract, on-chain',
               }
-            : undefined,
+            : v.nest?.onchain
+              ? {
+                  kind: 'operator-nav',
+                  text: 'Rate posted to the accountant',
+                  detail: `The share price is the rate in the vault’s accountant on Plume (${v.nest.onchain.family === 'hub' ? 'NestHubAccountant' : 'Veda AccountantWithRateProviders'}). Nest’s updater posts it, and the contract limits how far one update may move it. We read it and its update events on-chain.`,
+                  source: 'Accountant contract on Plume, on-chain',
+                }
+              : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,
