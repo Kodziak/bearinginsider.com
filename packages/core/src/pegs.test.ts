@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { PEG_ASSETS, PEG_COINS, parseMarketChart, pegCoinOf, pegStats } from './pegs';
+import {
+  PEG_ASSETS,
+  PEG_COINS,
+  SPOT_COIN_IDS,
+  SPOT_ONLY_ASSETS,
+  SPOT_ONLY_COINS,
+  parseMarketChart,
+  parseSimplePrice,
+  pegCoinOf,
+  pegStats,
+} from './pegs';
 
 describe('parseMarketChart', () => {
   test('parses price points', () => {
@@ -56,5 +66,23 @@ describe('PEG_ASSETS', () => {
   test('looks up case-insensitively', () => {
     expect(pegCoinOf(1, '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48')).toBe('usd-coin');
     expect(pegCoinOf(1, '0x0000000000000000000000000000000000000001')).toBeNull();
+  });
+});
+
+describe('spot prices', () => {
+  test('parseSimplePrice keeps priced coins, in ms, and drops the rest', () => {
+    const r = parseSimplePrice({
+      'usd-coin': { usd: 0.9995, last_updated_at: 1797601557 },
+      tether: { usd: 0, last_updated_at: 1797601557 },
+      dai: { usd: 1 },
+    });
+    expect(r.coins).toEqual({ 'usd-coin': { usd: 0.9995, at: 1797601557000 } });
+    expect(() => parseSimplePrice({})).toThrow();
+  });
+
+  test('every spot-only address maps to a listed coin, and the fetch asks for all of them', () => {
+    for (const id of Object.values(SPOT_ONLY_ASSETS)) expect(SPOT_ONLY_COINS[id]).toBeDefined();
+    for (const id of [...Object.keys(PEG_COINS), ...Object.keys(SPOT_ONLY_COINS)])
+      expect(SPOT_COIN_IDS).toContain(id);
   });
 });

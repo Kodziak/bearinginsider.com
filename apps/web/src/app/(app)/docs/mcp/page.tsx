@@ -4,7 +4,13 @@ import { notFound } from 'next/navigation';
 import { DocsBody, Code, LINK, List, Mono, P, Section, Table } from '@/components/docs/parts';
 import { MCP_PROMPTS, MCP_TOOLS } from '@/components/docs/mcp-tools';
 import { PageHeader } from '@/components/page-header';
-import { MCP_DOCS_ON, MCP_PACKAGE, MCP_STDIO_PUBLISHED, MCP_URL } from '@/lib/docs-flags';
+import {
+  CLAUDE_CONNECTOR_URL,
+  MCP_DOCS_ON,
+  MCP_PACKAGE,
+  MCP_STDIO_PUBLISHED,
+  MCP_URL,
+} from '@/lib/docs-flags';
 import { pageMetadata } from '@/lib/seo';
 import { SITE_URL } from '@/lib/site';
 
@@ -51,6 +57,13 @@ export default function McpDocsPage() {
             remote server, so there is nothing to install: add the URL to your client.
           </P>
           <Code label="MCP server URL">{MCP_URL}</Code>
+          <P>
+            In Claude, add it from the connector directory:{' '}
+            <a href={CLAUDE_CONNECTOR_URL} target="_blank" rel="noopener" className={LINK}>
+              BearingInsider in Claude
+            </a>
+            .
+          </P>
           <List>
             <li>Transport: Streamable HTTP. The server is stateless and read-only.</li>
             <li>
@@ -71,9 +84,16 @@ export default function McpDocsPage() {
         <Section id="install" title="Install">
           <Client id="claude" title="Claude.ai and Claude Desktop">
             <P>
-              Open Settings, then Connectors, choose Add custom connector, and paste the URL. Name
-              it BearingInsider. No sign-in step follows. On team and enterprise plans an owner adds
-              the connector first.
+              BearingInsider is listed in Claude&rsquo;s connector directory. Open{' '}
+              <a href={CLAUDE_CONNECTOR_URL} target="_blank" rel="noopener" className={LINK}>
+                BearingInsider in Claude
+              </a>{' '}
+              and choose Connect. No sign-in step follows. On team and enterprise plans an owner
+              adds the connector first.
+            </P>
+            <P>
+              Or add it by hand: open Settings, then Connectors, choose Add custom connector, paste
+              the URL and name it BearingInsider.
             </P>
             <Code label="Custom connector URL">{MCP_URL}</Code>
           </Client>

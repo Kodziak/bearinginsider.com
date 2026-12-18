@@ -20,7 +20,13 @@ import { TryIt } from '@/components/docs/try-it';
 import { PageHeader } from '@/components/page-header';
 import { OPENAPI } from '@/lib/api/openapi';
 import { SAMPLES } from '@/lib/api/samples';
-import { MCP_DOCS_ON, MCP_URL, SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
+import {
+  CLAUDE_CONNECTOR_URL,
+  MCP_DOCS_ON,
+  MCP_URL,
+  SDK_DOCS_ON,
+  SDK_PACKAGE,
+} from '@/lib/docs-flags';
 import { pageMetadata } from '@/lib/seo';
 import { API_PUBLIC, SITE_URL } from '@/lib/site';
 
@@ -448,6 +454,10 @@ export default function ApiDocsPage() {
               <Link href="/docs/mcp" className={LINK}>
                 MCP docs
               </Link>
+              , or add it to Claude from the{' '}
+              <a href={CLAUDE_CONNECTOR_URL} target="_blank" rel="noopener" className={LINK}>
+                connector directory
+              </a>
               .
             </P>
           ) : null}

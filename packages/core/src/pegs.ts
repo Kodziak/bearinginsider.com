@@ -145,3 +145,55 @@ export interface PegSeries {
 export interface PegSnapshot {
   coins: Record<string, PegSeries>;
 }
+
+/**
+ * Spot USD prices from CoinGecko's /simple/price, one call for every coin, about every 30 minutes.
+ * The peg series above refresh twice a day for the charts; these keep the USD amounts built on
+ * the same coins current. One api_snapshots row (source SPOT_SOURCE) holds every coin.
+ */
+export const SPOT_SOURCE = 'coingecko:spot';
+
+/** Coins priced only for USD amounts (lending-market loan tokens), not shown as peg charts. */
+export const SPOT_ONLY_COINS: Record<string, { symbol: string }> = {
+  'usual-usd': { symbol: 'USD0' },
+  'resolv-usr': { symbol: 'USR' },
+};
+
+/** `${chainId}:${lowercase address}` -> CoinGecko id, resolved like PEG_ASSETS. */
+export const SPOT_ONLY_ASSETS: Record<string, string> = {
+  '1:0x73a15fed60bf67631dc6cd7bc5b6e8da8190acf5': 'usual-usd',
+  '1:0x66a1e37c9b0eaddca17d3662d6c05f4decf3e110': 'resolv-usr',
+};
+
+/** Every coin the spot fetch asks for: the peg coins and the spot-only ones. */
+export const SPOT_COIN_IDS: readonly string[] = [
+  ...new Set([...Object.keys(PEG_COINS), ...Object.keys(SPOT_ONLY_COINS)]),
+];
+
+/** Symbol of a spot coin, for source labels. */
+export const spotSymbolOf = (id: string): string | null =>
+  PEG_COINS[id]?.symbol ?? SPOT_ONLY_COINS[id]?.symbol ?? null;
+
+export interface SpotSnapshot {
+  /** CoinGecko id -> USD price and CoinGecko's own last-updated time (unix ms). */
+  coins: Record<string, { usd: number; at: number }>;
+}
+
+/**
+ * Structural parse of /simple/price?vs_currencies=usd&include_last_updated_at=true. Coins with no
+ * positive price or no timestamp are left out; throws when nothing usable came back.
+ */
+export function parseSimplePrice(payload: unknown): SpotSnapshot {
+  if (!payload || typeof payload !== 'object') throw new Error('simple/price: not an object');
+  const coins: SpotSnapshot['coins'] = {};
+  for (const [id, v] of Object.entries(payload as Record<string, unknown>)) {
+    const r = v as { usd?: unknown; last_updated_at?: unknown } | null;
+    const usd = r?.usd;
+    const t = r?.last_updated_at;
+    if (typeof usd !== 'number' || !Number.isFinite(usd) || usd <= 0) continue;
+    if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) continue;
+    coins[id] = { usd, at: t * 1000 };
+  }
+  if (!Object.keys(coins).length) throw new Error('simple/price: no prices');
+  return { coins };
+}

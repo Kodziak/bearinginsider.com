@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 import { GA_ID } from '@/lib/analytics';
+import { CLAUDE_CONNECTOR_URL, MCP_DOCS_ON } from '@/lib/docs-flags';
 import { getUniverse } from '@/lib/data';
 import { listedOf } from '@/lib/overview';
 import { API_PUBLIC, COMPANY, METHODOLOGY_PUBLIC, X_URL } from '@/lib/site';
@@ -39,6 +40,7 @@ const GROUPS = [
       ['/llms.txt', 'llms.txt'],
       ['/changes/feed.xml', 'RSS'],
       ...(API_PUBLIC ? ([['/docs/api', 'Developers']] as const) : []),
+      ...(MCP_DOCS_ON ? ([[CLAUDE_CONNECTOR_URL, 'Use in Claude']] as const) : []),
     ],
   },
 ] as const;
@@ -150,15 +152,27 @@ export async function Footer() {
             className="flex flex-wrap items-center gap-x-4 gap-y-1 min-[1400px]:flex-nowrap"
           >
             <span className="w-16 text-[13px] text-chrome-faint lg:w-auto">{g.label}</span>
-            {g.links.map(([href, label]) => (
-              <Link
-                key={href}
-                href={href}
-                className={`inline-flex min-h-11 items-center text-white/90 lg:min-h-0 ${LINK}`}
-              >
-                {label}
-              </Link>
-            ))}
+            {g.links.map(([href, label]) =>
+              href.startsWith('https://') ? (
+                <a
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noopener"
+                  className={`inline-flex min-h-11 items-center text-white/90 lg:min-h-0 ${LINK}`}
+                >
+                  {label}
+                </a>
+              ) : (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`inline-flex min-h-11 items-center text-white/90 lg:min-h-0 ${LINK}`}
+                >
+                  {label}
+                </Link>
+              ),
+            )}
           </div>
         ))}
       </div>

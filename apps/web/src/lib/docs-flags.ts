@@ -19,6 +19,8 @@ export const API_LAUNCH_DATE = '2026-12-08';
 export const TERMS_API_UPDATED = '15 December 2026';
 
 export const MCP_URL = `${SITE_URL}/mcp`;
+/** BearingInsider in Claude's connector directory: one click adds the MCP server to Claude. */
+export const CLAUDE_CONNECTOR_URL = 'https://claude.ai/plugins/id/plugin_01LRoHuSY2NmZbsQJw3sfRHA';
 export const SDK_PACKAGE = '@bearinginsider/sdk';
 export const MCP_PACKAGE = '@bearinginsider/mcp';
 /** The stdio package is not published yet. Flip when it is. */

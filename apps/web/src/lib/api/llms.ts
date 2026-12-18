@@ -6,7 +6,13 @@ import {
   SOURCE_LABEL,
   type Metric,
 } from '@bearing/core';
-import { MCP_DOCS_ON, MCP_URL, SDK_DOCS_ON, SDK_PACKAGE } from '@/lib/docs-flags';
+import {
+  CLAUDE_CONNECTOR_URL,
+  MCP_DOCS_ON,
+  MCP_URL,
+  SDK_DOCS_ON,
+  SDK_PACKAGE,
+} from '@/lib/docs-flags';
 import { API_PUBLIC, METHODOLOGY_PUBLIC, SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
 import { TVL_FLOOR_USD } from '@/lib/floor';
 import {
@@ -63,7 +69,7 @@ Rates are ratios in the CSV (0.0642 is 6.42%). TVL is in USD unless a field says
 
 ## Docs
 
-${METHODOLOGY_PUBLIC ? `- [Methodology](${u('/methodology')}): how every metric is defined, sourced and gated\n` : ''}${API_PUBLIC ? `- [API documentation](${u('/docs/api')}): endpoints, parameters, response fields, limits, errors and curl examples\n- [OpenAPI 3.1 document](${u('/api/v1/openapi.json')}): machine-readable description of the API\n- [API changelog](${u('/docs/api/changelog')}): releases, deprecations and sunsets\n` : ''}${SDK_DOCS_ON ? `- [TypeScript SDK](${u('/docs/sdk')}): \`npm install ${SDK_PACKAGE}\`, a typed client for the API\n` : ''}${MCP_DOCS_ON ? `- [MCP server docs](${u('/docs/mcp')}): remote MCP server at ${MCP_URL} (Streamable HTTP, read-only, no sign-in) with tools for vaults, markets, events, incidents, overview and benchmarks\n` : ''}- [Full methodology as text](${u('/llms-full.txt')}): the 30-day APY, category rules, sources, event rules and thresholds, and every metric with definition, formula, sources and caveats
+${METHODOLOGY_PUBLIC ? `- [Methodology](${u('/methodology')}): how every metric is defined, sourced and gated\n` : ''}${API_PUBLIC ? `- [API documentation](${u('/docs/api')}): endpoints, parameters, response fields, limits, errors and curl examples\n- [OpenAPI 3.1 document](${u('/api/v1/openapi.json')}): machine-readable description of the API\n- [API changelog](${u('/docs/api/changelog')}): releases, deprecations and sunsets\n` : ''}${SDK_DOCS_ON ? `- [TypeScript SDK](${u('/docs/sdk')}): \`npm install ${SDK_PACKAGE}\`, a typed client for the API\n` : ''}${MCP_DOCS_ON ? `- [MCP server docs](${u('/docs/mcp')}): remote MCP server at ${MCP_URL} (Streamable HTTP, read-only, no sign-in) with tools for vaults, markets, events, incidents, overview and benchmarks\n- [BearingInsider in Claude](${CLAUDE_CONNECTOR_URL}): the same server in Claude's connector directory\n` : ''}- [Full methodology as text](${u('/llms-full.txt')}): the 30-day APY, category rules, sources, event rules and thresholds, and every metric with definition, formula, sources and caveats
 
 ## Data
 

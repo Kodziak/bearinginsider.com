@@ -14,6 +14,7 @@ import { AssetFlowsPipeline } from './asset-flows';
 import type { Pipeline, PipelineDeps } from './base';
 import { BenchmarksPipeline } from './benchmarks';
 import { CoingeckoPegsPipeline } from './coingecko-pegs';
+import { CoingeckoSpotPipeline } from './coingecko-spot';
 import { ContractFactsPipeline } from './contract-facts';
 import { DerivePipeline } from './derive';
 import { DerivedFactsPipeline } from './derived-facts';
@@ -133,6 +134,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new BenchmarksPipeline(deps),
     new TbillsPipeline(deps),
     new CoingeckoPegsPipeline(deps),
+    new CoingeckoSpotPipeline(deps),
     new ReferencePricesPipeline(deps, rpcPool(1, deps.logger)),
     new ContractFactsPipeline(
       deps,

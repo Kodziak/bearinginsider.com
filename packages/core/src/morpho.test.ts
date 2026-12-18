@@ -260,6 +260,55 @@ describe('fallback prices', () => {
     );
   });
 
+  test('a newer spot price replaces the peg-series price, and spot-only coins get one', () => {
+    const spot = {
+      coins: {
+        'usd-coin': { usd: 0.9995, at: Date.parse('2026-12-15T13:00:00Z') },
+        'resolv-usr': { usd: 0.0378, at: Date.parse('2026-12-15T13:00:10Z') },
+        // Older than the peg series: ignored.
+        'societe-generale-forge-eurcv': { usd: 1.2, at: Date.parse('2026-12-01T00:00:00Z') },
+      },
+    };
+    const f = morphoFallbackPrices(pegs, chainlink, spot);
+    expect(f.get('1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')).toEqual({
+      price: 0.9995,
+      at: '2026-12-15T13:00:00.000Z',
+      source: 'CoinGecko USDC/USD',
+    });
+    expect(f.get('1:0x66a1e37c9b0eaddca17d3662d6c05f4decf3e110')).toEqual({
+      price: 0.0378,
+      at: '2026-12-15T13:00:10.000Z',
+      source: 'CoinGecko USR/USD',
+    });
+    expect(f.get('1:0x5f7827fdeb7c20b443265fc2f40845b715385ff2')?.price).toBeCloseTo(1.07);
+  });
+
+  test('markets with nothing supplied do not date the snapshot', () => {
+    const tokens = {
+      '1:0xusdc': {
+        meta: null,
+        price: { address: '0xUSDC', price: 1, timestamp: '1796428375', provider: 'defillama' },
+      },
+      '1:0xold': {
+        meta: null,
+        price: { address: '0xOLD', price: 1, timestamp: '1700000000', provider: 'defillama' },
+      },
+    };
+    const markets = [
+      {
+        config: { chain_id: 1, loan_token: '0xUSDC', collateral_token: '0xUSDC' },
+        state: { total_supply_assets: '5' },
+      },
+      {
+        config: { chain_id: 1, loan_token: '0xOLD', collateral_token: '0xOLD' },
+        state: { total_supply_assets: '0' },
+      },
+    ];
+    const r = applyFallbackPrices(tokens, markets, new Map(), 'x');
+    expect(r.loanPriceAsOf).toBe(new Date(1796428375 * 1000).toISOString());
+    expect(r.priceAsOf).toBe(new Date(1796428375 * 1000).toISOString());
+  });
+
   test('seed markets are unique lowercase ids', () => {
     const ids = MORPHO_SEED_MARKETS.map((m) => `${m.chainId}:${m.marketId}`);
     expect(new Set(ids).size).toBe(ids.length);

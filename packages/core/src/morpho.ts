@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { PEG_ASSETS, type PegSnapshot } from './pegs';
+import {
+  PEG_ASSETS,
+  SPOT_ONLY_ASSETS,
+  spotSymbolOf,
+  type PegSnapshot,
+  type SpotSnapshot,
+} from './pegs';
 import { TARGET_UTILIZATION } from './rates';
 
 export { TARGET_UTILIZATION };
@@ -306,7 +312,7 @@ export const MORPHO_REFERENCE_PRICED: Readonly<
 };
 
 export const MORPHO_FALLBACK_PRICE_NOTE =
-  'While the Morpho Read API is unavailable, stablecoin prices come from CoinGecko (coingecko:pegs, by contract address; EUR coins converted with Chainlink EUR/USD) and WETH, WBTC and cbBTC from Chainlink ETH/USD and BTC/USD on Ethereum (the BTC reference price, not the wrapped token’s own market). Other tokens keep the last Read API price, dated as such.';
+  'While the Morpho Read API is unavailable, stablecoin prices come from CoinGecko (the spot price, read about every 30 minutes, else the peg series; by contract address) and WETH, WBTC and cbBTC from Chainlink ETH/USD and BTC/USD on Ethereum (the BTC reference price, not the wrapped token’s own market). Other tokens keep the last Read API price, dated as such.';
 
 /** The `chainlink` api_snapshots payload (reference-prices pipeline). */
 export type ChainlinkReference = Partial<Record<string, { usd: number; updatedAt: string }>>;
@@ -321,6 +327,7 @@ const isoOf = (ms: number) => new Date(ms).toISOString();
 export function morphoFallbackPrices(
   pegs: PegSnapshot | null,
   chainlink: ChainlinkReference | null,
+  spot: SpotSnapshot | null = null,
 ): Map<string, FallbackPrice> {
   const out = new Map<string, FallbackPrice>();
   const ref = (k: string) => {
@@ -342,6 +349,15 @@ export function morphoFallbackPrices(
         source: `CoinGecko ${coin.symbol}/EUR × Chainlink EUR/USD`,
       });
     }
+  }
+  // A spot price replaces the peg-series price when it is newer (the series refresh twice a day).
+  for (const [key, id] of Object.entries({ ...PEG_ASSETS, ...SPOT_ONLY_ASSETS })) {
+    const c = spot?.coins[id];
+    const symbol = spotSymbolOf(id);
+    if (!c || !(c.usd > 0) || !Number.isFinite(c.at) || !symbol) continue;
+    const have = out.get(key);
+    if (have && Date.parse(have.at) >= c.at) continue;
+    out.set(key, { price: c.usd, at: isoOf(c.at), source: `CoinGecko ${symbol}/USD` });
   }
   for (const [key, { feed, symbol }] of Object.entries(MORPHO_REFERENCE_PRICED)) {
     const r = ref(feed);
@@ -371,14 +387,28 @@ export function morphoPriceAt(
   return Number.isFinite(ts) && ts > 0 ? isoOf(ts * 1000) : fallbackAt;
 }
 
+/** True when the market state says nothing is supplied. No state, or an unreadable one, is not empty. */
+function isEmptyMarket(state: { total_supply_assets?: string | number | null } | null | undefined) {
+  const v = state?.total_supply_assets;
+  if (v === null || v === undefined) return false;
+  try {
+    return BigInt(v) === 0n;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Overlay fallback prices on a snapshot's tokens: a token takes the fallback when it is newer
  * than the price it has. Every priced token gets priceSource and priceAt. priceAsOf is the oldest
- * price any market uses; loanPriceAsOf the oldest loan-token price. Pure.
+ * price any market with supply uses; loanPriceAsOf the oldest such loan-token price. Pure.
  */
 export function applyFallbackPrices(
   tokens: SnapshotTokens,
-  markets: { config: { chain_id: number; loan_token: string; collateral_token: string } }[],
+  markets: {
+    config: { chain_id: number; loan_token: string; collateral_token: string };
+    state?: { total_supply_assets?: string | number | null } | null;
+  }[],
   fallback: ReadonlyMap<string, FallbackPrice>,
   baseAt: string,
 ): { tokens: SnapshotTokens; priceAsOf: string; loanPriceAsOf: string; refreshed: number } {
@@ -423,7 +453,9 @@ export function applyFallbackPrices(
     return min ?? baseAt;
   };
   const key = (c: number, a: string) => `${c}:${a.toLowerCase()}`;
-  const loans = markets.map((m) => key(m.config.chain_id, m.config.loan_token));
-  const all = [...loans, ...markets.map((m) => key(m.config.chain_id, m.config.collateral_token))];
+  // A market with nothing supplied has no USD amount for its prices to date, so it is left out.
+  const priced = markets.filter((m) => !isEmptyMarket(m.state));
+  const loans = priced.map((m) => key(m.config.chain_id, m.config.loan_token));
+  const all = [...loans, ...priced.map((m) => key(m.config.chain_id, m.config.collateral_token))];
   return { tokens: out, priceAsOf: oldest(all), loanPriceAsOf: oldest(loans), refreshed };
 }
