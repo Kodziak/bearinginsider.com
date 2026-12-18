@@ -175,8 +175,14 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       path: 'nest.heldInNest',
       sources: [v.nest.heldSource === 'on-chain' ? 'on-chain' : 'nest-api'],
     });
+    // A vault outside Nest's list: its chains are the chains we read where the token has a
+    // contract. The partner is the firm the token's name() names.
+    rules.push({
+      path: 'nest.chains',
+      sources: [v.nest.apiListed === false ? 'on-chain' : 'nest-api'],
+    });
+    rules.push({ path: 'nest.partner', sources: ['on-chain'] });
     for (const f of [
-      'chains',
       'depositAssets',
       'holders',
       'targetApy',
