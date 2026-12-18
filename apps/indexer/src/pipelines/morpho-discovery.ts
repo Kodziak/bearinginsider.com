@@ -16,11 +16,15 @@ import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
 
 /**
- * eth_getLogs calls one run may spend per chain. Ethereum and Arbitrum catch up in one run from
- * MORPHO_DISCOVERY_SEED; a chain that has not reached its head stays incomplete and the market and
- * vault pipelines keep that chain's previous lists until it has.
+ * eth_getLogs calls one run may spend per chain, one every LOG_CALL_GAP_MS. The pool is shared with
+ * logs-forward and every other pipeline of the chain (rpcPool is one per chain, paced at about 8
+ * calls a second per endpoint), so a run takes at most a quarter of the widest endpoint for about
+ * 2.5 minutes of every 30. At the head a run needs a few calls per chain. A chain that has not
+ * reached its head stays incomplete and the market and vault pipelines keep that chain's previous
+ * lists until it has.
  */
-const LOG_CALLS_PER_RUN = 4_000;
+const LOG_CALLS_PER_RUN = 300;
+const LOG_CALL_GAP_MS = 500;
 
 const EVENTS = {
   createMarket: parseAbiItem(MORPHO_EVENTS.createMarket),
@@ -182,6 +186,7 @@ export class MorphoDiscoveryPipeline extends Pipeline {
     let calls = 0;
     let throttled = 0;
     while (cursor <= to && calls < LOG_CALLS_PER_RUN) {
+      if (calls > 0) await Bun.sleep(LOG_CALL_GAP_MS);
       const end = Math.min(to, cursor + size - 1);
       const span = end - cursor + 1;
       calls++;
@@ -216,10 +221,11 @@ export class MorphoDiscoveryPipeline extends Pipeline {
         if (calls % 100 === 0)
           this.logger.info({ chainId: pool.chainId, cursor, to, calls }, 'morpho discovery');
       } catch (err) {
-        if (/\b429\b/.test(String(err))) {
-          if (++throttled > 20) throw err;
-          await Bun.sleep(5_000);
-          continue;
+        // Rate limited: stop this chain for the run and keep what was scanned, so the endpoint
+        // recovers for the pipelines that share it.
+        if (/\b429\b|rate limit|too many requests/i.test(String(err))) {
+          if (cursor > from) break;
+          throw err;
         }
         // A busy endpoint times out on a wide window: halve it (mevblocker does at 10,000 blocks).
         if (/took too long|timed? ?out/i.test(String(err)) && size > 100 && ++throttled <= 20) {
