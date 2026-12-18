@@ -844,7 +844,7 @@ export const MarketResponse = envelope(
   metaWith(Meta, {
     blockNumber: nullableOf(
       z.number().int(),
-      'Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler.',
+      'Block the market was read at: Tydro, Aave, Spark, Compound, Curvance and Euler. Null for Morpho, and for an Euler row whose figures came from Euler’s API.',
     ),
   }),
 ).meta({ id: 'MarketResponse' });

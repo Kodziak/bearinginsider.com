@@ -12,7 +12,7 @@ import {
   rawAaveReserve,
   rawCometMarket,
   rawCurvanceMarket,
-  rawEulerMarket,
+  licenseEulerMarket,
 } from '@/lib/api/markets';
 import { handle, notFound, ok, options } from '@/lib/api/http';
 
@@ -76,13 +76,15 @@ export function GET(req: Request, ctx: RouteContext<'/api/v1/markets/[id]'>) {
     }
     const e = euler?.rows.find((x) => `${x.chainId}-${x.address.toLowerCase()}` === key);
     if (e) {
-      const l = licenseMarket(rawEulerMarket(e));
+      const l = licenseEulerMarket(e);
       return ok(l.dto, {
         ...metaFor([{ sources: l.dto.sources, gated: l.gated }]),
-        source: 'Euler Data API',
+        source: e.onchain
+          ? 'Euler vault contract read on-chain, one block (name and curator from the Euler Data API)'
+          : 'Euler Data API',
         asOf: euler!.snapshotAt,
         anchor: 'market',
-        blockNumber: null,
+        blockNumber: e.blockNumber,
       });
     }
     const v = curvance?.rows.find((x) => x.id === key);

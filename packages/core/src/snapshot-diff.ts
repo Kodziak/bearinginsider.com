@@ -266,7 +266,9 @@ export function diffEulerVault(pair: SnapshotPair<EulerVault>): ProductEventDraf
     slug: eulerVaultSlug(cur.chainId, cur.address),
     chainId: cur.chainId,
     address: cur.address,
-    source: 'euler-api',
+    // Both sides read from the vault contract: an on-chain change. Otherwise one side is Euler's
+    // API figures (snapshots before 2026-12-18, or a chain whose read failed).
+    source: prev.onchainAt && cur.onchainAt ? 'onchain-snapshot' : 'euler-api',
   });
   const symbol = cur.asset.symbol;
 

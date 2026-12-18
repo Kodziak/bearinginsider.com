@@ -90,10 +90,11 @@ export const PROVIDERS: Record<
     about:
       'Modular lending protocol (Euler v2). Each EVK vault lends one asset against the collateral vaults its governor accepts, at a rate set by the vault’s interest rate model; curators group vaults into markets. Deposits can be withdrawn at any time up to the cash the vault holds. We list lending vaults Euler itself lists for lending on Ethereum, Arbitrum and Monad with at least $100K supplied.',
     dataSources: [
-      'Vault list, TVL, supply and borrow APY, utilization and Euler’s visibility verdict: Euler’s public Data API V3 (v3.euler.finance/v3/evk/vaults), snapshot every hour',
-      'Caps, cash, governor, interest rate model, hooks and accepted collaterals with their LTVs: the batch detail endpoint of the same API (/v3/evk/vaults/batch), one request per chain',
+      'Vault list and Euler’s visibility verdict: Euler’s public Data API V3 (v3.euler.finance/v3/evk/vaults), every hour; the creation date and the rate model’s type name from its batch detail endpoint',
+      'Every figure is read from the vault contract on-chain, hourly, at one block per chain: total assets, cash, total borrows, interest rate and fee, caps, governor, interest rate model, hooks, oracle router, unit of account and each accepted collateral with its LTVs',
+      'USD values: the vault’s own oracle router prices the asset in its unit of account, converted to USD with Chainlink for ETH, BTC or EUR units; Chainlink or CoinGecko when the oracle gives no quote',
       'Market and curator names: Euler’s labels (/v3/labels/vaults and /v3/labels/entities, the data of the euler-labels repository)',
-      'APY: the current supply rate, as Euler’s API states it, not a trailing average. Live lend-side reward campaigns (/v3/apys/rewards) and the deposit asset’s own yield (/v3/apys/intrinsic) are added as Euler states them; points are shown apart, never added',
+      'APY: the current supply rate, computed from the vault’s rate read on-chain, not a trailing average. Live lend-side reward campaigns (/v3/apys/rewards) and the deposit asset’s own yield (/v3/apys/intrinsic) are added as Euler’s API states them; points are shown apart, never added',
       'Left out: deprecated vaults, vaults Euler hides or does not list for lending, and collateral-only vaults (no borrowing configured, so no interest). Their counts are on this page',
       'Vaults on Base, Unichain, Plasma, HyperEVM, BNB Chain and other chains we do not index are left out',
     ],

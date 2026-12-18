@@ -4,7 +4,8 @@ import { getUniverse } from './data';
 
 /**
  * Euler v2 lending vaults as markets, read from the euler:vaults snapshot that getUniverse()
- * already loads (no query of its own). A vault is a lending vault when it accepts at least one
+ * already loads (no query of its own). Figures are read from the vault contracts on-chain; the
+ * name and curator come from Euler's labels. A vault is a lending vault when it accepts at least one
  * collateral with a borrow LTV above zero; the indexer has already left out deprecated and
  * non-lending vaults.
  */
@@ -28,6 +29,12 @@ export interface EulerMarketRow {
   maxBorrowLtv: number;
   collateralSymbols: string[];
   small: boolean;
+  /** Figures read from the vault contract (else Euler's API figures). */
+  onchain: boolean;
+  /** Where the USD price behind the USD amounts came from (vault oracle, Chainlink, CoinGecko). */
+  priceSource: string | null;
+  /** Block the vault was read at; null for an API row. */
+  blockNumber: number | null;
 }
 
 export interface EulerMarkets {
@@ -63,6 +70,9 @@ export async function getEulerMarkets(): Promise<EulerMarkets | null> {
         ...new Set(accepted.map((c) => c.symbol).filter((s): s is string => !!s)),
       ],
       small: (e.tvlUsd ?? 0) < MARKET_FLOOR_USD,
+      onchain: Boolean(e.onchainAt),
+      priceSource: e.assetUsd?.source ?? null,
+      blockNumber: e.blockNumber ?? null,
     });
   }
   if (!snapshotAt) return null;

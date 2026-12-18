@@ -28,7 +28,9 @@ function measuredFrom(v: V): string {
     case 'kamino-api':
       return 'Growth of the tokens one share redeems for, from Kamino’s daily history, over about 30 days. After fees; farm rewards are shown apart.';
     case 'euler-api':
-      return 'The supply rate the vault pays now, from its interest rate model (Euler API). A current rate, not a trailing average, so it moves with utilization.';
+      return 'The supply rate the vault paid at the snapshot, from its interest rate model, as Euler’s API stated it. A current rate, not a trailing average, so it moves with utilization.';
+    case 'euler-onchain':
+      return 'The supply rate the vault pays now, read from the vault contract: its borrow rate per second compounded over a year, times utilization, less the interest fee. A current rate, not a trailing average, so it moves with utilization.';
     case 'accountable-api':
       return 'Net APY as the Accountable API reports it. We do not recompute it.';
     case 'upshift-api':
@@ -55,7 +57,7 @@ export function apyMethod(v: V): string[] {
     lines.push(
       'This is the figure the provider reports, not our 30-day APY. Rankings, medians and the tables’ APY column use the 30-day APY from the product’s own share price or NAV, where we hold one.',
     );
-  if (v.apySource !== 'euler-api')
+  if (v.apySource !== 'euler-api' && v.apySource !== 'euler-onchain')
     lines.push(
       'Protocol apps usually show the rate paid right now. This is what holders earned over the window, so the two can differ.',
     );

@@ -66,6 +66,53 @@ const morphoChain = {
   morpho: { onchainAt: '2026-12-08T00:00:00Z' },
 } as unknown as VaultSummary;
 
+describe('Euler', () => {
+  const euler = (facts: Record<string, unknown>) =>
+    ({
+      ...base,
+      provider: 'euler',
+      apySource: facts.onchainAt ? 'euler-onchain' : 'euler-api',
+      dataSource: facts.onchainAt ? 'on-chain' : 'euler-api',
+      euler: facts,
+    }) as unknown as VaultSummary;
+  const at = '2026-12-18T15:00:00.000Z';
+
+  test('an on-chain row keeps TVL, APY and capacity; rewards stay Euler API and are withheld', () => {
+    const g = gateSummary(
+      euler({
+        onchainAt: at,
+        assetUsd: { price: 1, at, source: 'Euler oracle router 0x83b3…7136, USDC/USD' },
+      }),
+    );
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    expect(g.capacityUsed).toBe(0.4);
+    expect(g.yield?.base).toBe(0.05);
+    expect(g.yield?.incentives).toEqual([]);
+    expect(tagsOf(g).withheld).toEqual(expect.arrayContaining(['incentives', 'totalApy']));
+    expect(tagsOf(g).withheld).not.toContain('tvlUsd');
+    expect(tagsOf(g).gated).toEqual(['euler-api']);
+  });
+
+  test('a CoinGecko fallback price withholds the USD TVL only', () => {
+    const g = gateSummary(
+      euler({
+        onchainAt: at,
+        assetUsd: { price: 1, at, source: "CoinGecko AUSD/USD (the vault's oracle gave no quote)" },
+      }),
+    );
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBe(0.05);
+  });
+
+  test('a row with the API figures (no on-chain read) is withheld as before', () => {
+    const g = gateSummary(euler({}));
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBeNull();
+    expect(g.capacityUsed).toBeNull();
+  });
+});
+
 describe('gateSummary', () => {
   test('an Upshift row keeps its identity and loses every API figure', () => {
     const g = gateSummary(upshift);
@@ -125,8 +172,9 @@ describe('gateSummary', () => {
       expect(row.withheld).toEqual(
         expect.arrayContaining(['apyWindows', 'tvlHeldInListedUsd', 'apyOutlier']),
       );
-      // Accountable's share-price series is rebuilt on-chain by our indexer, so its 90-day high is ours.
-      if (provider === 'accountable') expect(row.belowHigh).not.toBeNull();
+      // Accountable's share-price series is rebuilt on-chain by our indexer, and Euler's is read
+      // on-chain into vault_tvl_daily, so their 90-day high is ours.
+      if (provider === 'accountable' || provider === 'euler') expect(row.belowHigh).not.toBeNull();
       else expect(row.belowHigh).toBeNull();
     }
     const m = vaultRow(gateSummary({ ...midas, ...extra } as VaultSummary));

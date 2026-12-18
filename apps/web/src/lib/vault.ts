@@ -652,28 +652,26 @@ async function lagoonDetail(
 }
 
 /**
- * An Euler vault, like a Lagoon one, comes from an hourly API snapshot only. The price series is
- * the vault's exchange rate (assets per share, which grows as borrowers pay interest), one point per
- * day from the stored snapshots, so it starts when we started storing.
+ * An Euler vault comes from the hourly euler:vaults snapshot, whose figures are read from the vault
+ * contract. The price series is the vault's share price (assets per share, which grows as
+ * borrowers pay interest): convertToAssets of one whole share, read by our indexer at the last
+ * block before 00:00 UTC each day (vault_tvl_daily, backfilled from archive reads), the series the
+ * 30-day APY uses too. Today's point is the snapshot's own read.
  */
 async function eulerDetail(
   summary: VaultSummary,
   e: NonNullable<VaultSummary['euler']>,
   now: number,
 ): Promise<VaultDetail> {
-  const history = await rows<{ day: Date; v: string | null }>(sql`
-    select s.day, x->>'sharePrice' as v
-    from (
-      select distinct on (date_trunc('day', fetched_at)) date_trunc('day', fetched_at) as day, payload
-      from api_snapshots
-      where source = 'euler:vaults' and status = 200 and fetched_at > now() - interval '400 days'
-      order by date_trunc('day', fetched_at), fetched_at desc
-    ) s, jsonb_array_elements(s.payload->'vaults') x
-    where x->>'address' = ${e.address.toLowerCase()} and (x->>'chainId')::int = ${e.chainId}
-    order by 1`).catch(() => []);
+  const history = await rows<{ day: string; v: string; d: number }>(sql`
+    select day::text as day, share_price::text as v, asset_decimals as d
+    from vault_tvl_daily
+    where chain_id = ${e.chainId} and vault = ${e.address.toLowerCase()}
+      and share_price is not null and day >= current_date - 400
+    order by day`).catch(() => []);
   const priceSeries = history
-    .filter((r) => r.v !== null && Number(r.v) > 0)
-    .map((r) => ({ day: new Date(r.day).getTime(), v: Number(r.v) }));
+    .map((r) => ({ day: Date.parse(`${r.day}T00:00:00Z`), v: Number(r.v) / 10 ** Number(r.d) }))
+    .filter((p) => Number.isFinite(p.v) && p.v > 0);
   const today = Math.floor(new Date(e.fetchedAt).getTime() / DAY) * DAY;
   if (e.sharePrice !== null && e.sharePrice > 0 && priceSeries.at(-1)?.day !== today)
     priceSeries.push({ day: today, v: e.sharePrice });
@@ -697,11 +695,11 @@ async function eulerDetail(
       priceSeries.length >= 2
         ? null
         : e.sharePrice === null
-          ? 'Euler’s API gave no exchange rate for this vault.'
-          : `BearingInsider has stored Euler’s exchange rate only since ${first ? new Date(first.day).toISOString().slice(0, 10) : 'today'}. The chart appears once there are two days.`,
+          ? 'The vault contract gave no share price at the last read.'
+          : `BearingInsider has read this vault’s share price only since ${first ? new Date(first.day).toISOString().slice(0, 10) : 'today'}. The chart appears once there are two days.`,
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Euler API (exchangeRate, assets per share), one stored snapshot per day',
+    priceSource: `vault contract, convertToAssets (${e.asset.symbol} per share), last block of each UTC day, last 400 days`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

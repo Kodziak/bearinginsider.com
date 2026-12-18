@@ -30,7 +30,9 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   accountable: 'accountable-api',
   morpho: 'morpho-api',
   lagoon: 'lagoon-api',
-  euler: 'euler-api',
+  // Read from the vault contracts by our indexer since 2026-12-18; the catalog (labels, rewards,
+  // intrinsic yield, creation time) stays on Euler's API, see eulerKey and incentiveSourceKey.
+  euler: 'on-chain',
   kamino: 'kamino-api',
   upshift: 'upshift-api',
   nest: 'nest-api',
@@ -57,6 +59,7 @@ export function apySourceKey(v: VaultSummary): SourceKey {
   switch (v.apySource) {
     case 'nav-30d':
     case 'morpho-onchain':
+    case 'euler-onchain':
     case 'share-price-7d':
     case 'share-price-30d':
       return 'on-chain';
@@ -75,10 +78,18 @@ export function apySourceKey(v: VaultSummary): SourceKey {
   }
 }
 
+/**
+ * Source of an Euler vault's figures: on-chain when the row was read from the contracts, else the
+ * API (snapshots before the on-chain reads, or a chain whose read failed while the API answered).
+ */
+const eulerKey = (v: VaultSummary): SourceKey => (v.euler?.onchainAt ? 'on-chain' : 'euler-api');
+
 /** Source of the incentive rows: Merkl for Midas, Avant and Morpho; the issuer's API otherwise. */
 export function incentiveSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'midas' || v.provider === 'avant' || v.provider === 'morpho') return 'merkl';
   if (v.provider === 'atoma') return 'atoma-api';
+  // Euler's reward campaigns and the deposit asset's intrinsic yield come from its API.
+  if (v.provider === 'euler') return 'euler-api';
   return PROVIDER_SOURCE[v.provider];
 }
 
@@ -86,6 +97,14 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
 function tvlSources(v: VaultSummary): SourceKey[] {
   if (v.provider === 'morpho')
     return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
+  // Euler: amounts read on-chain times the vault oracle's price (on-chain), or our fallback price
+  // when the oracle gave none (Chainlink on-chain, else CoinGecko).
+  if (v.provider === 'euler') {
+    if (!v.euler?.onchainAt) return ['euler-api'];
+    return coingeckoPriced({ assetUsd: v.euler.assetUsd ?? null })
+      ? ['on-chain', 'coingecko']
+      : ['on-chain'];
+  }
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
@@ -101,11 +120,13 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
   // Deposit and Withdraw events by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
+  // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
   return PROVIDER_SOURCE[v.provider];
 }
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
-const capacitySource = (v: VaultSummary): SourceKey => PROVIDER_SOURCE[v.provider];
+const capacitySource = (v: VaultSummary): SourceKey =>
+  v.provider === 'euler' ? eulerKey(v) : PROVIDER_SOURCE[v.provider];
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {

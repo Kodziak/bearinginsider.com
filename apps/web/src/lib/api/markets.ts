@@ -134,16 +134,30 @@ const COMPOUND_RULES: FieldRule[] = [
   { path: 'collaterals', sources: ['on-chain'], blank: [] },
 ];
 
-/** Euler figures come from Euler's Data API: withheld while its terms do not allow reuse. */
-const EULER_RULES: FieldRule[] = [
-  'supplyUsd',
-  'borrowUsd',
-  'liquidityUsd',
-  'utilization',
-  'supplyApy',
-  'borrowApy',
-  'maxBorrowLtv',
-].map((path): FieldRule => ({ path, sources: ['euler-api'] }));
+/**
+ * Euler rules per row. Totals, rates, utilization and LTVs are read from the vault contract on an
+ * on-chain row, else they are Euler's API figures (withheld while its terms do not allow reuse).
+ * USD amounts also carry the price source: the vault's oracle router and Chainlink are on-chain,
+ * a CoinGecko fallback is coingecko. Name and curator come from Euler's labels, as before.
+ */
+export function eulerRules(r: Pick<EulerMarketRow, 'onchain' | 'priceSource'>): FieldRule[] {
+  const state: SourceKey = r.onchain ? 'on-chain' : 'euler-api';
+  const usd: SourceKey[] =
+    r.onchain && /coingecko/i.test(r.priceSource ?? '') ? [state, 'coingecko'] : [state];
+  return [
+    ...['supplyUsd', 'borrowUsd', 'liquidityUsd'].map((path): FieldRule => ({
+      path,
+      sources: usd,
+    })),
+    ...['utilization', 'supplyApy', 'borrowApy', 'maxBorrowLtv'].map((path): FieldRule => ({
+      path,
+      sources: [state],
+    })),
+  ];
+}
+
+/** The rules of an API row: every figure from Euler's API. */
+const EULER_RULES: FieldRule[] = eulerRules({ onchain: false, priceSource: null });
 
 /** Curvance: market manager and cToken reads, prices from Curvance's OracleManager on-chain. */
 const CURVANCE_RULES: FieldRule[] = [
@@ -203,6 +217,14 @@ export function licenseMorphoMarket(
   policy: LicencePolicy = LICENCE,
 ): LicensedMarket {
   return licenseMarket(rawMorphoMarket(m), policy, morphoRules(m));
+}
+
+/** An Euler vault as a market, licensed by where each of its figures came from. */
+export function licenseEulerMarket(
+  r: EulerMarketRow,
+  policy: LicencePolicy = LICENCE,
+): LicensedMarket {
+  return licenseMarket(rawEulerMarket(r), policy, eulerRules(r));
 }
 
 export function morphoMarketDto(m: MorphoMarket, policy: LicencePolicy = LICENCE): MorphoMarketDto {
@@ -493,7 +515,7 @@ export async function loadMarkets(policy: LicencePolicy = LICENCE) {
     ...tydro.flatMap((p) => p.reserves).map((r) => licenseMarket(rawAaveReserve(r), policy)),
     ...others.flatMap((p) => p.reserves).map((r) => licenseMarket(rawAavePoolReserve(r), policy)),
     ...(compound?.markets ?? []).map((m) => licenseMarket(rawCometMarket(m), policy)),
-    ...(euler?.rows ?? []).map((r) => licenseMarket(rawEulerMarket(r), policy)),
+    ...(euler?.rows ?? []).map((r) => licenseEulerMarket(r, policy)),
     ...(curvance?.rows ?? []).map((r) =>
       licenseMarket(rawCurvanceMarket(r, curvance!.blockNumber), policy),
     ),
@@ -526,4 +548,4 @@ export async function loadMarkets(policy: LicencePolicy = LICENCE) {
 
 /** Source line for meta.source of the markets responses. */
 export const MARKETS_SOURCE =
-  'Morpho Blue read on-chain (market list and createdAt from the Morpho Read API; USD prices from Chainlink and market oracles, else CoinGecko); on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler Data API; on-chain Curvance reads; Merkl incentives';
+  'Morpho Blue read on-chain (market list and createdAt from the Morpho Read API; USD prices from Chainlink and market oracles, else CoinGecko); on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler v2 vaults read on-chain (vault list, names and curators from the Euler Data API; USD prices from each vault’s oracle router and Chainlink, else CoinGecko); on-chain Curvance reads; Merkl incentives';

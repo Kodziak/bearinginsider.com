@@ -152,6 +152,7 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
   'share-price-30d': '30-day share-price change, annualised',
   'lagoon-api': '30-day performance rate from the Lagoon API, compounded',
   'euler-api': 'current supply rate from the Euler API',
+  'euler-onchain': 'current supply rate, read from the vault contract',
   'kamino-api': '30-day tokens-per-share growth, annualised, from the Kamino API',
   'upshift-api': 'realised APY over the default window (7 or 30 days) from the Upshift API',
   'nest-api': 'realised 30d APY from the daily share price in the Nest API',

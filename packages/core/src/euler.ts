@@ -15,6 +15,13 @@ import { lagoonUnits } from './lagoon';
  * Units in the API: public APYs (`supplyApy`, `apr`, `apy`) are percent; utilization and the
  * interest fee are ratios; LTVs are basis-point strings; token amounts are integer strings; an
  * uncapped supply or borrow cap is type(uint256).max and "0" is a zero cap.
+ *
+ * Since 2026-12-18 every figure of a vault is read from the vault contract on-chain (see
+ * `EulerOnchainRead` and `withEulerOnchain`); a vault row with `onchainAt` set carries on-chain
+ * figures. The API stays the catalog: which vaults Euler lists (its visibility verdict and
+ * deprecations), the product and curator labels, reward campaigns, the deposit asset's intrinsic
+ * yield, the vault's creation time and the interest rate model's type name. Those have no chain
+ * path (the verdict and labels are Euler's own off-chain data) or would need a full log scan.
  */
 
 export const EULER_VAULTS_SOURCE = 'euler:vaults';
@@ -278,6 +285,22 @@ export const eulerVaultSchema = z.object({
   rateAt: z.string().nullable(),
   detailUrl: z.string(),
   appUrl: z.string(),
+  /**
+   * When the figures were read on-chain (block time), with the block. Absent on rows whose
+   * figures came from Euler's API (every snapshot before 2026-12-18, and a chain whose on-chain
+   * read failed while the API answered).
+   */
+  onchainAt: z.string().nullish(),
+  blockNumber: z.number().nullish(),
+  /** Oracle router the vault prices collateral and debt with, and its unit of account (address). */
+  oracle: z.string().nullish(),
+  unitOfAccountAddress: z.string().nullish(),
+  /**
+   * USD price of one deposit asset behind tvlUsd, totalBorrowsUsd and cashUsd, and where it came
+   * from: the vault's own oracle router (getQuote into the unit of account, then the unit to USD)
+   * or our fallback prices (Chainlink by token, else CoinGecko). Set on on-chain rows only.
+   */
+  assetUsd: z.object({ price: z.number(), source: z.string(), at: z.string() }).nullish(),
 });
 export type EulerVault = z.infer<typeof eulerVaultSchema>;
 
@@ -313,6 +336,16 @@ export const eulerSnapshotSchema = z.object({
   labelsOk: z.boolean(),
   rewardsOk: z.boolean(),
   intrinsicOk: z.boolean(),
+  /**
+   * Chains whose on-chain read failed at this run: their vaults keep the API's figures
+   * (`onchainAt` unset). Absent on snapshots before the on-chain reads.
+   */
+  onchainFailed: z.array(z.number()).optional(),
+  /**
+   * Chains whose catalog (vault list, labels) Euler's API did not answer at this run: the vault set
+   * and labels are the previous snapshot's, the figures are read on-chain afresh.
+   */
+  catalogCarried: z.array(z.number()).optional(),
 });
 export type EulerSnapshot = z.infer<typeof eulerSnapshotSchema>;
 
@@ -531,3 +564,219 @@ export function toEulerVault(d: EulerDetail, x: EulerExtras = {}): EulerVault {
     appUrl: eulerAppUrl(d.chainId, d.address),
   };
 }
+
+// --- on-chain ------------------------------------------------------------------------------
+
+/**
+ * Seconds in a year as Euler's lens contracts and Data API annualise rates (365.2425 days). With
+ * it, the APYs computed below match the API's to the sixth decimal (dry run, 2026-12-18).
+ */
+export const EULER_SECONDS_PER_YEAR = 365.2425 * 86_400;
+
+/** EVK hookable operations: bit i of hookedOps is OP_* = 1 << i (EVault/shared/Constants.sol). */
+export const EULER_HOOK_OPS = [
+  'deposit',
+  'mint',
+  'withdraw',
+  'redeem',
+  'transfer',
+  'skim',
+  'borrow',
+  'repay',
+  'repayWithShares',
+  'pullDebt',
+  'convertFees',
+  'liquidate',
+  'flashloan',
+  'touch',
+  'vaultStatusCheck',
+] as const;
+
+/** configFlags bit: CFG_DONT_SOCIALIZE_DEBT (Constants.sol). */
+const CFG_DONT_SOCIALIZE_DEBT = 1;
+/** Euler's CONFIG_SCALE: fees, LTVs and the liquidation discount are in 1e4. */
+const CONFIG_SCALE = 10_000;
+
+/** Operation names set in a hookedOps bitmask, in bit order. */
+export function eulerHookedOps(bits: number): string[] {
+  return EULER_HOOK_OPS.filter((_, i) => (bits & (1 << i)) !== 0);
+}
+
+/**
+ * An EVK AmountCap (uint16) in asset units: 0 is no cap (null here), otherwise
+ * 10^(raw & 63) × (raw >> 6) / 100 base units (EVault/shared/types/AmountCap.sol). A non-zero raw
+ * with mantissa 0 is a zero cap.
+ */
+export function eulerAmountCap(raw: number, decimals: number): number | null {
+  if (raw === 0) return null;
+  const base = (10n ** BigInt(raw & 63) * BigInt(raw >> 6)) / 100n;
+  return lagoonUnits(base.toString(), decimals);
+}
+
+/**
+ * Borrow and supply APY of an EVK vault, as Euler's lens computes them: the borrow rate per second
+ * (interestRate(), 1e27 scale) compounded every second over EULER_SECONDS_PER_YEAR; the supply
+ * APY is the borrow APY × utilization × (1 − interest fee). Utilization is total borrows over
+ * cash plus total borrows. Ratios. A vault with nothing in it has utilization 0 and pays nothing.
+ */
+export function eulerApys(
+  interestRate: bigint,
+  cash: bigint,
+  totalBorrows: bigint,
+  interestFee: number,
+): { borrowApy: number; supplyApy: number; utilization: number } {
+  const spy = Number(interestRate) / 1e27;
+  const borrowApy = Math.expm1(EULER_SECONDS_PER_YEAR * Math.log1p(spy));
+  const total = cash + totalBorrows;
+  const utilization = total === 0n ? 0 : Number((totalBorrows * 10n ** 18n) / total) / 1e18;
+  const supplyApy = borrowApy * utilization * (1 - interestFee / CONFIG_SCALE);
+  return { borrowApy, supplyApy, utilization };
+}
+
+/** Euler (and Chainlink Denominations) addresses for units that are not tokens. */
+const DENOMINATION: Record<string, string> = {
+  '0x0000000000000000000000000000000000000348': 'USD',
+  '0x00000000000000000000000000000000000003d2': 'EUR',
+  '0x000000000000000000000000000000000000033a': 'GBP',
+  '0x0000000000000000000000000000000000000188': 'JPY',
+  '0x00000000000000000000000000000000000002f4': 'CHF',
+  '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb': 'BTC',
+  '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee': 'ETH',
+};
+export const EULER_USD = '0x0000000000000000000000000000000000000348';
+
+/** Symbol of a unit of account: the ISO 4217 or BTC/ETH denomination, else the token's symbol. */
+export const eulerUnitSymbol = (address: string, tokenSymbol: string | null) =>
+  DENOMINATION[address.toLowerCase()] ?? tokenSymbol;
+
+/** Everything the indexer reads from one vault at one block, raw. */
+export interface EulerOnchainRead {
+  chainId: number;
+  address: string;
+  blockNumber: number;
+  /** Block time, ISO. */
+  readAt: string;
+  name: string;
+  symbol: string;
+  asset: { address: string; symbol: string; decimals: number; name: string | null };
+  totalAssets: bigint;
+  cash: bigint;
+  totalBorrows: bigint;
+  /** Borrow rate per second, 1e27 scale. */
+  interestRate: bigint;
+  /** 1e4 scale. */
+  interestFee: number;
+  /** Raw AmountCap values. */
+  supplyCap: number;
+  borrowCap: number;
+  irm: string;
+  hookTarget: string;
+  hookedOps: number;
+  governor: string;
+  creator: string;
+  oracle: string;
+  unitOfAccount: string;
+  unitSymbol: string | null;
+  /** 1e4 scale. */
+  maxLiquidationDiscount: number;
+  configFlags: number;
+  /** convertToAssets(shares) for a large `shares`, so the share price keeps its digits. */
+  sharePrice: { shares: bigint; assets: bigint } | null;
+  /** Every entry of LTVList(), with LTVFull() and the current LTVLiquidation(). */
+  collaterals: {
+    vault: string;
+    asset: string | null;
+    symbol: string | null;
+    /** 1e4 scale. */
+    borrowLtv: number;
+    /** In force now (during a ramp, between the initial and the target value). */
+    liquidationLtv: number;
+    targetTimestamp: number;
+    rampDuration: number;
+  }[];
+  price: { usd: number; source: string; at: string } | null;
+}
+
+const ZERO_ADDR = /^0x0{40}$/i;
+const lowerOrNull = (a: string) => (ZERO_ADDR.test(a) ? null : a.toLowerCase());
+
+/**
+ * A vault row with every figure replaced by its on-chain read. `base` is the catalog row (from
+ * the API's batch detail, or the previous snapshot) and keeps the labels, rewards, intrinsic yield,
+ * visibility, creation time and the rate model's type name. A collateral that was removed (borrow
+ * and liquidation LTV both 0 now) is left out, as Euler's API leaves it out. Pure.
+ */
+export function withEulerOnchain(base: EulerVault, r: EulerOnchainRead): EulerVault {
+  const dec = r.asset.decimals;
+  const units = (v: bigint) => lagoonUnits(v.toString(), dec);
+  const totalAssets = units(r.totalAssets);
+  const totalBorrowed = units(r.totalBorrows);
+  const cash = units(r.cash);
+  const apy = eulerApys(r.interestRate, r.cash, r.totalBorrows, r.interestFee);
+  const usd = (n: number | null) => (n === null || r.price === null ? null : n * r.price.usd);
+  const nowSec = Date.parse(r.readAt) / 1000;
+  const irm = lowerOrNull(r.irm);
+  const sharePrice =
+    r.sharePrice && r.sharePrice.shares > 0n && r.sharePrice.assets > 0n
+      ? Number((r.sharePrice.assets * 10n ** 18n) / r.sharePrice.shares) / 1e18
+      : null;
+  const priorSymbol = new Map(base.collaterals.map((c) => [c.vault, c.symbol]));
+  return {
+    ...base,
+    onchainName: r.name.trim(),
+    // A vault without a label is named by its on-chain name, which is now read on-chain.
+    name: base.name === base.onchainName ? r.name.trim() : base.name,
+    symbol: r.symbol,
+    asset: {
+      address: r.asset.address.toLowerCase(),
+      symbol: r.asset.symbol,
+      decimals: dec,
+      name: r.asset.name ?? base.asset.name,
+    },
+    governor: lowerOrNull(r.governor),
+    creator: lowerOrNull(r.creator),
+    unitOfAccount: r.unitSymbol ?? base.unitOfAccount,
+    unitOfAccountAddress: r.unitOfAccount.toLowerCase(),
+    oracle: lowerOrNull(r.oracle),
+    tvlUsd: usd(totalAssets),
+    totalBorrowsUsd: usd(totalBorrowed),
+    totalAssets,
+    totalBorrowed,
+    cash,
+    cashUsd: usd(cash),
+    utilization: apy.utilization,
+    supplyApy: apy.supplyApy,
+    borrowApy: apy.borrowApy,
+    supplyCap: eulerAmountCap(r.supplyCap, dec),
+    borrowCap: eulerAmountCap(r.borrowCap, dec),
+    interestFee: r.interestFee / CONFIG_SCALE,
+    irm: irm
+      ? { address: irm, type: base.irm?.address === irm ? (base.irm.type ?? null) : null }
+      : null,
+    sharePrice,
+    hooks: { target: lowerOrNull(r.hookTarget), operations: eulerHookedOps(r.hookedOps) },
+    maxLiquidationDiscount: r.maxLiquidationDiscount / CONFIG_SCALE,
+    socializeDebt: (r.configFlags & CFG_DONT_SOCIALIZE_DEBT) === 0,
+    collaterals: r.collaterals
+      .filter((c) => c.borrowLtv > 0 || c.liquidationLtv > 0)
+      .map((c) => {
+        const vault = c.vault.toLowerCase();
+        return {
+          vault,
+          asset: (c.asset ?? vault).toLowerCase(),
+          symbol: c.symbol ?? priorSymbol.get(vault) ?? null,
+          borrowLtv: c.borrowLtv / CONFIG_SCALE,
+          liquidationLtv: c.liquidationLtv / CONFIG_SCALE,
+          ramping: c.rampDuration > 0 && c.targetTimestamp > nowSec,
+        };
+      }),
+    rateAt: r.readAt,
+    onchainAt: r.readAt,
+    blockNumber: r.blockNumber,
+    assetUsd: r.price ? { price: r.price.usd, source: r.price.source, at: r.price.at } : null,
+  };
+}
+
+/** Collateral-only by the same rule as before: no accepted collateral with a borrow LTV above 0. */
+export const isEulerLendingRow = (v: Pick<EulerVault, 'collaterals'>) =>
+  v.collaterals.some((c) => c.borrowLtv > 0);
