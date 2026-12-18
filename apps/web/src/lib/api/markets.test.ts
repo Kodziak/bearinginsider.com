@@ -282,6 +282,22 @@ describe('Morpho licence by source', () => {
   test('price sources map to licence sources', () => {
     expect(morphoPriceSourceKey('Chainlink USDC/USD on Ethereum')).toBe('on-chain');
     expect(morphoPriceSourceKey('CoinGecko RLUSD/USD')).toBe('coingecko');
+    // DEX pools read on-chain, also with a Chainlink EUR leg and as a market oracle's loan price.
+    expect(
+      morphoPriceSourceKey(
+        'Uniswap v3 EURCV/USDC pool 0x1f195908f2ee7a6fc15d33b30c82298f568e805c on Ethereum',
+      ),
+    ).toBe('on-chain');
+    expect(
+      morphoPriceSourceKey(
+        'Curve EUROP/EURC pool 0x7015d460019a67d1f0272a784bc18c47951d2ed1 on Ethereum × Chainlink EURC/USD',
+      ),
+    ).toBe('on-chain');
+    expect(
+      morphoPriceSourceKey(
+        'Morpho market oracle (x in EURCV) × Uniswap v3 EURCV/USDC pool 0x1f19 on Ethereum',
+      ),
+    ).toBe('on-chain');
     expect(morphoPriceSourceKey('Morpho Read API (defillama)')).toBe('morpho-api');
     expect(morphoPriceSourceKey(null)).toBe('morpho-api');
     expect(

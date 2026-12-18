@@ -38,7 +38,9 @@ const epoch = (n: number | null | undefined) =>
  */
 export function morphoPriceSourceKey(priceSource: string | null | undefined): SourceKey {
   const s = priceSource ?? '';
-  if (s.startsWith('Chainlink')) return 'on-chain';
+  // Chainlink feeds and DEX pools read by the indexer ("Uniswap v3 EURCV/USDC pool 0x… on Ethereum").
+  if (s.startsWith('Chainlink') || s.startsWith('Uniswap') || s.startsWith('Curve '))
+    return 'on-chain';
   if (s.startsWith('Morpho market oracle')) {
     const loan = s.slice(s.indexOf('×') + 1).trim();
     return morphoPriceSourceKey(loan);

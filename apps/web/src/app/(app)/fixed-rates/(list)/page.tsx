@@ -119,10 +119,11 @@ async function Body() {
           </p>
           <p>
             <span className="text-ink">Listed:</span> active markets with pool liquidity of{' '}
-            {usd(TVL_FLOOR_USD)} or more, valued at the accounting asset’s dated USD price from
-            CoinGecko or Chainlink. Not listed: {num(counts.belowFloor)} below {usd(TVL_FLOOR_USD)},{' '}
-            {num(counts.unpriced)} whose accounting asset has no USD price there, and{' '}
-            {num(counts.matured)} that matured in the last 30 days.
+            {usd(TVL_FLOOR_USD)} or more, valued at the accounting asset’s dated USD price: a
+            Chainlink feed or a deep on-chain DEX pool where there is one, CoinGecko where not. Not
+            listed: {num(counts.belowFloor)} below {usd(TVL_FLOOR_USD)}, {num(counts.unpriced)}{' '}
+            whose accounting asset has no USD price there, and {num(counts.matured)} that matured in
+            the last 30 days.
           </p>
           <p>
             Markets are found from the factories in{' '}

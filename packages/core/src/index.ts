@@ -26,6 +26,7 @@ export * from './jupiter-lend';
 export * from './kamino';
 export * from './pegs';
 export * from './chainlink-tokens';
+export * from './token-dex-prices';
 export * from './morpho-market-params';
 export * from './upshift';
 export * from './ember';

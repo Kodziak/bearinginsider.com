@@ -483,8 +483,9 @@ export class PendleMarketsPipeline extends Pipeline {
   }
 
   /**
-   * CoinGecko USD prices by contract address, for accounting assets the peg and Chainlink rows do not
-   * cover. A failed call is not fatal: those markets stay unpriced, or keep the last price we stored
+   * CoinGecko USD prices by contract address: the last fallback, for accounting assets that no
+   * Chainlink feed and no on-chain DEX pool prices (loadFallbackPrices covers those, and the two
+   * indexer pipelines that feed it take these markets' assets as candidates). A failed call is not fatal: those markets stay unpriced, or keep the last price we stored
    * (`lastPrices`), with its own date.
    */
   private async contractPrices(
