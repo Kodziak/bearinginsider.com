@@ -166,6 +166,9 @@ export interface KlendReserve {
   curve: [number, number][];
   /** Token name in the reserve config (the symbol the market shows). */
   symbol: string;
+  /** Reserve rewards drip: budget left and amount per accrual unit (base units). */
+  rewardsAvailable: bigint;
+  rewardsPerUnit: bigint;
 }
 
 /** One klend `Reserve` account; null when the size or discriminator does not match. */
@@ -199,8 +202,13 @@ export function decodeKlendReserve(address: string, data: Uint8Array): KlendRese
     hostFixedInterestRateBps: v.getUint16(4_858, true),
     curve,
     symbol: text(data, 5_032, 32),
+    rewardsAvailable: u64(data, 440),
+    rewardsPerUnit: u64(data, 5_792),
   };
 }
+
+/** True when the reserve drips rewards into its supply (not simulated between refreshes). */
+export const reserveDrips = (r: KlendReserve) => r.rewardsAvailable > 0n && r.rewardsPerUnit > 0n;
 
 /** The 32-byte name field of a `LendingMarket` (read with a dataSlice); null when blank. */
 export const decodeMarketName = (slice: Uint8Array): string | null =>
@@ -376,15 +384,22 @@ export interface MintPrice {
   asOf: number;
 }
 
+/** A stored reserve price older than this is not used (the vault then counts as unpriced). */
+export const MINT_PRICE_MAX_AGE_S = 7 * 86_400;
+
 /**
  * USD price per mint from the reserves read: the oracle price klend stored on the reserve of that
  * mint refreshed most recently (ties: lowest reserve address), so every vault of one token uses the
- * same price.
+ * same price. Prices older than MINT_PRICE_MAX_AGE_S at `nowUnix` are skipped.
  */
-export function mintPrices(reserves: Iterable<KlendReserve>): Map<string, MintPrice> {
+export function mintPrices(
+  reserves: Iterable<KlendReserve>,
+  nowUnix: number,
+): Map<string, MintPrice> {
   const out = new Map<string, MintPrice>();
   for (const r of reserves) {
     if (!(r.marketPrice > 0) || r.marketPriceTs <= 0) continue;
+    if (nowUnix - r.marketPriceTs > MINT_PRICE_MAX_AGE_S) continue;
     const cur = out.get(r.mint);
     if (
       !cur ||

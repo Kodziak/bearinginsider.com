@@ -105,8 +105,10 @@ describe('kamino chain arithmetic', () => {
   test('mint price comes from the reserve refreshed last', () => {
     const a = { ...base, address: 'A', marketPrice: 0.999, marketPriceTs: 10 };
     const b = { ...base, address: 'B', marketPrice: 1.001, marketPriceTs: 20 };
-    expect(mintPrices([a, b]).get(base.mint)).toEqual({ usd: 1.001, reserve: 'B', asOf: 20 });
-    expect(mintPrices([{ ...a, marketPrice: 0 }]).size).toBe(0);
+    expect(mintPrices([a, b], 100).get(base.mint)).toEqual({ usd: 1.001, reserve: 'B', asOf: 20 });
+    expect(mintPrices([{ ...a, marketPrice: 0 }], 100).size).toBe(0);
+    // A stored price over 7 days old is not used.
+    expect(mintPrices([b], 20 + 8 * 86_400).size).toBe(0);
   });
 
   test('market name trims the zero padding', () => {

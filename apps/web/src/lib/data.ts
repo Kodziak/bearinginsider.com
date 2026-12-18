@@ -1530,8 +1530,10 @@ function eulerSummary(v: EulerVault, snap: EulerSnapshot, fetchedAt: string): Va
 const KAMINO_BASE =
   'Base is the growth of the tokens one vault share redeems for over about the last 30 days, annualised and compounded; it is after the vault’s fees. It is realised, not a current rate.';
 const KAMINO_SERIES_CHAIN = ' Both ends of the window are our own reads of the vault on Solana.';
-const KAMINO_SERIES_MIXED =
-  ' The daily points are our own reads of the vault on Solana since 18 Dec 2026; earlier days are the points Kamino’s API reported.';
+const kaminoSeriesMixed = (v: KaminoVault) =>
+  v.series?.chainFrom
+    ? ` The daily points are our own reads of the vault on Solana from ${v.series.chainFrom}; earlier days are the points Kamino’s API reported.`
+    : ' The daily points so far are the ones Kamino’s API reported; our own daily reads of the vault on Solana are added from the next UTC day.';
 
 /** ApySource of a Kamino row. */
 export const kaminoApySource = (basis: KaminoFacts['apyBasis']): ApySource | null =>
@@ -1576,7 +1578,7 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
   const basis =
     apyBasis === 'api-30d'
       ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
-      : KAMINO_BASE + (v.realised?.onchain ? KAMINO_SERIES_CHAIN : KAMINO_SERIES_MIXED);
+      : KAMINO_BASE + (v.realised?.onchain ? KAMINO_SERIES_CHAIN : kaminoSeriesMixed(v));
   return {
     base,
     incentives,

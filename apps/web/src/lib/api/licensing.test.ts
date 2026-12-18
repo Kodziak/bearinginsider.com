@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 import { withPolicy } from '@bearing/core/api';
 import type { VaultSummary } from '@/lib/data';
 import { apySourceKey, gateSummary, tagsOf } from './licensing';
@@ -193,4 +193,15 @@ describe('kamino: chain reads are on-chain, holders and rewards stay Kamino API'
       expect.objectContaining({ field: 'incentives', source: 'kamino-api' }),
     );
   });
+});
+
+test('kamino liveSince is the vault account’s creation time, on-chain on chain snapshots', async () => {
+  mock.module('server-only', () => ({}));
+  const { detailRules } = await import('./vault-detail');
+  const rule = (k: Record<string, unknown>) =>
+    detailRules({ ...base, provider: 'kamino', kamino: k } as unknown as VaultSummary).find(
+      (r) => r.path === 'liveSince',
+    )?.sources;
+  expect(rule({ chain: { slot: 1 }, series: { apiUntil: '2026-12-18' } })).toEqual(['on-chain']);
+  expect(rule({})).toEqual(['kamino-api']);
 });

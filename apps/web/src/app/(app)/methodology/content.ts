@@ -171,7 +171,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
   {
     provider: 'kamino',
-    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before 18 Dec 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state',
+    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state',
   },
   { provider: 'nest', from: 'the daily share price Nest’s API reports' },
   {

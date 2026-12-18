@@ -46,7 +46,7 @@ function chainRead(): KaminoChainRead {
     holdings: kvaultHoldings(state, reserves, at)!,
     reserves,
     marketNames: new Map([...reserves.values()].map((r) => [r.lendingMarket, 'Some Market'])),
-    price: mintPrices(reserves.values()).get(state.tokenMint) ?? null,
+    price: mintPrices(reserves.values(), fixture.blockTime).get(state.tokenMint) ?? null,
     sharesSupply: state.sharesIssued - 1000n,
     slot: fixture.slot,
     readAt: fixture.blockTime,
@@ -122,6 +122,36 @@ describe('kamino', () => {
     );
     const gap = days.filter((d) => d.day !== '2026-11-29');
     expect(kaminoRealisedApy(gap)!.d7).toBeNull();
+  });
+
+  test('a chain read late in its day counts the time actually elapsed', () => {
+    const days = [
+      {
+        day: '2026-12-10',
+        tokensPerShare: 1,
+        tvlUsd: null,
+        src: 'chain' as const,
+        at: '2026-12-10T00:30:00.000Z',
+      },
+      {
+        day: '2026-12-17',
+        tokensPerShare: 1.001,
+        tvlUsd: null,
+        src: 'chain' as const,
+        at: '2026-12-17T00:30:00.000Z',
+      },
+      {
+        day: '2026-12-18',
+        tokensPerShare: 1.0012,
+        tvlUsd: null,
+        src: 'chain' as const,
+        at: '2026-12-18T12:30:00.000Z',
+      },
+    ];
+    const r = kaminoRealisedApy(days)!;
+    expect(r.days).toBeCloseTo(8.5, 6);
+    expect(r.apy).toBeCloseTo(1.0012 ** (365 / 8.5) - 1, 8);
+    expect(r.d1).toBeCloseTo((1.0012 / 1.001) ** (365 / 1.5) - 1, 8);
   });
 
   test('toKaminoVault builds a row from the chain read that passes the snapshot schema', () => {

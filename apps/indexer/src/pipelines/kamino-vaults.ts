@@ -18,6 +18,7 @@ import {
   kaminoHistorySnapshotSchema,
   kaminoHistoryStart,
   kaminoHistoryUrl,
+  kaminoMergeDaily,
   kaminoMetricsSchema,
   kaminoMetricsUrl,
   kaminoSnapshotSchema,
@@ -298,7 +299,7 @@ export async function collectKaminoSnapshot(
   const now = ctx.nowMs ?? Date.now();
   const api = ctx.api ?? ((url: string) => paced(url, ctx.counter));
   const chain = await readKaminoChain(ctx);
-  const prices = mintPrices(chain.reserves.values());
+  const prices = mintPrices(chain.reserves.values(), chain.at.unix);
 
   const nonUsd: Record<string, number> = {};
   let nonUsdVaults = 0;
@@ -339,7 +340,8 @@ export async function collectKaminoSnapshot(
 
   // API: holders, rewards and Kamino's windows; reserve rewards and a new vault's first 90 days.
   const end = new Date(now).toISOString().slice(0, 10);
-  const day = new Date(chain.at.unix * 1000).toISOString().slice(0, 10);
+  const readAt = new Date(chain.at.unix * 1000).toISOString();
+  const day = readAt.slice(0, 10);
   const prevVaults = new Map(
     (prev.snapshot?.snapshot.vaults ?? []).map((v) => [v.address, v] as const),
   );
@@ -361,10 +363,13 @@ export async function collectKaminoSnapshot(
       ctx.warn(`kamino: metrics ${addr} failed: ${String(err).slice(0, 200)}`);
     }
     const stored = historyDays[addr];
+    // A series without any API point has not had its 90-day backfill yet (new vault, or the
+    // first call failed): ask for the full window until it has.
+    const bootstrap = !stored?.some((p) => p.src !== 'chain');
     let reserveRows: KaminoHistoryPoint['reserves'];
     try {
       const raw = (await api(
-        kaminoHistoryUrl(addr, kaminoHistoryStart(stored, now), end),
+        kaminoHistoryUrl(addr, kaminoHistoryStart(bootstrap ? undefined : stored, now), end),
       )) as unknown[];
       const points = raw.flatMap((r) => {
         const p = kaminoHistoryPointSchema.safeParse(r);
@@ -373,14 +378,16 @@ export async function collectKaminoSnapshot(
       reserveRows = points
         .toSorted((a, b) => a.timestamp.localeCompare(b.timestamp))
         .at(-1)?.reserves;
-      // Bootstrap only: a vault with a stored series grows from chain reads alone.
-      if (!stored?.length) historyDays[addr] = kaminoDailyPoints(points);
+      // Bootstrap only, under any chain points already stored (they win): a vault with its
+      // backfill grows from chain reads alone.
+      if (bootstrap) historyDays[addr] = kaminoMergeDaily(kaminoDailyPoints(points), stored ?? []);
     } catch (err) {
       historyOk = false;
       ctx.warn(`kamino: history ${addr} failed: ${String(err).slice(0, 200)}`);
     }
     const days = kaminoAppendDaily(historyDays[addr] ?? [], {
       day,
+      at: readAt,
       tokensPerShare: holdings.tokensPerShare ?? 0,
       tvlUsd,
     });
@@ -410,6 +417,7 @@ export async function collectKaminoSnapshot(
     if (!stored?.length || vaults.some((v) => v.address === state.address)) continue;
     historyDays[state.address] = kaminoAppendDaily(stored, {
       day,
+      at: readAt,
       tokensPerShare: holdings.tokensPerShare ?? 0,
       tvlUsd,
     });

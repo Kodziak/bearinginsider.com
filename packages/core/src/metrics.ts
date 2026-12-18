@@ -339,7 +339,7 @@ const defs = {
         kind: 'on-chain',
         scope: 'Kamino',
         detail:
-          'Read hourly on Solana: the vault account’s tokens held plus the cTokens it holds in each Kamino Lend reserve at that reserve’s exchange rate (interest since the reserve’s last refresh added), fees not yet charged included, × the oracle price stored on the Kamino Lend reserve of the same token that refreshed it last. Kamino API figures before 18 Dec 2026.',
+          'Read hourly on Solana: the vault account’s tokens held plus the cTokens it holds in each Kamino Lend reserve at that reserve’s exchange rate (interest since the reserve’s last refresh added), fees not yet charged included, × the oracle price stored on the Kamino Lend reserve of the same token that refreshed it last. Kamino API figures before the move to chain reads (December 2026).',
       },
       {
         kind: 'upshift-api',
@@ -521,7 +521,7 @@ const defs = {
         kind: 'on-chain',
         scope: 'Kamino',
         detail:
-          'Tokens one share redeems for: (vault AUM − fees not yet charged) ÷ shares the program counts, read on Solana, the first read of each UTC day. Days before 18 Dec 2026 (and a newly listed vault’s first 90 days) are the points Kamino’s API reported; public Solana RPCs serve no past account state to rebuild them.',
+          'Tokens one share redeems for: (vault AUM − fees not yet charged) ÷ shares the program counts, read on Solana, the first read of each UTC day. Days before the move to chain reads in December 2026 (and a newly listed vault’s first 90 days) are the points Kamino’s API reported; public Solana RPCs serve no past account state to rebuild them.',
       },
       {
         kind: 'nest-api',
@@ -587,7 +587,7 @@ const defs = {
         kind: 'on-chain',
         scope: 'Kamino',
         detail:
-          'Growth of the tokens one share redeems for, from the daily series read on Solana (Kamino API points for days before 18 Dec 2026).',
+          'Growth of the tokens one share redeems for, from the daily series read on Solana (Kamino API points for days before the move to chain reads in December 2026).',
       },
       {
         kind: 'nest-api',
@@ -630,7 +630,7 @@ const defs = {
     definition:
       'The annualised yield after fees as each source defines it, without rewards except where the source counts them itself (Accountable). Shown as the provider’s figure; rankings use the 30-day APY instead.',
     formula:
-      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1, tokens per share read on Solana once a day (Kamino API points before 18 Dec 2026); without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nPareto: the same, from the daily price of the AA token, which moves at epoch stops; no figure when it did not move within the 30 days.\nConcrete: the same, from convertToAssets read at the last block of each UTC day. No figure when the price has not changed within the 30 days, or when fewer than 30 days are stored.\nWildcat: the borrower’s stated annual rate, converted with per-second compounding, while the market is open and not delinquent (see APY, Wildcat borrower rate). The realised 30-day change of the scale factor once we hold about 30 days of readings.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
+      'Midas: (latest NAV ÷ NAV about 30 days earlier) ^ (365 ÷ days between the two) − 1. No figure when the newest NAV update is more than 30 days old.\nAccountable: net_apy ÷ 100, as reported.\nMorpho vault: realised 30-day change of the share price read on-chain (7 days when there is no 30-day reading); the Morpho API’s 30-day average for a vault not yet read on-chain.\nAvant: the 7-day share-price APY.\nAtoma: the 30-day on-chain share-price APY (see APY, 30d share price).\nLagoon: (1 + 30-day performance rate) ^ (365 ÷ window days) − 1.\nEuler: current supply APY from the interest rate model.\nKamino: (tokens per share today ÷ tokens per share about 30 days earlier) ^ (365 ÷ days between the two) − 1, tokens per share read on Solana once a day (Kamino API points before the move to chain reads in December 2026); without that history, Kamino’s own 30-day APY less the rewards it states, not below 0.\nUpshift: Upshift’s realised APY over its default window.\nNest: (share price today ÷ share price about 30 days earlier) ^ (365 ÷ days between the two) − 1.\nEmber: the same, from the daily share price in the deposit coin. No figure when the price has not changed within the 30 days.\nPareto: the same, from the daily price of the AA token, which moves at epoch stops; no figure when it did not move within the 30 days.\nConcrete: the same, from convertToAssets read at the last block of each UTC day. No figure when the price has not changed within the 30 days, or when fewer than 30 days are stored.\nWildcat: the borrower’s stated annual rate, converted with per-second compounding, while the market is open and not delinquent (see APY, Wildcat borrower rate). The realised 30-day change of the scale factor once we hold about 30 days of readings.\nSky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: the same, from the share price read on-chain. Fluid pays any reward programme into that price, so it is included there.\nThe total in the yield breakdown adds rewards on top: see Incentives.',
     unit: 'percent per year',
     window:
       'Midas: about 30 days. Accountable: set by Accountable. Morpho: 30 days (7 without a 30-day reading). Avant: 7 days. Atoma: 30 days. Lagoon: 30 days, or the vault’s age when younger (at least 7 days). Euler: none, the rate at the hourly snapshot. Kamino: 30 days of daily points (at least 7). Upshift: 7 or 30 days, as Upshift sets it. Nest and Ember: 30 days. Pareto: 30 days. Wildcat: none for the stated rate; 30 days for the realised one. Concrete: 30 days. Sky, Ethena, Spark, Maple, Fluid, Circle and Centrifuge: 30 days.',
@@ -683,7 +683,7 @@ const defs = {
         kind: 'on-chain',
         scope: 'Kamino',
         detail:
-          'Daily tokens per share read on Solana (our own 30-day growth); before 18 Dec 2026 the daily points of /kvaults/{address}/metrics/history.',
+          'Daily tokens per share read on Solana (our own 30-day growth); before the move to chain reads in December 2026, the daily points of /kvaults/{address}/metrics/history.',
       },
       {
         kind: 'kamino-api',
@@ -1150,11 +1150,11 @@ const defs = {
         kind: 'kamino-api',
         scope: 'Kamino',
         detail:
-          'Daily points before 18 Dec 2026 and a newly listed vault’s first 90 days from /kvaults/{address}/metrics/history; apyFarmRewards, apyIncentives and apy30d from /kvaults/{address}/metrics.',
+          'Daily points before the move to chain reads in December 2026 and a newly listed vault’s first 90 days from /kvaults/{address}/metrics/history; apyFarmRewards, apyIncentives and apy30d from /kvaults/{address}/metrics.',
       },
     ],
     caveats: [
-      'Until about 17 Jan 2027 the start of the 30-day window is a point Kamino’s API reported, not our read. Where both were taken at the same moment they agreed within 0.1 basis point of tokens per share.',
+      'For about 30 days after the move to chain reads, the start of the 30-day window is a point Kamino’s API reported, not our read. Where both were taken at the same moment they agreed within 0.1 basis point of tokens per share.',
       'A day the indexer did not read stays empty: there is no past account state to read it later.',
       'Kamino’s own 30-day figure (apy30d) can include farm rewards (seen on a vault whose apy30d was about 3 points above its share growth); we do not use it when share growth is available.',
       'Reward APYs are Kamino’s current rates, not a trailing average.',

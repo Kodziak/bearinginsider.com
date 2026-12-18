@@ -116,3 +116,37 @@ describe('collectKaminoSnapshot', () => {
     expect(snapshot.historyOk).toBe(false);
   });
 });
+
+test('a vault whose series has no API point asks for the 90-day window and keeps its chain days', async () => {
+  const counter: Counter = { http: 0, rpc: 0 };
+  const today = new Date(fixture.blockTime * 1000).toISOString().slice(0, 10);
+  const urls: string[] = [];
+  const { history } = await collectKaminoSnapshot(
+    {
+      rpc: fakeRpc(),
+      counter,
+      warn: () => {},
+      nowMs: fixture.blockTime * 1000,
+      api: async (url) => {
+        urls.push(url);
+        if (!url.includes('/history')) return metrics;
+        return [
+          { timestamp: '2026-12-01T00:00:00.000Z', tokensPerShare: '1.01', tvl: '5' },
+          { timestamp: `${today}T00:00:00.000Z`, tokensPerShare: '1.02', tvl: '5' },
+        ];
+      },
+    },
+    {
+      history: {
+        fetchedAt: today,
+        vaults: { [VAULT]: [{ day: today, tokensPerShare: 1.03, tvlUsd: 1, src: 'chain' }] },
+      },
+    },
+  );
+  expect(urls.find((u) => u.includes('/history'))).toContain('start=2026-09-');
+  // API day merged in; today's chain point wins over the API point of the same day.
+  expect(history.vaults[VAULT]!.map((d) => [d.day, d.src, d.tokensPerShare])).toEqual([
+    ['2026-12-01', 'api', 1.01],
+    [today, 'chain', 1.03],
+  ]);
+});

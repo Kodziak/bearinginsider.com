@@ -21,7 +21,7 @@ import {
  *   share, interest earned to date, allocation per reserve with its target weight and cap, the
  *   reserve's market name, token, total supply, utilization, max LTV, and supply and borrow APY from
  *   its rate curve (TrueApr reserves). USD: the oracle price klend stored on a reserve of the same
- *   token (KAMINO_PRICE_LABEL), dated by that reserve's price time.
+ *   token, from the reserve that refreshed it last (mintPrices), dated by that reserve's price time.
  * - Kamino API (api.kamino.finance, no key): holders, the farm / incentive / reserve-reward APYs,
  *   Kamino's own APY windows (`apy`), the reward APY per reserve, and the daily history of a vault
  *   on its first appearance (90 days). Holders would need a token-account scan of the shares mint,
@@ -42,10 +42,6 @@ export const KAMINO_VAULTS_SOURCE = 'kamino:vaults';
 export const KAMINO_HISTORY_SOURCE = 'kamino:vault-history';
 export const KAMINO_API = 'https://api.kamino.finance';
 export const SOLANA_CHAIN_ID = 501;
-/** Day the pipeline moved to chain reads: stored points before it are Kamino API points. */
-export const KAMINO_ONCHAIN_SINCE = '2026-12-18';
-export const KAMINO_PRICE_LABEL =
-  'Oracle price stored on the Kamino Lend reserve of the same token that refreshed it last';
 
 export const kaminoMetricsUrl = (address: string) => `${KAMINO_API}/kvaults/${address}/metrics`;
 export const kaminoHistoryUrl = (address: string, start: string, end: string) =>
@@ -128,13 +124,17 @@ export const kaminoAllocationSchema = z.object({
   /** The market account (on-chain snapshots only). */
   marketAddress: z.string().nullable().optional(),
   token: z.string().nullable(),
-  /** Share of the vault's assets (held plus lent) in this reserve, ratio. */
+  /**
+   * Share of the vault's assets (held plus lent) in this reserve, ratio. On chain snapshots it is
+   * what the vault holds there now; on API snapshots it was Kamino's allocationRatio, which is the
+   * target weight (`weight`).
+   */
   ratio: z.number(),
   /** Whole deposit tokens the vault holds in the reserve (on-chain snapshots only). */
   tokens: z.number().optional(),
   /**
-   * Target weight the allocation admin set, as a share of all weights including the vault's
-   * unallocated weight (on-chain snapshots only).
+   * Target weight the allocation admin set, as a share of the reserves' weights (Kamino's
+   * allocationRatio; the vault's unallocated weight is left out) (on-chain snapshots only).
    */
   weight: z.number().optional(),
   /** Most the vault may hold in the reserve, whole tokens; null = no cap (on-chain snapshots only). */
@@ -282,6 +282,8 @@ export const kaminoDailyPointSchema = z.object({
   tvlUsd: z.number().nullable(),
   /** 'chain': our read; 'api' or absent: as Kamino's API reported it. */
   src: z.enum(['chain', 'api']).optional(),
+  /** Time of the chain read (its slot's block time); API points are at 00:00 UTC of `day`. */
+  at: z.string().optional(),
 });
 export type KaminoDailyPoint = z.infer<typeof kaminoDailyPointSchema>;
 
@@ -347,15 +349,24 @@ export function kaminoHistoryStart(prev: KaminoDailyPoint[] | undefined, now: nu
   return new Date(from).toISOString().slice(0, 10);
 }
 
-/** Growth from the point exactly `n` days before the newest, annualised; null without one. */
+/** When a daily point was taken: the chain read's time, else 00:00 UTC of its day. */
+const pointTime = (d: KaminoDailyPoint) => (d.at ? Date.parse(d.at) : Date.parse(d.day));
+
+/** Growth between two points over the time actually between them, annualised and compounded. */
+function grown(first: KaminoDailyPoint, last: KaminoDailyPoint): number | null {
+  const days = (pointTime(last) - pointTime(first)) / DAY_MS;
+  if (!(days > 0) || !(first.tokensPerShare > 0)) return null;
+  const apy = (last.tokensPerShare / first.tokensPerShare) ** (365 / days) - 1;
+  return Number.isFinite(apy) ? apy : null;
+}
+
+/** Growth from the point of the day exactly `n` days before the newest; null without one. */
 function exactWindow(days: KaminoDailyPoint[], n: number): number | null {
   const last = days.at(-1);
   if (!last) return null;
   const want = new Date(Date.parse(last.day) - n * DAY_MS).toISOString().slice(0, 10);
   const first = days.find((d) => d.day === want);
-  if (!first || !(first.tokensPerShare > 0)) return null;
-  const apy = (last.tokensPerShare / first.tokensPerShare) ** (365 / n) - 1;
-  return Number.isFinite(apy) ? apy : null;
+  return first ? grown(first, last) : null;
 }
 
 /**
@@ -369,10 +380,12 @@ export function kaminoRealisedApy(days: KaminoDailyPoint[], windowDays = 30) {
   const target = Date.parse(last.day) - windowDays * DAY_MS;
   const first = days.find((d) => Date.parse(d.day) >= target) ?? null;
   if (!first) return null;
-  const span = (Date.parse(last.day) - Date.parse(first.day)) / DAY_MS;
-  if (span < 7 || first.tokensPerShare <= 0) return null;
-  const apy = (last.tokensPerShare / first.tokensPerShare) ** (365 / span) - 1;
-  if (!Number.isFinite(apy)) return null;
+  // Span over the reads' own times (a chain read is taken in the first hour of its day, or later
+  // after downtime); at least 7 days of calendar span as before.
+  if ((Date.parse(last.day) - Date.parse(first.day)) / DAY_MS < 7) return null;
+  const span = (pointTime(last) - pointTime(first)) / DAY_MS;
+  const apy = grown(first, last);
+  if (apy === null) return null;
   return {
     apy,
     days: span,
@@ -423,8 +436,7 @@ export function kaminoChainAllocations(
   reserveRows: KaminoHistoryPoint['reserves'] | undefined,
 ): KaminoAllocation[] {
   const { state, holdings, reserves, marketNames, price } = c;
-  const weights =
-    state.allocations.reduce((a, x) => a + Number(x.weight), 0) + Number(state.unallocatedWeight);
+  const weights = state.allocations.reduce((a, x) => a + Number(x.weight), 0);
   const rows = new Map((reserveRows ?? []).map((r) => [r.pubkey, r]));
   return state.allocations
     .map((a, i): KaminoAllocation => {
