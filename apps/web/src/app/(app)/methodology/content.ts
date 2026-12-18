@@ -160,7 +160,10 @@ const PRINCIPLES: Entry[] = [
 export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'midas', from: 'the NAV Midas posts on-chain in its price feeds' },
   { provider: 'morpho', from: 'the vault share price we read on-chain' },
-  { provider: 'atoma', from: 'the vault share price we read on-chain' },
+  {
+    provider: 'atoma',
+    from: 'convertToAssets of 1e18 share units on the vault contract, read at the block nearest 30 days back and now on an archive node, annualised from the two blocks’ timestamps. The daily series behind the chart is the same read (with totalAssets) at the last block of each UTC day since the contract was deployed. Deposit cap, pause state, fees and the withdrawal epoch are contract reads too. Only what no contract holds is Atoma’s API: venue points and their daily return, venue balances and margin of the off-chain positions, idle funds, depositor count and Atoma’s stated APR',
+  },
   {
     provider: 'accountable',
     from: 'convertToAssets of one share on the share contract, read every hour, against our daily on-chain reading about 30 days earlier (from the first day with shares for a younger vault). TVL is the share supply times that price; the vault list, capacity, performance fee, terms and incentives are Accountable’s API, and a vault with fewer than seven days of our readings keeps Accountable’s net APY',

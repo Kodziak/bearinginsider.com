@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { atomaVenueLabel, parseAtomaIssuer } from './atoma';
+import { atomaVenueLabel, dailyApy30d, mergeAtomaPerformance, parseAtomaIssuer } from './atoma';
 
 const stats = {
   vault_id: 1,
@@ -86,5 +86,35 @@ describe('parseAtomaIssuer', () => {
   test('venue labels', () => {
     expect(atomaVenueLabel('lighter_rh')).toBe('Lighter Robinhood');
     expect(atomaVenueLabel('newvenue')).toBe('newvenue');
+  });
+});
+
+describe('on-chain daily series', () => {
+  const DAY = 86_400_000;
+  const day = (i: number, price: number, assets = 1000) => ({
+    t: i * DAY,
+    block: i,
+    blockTimestamp: (i * DAY) / 1000 + 86_399,
+    sharePrice: price,
+    totalAssets: assets,
+    apy30d: null,
+  });
+  test('30-day APY needs a point 30 days earlier', () => {
+    const pts = Array.from({ length: 31 }, (_, i) => day(i, 1 + i * 0.001));
+    expect(dailyApy30d(pts, 29)).toBeNull();
+    const apy = dailyApy30d(pts, 30)!;
+    expect(apy).toBeGreaterThan(0.4);
+    expect(apy).toBeLessThan(0.5);
+  });
+  test('merge: base from the chain, points from the API for the same day', () => {
+    const chain = [day(1, 1), day(2, 1.01), day(3, 1.02)];
+    const api = [{ t: 2 * DAY, tvl: 5, sharePrice: 9, roi: 9, pointsRoi: 0.02, roiWithPoints: 9 }];
+    const m = mergeAtomaPerformance(chain, api);
+    expect(m.map((p) => p.roi)).toEqual([0, 0.01, 0.02]);
+    expect(m[1]!.pointsRoi).toBe(0.02);
+    expect(m[1]!.roiWithPoints).toBe(0.03);
+    expect(m[0]!.pointsRoi).toBeNull();
+    expect(m[0]!.roiWithPoints).toBeNull();
+    expect(mergeAtomaPerformance([], api)).toEqual([]);
   });
 });

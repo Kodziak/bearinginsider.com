@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sharePriceApy } from './aave';
 
 /**
  * Atoma vaults on Arbitrum: market-neutral perpetual strategies (docs.atoma.fi). Written by the
@@ -13,6 +14,7 @@ import { z } from 'zod';
  */
 
 export const ATOMA_VAULTS_SOURCE = 'atoma:vaults';
+export const ATOMA_DAILY_SOURCE = 'atoma:daily';
 export const ATOMA_CHAIN_ID = 42161;
 export const ATOMA_API = 'https://atoma.fi/api/vault';
 /** USDC on Arbitrum, the asset of both vaults. */
@@ -204,6 +206,15 @@ export const atomaVaultSchema = z.object({
   performanceFee: z.number().nullable(),
   withdrawalFee: z.number().nullable(),
   issuer: atomaIssuerSchema.nullable(),
+  /**
+   * Daily series for the chart: share price, TVL and base return read on-chain (convertToAssets
+   * and totalAssets at the last block of each UTC day, see atomaHistorySchema), points from
+   * Atoma's API where it has that day. Absent on older snapshots, which carry the API series in
+   * issuer.performance.
+   */
+  performance: z.array(atomaPerformancePointSchema).nullish(),
+  /** First UTC day with shares outstanding, from the on-chain series. */
+  firstDayOnChain: z.number().nullish(),
 });
 export type AtomaVault = z.infer<typeof atomaVaultSchema>;
 
@@ -294,3 +305,82 @@ export const ATOMA_VENUE_LABEL: Record<string, string> = {
   ondo: 'Ondo',
 };
 export const atomaVenueLabel = (id: string) => ATOMA_VENUE_LABEL[id] ?? id;
+
+// --- on-chain daily history ------------------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+
+/** One UTC day, read at the last block of that day. */
+export const atomaDailyPointSchema = z.object({
+  /** Day start, unix ms UTC. */
+  t: z.number(),
+  block: z.number(),
+  /** Timestamp of that block, unix seconds. */
+  blockTimestamp: z.number(),
+  /** USDC per share: convertToAssets(1e18 share units) / 1e12. */
+  sharePrice: z.number(),
+  /** Vault totalAssets, USDC. */
+  totalAssets: z.number(),
+  /** Trailing 30-day share-price APY ending at this block, null before 30 days of history. */
+  apy30d: z.number().nullable(),
+});
+export type AtomaDailyPoint = z.infer<typeof atomaDailyPointSchema>;
+
+/** Source ATOMA_DAILY_SOURCE: the whole series per vault, grown by the indexer a day at a time. */
+export const atomaDailySnapshotSchema = z.object({
+  fetchedAt: z.string(),
+  chainId: z.number(),
+  vaults: z.array(
+    z.object({
+      slug: z.string(),
+      address: z.string(),
+      /** Block the contract's code first appears at. */
+      deployedBlock: z.number().nullable(),
+      points: z.array(atomaDailyPointSchema),
+    }),
+  ),
+});
+export type AtomaDailySnapshot = z.infer<typeof atomaDailySnapshotSchema>;
+
+/**
+ * 30-day APY at point `i` of a daily series: the share price 30 days of points earlier, annualised
+ * from the two blocks' own timestamps. Null when the series does not reach back that far.
+ */
+export function dailyApy30d(
+  points: { t: number; blockTimestamp: number; sharePrice: number }[],
+  i: number,
+): number | null {
+  const p = points[i];
+  if (!p) return null;
+  const base = points.find((x) => x.t === p.t - 30 * DAY_MS);
+  if (!base) return null;
+  const apy = sharePriceApy(p.sharePrice, base.sharePrice, p.blockTimestamp - base.blockTimestamp);
+  return apy === null ? null : round(apy, 6);
+}
+
+/**
+ * The chart series: share price, TVL and cumulative base return (price over the first day's price)
+ * from the chain; points return from Atoma's series for the same UTC day, null where it has none.
+ * roiWithPoints is base plus points as plain addition.
+ */
+export function mergeAtomaPerformance(
+  chain: AtomaDailyPoint[],
+  api: AtomaPerformancePoint[] | null | undefined,
+): AtomaPerformancePoint[] {
+  const first = chain[0]?.sharePrice;
+  if (!first) return [];
+  const apiByDay = new Map((api ?? []).map((p) => [Math.floor(p.t / DAY_MS), p]));
+  return chain.map((c) => {
+    const roi = round(c.sharePrice / first - 1, 6);
+    const a = apiByDay.get(Math.floor(c.t / DAY_MS));
+    const pointsRoi = a?.pointsRoi ?? null;
+    return {
+      t: c.t,
+      tvl: round(c.totalAssets, 0),
+      sharePrice: round(c.sharePrice, 6),
+      roi,
+      pointsRoi,
+      roiWithPoints: pointsRoi === null || roi === null ? null : round(roi + pointsRoi, 6),
+    };
+  });
+}
