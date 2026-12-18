@@ -1,4 +1,8 @@
 import { eulerHookState } from './euler';
+
+/** Where an Euler vault's hooks and caps were read: the vault contract, or Euler's API before. */
+const eulerBasis = (e: { onchainAt?: string | null } | undefined) =>
+  e?.onchainAt ? 'Vault contract' : 'Euler API';
 /**
  * Redemption terms, access and deposit status of a vault, derived from facts a source states.
  * A value that cannot be derived is 'unknown'; nothing here guesses. Pure: `now` is a parameter.
@@ -276,6 +280,8 @@ export interface TermsInput {
     hooks: { target: string | null; operations: string[] };
     cash: number | null;
     supplyCap: number | null;
+    /** Set when the vault was read from its contract (else Euler's API figures). */
+    onchainAt?: string | null;
   };
   /**
    * On-chain savings tokens (onchain-vaults: Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge):
@@ -570,16 +576,16 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
     if (state === 'disabled')
       return {
         access: 'unknown',
-        accessBasis: 'Euler API: deposits are disabled (hooked with no hook target)',
+        accessBasis: `${eulerBasis(v.euler)}: deposits are disabled (hooked with no hook target)`,
       };
     return state === 'hooked'
       ? {
           access: 'unknown',
-          accessBasis: 'Euler API: deposits go through a hook contract, which can restrict them',
+          accessBasis: `${eulerBasis(v.euler)}: deposits go through a hook contract, which can restrict them`,
         }
       : {
           access: 'permissionless',
-          accessBasis: 'Euler API: no hook on deposit or mint, so any address can deposit',
+          accessBasis: `${eulerBasis(v.euler)}: no hook on deposit or mint, so any address can deposit`,
         };
   }
   if (v.provider === 'midas')
@@ -687,18 +693,18 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
       ? { status: 'closed', statusBasis: 'Market contract: the deposit cap is zero' }
       : { status: 'open', statusBasis: 'Market contract: not closed, below its deposit cap' };
   if (v.euler?.supplyCap === 0)
-    return { status: 'closed', statusBasis: 'Euler API: the supply cap is zero' };
+    return { status: 'closed', statusBasis: `${eulerBasis(v.euler)}: the supply cap is zero` };
   if (v.euler && eulerHookState(v.euler.hooks, ['deposit', 'mint']) === 'disabled')
     return {
       status: 'closed',
-      statusBasis: 'Euler API: deposits are disabled (hooked with no hook target)',
+      statusBasis: `${eulerBasis(v.euler)}: deposits are disabled (hooked with no hook target)`,
     };
   if (v.capacityUsed !== null && v.capacityUsed >= CAPPED_AT)
     return { status: 'capped', statusBasis: 'Capacity used is 99% or more' };
   if (v.euler)
     return {
       status: 'open',
-      statusBasis: 'Euler API: below the supply cap (pause state is not read)',
+      statusBasis: `${eulerBasis(v.euler)}: below the supply cap (pause state is not read)`,
     };
   if (v.atoma) return { status: 'open', statusBasis: 'Vault contract: not paused, below its cap' };
   if (v.onchain && v.provider === 'spark' && onchainReviewed(v))

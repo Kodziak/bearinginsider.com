@@ -1880,7 +1880,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
   const atomaSrc = at ? `Vault contract` : '';
   const lagoonSrc = lg ? 'Lagoon API' : '';
   const eu = v.euler;
-  const eulerSrc = eu ? 'Euler API' : '';
+  const eulerSrc = eu ? (eu.onchainAt ? 'Vault contract' : 'Euler API') : '';
   const rows: { label: string; value: string | null; source: string }[] = at
     ? [
         {
@@ -2169,7 +2169,9 @@ function ContractsCard({ d }: { d: VaultDetail }) {
                   : d.summary.lagoon
                     ? 'Lagoon API'
                     : d.summary.euler
-                      ? 'Euler API'
+                      ? d.summary.euler.onchainAt
+                        ? 'On-chain (vault contract)'
+                        : 'Euler API'
                       : d.summary.wildcat
                         ? 'Wildcat ArchController, on-chain'
                         : 'Accountable API'}

@@ -120,7 +120,7 @@ const SNAPSHOT_SOURCE = {
   aave: 'Mean of one on-chain reserve read a day',
   compound: 'Mean of one on-chain Comet read a day',
   curvance: 'Mean of one on-chain Curvance read a day',
-  euler: 'Mean of one Euler Data API read a day',
+  euler: 'Mean of one stored Euler snapshot a day (vault contract read on-chain since 2026-12-18)',
 };
 
 async function snapshot(

@@ -767,7 +767,7 @@ function eulerCandidates(
         totalSuppliedUsd: l.tvlUsd,
         utilization: l.utilization,
         asOf,
-        source: 'Euler Data API (vault rates and collateral LTVs)',
+        source: 'Euler vault contract, read on-chain (rates and collateral LTVs)',
       });
     }
   }

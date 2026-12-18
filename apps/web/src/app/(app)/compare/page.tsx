@@ -652,7 +652,9 @@ function Fees({ c }: { c: Col }) {
           : v.lagoon
             ? 'Lagoon API'
             : v.euler
-              ? 'Euler API'
+              ? v.euler.onchainAt
+                ? 'Euler vault contract'
+                : 'Euler API'
               : v.accountable
                 ? 'Accountable API'
                 : v.kamino

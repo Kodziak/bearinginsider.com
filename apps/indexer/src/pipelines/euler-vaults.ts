@@ -337,7 +337,10 @@ async function multicall(
         blockNumber,
         batchSize: 0,
       })) as CallResult[];
-      if (r[0]?.status !== 'success') throw new Error('multicall sentinel failed');
+      if (r[0]?.status !== 'success')
+        throw new Error(
+          `multicall sentinel failed: ${String((r[0] as { error?: unknown } | undefined)?.error).slice(0, 160)}`,
+        );
       return r.slice(1);
     });
     out.push(...res);
@@ -533,11 +536,17 @@ export async function readEulerChain(
       const unit = p.unit.toLowerCase();
       const meta = unitMeta.get(unit);
       const unitSymbol = eulerUnitSymbol(unit, meta?.symbol ?? null);
-      const unitDecimals = DENOMINATED(unit) ? 18 : Number(meta?.decimals ?? 18);
-      const quote = ok<bigint>(s(4));
+      // A token unit whose decimals() did not answer gives no usable quote (a guess could be off
+      // by 10^12): the vault then takes the fallback price of its asset.
+      const unitDecimals = DENOMINATED(unit)
+        ? 18
+        : meta?.decimals == null
+          ? null
+          : Number(meta.decimals);
+      const quote = unitDecimals === null ? null : ok<bigint>(s(4));
       let price: EulerOnchainRead['price'] = null;
       const conv = quote && quote > 0n ? unitUsd(unit) : null;
-      if (quote && quote > 0n && conv) {
+      if (quote && quote > 0n && conv && unitDecimals !== null) {
         const oracle = `Euler oracle router ${short(p.oracle.toLowerCase())}, ${assetSymbol}/${unitSymbol ?? short(unit)}`;
         price = {
           usd: (Number(quote) / 10 ** unitDecimals) * conv.usd,
@@ -909,13 +918,12 @@ export async function collectEulerSnapshot(
     const collateralOnly = tally();
     for (const { e, base } of list) {
       const r = reads.get(base.address);
-      let v: EulerVault | null = base;
+      let v: EulerVault = base;
       if (r instanceof Error || (!r && !chainError)) {
         warn(`euler: on-chain read failed for ${row.chainId}:${base.address}: ${String(r)}`);
-        // An API row of this run keeps the API's figures; a carried row would be stale.
-        if (carried) v = null;
+        // An API row of this run keeps the API's figures; a carried row keeps the previous
+        // snapshot's row as it was, dated by its own onchainAt.
       } else if (r) v = withEulerOnchain(base, r);
-      if (!v) continue;
       const tvl = v.tvlUsd ?? e.item?.totalSupplyUsd ?? null;
       if (e.detail?.isEscrow || !isEulerLendingRow(v)) {
         addTo(collateralOnly, tvl);
