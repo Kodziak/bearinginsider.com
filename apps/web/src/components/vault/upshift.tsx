@@ -359,8 +359,8 @@ export function UpshiftFactsCard({ v, u }: { v: VaultSummary; u: UpshiftFacts })
           <h3 className="mt-6 text-[14px] font-medium">
             APY windows from the on-chain share price
           </h3>
-          <dl className="mt-2 grid grid-cols-2 gap-x-6">
-            {WINDOWS.filter(([key]) => key !== 'd1').map(([key, label]) => (
+          <dl className="mt-2 grid grid-cols-3 gap-x-6">
+            {WINDOWS.map(([key, label]) => (
               <div key={key} className="border-b border-rule py-2.5">
                 <dt className="text-[13px] text-muted">{label}</dt>
                 <dd className="font-mono text-[14px]">{pct(v.apyWindows![key])}</dd>

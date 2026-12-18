@@ -151,7 +151,7 @@ export function vaultSourceLine(policy: LicencePolicy = LICENCE): string {
     ['merkl', 'Merkl API'],
   ];
   return [
-    'On-chain indexer (Midas, Accountable, Avant, Atoma, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Curvance)',
+    'On-chain indexer (Midas, Accountable, Avant, Atoma, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Curvance, and Upshift and Ember vaults on Ethereum and Monad)',
     ...apis.filter(([k]) => allPublic([k], policy)).map(([, n]) => n),
   ].join(', ');
 }

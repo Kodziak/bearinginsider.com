@@ -219,6 +219,27 @@ function onchainPrice(o: NonNullable<VaultSummary['onchain']>): RiskInput['revie
   };
 }
 
+/** How an Upshift vault read on-chain is priced, by contract family. */
+function upshiftPrice(
+  o: NonNullable<NonNullable<VaultSummary['upshift']>['onchain']>,
+): RiskInput['reviewedPrice'] {
+  return o.family === 'tokenized-vault'
+    ? {
+        kind: 'operator-nav',
+        text: 'NAV reported by the operator',
+        detail:
+          'The share price is the vault’s total assets over its share supply. Total assets is a value the operator reports to the contract, less fees owed. We read it on-chain.',
+        source: 'Vault contract, on-chain',
+      }
+    : {
+        kind: 'onchain-reads',
+        text: 'Set by the pool contract',
+        detail:
+          'The share price is convertToAssets on the pool contract: its total assets divided by the share supply. We read it on-chain.',
+        source: 'Vault contract, on-chain',
+      };
+}
+
 function build(
   v: VaultSummary,
   u: Universe,
@@ -267,7 +288,17 @@ function build(
                   'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets is the cached amount plus what each strategy reports through off-chain accounting, which moves in steps no larger than the threshold the strategy sets and stops (the read reverts) when its validity period passes. We read it on-chain.',
                 source: 'Vault contract, on-chain',
               }
-            : undefined,
+            : v.upshift?.onchain
+              ? upshiftPrice(v.upshift.onchain)
+              : v.ember && v.fieldSources?.price === 'on-chain'
+                ? {
+                    kind: 'operator-nav',
+                    text: 'Rate set by the vault’s operator',
+                    detail:
+                      'The share price is set by the operator writing a rate (shares per deposit coin) to the vault contract; one share is 1e18 ÷ rate. We read it on-chain.',
+                    source: 'Vault contract, on-chain',
+                  }
+                : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,

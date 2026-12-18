@@ -193,7 +193,13 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
   const base = v.netApy;
   const chainSeries = emberUsesOnchain(e);
   const history = chainSeries ? emberOnchainSeries(e) : e.history;
-  const last = history.at(-1);
+  const main = chainSeries
+    ? e.chains.find((c) => c.chainId === e.onchain!.chainId && c.address === e.onchain!.address)
+        ?.onchain
+    : null;
+  // The head read when the series is on-chain (the series itself stops at the last 00:00 UTC).
+  const last: [number, number] | undefined =
+    main?.sharePrice != null ? [Date.parse(main.blockAt), main.sharePrice] : history.at(-1);
   const moved = emberLastMove(history);
   const chainTvl = v.fieldSources?.tvl.includes('on-chain') ?? false;
   const read = e.chains.filter((c) => c.onchain);
@@ -238,8 +244,10 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
       <ul className="mt-2 text-[14px]">
         {e.chains.map((c) => {
           const o = c.onchain ?? null;
-          const total = o?.totalAssets ?? c.totalAssets;
-          const cap = o?.cap ?? c.cap;
+          // The rows add up to the headline: contract reads when the TVL is theirs, else Ember's.
+          const ours = chainTvl && o !== null;
+          const total = ours ? o.totalAssets : c.totalAssets;
+          const cap = ours ? o.cap : c.cap;
           const halted = o ? pausedText(o.depositsPaused, o.withdrawalsPaused) : null;
           return (
             <li key={c.chainId} className="border-t border-rule py-3">
@@ -249,7 +257,7 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
                   {c.status && c.status !== 'active' ? `, ${c.status} in Ember’s API` : ''}
                   {halted ? `, ${halted} in the contract` : ''}
                 </Marked>
-                <span className="shrink-0 font-mono">{usd(o?.tvlUsd ?? c.tvlUsd)}</span>
+                <span className="shrink-0 font-mono">{usd(ours ? o.tvlUsd : c.tvlUsd)}</span>
               </div>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px] text-muted">
                 <AddressRef chainId={c.chainId} address={c.address} />
@@ -260,9 +268,11 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
                 ) : null}
               </div>
               <div className="mt-1 text-[12px] text-faint">
-                {o
-                  ? `Read on-chain at block ${o.block}, ${utcStamp(o.blockAt)}${o.tvlUsd === null ? '; no USD price for the coin, so the TVL is Ember’s' : ''}`
-                  : 'Ember’s API; we do not read this chain'}
+                {o === null
+                  ? 'Ember’s API; we do not read this chain'
+                  : ours
+                    ? `Read on-chain at block ${o.block}, ${utcStamp(o.blockAt)}`
+                    : `Ember’s API at ${utcStamp(e.fetchedAt)}. Contract at block ${o.block}, ${utcStamp(o.blockAt)}: ${o.totalAssets === null ? 'no total' : `${amount(o.totalAssets)} ${e.deposit.symbol}`}${o.cap === null ? '' : ` of ${amount(o.cap)} cap`}`}
               </div>
             </li>
           );

@@ -1056,17 +1056,13 @@ function upshiftOnchainBase(v: UpshiftVault, days: 7 | 30): string {
 const viaCoingecko = (u: { source: string } | null | undefined) =>
   /coingecko/i.test(u?.source ?? '');
 
-/** Daily share price read on-chain plus the head read: what windows, chart and returns use. */
+/**
+ * Share price read on-chain at the last block of each UTC day: what windows, chart and returns
+ * use. The head read is left out: most vaults post their NAV once a day, so a window ending at the
+ * head adds hours with no step and reads low through the day. It is the share-price fact.
+ */
 export function upshiftSeries(u: UpshiftVault): [number, number][] {
-  const o = u.onchain;
-  if (!o) return [];
-  const head = Date.parse(o.blockAt);
-  const last = o.history.at(-1)?.[0] ?? 0;
-  const series: [number, number][] =
-    o.sharePrice !== null && Number.isFinite(head) && head > last
-      ? [...o.history, [head, o.sharePrice]]
-      : o.history;
-  return series.map(([t, p]) => [t, upshiftTidyPrice(p)]);
+  return (u.onchain?.history ?? []).map(([t, p]) => [t, upshiftTidyPrice(p)]);
 }
 
 /** Windows from an on-chain series in which a window the price did not move has no figure. */
@@ -1198,16 +1194,12 @@ const EMBER_BASE =
 const EMBER_ONCHAIN_BASE =
   'Base is the realised 30-day change of the vault’s share price in the deposit coin, read on-chain once a day from the rate its manager sets (one share is 1e18 / rate), annualised and compounded by us, after fees taken in the share price. Ember’s target APY and its reported APY (before the performance fee) are not used.';
 
-/** The vault's daily share price read on-chain plus the head read of that chain. */
+/**
+ * The vault's share price read on-chain at the last block of each UTC day. As in upshiftSeries the
+ * head read is left out: a price set after 00:00 would end the window mid-day and read high.
+ */
 export function emberOnchainSeries(e: EmberVault): [number, number][] {
-  const s = e.onchain;
-  if (!s) return [];
-  const c = e.chains.find((x) => x.chainId === s.chainId && x.address === s.address)?.onchain;
-  const head = c ? Date.parse(c.blockAt) : NaN;
-  const last = s.history.at(-1)?.[0] ?? 0;
-  return c?.sharePrice != null && Number.isFinite(head) && head > last
-    ? [...s.history, [head, c.sharePrice]]
-    : s.history;
+  return e.onchain?.history ?? [];
 }
 
 /** True when the vault's APY and price series are its on-chain ones (they cover 30 days). */

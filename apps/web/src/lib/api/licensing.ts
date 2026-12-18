@@ -54,6 +54,10 @@ export function apySourceKey(v: VaultSummary): SourceKey {
   // A Morpho row refreshed by the on-chain overlay has APY windows computed from share prices
   // read on-chain (APY_METHOD); every other Morpho row carries the API's averages.
   if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
+  // Upshift and Ember: windows measured on the on-chain series, also when none has a figure (a
+  // paused vault whose price has not moved).
+  if (v.apySource === null && v.fieldSources?.price === 'on-chain' && v.apyWindows)
+    return 'on-chain';
   switch (v.apySource) {
     case 'nav-30d':
     case 'morpho-onchain':
