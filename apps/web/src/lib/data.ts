@@ -287,7 +287,10 @@ export interface ApyWindows {
  * - 'morpho-onchain': realized 30-day share-price APY of a Morpho vault, read on-chain by our indexer.
  * - 'share-price-30d': realized 30-day change of an on-chain share price, compounded (Atoma).
  * - 'lagoon-api': Lagoon's 30-day share-price performance rate, compounded by us.
- * - 'euler-api': the supply rate an Euler vault pays now, from its interest rate model.
+ * - 'euler-api': the supply rate an Euler vault pays now, from its interest rate model, as
+ *   Euler's API stated it (snapshots before 2026-12-18, or a chain whose read failed).
+ * - 'euler-onchain': the same rate computed from the vault contract read on-chain (interestRate,
+ *   interestFee, cash and total borrows).
  * - 'upshift-api': Upshift's realised APY over its default window (7 or 30 days), as the API states it.
  * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us
  *   (Nest vaults whose 30-day window is not all read on Plume; the rest are 'share-price-30d').
@@ -303,6 +306,7 @@ export type ApySource =
   | 'share-price-30d'
   | 'lagoon-api'
   | 'euler-api'
+  | 'euler-onchain'
   | 'kamino-api'
   | 'upshift-api'
   | 'nest-api'
@@ -1453,6 +1457,7 @@ const EULER_BASE =
 const isoDate = (s: string | null) => (s ? s.slice(0, 10) : null);
 
 function eulerYield(v: EulerVault, base: number, rewardsOk: boolean): VaultYield {
+  const source: ApySource = v.onchainAt ? 'euler-onchain' : 'euler-api';
   const incentives: VaultIncentive[] = v.rewards.map((r) =>
     r.form === 'points'
       ? {
@@ -1492,7 +1497,7 @@ function eulerYield(v: EulerVault, base: number, rewardsOk: boolean): VaultYield
       total: null,
       incentivesTracked: false,
       basis: `${EULER_BASE} Euler’s rewards data failed at this snapshot, so this is not a total.`,
-      source: 'euler-api',
+      source,
     };
   const added = incentives.filter((i) => i.inTotal).reduce((a, i) => a + (i.apy ?? 0), 0);
   return {
@@ -1503,7 +1508,7 @@ function eulerYield(v: EulerVault, base: number, rewardsOk: boolean): VaultYield
     basis: added
       ? `${EULER_BASE} Total adds the live reward APR and the deposit asset’s own yield as Euler states them, a simple sum.`
       : `${EULER_BASE} No live lend-side reward on this vault, so rewards count as 0.`,
-    source: 'euler-api',
+    source,
   };
 }
 
@@ -1520,7 +1525,7 @@ function eulerSummary(v: EulerVault, snap: EulerSnapshot, fetchedAt: string): Va
     denomination: denominationOfAsset(v.asset.symbol),
     tvlUsd: v.tvlUsd,
     netApy,
-    apySource: netApy === null ? null : 'euler-api',
+    apySource: netApy === null ? null : v.onchainAt ? 'euler-onchain' : 'euler-api',
     yield: netApy === null ? null : eulerYield(v, netApy, snap.rewardsOk),
     capacityUsed:
       v.supplyCap !== null && v.supplyCap > 0 && v.totalAssets !== null
@@ -1530,7 +1535,7 @@ function eulerSummary(v: EulerVault, snap: EulerSnapshot, fetchedAt: string): Va
     spark: [],
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: 'euler-api',
+    dataSource: v.onchainAt ? 'on-chain' : 'euler-api',
     euler: { ...v, fetchedAt, rewardsOk: snap.rewardsOk },
   };
 }
@@ -2134,7 +2139,12 @@ function netApyMethodOf(v: VaultSummary, now: number): NetApyMethod | undefined 
   const d30 = v.apyWindows?.spans?.d30;
   if (sameSource && d30 && d30.apy === v.netApy && now - d30.toT > HOUSE_MAX_AGE_MS)
     return 'old-window';
-  if (v.apySource === 'euler-api' || v.apySource === 'wildcat-onchain') return 'spot';
+  if (
+    v.apySource === 'euler-api' ||
+    v.apySource === 'euler-onchain' ||
+    v.apySource === 'wildcat-onchain'
+  )
+    return 'spot';
   if (v.apySource === 'share-price-7d') return 'window-7d';
   if (v.morpho && v.apyWindows?.d30 === null) return 'window-7d';
   if (v.apySource === 'lagoon-api' && (v.lagoon?.window30dDays ?? 30) < HOUSE_MIN_DAYS)

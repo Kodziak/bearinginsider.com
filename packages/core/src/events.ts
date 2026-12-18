@@ -187,7 +187,7 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     euler: {
-      sources: ['euler-api'],
+      sources: ['onchain-snapshot', 'euler-api'],
       tracks: [
         'governor',
         'supply and borrow caps',

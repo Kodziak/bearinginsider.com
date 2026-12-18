@@ -119,7 +119,8 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
     { path: 'price.source', sources: [price] },
     { path: 'price.change30d', sources: [price] },
     { path: 'price.points', sources: [price] },
-    { path: 'liveSince', sources: [price] },
+    // Euler's creation time is the API's (the factory event, not read by us).
+    { path: 'liveSince', sources: [v.provider === 'euler' ? 'euler-api' : price] },
     { path: 'holders', sources: ['on-chain'] },
     { path: 'supplyTokens', sources: ['on-chain'] },
     { path: 'withdrawals', sources: ['on-chain'] },

@@ -122,6 +122,7 @@ export function windowOf(v: VaultSummary): string {
         ? 'Kamino’s own 30d APY less the rewards it states'
         : 'realized 30d APY, after fees';
     case 'euler-api':
+    case 'euler-onchain':
       return 'supply rate now';
     case 'wildcat-onchain':
       return v.wildcat

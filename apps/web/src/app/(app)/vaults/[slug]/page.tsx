@@ -1895,7 +1895,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
   const atomaSrc = at ? `Vault contract` : '';
   const lagoonSrc = lg ? 'Lagoon API' : '';
   const eu = v.euler;
-  const eulerSrc = eu ? 'Euler API' : '';
+  const eulerSrc = eu ? (eu.onchainAt ? 'Vault contract' : 'Euler API') : '';
   const rows: { label: string; value: string | null; source: string }[] = at
     ? [
         {
@@ -2184,7 +2184,9 @@ function ContractsCard({ d }: { d: VaultDetail }) {
                   : d.summary.lagoon
                     ? 'Lagoon API'
                     : d.summary.euler
-                      ? 'Euler API'
+                      ? d.summary.euler.onchainAt
+                        ? 'On-chain (vault contract)'
+                        : 'Euler API'
                       : d.summary.wildcat
                         ? 'Wildcat ArchController, on-chain'
                         : 'Accountable API'}
@@ -3119,6 +3121,7 @@ function EulerFactsCard({ d, e }: { d: VaultDetail; e: EulerFactsT }) {
         />
         <Fact label="Governor" value={e.governor ? link(e.governor) : 'None (renounced)'} />
         <Fact label="Prices quoted in" value={e.unitOfAccount ?? '—'} />
+        <Fact label="Oracle router" value={e.oracle ? link(e.oracle) : '—'} />
         <Fact
           label="Max liquidation discount"
           value={e.maxLiquidationDiscount === null ? '—' : pct(e.maxLiquidationDiscount, 0)}
@@ -3144,10 +3147,20 @@ function EulerFactsCard({ d, e }: { d: VaultDetail; e: EulerFactsT }) {
         <Fact label="Data source" value={sourceLink(e.appUrl, 'Euler app')} />
       </dl>
       <p className="mt-4 text-[12px] text-muted">
-        Rates, caps, cash and collaterals are Euler’s Data API values for this vault (
-        {e.onchainName}
-        ); BearingInsider does not read the vault contract. The oracle router is not in the batch
-        call we use, so it is not shown; the vault on Euler lists it.
+        {e.onchainAt ? (
+          <>
+            Rates, caps, cash, fees and collaterals are read from the vault contract (
+            {e.onchainName})
+            {e.blockNumber ? ` at block ${e.blockNumber.toLocaleString('en-US')}` : ''}. USD amounts
+            use {e.assetUsd ? e.assetUsd.source : 'no USD price'}. The name, curator, rewards and
+            creation date come from Euler’s Data API.
+          </>
+        ) : (
+          <>
+            Rates, caps, cash and collaterals are Euler’s Data API values for this vault (
+            {e.onchainName}); the vault contract could not be read at this snapshot.
+          </>
+        )}
       </p>
     </Card>
   );

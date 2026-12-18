@@ -661,7 +661,20 @@ function EulerCoverage({ snap }: { snap: EulerSnapshot }) {
       ) : null}
       {snap.failedChains.length > 0 ? (
         <p>
-          Not listed: Euler’s API did not answer for {snap.failedChains.map(chainLabel).join(', ')}.
+          Not listed at this snapshot: {snap.failedChains.map(chainLabel).join(', ')} (no vault list
+          from Euler’s API and none stored, or the chain could not be read).
+        </p>
+      ) : null}
+      {snap.catalogCarried?.length ? (
+        <p>
+          Euler’s API did not answer for {snap.catalogCarried.map(chainLabel).join(', ')}: the vault
+          list and labels are the previous snapshot’s, the figures are read on-chain afresh.
+        </p>
+      ) : null}
+      {snap.onchainFailed?.length ? (
+        <p>
+          The vault contracts on {snap.onchainFailed.map(chainLabel).join(', ')} could not be read
+          at this snapshot: figures there are Euler’s API values.
         </p>
       ) : null}
     </div>

@@ -167,6 +167,14 @@ describe('Euler', () => {
     expect(out.every((e) => e.kind === 'limit-change' && e.source === 'euler-api')).toBe(true);
   });
 
+  test('a change between two on-chain reads is an on-chain event', () => {
+    const base = clone(fixture.euler) as Json;
+    for (const v of base.vaults) v.onchainAt = '2026-12-18T15:00:00.000Z';
+    const out = run('euler:vaults', base, (p) => (p.vaults[0].supplyCap = 25_000_000))!;
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.every((e) => e.source === 'onchain-snapshot')).toBe(true);
+  });
+
   test('raised and lowered wording', () => {
     const base = clone(fixture.euler) as Json;
     base.vaults[0].supplyCap = 10_000_000;

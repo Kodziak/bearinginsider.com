@@ -58,10 +58,12 @@ export function marketsSection(): Section {
     {
       title: 'Euler v2',
       collapsed: true,
-      body: 'Euler v2 vaults that accept at least one collateral with a borrow LTV above zero, from Euler’s public vault data.',
+      body: 'Euler v2 vaults that accept at least one collateral with a borrow LTV above zero. Which vaults Euler lists, and their names and curators, come from Euler’s Data API; every figure is read from the vault contract on-chain, hourly, at one block per chain.',
       list: [
-        'Deprecated vaults, vaults Euler lists as not for lending and collateral-only vaults are left out.',
-        'Supply and borrow APY are the current rates from each vault’s interest rate model, without rewards. Max borrow LTV is the highest borrow LTV the vault’s governor set for an accepted collateral.',
+        'Deprecated vaults, vaults Euler lists as not for lending, vaults under $100K by Euler’s own TVL and collateral-only vaults are left out. When Euler’s API does not answer, the previous list is kept and its vaults are still read on-chain.',
+        'Cash, total borrows, caps (decoded from caps()), interest fee, governor, hooks, rate model and each collateral’s borrow and liquidation LTV (LTVList and LTVFull; a collateral whose LTVs are both 0 is left out) are read from the vault.',
+        'Borrow APY is the vault’s borrow rate per second (interestRate()) compounded every second over a year of 365.2425 days, as Euler computes it. Supply APY is the borrow APY × utilization × (1 − interest fee), where utilization is total borrows ÷ (cash + total borrows). No rewards. Max borrow LTV is the highest borrow LTV the vault’s governor set for an accepted collateral.',
+        'USD values use the vault’s own oracle router: getQuote of one asset in the vault’s unit of account, converted to USD with Chainlink when the unit is ETH, BTC or EUR, or with another listed vault’s oracle price of that unit. When the oracle gives no quote, Chainlink’s price of the asset is used, else CoinGecko’s, and the vault page names which.',
       ],
     },
     {

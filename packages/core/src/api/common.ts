@@ -68,6 +68,7 @@ export const APY_SOURCES = [
   'share-price-30d',
   'lagoon-api',
   'euler-api',
+  'euler-onchain',
   'kamino-api',
   'upshift-api',
   'nest-api',

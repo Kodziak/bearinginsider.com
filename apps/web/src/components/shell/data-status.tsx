@@ -100,7 +100,7 @@ export async function DataStatus() {
     // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
     ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
     ...timed('Lagoon API', u.lagoon?.fetchedAt, API_STALE_MS),
-    ...timed('Euler API', u.euler?.fetchedAt, API_STALE_MS),
+    ...timed('Euler vaults, on-chain', u.euler?.fetchedAt, API_STALE_MS),
     ...timed('Kamino API', u.kamino?.fetchedAt, API_STALE_MS),
     ...timed('Upshift API', u.upshift?.fetchedAt, API_STALE_MS),
     // Nest: share price, fees and hub TVL read on Plume; catalogue and holdings from Nest's API.

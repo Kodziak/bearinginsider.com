@@ -339,10 +339,10 @@ const defs = {
         detail: 'state.totalAssetsUsd from the hourly snapshot of app.lagoon.finance/api/vault.',
       },
       {
-        kind: 'euler-api',
+        kind: 'on-chain',
         scope: 'Euler',
         detail:
-          'totalSupplyUsd from the hourly snapshot of v3.euler.finance/v3/evk/vaults: cash plus total borrows, priced off-chain by Euler.',
+          'totalAssets() of each vault (cash plus total borrows), read hourly at one block, times the price of one asset from the vault’s own oracle router (getQuote into its unit of account; an ETH, BTC or EUR unit converted with Chainlink). When the oracle gives no quote: Chainlink’s price of the asset, else CoinGecko’s, named on the vault page.',
       },
       {
         kind: 'kamino-api',
@@ -517,10 +517,10 @@ const defs = {
           'convertToAssets of one whole share, read by our indexer at the last block before 00:00 UTC each day. This series gives the 30-day APY of a vault whose provider states no 30-day window of its own.',
       },
       {
-        kind: 'euler-api',
+        kind: 'on-chain',
         scope: 'Euler',
         detail:
-          'exchangeRate (assets per share), one stored snapshot per day, for the vault page chart.',
+          'The same daily convertToAssets series draws the vault page chart; the latest point is the hourly read.',
       },
       {
         kind: 'upshift-api',
@@ -687,10 +687,10 @@ const defs = {
           'monthlyPerformanceRate (share-price change over 30 days, percent) from app.lagoon.finance/api/vault, compounded by us. Lagoon’s own linearNetApr is kept as a cross-check. No APY when Lagoon disables annualization for the vault.',
       },
       {
-        kind: 'euler-api',
+        kind: 'on-chain',
         scope: 'Euler',
         detail:
-          'supplyApy (percent) from v3.euler.finance/v3/evk/vaults: the rate the interest rate model pays at current utilization, after the interest fee, without rewards.',
+          'The supply rate computed from the vault contract read hourly (interestRate, interestFee, cash, totalBorrows): the rate the interest rate model pays at current utilization, after the interest fee, without rewards.',
       },
       {
         kind: 'kamino-api',
@@ -1113,15 +1113,21 @@ const defs = {
     definition:
       'The supply rate an Euler lending vault pays at the moment of the snapshot, from its interest rate model at current utilization, after the interest fee.',
     formula:
-      'APY = supplyApy ÷ 100, as Euler’s API states it.\nTotal = APY + live lend-side token reward APR + intrinsic APY of the deposit asset, where Euler states them. Points are listed, never added.',
+      'Borrow APY = (1 + interestRate ÷ 10^27)^31,556,952 − 1: the per-second borrow rate the vault stores, compounded every second over 365.2425 days, as Euler computes it.\nAPY = borrow APY × utilization × (1 − interestFee ÷ 10,000), utilization = totalBorrows ÷ (cash + totalBorrows).\nTotal = APY + live lend-side token reward APR + intrinsic APY of the deposit asset, where Euler states them. Points are listed, never added.',
     unit: 'percent per year',
     window: 'None: the current rate, refreshed hourly',
     sources: [
       {
+        kind: 'on-chain',
+        scope: 'Euler',
+        detail:
+          'interestRate(), interestFee(), cash() and totalBorrows() of the vault, read hourly at one block per chain.',
+      },
+      {
         kind: 'euler-api',
         scope: 'Euler',
         detail:
-          'supplyApy, borrowApy and utilization from /v3/evk/vaults; reward campaigns from /v3/apys/rewards (active euler_lend campaigns only); intrinsic APY from /v3/apys/intrinsic. Hourly.',
+          'Reward campaigns from /v3/apys/rewards (active euler_lend campaigns only) and the intrinsic APY of the deposit asset from /v3/apys/intrinsic, hourly. Snapshots before 2026-12-18 took supplyApy from /v3/evk/vaults.',
       },
     ],
     caveats: [

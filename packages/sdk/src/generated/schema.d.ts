@@ -390,7 +390,7 @@ export interface components {
             /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
-            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
+            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
             /** @description Share of the capacity in use, 0 to 1. Null when the product has no stated capacity. */
             capacityUsed: number | null;
             /** @description Net flows over the last 30 days: mints minus burns or deposits minus withdrawals. In USD. Null when unknown. */
@@ -910,7 +910,7 @@ export interface components {
             /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
-            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
+            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
             /** @description Share of the capacity in use, 0 to 1. Null when the product has no stated capacity. */
             capacityUsed: number | null;
             /** @description Net flows over the last 30 days: mints minus burns or deposits minus withdrawals. In USD. Null when unknown. */
@@ -975,7 +975,7 @@ export interface components {
             /** @description How the yield is put together. Null when there is no APY. */
             yieldBasis: {
                 /** @description Where the numbers come from. Null when withheld. */
-                source: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
+                source: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
                 /** @description One sentence on how base, incentives and total relate. Null when withheld. */
                 basis: string | null;
                 /** @description Merkl rewards, when part of this yield. */
@@ -2061,7 +2061,7 @@ export interface components {
         MarketResponse: {
             data: components["schemas"]["Market"];
             meta: components["schemas"]["Meta"] & {
-                /** @description Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler. */
+                /** @description Block the market was read at: Tydro, Aave, Spark, Compound, Curvance and Euler. Null for Morpho, and for an Euler row whose figures came from Euler’s API. */
                 blockNumber: number | null;
             };
         };
