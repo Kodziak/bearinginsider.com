@@ -141,9 +141,13 @@ export type DiscoverySnapshot = z.infer<typeof discoverySnapshotSchema>;
  */
 export const DISCOVERY_SLACK_BLOCKS = 5_000;
 
-/** A chain's scan reached its head (within `slack` blocks): its list can be used. */
+/**
+ * A chain's scan reached its head (within `slack` blocks): its list can be used. A state whose head
+ * is the block right after its cursor was never scanned (the start placeholder a failed first run
+ * stored: head = the factory's first block); it is not done whatever the slack.
+ */
 export const discoveryDone = (c: DiscoveryChainState | undefined, slack = 0): boolean =>
-  !!c && c.scannedTo >= c.head - slack;
+  !!c && c.scannedTo >= c.head - slack && c.head !== c.scannedTo + 1;
 
 /** Discovered vaults of one chain with the seeds, by lowercase address: creation block. */
 export function discoveredVaults(

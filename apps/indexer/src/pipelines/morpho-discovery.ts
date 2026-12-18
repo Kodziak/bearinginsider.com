@@ -151,7 +151,9 @@ export class MorphoDiscoveryPipeline extends Pipeline {
         chains[id] = { ...foldLogs(start, logs), scannedTo, head };
       } catch (err) {
         this.logger.warn({ chainId, err: String(err).slice(0, 200) }, 'morpho discovery failed');
-        chains[id] = start;
+        // A chain that never scanned keeps no state (see discoveryComplete).
+        if (start.head !== start.scannedTo + 1) chains[id] = start;
+        else delete chains[id];
       }
     }
     return morphoDiscoverySnapshotSchema.parse({

@@ -116,7 +116,10 @@ export class VaultDiscoveryPipeline extends Pipeline {
             { pipeline: this.name, chainId: Number(id), err: String(err).slice(0, 200) },
             'discovery failed',
           );
-          chains[id] = start;
+          // A chain that never scanned keeps no state: a stored start block would read as a
+          // finished scan with no vaults (discoveryDone allows a slack of blocks below the head).
+          if (start.head !== start.scannedTo + 1) chains[id] = start;
+          else delete chains[id];
         }
       }),
     );

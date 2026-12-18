@@ -81,9 +81,13 @@ export const morphoDiscoverySnapshotSchema = z.object({
 export type MorphoDiscoveryChain = z.infer<typeof morphoDiscoveryChainSchema>;
 export type MorphoDiscoverySnapshot = z.infer<typeof morphoDiscoverySnapshotSchema>;
 
-/** A chain's scan reached its head (within one log window of it): its lists can be published. */
+/**
+ * A chain's scan reached its head (within one log window of it): its lists can be published. A
+ * state whose head is the block right after its cursor is the start placeholder a failed first run
+ * stores, never scanned: not complete whatever the slack.
+ */
 export const discoveryComplete = (c: MorphoDiscoveryChain | undefined, slack = 0): boolean =>
-  !!c && c.scannedTo >= c.head - slack;
+  !!c && c.scannedTo >= c.head - slack && c.head !== c.scannedTo + 1;
 
 /**
  * The market listing rule, unchanged from the Read API pipeline: a market is listed when a tracked

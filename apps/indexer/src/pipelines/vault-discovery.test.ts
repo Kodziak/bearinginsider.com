@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { LAGOON_DISCOVERY, discoveredVaults, planRange } from '@bearing/core';
+import {
+  DISCOVERY_SLACK_BLOCKS,
+  LAGOON_DISCOVERY,
+  discoveredVaults,
+  discoveryDone,
+  planRange,
+} from '@bearing/core';
 import type { Log } from 'viem';
 import { foldDiscoveryLogs } from './vault-discovery';
 
@@ -43,4 +49,14 @@ test('seeds join the discovered vaults', () => {
   expect(m.get('0xabc')).toBe(5);
   expect(m.get('0xb09f761cb13baca8ec087ac476647361b6314f98')).toBe(21_867_552);
   expect(m.size).toBe(7);
+});
+
+test('a start placeholder from a failed first run is not a finished scan', () => {
+  // What a failed first run stored on Ethereum on 2026-12-18: cursor at the factory's first block.
+  const placeholder = { scannedTo: 24_419_742, head: 24_419_743, vaults: {} };
+  expect(discoveryDone(placeholder, DISCOVERY_SLACK_BLOCKS)).toBe(false);
+  expect(discoveryDone({ scannedTo: 26_659_355, head: 26_659_355, vaults: {} }, 5_000)).toBe(true);
+  expect(discoveryDone({ scannedTo: 26_655_000, head: 26_659_355, vaults: {} }, 5_000)).toBe(true);
+  expect(discoveryDone({ scannedTo: 22_999_080, head: 26_659_355, vaults: {} }, 5_000)).toBe(false);
+  expect(discoveryDone(undefined)).toBe(false);
 });
