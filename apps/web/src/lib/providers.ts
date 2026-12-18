@@ -49,7 +49,7 @@ export const PROVIDERS: Record<
       'Issues avkBTC yield products on Ink: savkBTC, the senior tranche (an ERC-4626 vault over avkBTC with a 24 hour cooldown), and avkBTCx, the junior tranche (also called avkBTC MAX, priced by a price feed). Both are listed in Tydro Earn.',
     dataSources: [
       'TVL, share price and the 7-day APY: read on-chain on Ink at one block, hourly',
-      'Reported APY: Avant’s own API (app.avantprotocol.com/api/apy), shown as a cross-check and never used as the net APY',
+      'APY over the window Avant’s app shows (24 hours for savkBTC, 7 days for avkBTCx): read on-chain from the share price, shown beside the 7-day APY',
       'Holders and flows: share-token Transfer events on Ink (own indexer)',
       'Incentives: Merkl campaigns on the share token (token APR added to the total, points shown apart)',
     ],

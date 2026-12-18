@@ -159,8 +159,19 @@ export const AVANT_INK = {
   /** Junior ("avkBTC MAX"): price-feed token, price = avkBTC per avkBTCx. */
   avkbtcx: '0x41B44772b8835b46dCd16242d60993922B23f118',
   priceStorage: '0x5A033e09f82F0301110f6b33254C2e85D5CBC2Ca',
-  apiSenior: 'https://app.avantprotocol.com/api/apy/savkbtc',
-  apiJunior: 'https://app.avantprotocol.com/api/apy/avkbtcx',
+} as const;
+
+/**
+ * What `apyReported` is on an Avant row: the figure Avant's app shows, reproduced from the chain.
+ * Their API (app.avantprotocol.com/api/apy/<token>) matched these windows on 2026-12-18: senior
+ * 2.72% reported against 2.719% from the 24-hour share-price change; junior 3.83% against 3.83%
+ * from the 7-day PriceStorage.lastPrice change.
+ */
+export const AVANT_REPORTED_SOURCE = {
+  senior:
+    'On-chain: savkBTC convertToAssets(1e18) now vs 24 hours ago, compounded to a year (the window Avant’s app uses)',
+  junior:
+    'On-chain: PriceStorage.lastPrice() now vs 7 days ago, compounded to a year (the window Avant’s app uses)',
 } as const;
 
 // --- pure math -----------------------------------------------------------------------------
@@ -195,13 +206,6 @@ export const capToNull = (cap: bigint | number): number | null =>
 export function sharePriceApy(now: number, then: number, elapsedSec: number): number | null {
   if (!(now > 0) || !(then > 0) || !(elapsedSec > 0)) return null;
   return Math.expm1((SECONDS_PER_YEAR / elapsedSec) * Math.log(now / then));
-}
-
-/** Percent points as reported by an API ("2.89") to a ratio. */
-export function avantPercentToRatio(raw: string | number | null | undefined): number | null {
-  if (raw === null || raw === undefined) return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n / 100 : null;
 }
 
 // --- raw reserve -> snapshot row ---------------------------------------------------------------
@@ -455,8 +459,12 @@ export const aaveEarnSchema = z.object({
   apy: num.nullable(),
   apyWindowDays: num.nullable(),
   apyDerivation: z.string(),
-  /** APY Avant's own API reports (what Tydro shows), null when unreachable. */
+  /**
+   * The APY Avant's app shows, reproduced on-chain (AVANT_REPORTED_SOURCE says which window).
+   * Older rows hold Avant's API value, named in apyReportedSource.
+   */
   apyReported: num.nullable(),
+  apyReportedWindowDays: num.nullable().default(null),
   apyReportedSource: z.string(),
   cooldownSeconds: z.number().int().nullable(),
   /** Live Merkl campaigns for holders: token reward APR (null = none) and points. */

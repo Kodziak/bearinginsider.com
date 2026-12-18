@@ -366,8 +366,9 @@ export interface EarnFacts {
   /** Window the on-chain APY was measured over, whole-day rounded (7). */
   apyWindowDays: number | null;
   apyDerivation: string;
-  /** APY the issuer's own API reports, a cross-check, never used as the net APY. */
+  /** The APY Avant's app shows, reproduced on-chain over `apyReportedWindowDays` (older rows: Avant's API value). */
   apyReported: number | null;
+  apyReportedWindowDays: number | null;
   apyReportedSource: string;
   totalAssets: number;
   totalSupply: number;
@@ -755,6 +756,7 @@ function avantSummary(p: AaveEarnProduct, snap: AaveSnapshot, fetchedAt: string)
       apyWindowDays: windowDays,
       apyDerivation: p.apyDerivation,
       apyReported: p.apyReported,
+      apyReportedWindowDays: p.apyReportedWindowDays,
       apyReportedSource: p.apyReportedSource,
       totalAssets: p.totalAssets,
       totalSupply: p.totalSupply,

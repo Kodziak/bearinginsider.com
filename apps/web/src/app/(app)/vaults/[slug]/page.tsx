@@ -1807,18 +1807,28 @@ function AvantFactsCard({ v, e }: { v: VaultSummary; e: NonNullable<VaultSummary
         <Fact label="Cooldown" value={fmtCooldown(e.cooldownSeconds)} />
         <Fact label={`APY, ${days}d`} value={pct(v.netApy)} />
         <Fact
-          label="Reported APY"
+          label={
+            e.apyReportedWindowDays === null
+              ? 'Reported APY'
+              : `APY, ${num(e.apyReportedWindowDays, 0)}d`
+          }
           value={
             <>
               {e.apyReported === null ? '—' : pct(e.apyReported)}
               <span className="block font-sans text-[12px] text-faint">
-                Avant API, cross-check only
+                {e.apyReportedWindowDays === null
+                  ? 'Avant API, cross-check only'
+                  : 'On-chain, the window Avant’s app shows'}
               </span>
             </>
           }
         />
         <Fact
-          label="On-chain minus reported"
+          label={
+            e.apyReportedWindowDays === null
+              ? 'On-chain minus reported'
+              : `${num(e.apyReportedWindowDays, 0)}d minus ${days}d`
+          }
           value={diff === null ? '—' : signed(diff * 100, 2, ' pp')}
         />
         <Fact label="Total assets" value={`${num(e.totalAssets, 2)} ${e.assetSymbol}`} />

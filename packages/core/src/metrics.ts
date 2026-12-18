@@ -900,15 +900,9 @@ const defs = {
         scope: 'Avant on Ink',
         detail: 'Share price of savkBTC and price feed of avkBTCx, read at one block.',
       },
-      {
-        kind: 'avant-api',
-        scope: 'Avant',
-        detail:
-          'Avant’s reported APY (app.avantprotocol.com/api/apy), shown as a cross-check, never used as the APY.',
-      },
     ],
     caveats: [
-      'A 7-day window is short and noisy: a single price update moves it. Avant’s own reported APY is shown beside it as a cross-check, and the two can differ.',
+      'A 7-day window is short and noisy: a single price update moves it. The share-price change over the last 24 hours, the window Avant’s app shows, is read on-chain too and shown beside it, and the two can differ.',
       'Earned in BTC terms, not USD. These products are not compared with T-bills.',
       'No rewards or points are counted.',
     ],
