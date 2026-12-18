@@ -40,7 +40,7 @@ const stakers = [1, 3].map((n) => {
  * A fake RPC answering from the fixtures: one vault, its reserves, a market name, the share mint,
  * the vault's farm (the Sentora farm's bytes, issuing PYUSD, which has no reserve here), holders.
  */
-function fakeRpc(calls: string[] = []): RpcCtx {
+function fakeRpc(calls: string[] = [], farm: 'ok' | 'throw' | 'garbage' = 'ok'): RpcCtx {
   const reserves = new Map(fixture.reserves.map((r) => [r.address, r.data]));
   const name = Buffer.alloc(32);
   name.write('Test Market');
@@ -65,6 +65,7 @@ function fakeRpc(calls: string[] = []): RpcCtx {
       if (method === 'getBlockTime') return fixture.blockTime;
       if (method === 'getMultipleAccounts') {
         const [keys, opts] = params as [string[], { encoding: string; dataSlice?: unknown }];
+        if (farm === 'throw' && keys.includes(FARM)) throw new Error('farm read down');
         return {
           context: ctx,
           value: keys.map((k) => {
@@ -72,6 +73,8 @@ function fakeRpc(calls: string[] = []): RpcCtx {
               return { data: { parsed: { type: 'mint', info: { supply: '1000', decimals: 6 } } } };
             if (opts.dataSlice)
               return { owner: KLEND_PROGRAM, data: [name.toString('base64'), 'base64'] };
+            if (k === FARM && farm === 'garbage')
+              return { owner: KFARMS_PROGRAM, data: b64(Buffer.alloc(64, 7)) };
             if (k === FARM) return { owner: KFARMS_PROGRAM, data: zstd(farms.farms[0]!.data) };
             const r = reserves.get(k);
             return r ? { owner: KLEND_PROGRAM, data: zstd(r) } : null;
@@ -200,3 +203,23 @@ test('a vault whose series has no API point asks for the 90-day window and keeps
     [today, 'chain', 1.03],
   ]);
 });
+
+test.each(['throw', 'garbage'] as const)(
+  'a farm read that fails (%s) leaves holders and the farm APY to the fallbacks',
+  async (mode) => {
+    const counter: Counter = { http: 0, rpc: 0 };
+    const { snapshot } = await collectKaminoSnapshot({
+      rpc: fakeRpc([], mode),
+      counter,
+      warn: () => {},
+      nowMs: fixture.blockTime * 1000,
+      api: async (url) => (url.includes('/history') ? [] : metrics),
+    });
+    const v = snapshot.vaults[0]!;
+    // Not a token-only count stored as a chain read: Kamino's figure, tagged.
+    expect(v.holders).toBe(20);
+    expect(v.holdersRead).toMatchObject({ src: 'api', carried: false });
+    expect(v.farmRewards).toMatchObject({ src: 'api', reason: 'farm read failed' });
+    expect(v.incentives.farm).toBe(0.01);
+  },
+);

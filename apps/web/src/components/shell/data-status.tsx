@@ -112,7 +112,7 @@ export async function DataStatus() {
     // Vaults, reserves, farm rewards and holders read on Solana; Kamino's own APY windows and its
     // vault and reserve incentive APYs still from its API.
     ...timed(
-      u.kamino?.snapshot.vaults.some((v) => v.holdersRead)
+      u.kamino?.snapshot.vaults.some((v) => v.holdersRead?.src === 'chain')
         ? 'Kamino, on-chain (incentives, APY windows: API)'
         : u.kamino?.snapshot.slot
           ? 'Kamino, on-chain and API'

@@ -92,7 +92,7 @@ describe('kamino farm decode (read 2026-12-18)', () => {
     };
     expect(currentRate(r, 150)).toBe(5n);
     expect(currentRate(r, 200)).toBe(7n);
-    expect(currentRate(r, 50)).toBe(5n);
+    expect(currentRate(r, 50)).toBe(0n);
   });
 });
 

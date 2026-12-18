@@ -20,8 +20,8 @@ import type { MintPrice } from './kamino-chain';
  *
  * Holders: owners of a non-zero token account of the shares mint, plus owners of a farm
  * `UserState` with active or pending stake (shares staked in the farm sit in the farm's own token
- * account, so its authority is left out). Kamino's API count matched this to the holder on the
- * vaults checked on 2026-12-18, apart from that custody account, which it counts.
+ * account, so its authority is left out). Kamino's API count was the same, or within one holder
+ * (read some minutes apart), on every listed vault on 2026-12-18.
  */
 
 export const KFARMS_PROGRAM = 'FarmsPZpWu9i7Kky8tPN37rs2TpmMrAZrC7S7vJa91Hr';
@@ -128,10 +128,13 @@ export function decodeFarmState(address: string, data: Uint8Array): FarmState | 
   };
 }
 
-/** The program's current rate: the last curve point that has started (get_current_rps). */
+/**
+ * The program's current rate: the last curve point that has started (get_current_rps); 0 before
+ * the first point starts (the program issues nothing then).
+ */
 export function currentRate(r: FarmReward, nowUnix: number): bigint {
   const now = BigInt(Math.floor(nowUnix));
-  let rate = r.curve[0]?.rate ?? 0n;
+  let rate = 0n;
   for (const p of r.curve) if (p.tsStart <= now) rate = p.rate;
   return rate;
 }

@@ -649,9 +649,12 @@ export function toKaminoVault(
   };
 }
 
+/** A chain holder count older than this is not carried; Kamino's figure is used instead. */
+const HOLDERS_CARRY_MS = 24 * 3_600_000;
+
 /**
- * Holders: this run's chain count; else the previous chain count, carried with its time; else
- * Kamino's figure (this run's, or carried with the API fields).
+ * Holders: this run's chain count; else the previous chain count (up to a day old), carried with
+ * its time; else Kamino's figure (this run's, or carried with the API fields).
  */
 function kaminoHolders(
   c: KaminoChainRead,
@@ -662,7 +665,12 @@ function kaminoHolders(
   if (c.holders !== undefined && c.holders !== null)
     return { count: c.holders, read: { src: 'chain', at: iso(c.readAt), carried: false } };
   const p = prev?.vault;
-  if (p?.holdersRead?.src === 'chain' && p.holders !== null)
+  const readAt = p?.holdersRead?.at ? Date.parse(p.holdersRead.at) : Number.NaN;
+  if (
+    p?.holdersRead?.src === 'chain' &&
+    p.holders !== null &&
+    c.readAt * 1000 - readAt <= HOLDERS_CARRY_MS
+  )
     return { count: p.holders, read: { ...p.holdersRead, carried: true } };
   if (m && m.numberOfHolders !== null && m.numberOfHolders !== undefined)
     return { count: m.numberOfHolders, read: { src: 'api', at: apiAt, carried: false } };

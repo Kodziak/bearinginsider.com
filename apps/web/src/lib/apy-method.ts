@@ -32,7 +32,7 @@ function measuredFrom(v: V): string {
     case 'kamino-share-price':
       return 'Growth of the tokens one share redeems for over about 30 days, from one point a day: our own read of the vault on Solana, and for days before the move to chain reads in December 2026 the points Kamino’s API reported. After fees; farm rewards are shown apart.';
     case 'kamino-api':
-      return 'Kamino’s own 30-day APY less the farm and incentive rewards it states, as its API reports them, while fewer than 7 days of tokens per share are stored.';
+      return 'Kamino’s own 30-day APY, as its API reports it, less the farm reward APY (read on Solana; Kamino’s figure where the farm cannot be valued) and the incentive APY Kamino states, while fewer than 7 days of tokens per share are stored.';
     case 'euler-api':
       return 'The supply rate the vault paid at the snapshot, from its interest rate model, as Euler’s API stated it. A current rate, not a trailing average, so it moves with utilization.';
     case 'euler-onchain':
