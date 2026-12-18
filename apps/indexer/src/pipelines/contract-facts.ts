@@ -14,8 +14,12 @@ import {
   PARETO_VAULTS_SOURCE,
   paretoSnapshotSchema,
   CONCRETE_VAULTS_SOURCE,
+  LAGOON_VAULTS_SOURCE,
+  lagoonSnapshotSchema,
+  lagoonVaultSlug,
   concreteSnapshotSchema,
   type ConcreteSnapshot,
+  type LagoonSnapshot,
   emberSnapshotSchema,
   emberVaultSlug,
   WILDCAT_MARKETS_SOURCE,
@@ -189,6 +193,8 @@ export interface CollectOptions {
   wildcat?: WildcatSnapshot | null;
   /** Concrete vaults (the vault is its own share token), from the newest concrete:vaults row. */
   concrete?: ConcreteSnapshot | null;
+  /** Lagoon vaults (each is its own share token), from the newest lagoon:vaults row. */
+  lagoon?: LagoonSnapshot | null;
   previous?: Map<string, PreviousFacts>;
   now?: Date;
   /** Narrow the run (dry runs). Unset = everything. */
@@ -351,6 +357,20 @@ export function buildTargets(opts: CollectOptions) {
       kind: 'token',
       role: 'concrete.vault',
       productSlug: v.slug,
+      morphoVersion: null,
+    });
+  }
+
+  // Lagoon: the ERC-7540 vault is its own share token, on a chain we read.
+  for (const v of opts.lagoon?.vaults ?? []) {
+    if (!chainOk(v.chainId) || !opts.pools.has(v.chainId)) continue;
+    const address = v.address.toLowerCase() as Addr;
+    contracts.set(key(v.chainId, address), {
+      chainId: v.chainId,
+      address,
+      kind: 'token',
+      role: 'lagoon.vault',
+      productSlug: lagoonVaultSlug(v.chainId, v.address),
       morphoVersion: null,
     });
   }
@@ -1280,6 +1300,9 @@ export class ContractFactsPipeline extends Pipeline {
     const concrete = concreteSnapshotSchema.safeParse(
       await latestPayload(this.deps, CONCRETE_VAULTS_SOURCE),
     );
+    const lagoon = lagoonSnapshotSchema.safeParse(
+      await latestPayload(this.deps, LAGOON_VAULTS_SOURCE),
+    );
     const previousRows = await this.db.select().from(contractFacts);
     const previous = new Map<string, PreviousFacts>();
     const previousSlugs = new Map<string, string | null>();
@@ -1300,6 +1323,7 @@ export class ContractFactsPipeline extends Pipeline {
       pareto: pareto.success ? pareto.data : null,
       wildcat: wildcat.success ? wildcat.data : null,
       concrete: concrete.success ? concrete.data : null,
+      lagoon: lagoon.success ? lagoon.data : null,
       previous,
     });
     // Events first: the old rows are what they are diffed against, and the dedupe key carries the old

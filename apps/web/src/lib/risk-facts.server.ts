@@ -259,15 +259,23 @@ function build(
                 'The share price is the market’s scale factor. The contract raises it by the rate the borrower set, whether or not the borrower has paid the interest in. We read it on-chain.',
               source: 'Market contract, on-chain',
             }
-          : v.concrete
+          : v.lagoon?.onchain
             ? {
                 kind: 'onchain-reads',
-                text: 'Follows value reported for the strategies',
+                text: 'Set at settlement from the proposed valuation',
                 detail:
-                  'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets is the cached amount plus what each strategy reports through off-chain accounting, which moves in steps no larger than the threshold the strategy sets and stops (the read reverts) when its validity period passes. We read it on-chain.',
+                  'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets moves only at settlement, when the Safe accepts the valuation the valuation manager proposed, after fees. We read it on-chain.',
                 source: 'Vault contract, on-chain',
               }
-            : undefined,
+            : v.concrete
+              ? {
+                  kind: 'onchain-reads',
+                  text: 'Follows value reported for the strategies',
+                  detail:
+                    'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets is the cached amount plus what each strategy reports through off-chain accounting, which moves in steps no larger than the threshold the strategy sets and stops (the read reverts) when its validity period passes. We read it on-chain.',
+                  source: 'Vault contract, on-chain',
+                }
+              : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,

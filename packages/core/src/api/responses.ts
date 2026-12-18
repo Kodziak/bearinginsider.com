@@ -119,7 +119,7 @@ export const VaultRow = z
       'Why tvlUsd is null: backfill (history still being indexed, it will appear), no-nav (no NAV feed or update on record) or no-price (no USD price for the quote unit). Null when tvlUsd is known.',
     ),
     netApy: rate(
-      'Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource.',
+      'Net APY. Midas: annualised 30-day NAV change. Accountable: 30-day share-price change after fees, as reported by its API under seven days of our readings. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource.',
     ),
     apySource: nullableOf(
       z.enum(APY_SOURCES),
