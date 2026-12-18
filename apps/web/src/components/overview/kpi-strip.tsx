@@ -21,7 +21,7 @@ export function Kpi({
 }: {
   label: ReactNode;
   value: string;
-  note: string;
+  note?: string;
   title?: string;
   /** Roll the digits in on load, starting after this many ms. */
   roll?: number;
@@ -40,9 +40,11 @@ export function Kpi({
           <RollNumber value={value} delay={roll} />
         )}
       </div>
-      <div className="mt-2.5 text-[13px] leading-snug text-muted">
-        {ph ? <Ph>{note}</Ph> : note}
-      </div>
+      {note ? (
+        <div className="mt-2.5 text-[13px] leading-snug text-muted">
+          {ph ? <Ph>{note}</Ph> : note}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -63,7 +65,7 @@ export function KpiStripSkeleton() {
         value="$000.00M"
         note="All 00 measured"
       />
-      <Kpi ph label="Lending market supply" value="$000.0M" note="Tydro, on Ink" />
+      <Kpi ph label="Lending market supply" value="$000.0M" />
       <Kpi
         ph
         label={<MetricLabel id="listed-products">Vaults & products listed</MetricLabel>}
@@ -103,18 +105,6 @@ export function HouseMedianLabel() {
   );
 }
 
-/** What each headline figure includes. Shared with the loading state so the card height holds. */
-export const KPI_FOOTNOTE =
-  'Vault TVL is the TVL of vaults and tokenized products. Lending market supply is the total supplied to the Tydro lending market on Ink, which is not a product, so it is never added to vault TVL.';
-
-/** The footnote once lending supply sums more than Tydro: names what is summed. */
-const lendingFootnote = (names: string) =>
-  `Vault TVL is the TVL of vaults and tokenized products. Lending market supply is the total supplied to the lending markets we read (${names}), which are not products, so it is never added to vault TVL.`;
-
-/** "Tydro, Aave v3 Core and SparkLend". */
-const joinNames = (xs: string[]) =>
-  xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
-
 /** No deltas: history is gated, so a change figure would be a guess. Sits inside a Card. */
 export function KpiStrip({
   u,
@@ -128,7 +118,7 @@ export function KpiStrip({
   tbillApy: number | null;
   /** Roll the headline digits in on load. */
   animate?: boolean;
-  /** Overview: vault TVL, listings, median APY and the T-bill only, no footnote. */
+  /** Overview: vault TVL, listings, median APY and the T-bill only. */
   lean?: boolean;
   /** Compound v3 markets (getCompound()), added to lending market supply when given. */
   compound?: Parameters<typeof lendingSupply>[1];
@@ -139,10 +129,9 @@ export function KpiStrip({
   const t = totals(u);
   const tracked = trackedTvl(u);
   const flows = netFlows(u);
-  // More than Tydro once the other pools (or Compound) are read: the figure names what it sums.
+  // More than Tydro once the other pools (or Compound) are read.
   const lending = lendingSupply(u, compound, curvance);
   const lendingMany = lending.parts.some((p) => p.name !== 'Tydro');
-  const lendingNames = joinNames([...new Set(lending.parts.map((p) => p.name))]);
   const under = t.products - t.listed;
   return (
     <>
@@ -163,7 +152,6 @@ export function KpiStrip({
             label="Lending market supply"
             value={usd(lending.total)}
             roll={roll(1)}
-            note={lendingNames}
             title={`Total supplied to the lending markets we read, all reserves at each market's own prices: ${lending.parts
               .map((p) => `${p.name} on ${chainLabel(p.chainId)} ${usd(p.suppliedUsd)}`)
               .join(
@@ -175,7 +163,6 @@ export function KpiStrip({
             label="Lending market supply"
             value={tracked.tydro > 0 ? usd(tracked.tydro) : '—'}
             roll={tracked.tydro > 0 ? roll(1) : undefined}
-            note="Tydro on Ink"
             title="Total supplied to the Tydro lending market, all reserves at oracle prices. It is lending supply, not the TVL of a product."
           />
         )}
@@ -213,11 +200,6 @@ export function KpiStrip({
           />
         )}
       </div>
-      {lean ? null : (
-        <p className="mt-4 text-[13px] leading-relaxed text-faint">
-          {lendingMany ? lendingFootnote(lendingNames) : KPI_FOOTNOTE}
-        </p>
-      )}
     </>
   );
 }
