@@ -10,6 +10,7 @@ export * from './categories';
 export * from './curators';
 export * from './audits';
 export * from './product-profiles';
+export * from './nest';
 
 /** Every product, with the issuer-sourced category from categories.ts where there is one. */
 export const PRODUCTS: Product[] = [

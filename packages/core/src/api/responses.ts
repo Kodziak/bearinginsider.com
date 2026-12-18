@@ -276,9 +276,11 @@ const NestWindows = z.object({
 
 export const NestVaultFacts = z
   .object({
-    address: str('Vault (share token) contract on Plume, lowercase.'),
-    accountant: nstr('Accountant contract that sets the share rate.'),
-    teller: nstr('Teller contract for deposits and withdrawals.'),
+    address: str(
+      'Vault (share token) contract on Plume, lowercase. Found on chain from the logs of the deployer Nest uses.',
+    ),
+    accountant: nstr('Accountant contract that sets the share rate, found on chain.'),
+    teller: nstr('Teller contract for deposits and withdrawals, found on chain.'),
     chains: d(z.array(chainId), 'Chains the share token is on. 501 is Solana.'),
     depositAssets: d(z.array(z.string()), 'Assets Nest accepts for deposits.'),
     holders: nullableOf(z.number().int(), 'Holders as Nest reports them.'),
@@ -291,7 +293,11 @@ export const NestVaultFacts = z
     ),
     heldInNest: d(
       z.array(z.object({ slug: z.string(), usd: z.number() })),
-      'Shares of other Nest vaults this vault holds, in USD.',
+      'Shares of other listed Nest vaults this vault holds, in USD (see heldSource).',
+    ),
+    heldSource: d(
+      z.enum(['on-chain', 'nest-api']),
+      'Where heldInNest comes from: on-chain (balances on Plume, Ethereum and Monad × the held vault’s rate × USD price) or nest-api.',
     ),
     liquiditySchedule: d(
       z.array(
@@ -305,7 +311,7 @@ export const NestVaultFacts = z
     ),
     tvlSource: d(
       z.enum(['on-chain', 'nest-api']),
-      'Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api.',
+      'Where the row’s tvlUsd comes from: on-chain (share count across chains posted on Plume × rate × USDC price) or nest-api (no fresh count posted).',
     ),
     onchain: nullableOf(
       z.object({
@@ -324,7 +330,13 @@ export const NestVaultFacts = z
         ),
         globalShares: nullableOf(
           z.number(),
-          'Hub vaults only: share count across all chains, as posted with the last rate update.',
+          'Share count across all chains, as Nest’s updater posts it on a NestHubAccountant with each rate update (for boring vaults a second accountant). Null when none was found.',
+        ),
+        sharesPostedBy: nstr('Accountant that posted globalShares, lowercase.'),
+        sharesPostedAt: nullableOf(iso, 'Time globalShares was posted.'),
+        supply: d(
+          z.record(z.string(), z.number()),
+          'Shares by chain id where we read totalSupply (Plume, Ethereum, Monad). Shares on other chains are not read.',
         ),
         rate: d(z.number(), 'Share price in the base asset, as the accountant sets it.'),
         base: d(
@@ -361,7 +373,11 @@ export const NestVaultFacts = z
       }),
       'Reads on Plume by our indexer. Null when the accountant could not be read.',
     ),
-    fetchedAt: at('Time of the Nest API read.'),
+    fetchedAt: at('Time of our snapshot (the reads on chain).'),
+    apiFetchedAt: nullableOf(
+      iso,
+      'Time the fields only Nest’s API has were read (chains, depositAssets, holders, targetApy, navApy, compositionApy, composition, liquiditySchedule). Older than fetchedAt when the API did not answer and they were carried.',
+    ),
   })
   .meta({ id: 'NestVaultFacts' });
 

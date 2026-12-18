@@ -610,10 +610,16 @@ export function diffNestVault(pair: SnapshotPair<NestVault>): ProductEventDraft[
     source: 'nest-api',
   } as const;
   const { out, emit } = collector(pair, target);
+  // The accountant and teller are found on Plume since round 2 (`onchain` on both snapshots).
+  const contracts =
+    prev.onchain && cur.onchain
+      ? collector(pair, { ...target, source: 'onchain-snapshot' } as const)
+      : { out, emit };
   if (bothSet(prev.accountant, cur.accountant))
-    control(emit, 'accountant', cur.address, prev.accountant, cur.accountant);
+    control(contracts.emit, 'accountant', cur.address, prev.accountant, cur.accountant);
   if (bothSet(prev.teller, cur.teller))
-    control(emit, 'teller', cur.address, prev.teller, cur.teller);
+    control(contracts.emit, 'teller', cur.address, prev.teller, cur.teller);
+  if (contracts.out !== out) out.push(...contracts.out);
   for (const [setting, label, from, to] of [
     ['chains', 'Chains', prev.chains.map(chainName), cur.chains.map(chainName)],
     ['deposit-assets', 'Accepted deposit assets', prev.depositAssets, cur.depositAssets],

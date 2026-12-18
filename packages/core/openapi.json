@@ -2103,14 +2103,14 @@
         "properties": {
           "address": {
             "type": "string",
-            "description": "Vault (share token) contract on Plume, lowercase."
+            "description": "Vault (share token) contract on Plume, lowercase. Found on chain from the logs of the deployer Nest uses."
           },
           "accountant": {
-            "description": "Accountant contract that sets the share rate.",
+            "description": "Accountant contract that sets the share rate, found on chain.",
             "type": ["string", "null"]
           },
           "teller": {
-            "description": "Teller contract for deposits and withdrawals.",
+            "description": "Teller contract for deposits and withdrawals, found on chain.",
             "type": ["string", "null"]
           },
           "chains": {
@@ -2210,7 +2210,12 @@
               },
               "required": ["slug", "usd"]
             },
-            "description": "Shares of other Nest vaults this vault holds, in USD."
+            "description": "Shares of other listed Nest vaults this vault holds, in USD (see heldSource)."
+          },
+          "heldSource": {
+            "type": "string",
+            "enum": ["on-chain", "nest-api"],
+            "description": "Where heldInNest comes from: on-chain (balances on Plume, Ethereum and Monad × the held vault’s rate × USD price) or nest-api."
           },
           "liquiditySchedule": {
             "type": "array",
@@ -2238,7 +2243,7 @@
           "tvlSource": {
             "type": "string",
             "enum": ["on-chain", "nest-api"],
-            "description": "Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api."
+            "description": "Where the row’s tvlUsd comes from: on-chain (share count across chains posted on Plume × rate × USDC price) or nest-api (no fresh count posted)."
           },
           "onchain": {
             "anyOf": [
@@ -2276,8 +2281,34 @@
                     "description": "Shares on Plume (totalSupply). Bridged shares are burned on Plume and minted on the other chain, so this leaves them out."
                   },
                   "globalShares": {
-                    "description": "Hub vaults only: share count across all chains, as posted with the last rate update.",
+                    "description": "Share count across all chains, as Nest’s updater posts it on a NestHubAccountant with each rate update (for boring vaults a second accountant). Null when none was found.",
                     "type": ["number", "null"]
+                  },
+                  "sharesPostedBy": {
+                    "description": "Accountant that posted globalShares, lowercase.",
+                    "type": ["string", "null"]
+                  },
+                  "sharesPostedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Time globalShares was posted."
+                  },
+                  "supply": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "number"
+                    },
+                    "description": "Shares by chain id where we read totalSupply (Plume, Ethereum, Monad). Shares on other chains are not read."
                   },
                   "rate": {
                     "type": "number",
@@ -2383,6 +2414,9 @@
                   "decimals",
                   "plumeSupply",
                   "globalShares",
+                  "sharesPostedBy",
+                  "sharesPostedAt",
+                  "supply",
                   "rate",
                   "base",
                   "baseUsd",
@@ -2404,7 +2438,19 @@
           "fetchedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "Time of the Nest API read. ISO 8601 UTC."
+            "description": "Time of our snapshot (the reads on chain). ISO 8601 UTC."
+          },
+          "apiFetchedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time the fields only Nest’s API has were read (chains, depositAssets, holders, targetApy, navApy, compositionApy, composition, liquiditySchedule). Older than fetchedAt when the API did not answer and they were carried."
           }
         },
         "required": [
@@ -2419,10 +2465,12 @@
           "compositionApy",
           "composition",
           "heldInNest",
+          "heldSource",
           "liquiditySchedule",
           "tvlSource",
           "onchain",
-          "fetchedAt"
+          "fetchedAt",
+          "apiFetchedAt"
         ]
       },
       "ContractFacts": {

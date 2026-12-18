@@ -255,7 +255,7 @@ export const TOOLS = [
   defineTool({
     name: 'get_vault',
     title: 'Get the facts of one vault',
-    description: `Everything tracked about one product: TVL in USD, net APY and its split into base yield, incentives and total (all fractions, each with its source), 30-day net flows, capacity used, holder concentration, curator, access (where and how to deposit and redeem, as the provider states it), price series summary, APY over trailing windows, Morpho allocations and Nest facts (Nest's own APY windows, holdings, liquidity schedule, and the share rate, fees and pause flags read on Plume) where relevant, deployed contracts and contract facts read at a block. Unknown values are null, not zero. Each result includes the vault page URL. ${FACTS}`,
+    description: `Everything tracked about one product: TVL in USD, net APY and its split into base yield, incentives and total (all fractions, each with its source), 30-day net flows, capacity used, holder concentration, curator, access (where and how to deposit and redeem, as the provider states it), price series summary, APY over trailing windows, Morpho allocations and Nest facts (Nest's own APY windows, target composition and liquidity schedule; the share rate, share count, fees, pause flags and holdings in other Nest vaults read on chain) where relevant, deployed contracts and contract facts read at a block. Unknown values are null, not zero. Each result includes the vault page URL. ${FACTS}`,
     inputSchema: { slug },
     output: light(item('VaultDetail')),
     full: VaultResponse,

@@ -175,7 +175,7 @@ function tvlSources(v: VaultSummary): SourceKey[] {
       ? ['on-chain', 'coingecko']
       : ['on-chain'];
   }
-  // Nest hub vaults: global shares × rate read on Plume, priced by Chainlink; others from the API.
+  // Nest: the share count posted on Plume × rate, priced by Chainlink; the API when none is fresh.
   if (v.nest) return [v.nest.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api'];
   // A Kamino snapshot from before the chain reads carries the API's TVL.
   if (v.kamino && !v.kamino.chain) return ['kamino-api'];
