@@ -542,11 +542,11 @@ export interface components {
             }[];
         };
         NestVaultFacts: {
-            /** @description Vault (share token) contract on Plume, lowercase. */
+            /** @description Vault (share token) contract on Plume, lowercase. Found on chain from the logs of the deployer Nest uses. */
             address: string;
-            /** @description Accountant contract that sets the share rate. */
+            /** @description Accountant contract that sets the share rate, found on chain. */
             accountant: string | null;
-            /** @description Teller contract for deposits and withdrawals. */
+            /** @description Teller contract for deposits and withdrawals, found on chain. */
             teller: string | null;
             /** @description Chains the share token is on. 501 is Solana. */
             chains: number[];
@@ -579,11 +579,16 @@ export interface components {
                 slug: string;
                 name: string;
             }[];
-            /** @description Shares of other Nest vaults this vault holds, in USD. */
+            /** @description Shares of other listed Nest vaults this vault holds, in USD (see heldSource). */
             heldInNest: {
                 slug: string;
                 usd: number;
             }[];
+            /**
+             * @description Where heldInNest comes from: on-chain (balances on Plume, Ethereum and Monad × the held vault’s rate × USD price) or nest-api.
+             * @enum {string}
+             */
+            heldSource: "on-chain" | "nest-api";
             /** @description Redemption commitments as Nest publishes them, nearest first. Empty when Nest states none. */
             liquiditySchedule: {
                 /**
@@ -597,7 +602,7 @@ export interface components {
                 usd: number;
             }[];
             /**
-             * @description Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api.
+             * @description Where the row’s tvlUsd comes from: on-chain (share count across chains posted on Plume × rate × USDC price) or nest-api (no fresh count posted).
              * @enum {string}
              */
             tvlSource: "on-chain" | "nest-api";
@@ -623,8 +628,16 @@ export interface components {
                 decimals: number;
                 /** @description Shares on Plume (totalSupply). Bridged shares are burned on Plume and minted on the other chain, so this leaves them out. */
                 plumeSupply: number;
-                /** @description Hub vaults only: share count across all chains, as posted with the last rate update. */
+                /** @description Share count across all chains, as Nest’s updater posts it on a NestHubAccountant with each rate update (for boring vaults a second accountant). Null when none was found. */
                 globalShares: number | null;
+                /** @description Accountant that posted globalShares, lowercase. */
+                sharesPostedBy: string | null;
+                /** @description Time globalShares was posted. */
+                sharesPostedAt: string | null;
+                /** @description Shares by chain id where we read totalSupply (Plume, Ethereum, Monad). Shares on other chains are not read. */
+                supply: {
+                    [key: string]: number;
+                };
                 /** @description Share price in the base asset, as the accountant sets it. */
                 rate: number;
                 /** @description Asset the rate is stated in. */

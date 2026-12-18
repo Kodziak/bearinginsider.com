@@ -244,7 +244,7 @@ export interface VaultSummary {
   kamino?: KaminoFacts;
   /** Upshift vaults only: the snapshot entry from Upshift's REST API. */
   upshift?: UpshiftFacts;
-  /** Nest (Plume) vaults only: the snapshot entry from Nest's Core API. */
+  /** Nest (Plume) vaults only: the snapshot entry, read on Plume with Nest's Core API fields. */
   nest?: NestFacts;
   /** Ember vaults only: the snapshot entry from Ember's Vaults API. */
   ember?: EmberFacts;
@@ -1236,7 +1236,7 @@ const NEST_STALE_MS = 3 * DAY;
 /**
  * Nest vault from the snapshot. Net APY is our 30-day APY from the daily share price: read on Plume
  * (`share-price-30d`) when the whole window was read on chain, else Nest's API figures
- * (`nest-api`). TVL is on-chain for hub vaults, Nest's API figure otherwise (`tvlSource`).
+ * (`nest-api`). TVL is the share count posted on Plume × rate when fresh, else Nest's API (`tvlSource`).
  */
 export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>): VaultSummary {
   const points = v.history.map(([t, nav]) => ({ t, nav }));

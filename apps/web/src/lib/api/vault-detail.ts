@@ -1,6 +1,6 @@
 import 'server-only';
 import type { ApiContractFactsDto, VaultDetailDto, VaultRowDto } from '@bearing/core/api';
-import type { ContractFacts } from '@bearing/core';
+import { PLUME_CHAIN_ID, type ContractFacts } from '@bearing/core';
 import { getProductFacts } from '@/lib/facts';
 import { PROVIDERS } from '@/lib/providers';
 import { chainLabel, EXPLORER } from '@/lib/format';
@@ -165,12 +165,16 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
     rules.push({ path: 'morpho.allocations', sources: [amounts], blank: [] });
   }
   if (v.nest) {
-    // Catalogue, holdings, schedule and Nest's own APY figures come from its API; `onchain` is read
-    // on Plume by our indexer.
+    // The vault, its accountant and teller, holdings in other Nest vaults (heldSource) and
+    // `onchain` are read on chain by our indexer; chains, deposit assets, holders, targets, the
+    // schedule and Nest's own APY figures come from its API.
+    for (const f of ['address', 'accountant', 'teller'])
+      rules.push({ path: `nest.${f}`, sources: ['on-chain'] });
+    rules.push({
+      path: 'nest.heldInNest',
+      sources: [v.nest.heldSource === 'on-chain' ? 'on-chain' : 'nest-api'],
+    });
     for (const f of [
-      'address',
-      'accountant',
-      'teller',
       'chains',
       'depositAssets',
       'holders',
@@ -178,7 +182,6 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       'navApy',
       'compositionApy',
       'composition',
-      'heldInNest',
       'liquiditySchedule',
       'fetchedAt',
     ])
@@ -207,6 +210,7 @@ function nestDto(n: NonNullable<VaultDetail['summary']['nest']>): VaultDetailDto
     compositionApy: nestWindows(n.compositionApy),
     composition: n.composition,
     heldInNest: n.heldInNest.map((h) => ({ slug: h.slug, usd: round(h.usd, 0) ?? 0 })),
+    heldSource: n.heldSource ?? 'nest-api',
     liquiditySchedule: n.liquiditySchedule.map((l) => ({
       date: l.date.slice(0, 10),
       businessDays: l.businessDays,
@@ -223,6 +227,13 @@ function nestDto(n: NonNullable<VaultDetail['summary']['nest']>): VaultDetailDto
           decimals: n.onchain.decimals,
           plumeSupply: round(n.onchain.plumeSupply, 6) ?? 0,
           globalShares: round(n.onchain.globalShares, 6),
+          sharesPostedBy: n.onchain.sharesPostedBy ?? null,
+          sharesPostedAt: n.onchain.sharesPostedAt ?? null,
+          supply: Object.fromEntries(
+            Object.entries(n.onchain.supply ?? { [PLUME_CHAIN_ID]: n.onchain.plumeSupply }).map(
+              ([id, v]) => [id, round(v, 6) ?? 0],
+            ),
+          ),
           rate: n.onchain.rate,
           base: n.onchain.base,
           baseUsd: n.onchain.baseUsd,

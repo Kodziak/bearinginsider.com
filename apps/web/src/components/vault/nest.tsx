@@ -10,10 +10,12 @@ import type { NestFacts, VaultSummary } from '@/lib/data';
 import { chainLabel, date, num, pct, usd, utcStamp } from '@/lib/format';
 
 /**
- * Nest (Plume) sections of the vault page. Facts, no verdicts. The share price, its daily history,
- * fees, pause flags and (for hub vaults) TVL are read on Plume by our indexer (`n.onchain`); the
- * catalogue, holdings, liquidity schedule and Nest's own APY figures come from Nest's public Core
- * API (api.nest.credit/v1). The APY windows are ours, from the daily share price.
+ * Nest (Plume) sections of the vault page. Facts, no verdicts. The vault and its contracts, the
+ * share price, its daily history, fees, pause flags, TVL (the share count posted on Plume) and the
+ * holdings in other Nest vaults are read on chain by our indexer (`n.onchain`, `n.heldSource`); the
+ * target composition, holders, deposit assets, liquidity schedule and Nest's own APY figures come
+ * from Nest's public Core API (api.nest.credit/v1). The APY windows are ours, from the daily share
+ * price.
  */
 
 const link = (href: string, text: ReactNode) => (
@@ -149,7 +151,7 @@ export function NestExposureColumn({
       <p className="mt-3 text-[13px] text-muted">
         Target composition as Nest’s API lists it, not current weights.
         {held.length
-          ? ` Now held in other Nest vaults: ${held.map((h) => `${h.name} ${usd(h.usd)}`).join(', ')}.`
+          ? ` Now held in other Nest vaults${n.heldSource === 'on-chain' ? ' (share balances on Plume, Ethereum and Monad, read on chain)' : ''}: ${held.map((h) => `${h.name} ${usd(h.usd)}`).join(', ')}.`
           : ''}
       </p>
     </Column>
@@ -211,13 +213,29 @@ const NEST_WINDOWS = [
 const yesNo = (b: boolean | null | undefined) =>
   b === null || b === undefined ? '—' : b ? 'Yes' : 'No';
 
-/** Where the TVL figure comes from, in one sentence. */
+/** Shares we read on Plume, Ethereum and Monad, as a clause; null before those reads were stored. */
+function readSupply(o: NonNullable<NestFacts['onchain']>): string | null {
+  if (!o.supply) return null;
+  const parts = Object.entries(o.supply)
+    .filter(([, v]) => v >= 0.5)
+    .toSorted(
+      ([a], [b]) => Number(b === String(PLUME_CHAIN_ID)) - Number(a === String(PLUME_CHAIN_ID)),
+    )
+    .map(([id, v]) => `${num(v)} on ${chainLabel(Number(id))}`);
+  return parts.length ? parts.join(', ') : null;
+}
+
+/** Where the TVL figure comes from, in one or two sentences. */
 function tvlNote(n: NestFacts): string {
   const o = n.onchain;
-  if (n.tvlSource === 'on-chain' && o?.globalShares !== null && o?.globalShares !== undefined)
-    return `TVL is the share count across all chains that Nest’s updater posted on Plume with the last rate (${num(o.globalShares)} ${o.shareSymbol ?? 'shares'}), times the rate, in USD at ${o.baseUsd?.source ?? 'the base asset’s USD price'}.`;
+  const sym = o?.shareSymbol ?? 'shares';
+  if (n.tvlSource === 'on-chain' && o?.globalShares !== null && o?.globalShares !== undefined) {
+    const at = o.sharesPostedAt ?? o.lastRateUpdate;
+    const read = readSupply(o);
+    return `TVL is the share count across all chains that Nest’s updater posted on Plume${at ? ` at ${utcStamp(at)}` : ''} (${num(o.globalShares)} ${sym}${o.family === 'boring' ? ', on a second accountant for this vault' : ''}), times the rate, in USD at ${o.baseUsd?.source ?? 'the base asset’s USD price'}.${read ? ` Read on chain now: ${read}; other chains are not read.` : ''}`;
+  }
   if (o)
-    return `TVL is Nest’s API figure. Shares bridged to another chain are burned on Plume and minted there, so Plume’s supply (${num(o.plumeSupply)} ${o.shareSymbol ?? 'shares'}) leaves them out, and we do not read most of those chains.`;
+    return `TVL is Nest’s API figure: no share count was posted on Plume in the last 7 days. Shares bridged to another chain are burned on Plume and minted there, so Plume’s supply (${num(o.plumeSupply)} ${sym}) leaves them out.`;
   return 'TVL is Nest’s API figure; the vault’s contracts were not read on Plume in this snapshot.';
 }
 
