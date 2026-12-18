@@ -33,6 +33,20 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            More prices read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            A token&apos;s USD price can now come from a Chainlink feed read directly or from its
+            deepest Uniswap v3 or Curve pool, named with the pool address. Both are tagged{' '}
+            <Mono>on-chain</Mono>, so more Morpho USD amounts are returned instead of withheld. No
+            field was added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Morpho market figures read on-chain are public
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

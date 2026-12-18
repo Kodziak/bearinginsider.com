@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.18.0';
+export const METHODOLOGY_VERSION = '1.19.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,14 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.19.0',
+    date: '2026-12-18',
+    changes: [
+      'Where Chainlink has no feed in its Feed Registry, USD prices are read from the feed contract directly (for example RLUSD, PYUSD, USDe, and AUSD and mUSD on Monad). Tokens with no feed at all take the price of their deepest on-chain pool (Uniswap v3 or Curve, at least $10,000 on each side, the quote token at its own Chainlink price), and the source names the pool. CoinGecko is used only where neither exists.',
+      'Avant’s APY is computed from the chain instead of read from Avant’s API: the 24-hour share-price change for savkBTC, the 7-day price change for avkBTCx, the windows Avant’s app shows.',
+    ],
+  },
   {
     version: '1.18.0',
     date: '2026-12-18',
