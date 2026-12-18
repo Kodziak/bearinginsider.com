@@ -73,6 +73,58 @@ describe('Upshift', () => {
     });
     expect(out.map((e) => e.kind).toSorted()).toEqual(['curator-change', 'setting-change']);
   });
+  test('contract reads: pauses, lag, fees and cap, from the on-chain snapshot source', () => {
+    const onchain = {
+      family: 'tokenized-vault',
+      implementation: null,
+      implementationVerified: true,
+      block: 1,
+      blockAt: '2026-12-15T10:00:00.000Z',
+      shareToken: '0x1',
+      shareSymbol: 'x',
+      shareDecimals: 6,
+      asset: { address: '0x2', symbol: 'USDC', decimals: 6 },
+      totalAssets: 100,
+      totalSupply: 100,
+      sharePrice: 1,
+      navUpdatedAt: null,
+      assetUsd: null,
+      tvlUsd: null,
+      depositCap: 1_000,
+      maxSupply: null,
+      maxDeposit: null,
+      maxWithdrawal: null,
+      depositsPaused: false,
+      withdrawalsPaused: false,
+      lagSeconds: 259_200,
+      fees: { management: 0.005, performance: 0, withdrawal: 0, instantRedemption: 0.002 },
+      history: [],
+      historyGaps: [],
+      historyFrom: null,
+      errors: [],
+    };
+    const before = structuredClone(fixture.upshift) as Json;
+    const i = before.vaults.findIndex((v: Json) => v.kind === 'evm');
+    before.vaults[i].onchain = onchain;
+    const out = run('upshift:vaults', before, (p) => {
+      const o = p.vaults[i].onchain;
+      o.depositsPaused = true;
+      o.lagSeconds = 345_600;
+      o.fees.management = 0.01;
+      o.depositCap = 2_000;
+    });
+    expect(out.map((e) => e.kind).toSorted()).toEqual([
+      'fee-change',
+      'limit-change',
+      'setting-change',
+      'setting-change',
+    ]);
+    expect(new Set(out.map((e) => e.source))).toEqual(new Set(['onchain-snapshot']));
+    // A vault read on-chain for the first time is not a change.
+    expect(run('upshift:vaults', fixture.upshift, (p) => (p.vaults[i].onchain = onchain))).toEqual(
+      [],
+    );
+  });
   test('an emptied strategist list is not a change', () => {
     expect(
       run('upshift:vaults', fixture.upshift, (p) => {

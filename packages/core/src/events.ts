@@ -237,12 +237,14 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     upshift: {
-      sources: ['upshift-api'],
+      sources: ['upshift-api', 'onchain-snapshot'],
       tracks: [
         'strategists',
         'instant redemption pause (RWA)',
         'display buffer on the withdrawal period',
         'KYC requirement',
+        'deposit and withdrawal pauses, withdrawal period (lagDuration), management, performance and withdrawal fees and deposit cap, read from the vault contract on chains we read',
+        `${DAILY_NAV_DROPS}, read on-chain`,
       ],
     },
     nest: {
@@ -256,7 +258,7 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     ember: {
-      sources: ['ember-api'],
+      sources: ['ember-api', 'onchain-snapshot'],
       tracks: [
         'performance, management and redemption fee',
         'vault managers',
@@ -265,6 +267,7 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         'withdrawal period',
         'private, deprecated and withdrawals disabled marks',
         'target APY Ember states',
+        'deposit and withdrawal pauses read from the vault contract on chains we read',
         DAILY_NAV_DROPS,
       ],
     },
