@@ -1,4 +1,10 @@
 import { CHAIN_IDS } from '@bearing/chains';
+import {
+  ACCOUNTABLE_DISCOVERY,
+  ACCOUNTABLE_DISCOVERY_SOURCE,
+  LAGOON_DISCOVERY,
+  LAGOON_DISCOVERY_SOURCE,
+} from '@bearing/core';
 import { rpcPool } from '../rpc/pool';
 import { AaveMarketsPipeline } from './aave-markets';
 import { CompoundMarketsPipeline } from './compound-markets';
@@ -38,6 +44,7 @@ import { EulerVaultsPipeline } from './euler-vaults';
 import { EvmStatePipeline } from './evm-state';
 import { KaminoVaultsPipeline } from './kamino-vaults';
 import { LagoonVaultsPipeline } from './lagoon-vaults';
+import { VaultDiscoveryPipeline } from './vault-discovery';
 import { MerklPipeline } from './merkl';
 import { NestVaultsPipeline } from './nest-vaults';
 import { PendleMarketsPipeline } from './pendle-markets';
@@ -112,6 +119,24 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new AtomaVaultsPipeline(deps),
     new AtomaHistoryPipeline(deps, rpcPool(42161, deps.logger)),
     new LagoonVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
+    new VaultDiscoveryPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+      {
+        name: 'lagoon-discovery',
+        source: LAGOON_DISCOVERY_SOURCE,
+        config: LAGOON_DISCOVERY,
+      },
+    ),
+    new VaultDiscoveryPipeline(
+      deps,
+      new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)])),
+      {
+        name: 'accountable-discovery',
+        source: ACCOUNTABLE_DISCOVERY_SOURCE,
+        config: ACCOUNTABLE_DISCOVERY,
+      },
+    ),
     new EulerVaultsPipeline(
       deps,
       new Map([1, 42161, 143].map((id) => [id, rpcPool(id, deps.logger)])),

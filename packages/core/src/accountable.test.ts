@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   accountableOnchain,
+  accountableTerms,
   percentToRatio,
   performanceFeeToRatio,
   yieldBreakdown,
@@ -169,5 +170,35 @@ describe('accountableOnchain', () => {
     expect(r2.return30d).toBeCloseTo(1.1 / 1.05 - 1);
     expect(r2.apy30d).toBeNull();
     expect(r2.from7d).toBeNull();
+  });
+});
+
+describe('accountableTerms', () => {
+  const loan = (o: Record<string, bigint>) => ({
+    minDeposit: 1_000_000n,
+    depositPeriod: 1_814_400n,
+    withdrawalPeriod: 0n,
+    duration: 31_104_000n,
+    startTime: 0n,
+    termsSetTime: 1_790_943_971n,
+    ...o,
+  });
+  test('a fixed-term loan not started: deposits close termsSetTime + depositPeriod', () => {
+    const t = accountableTerms(loan({}), 6, { loanState: 1, paused: false })!;
+    // Accountable API deposit_closes_at for this loan (610021271): 1792758371.
+    expect(t.depositClosesAt).toBe(1_792_758_371);
+    expect(t.maturityAt).toBeNull();
+    expect(t.minDeposit).toBe(1);
+  });
+  test('a started loan: maturity is start + duration, no deposit deadline', () => {
+    const t = accountableTerms(loan({ startTime: 1_800_000_000n }), 6, {
+      loanState: 3,
+      paused: false,
+    })!;
+    expect(t.maturityAt).toBe(1_800_000_000 + 31_104_000);
+    expect(t.depositClosesAt).toBeNull();
+  });
+  test('a struct without the fields is no terms', () => {
+    expect(accountableTerms({}, 6, { loanState: null, paused: null })).toBeNull();
   });
 });

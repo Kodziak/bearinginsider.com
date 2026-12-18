@@ -133,6 +133,8 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
     { path: 'contractFacts.admins', sources: ['on-chain', 'sourcify'], blank: [] },
   ];
   if (v.provider === 'accountable') {
+    // Read from the share vault, the loan or its FeeManager where accountable:vaults has them.
+    const chain = new Set<string>(v.accountable?.onchainFields ?? []);
     for (const f of [
       'source',
       'asOf',
@@ -144,7 +146,10 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       'depositClosesAt',
       'performanceFee',
     ])
-      rules.push({ path: `access.${f}`, sources: ['accountable-api'] });
+      rules.push({
+        path: `access.${f}`,
+        sources: [chain.has(f) ? 'on-chain' : 'accountable-api'],
+      });
   } else if (v.provider === 'midas') {
     for (const f of [
       'minDepositTokens',

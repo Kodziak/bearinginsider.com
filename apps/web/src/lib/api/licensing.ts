@@ -28,13 +28,14 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   avant: 'on-chain',
   atoma: 'on-chain',
   tydro: 'on-chain',
-  // Supply and share price read from the share contracts (pipeline accountable-vaults); the vault
-  // list, capacity, fees, terms and incentives stay Accountable's API (see the helpers below).
+  // Vault list from factory logs; supply, share price, capacity, fees and terms read from the share
+  // vaults and loans (pipeline accountable-vaults). Names, borrowers, visibility and incentives stay
+  // Accountable's API (see the helpers below).
   accountable: 'on-chain',
   // Morpho vaults and markets are read on-chain (morpho-vaults-onchain, morpho-markets-onchain).
   morpho: 'on-chain',
-  // Figures read from the vault contracts (pipeline lagoon-vaults); the vault list, curator names
-  // and incentives stay Lagoon's API (see the helpers below).
+  // Vault list from factory logs and figures from the vault contracts (pipeline lagoon-vaults);
+  // curators from our registry. Incentives and native yields stay Lagoon's API (see below).
   lagoon: 'on-chain',
   // Read from the vault contracts by our indexer since 2026-12-18; the catalog (labels, rewards,
   // intrinsic yield, creation time) stays on Euler's API, see eulerKey and incentiveSourceKey.
@@ -219,10 +220,16 @@ export const nestPriceSource = (n: Parameters<typeof nestHistoryOnchain>[0]): So
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
 const capacitySource = (v: VaultSummary): SourceKey =>
   v.provider === 'accountable'
-    ? 'accountable-api'
+    ? // The loan's maxCapacity over supply times share price, both read on-chain; else the API's.
+      v.accountable?.onchainFields?.includes('capacity') && v.accountable.onchain
+      ? 'on-chain'
+      : 'accountable-api'
     : v.provider === 'euler'
       ? eulerKey(v)
-      : (v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider]);
+      : v.provider === 'lagoon'
+        ? // maxCap() over totalAssets(), both read from the vault contract.
+          'on-chain'
+        : (v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider]);
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {

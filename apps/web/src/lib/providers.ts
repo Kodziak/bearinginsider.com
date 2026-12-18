@@ -26,8 +26,11 @@ export const PROVIDERS: Record<
     about:
       'Verification network and marketplace for credit and yield vaults run by third-party curators. Vaults are ERC-4626 / ERC-7540 share tokens.',
     dataSources: [
+      'Vault list: AsyncRedeemVaultCreated logs of Accountable’s vault factories on Ethereum and Monad (the factory each chain’s Globals contract names), scanned every 30 minutes',
       'Share price, supply, TVL and APY: share contracts, read every hour (own indexer)',
-      'Vault list, capacity, fees, terms and incentives: Accountable public API, snapshot every hour',
+      'Capacity (maxCapacity), deposit and withdrawal periods, maturity, deposit deadline and pause: the loan behind each share vault (strategy()), read every hour; permission level: the share vault',
+      'Performance, management and establishment fees: the loan’s FeeManager (performanceFee, managementFee, establishmentFee), read every hour',
+      'Which vaults are public, names, borrowers, verification level, the deposit flag and incentives: Accountable public API, snapshot every hour (no contract holds them)',
       'Deposits, withdrawals and holders: share-token events (own indexer)',
     ],
   },
@@ -79,11 +82,11 @@ export const PROVIDERS: Record<
     about:
       'Vault platform for ERC-7540 asynchronous vaults. Each vault is run by its own curator, who sets the strategy, fees and valuation; deposits and redemptions settle when the curator posts a new NAV. We list vaults on the chains we index with at least $100K TVL.',
     dataSources: [
-      'Vault list, TVL, curator and strategy category: Lagoon’s public app API (app.lagoon.finance/api/vaults), snapshot every hour',
-      'Share price, fees and the 7- and 30-day performance: the per-vault endpoint of the same API (app.lagoon.finance/api/vault), one request per listed vault, paced',
-      'APY: Lagoon’s 30-day share-price performance rate, compounded to a year by us. Lagoon’s own linear APR is kept beside it',
-      'Native yield of the deposit asset (for example rETH staking) is added to the total as Lagoon states it; airdrops and points it lists are shown apart, never added',
-      'Category: the strategy category the curator set in Lagoon, mapped to ours (packages/registry/src/categories.ts)',
+      'Vault list: ProxyDeployed and BeaconProxyDeployed logs of Lagoon’s factories on Ethereum, Arbitrum and Monad, plus six early vaults deployed without a factory, scanned every 30 minutes. A vault is listed when our registry knows it; one found later is counted, not listed, until it is added',
+      'TVL, share price, fees, deposit cap (v0.6), high-water mark, pending requests, valuation manager, whitelist and pause: the vault contract, read every hour (own indexer)',
+      'APY: the share-price change between two valuations read on-chain, compounded to a year. Lagoon’s own figure stays only where two valuations are under seven days apart',
+      'Curator, strategy category and display name: our registry, mapped from Lagoon’s app on 2026-12-18',
+      'Incentives, native yields, description, settlement time and Lagoon’s own APRs: Lagoon’s app API (app.lagoon.finance/api), one request per listed vault, paced (no contract holds them). Native yield of the deposit asset is added to the total as Lagoon states it; airdrops and points are shown apart, never added',
       'Vaults on Base, Avalanche, HyperEVM and other chains we do not index are left out',
     ],
   },

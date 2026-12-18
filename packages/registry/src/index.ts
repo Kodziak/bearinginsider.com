@@ -41,3 +41,4 @@ export function registryContracts(products: Product[] = PRODUCTS): RegistryContr
     ),
   );
 }
+export * from './lagoon';

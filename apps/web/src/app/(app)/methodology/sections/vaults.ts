@@ -62,7 +62,7 @@ export function leveragedSection(): Section {
       },
       {
         title: 'Exit terms and eligibility',
-        body: 'Exit terms come from contract reads (Avant cooldown, Midas instant redemption fee) or the issuer’s API (Accountable term). Nest products show none: Nest’s API states a redemption liquidity schedule, not exit terms. Eligibility and KYC are not verified for any product, so there is no permissionless filter.',
+        body: 'Exit terms come from contract reads (Avant cooldown, Midas instant redemption fee, the Accountable loan’s maturity, deposit window and withdrawal period). Nest products show none: Nest’s API states a redemption liquidity schedule, not exit terms. Eligibility and KYC are not verified for any product, so there is no permissionless filter.',
       },
       {
         title: 'Nest (Plume) loops',

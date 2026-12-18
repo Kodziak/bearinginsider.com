@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   compoundPeriodReturn,
+  lagoonBaseRow,
   lagoonDetailSchema,
   lagoonListItemSchema,
   lagoonUnits,
@@ -272,5 +273,48 @@ describe('valuation windows', () => {
     ).toBeNull();
     expect(lagoonValuationSpan(1.05, from, endAt, false).apy).toBeNull();
     expect(lagoonValuationSpan(1.05, { sharePrice: 1.02 }, endAt, true).ret).toBeNull();
+  });
+});
+
+describe('lagoonBaseRow', () => {
+  const contract = {
+    name: 'Sandbox',
+    symbol: 'sbx',
+    decimals: 18,
+    asset: { address: '0xa0b8', symbol: 'USDC', decimals: 6 },
+  };
+  test('registry name, curators and category over the contract name', () => {
+    const r = lagoonBaseRow({
+      chainId: 42161,
+      address: '0x0182',
+      contract,
+      registry: {
+        name: 'DACM LIT Strategy',
+        curators: [{ id: 'dacm', name: 'DACM', url: 'https://dacm.io' }],
+        category: { key: 'market_neutral_crypto', label: 'Market neutral crypto' },
+        assetClass: 'usd',
+      },
+      item: null,
+      detail: null,
+    });
+    expect(r.name).toBe('DACM LIT Strategy');
+    expect(r.curators.map((c) => c.name)).toEqual(['DACM']);
+    expect(r.strategyCategory?.key).toBe('market_neutral_crypto');
+    expect(r.asset.category).toBe('usd');
+    expect(r.detailOk).toBe(false);
+  });
+  test('a vault the registry does not know: contract name, no curator, no category', () => {
+    const r = lagoonBaseRow({
+      chainId: 1,
+      address: '0xabc',
+      contract,
+      registry: null,
+      item: null,
+      detail: null,
+    });
+    expect(r.name).toBe('Sandbox');
+    expect(r.curators).toEqual([]);
+    expect(r.strategyCategory).toBeNull();
+    expect(r.asset.symbol).toBe('USDC');
   });
 });

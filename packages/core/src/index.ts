@@ -32,6 +32,7 @@ export * from './token-dex-prices';
 export * from './morpho-market-params';
 export * from './morpho-discovery';
 export * from './morpho-discovery-seed';
+export * from './vault-discovery';
 export * from './morpho-vaults-listed';
 export * from './upshift';
 export * from './upshift-onchain';
