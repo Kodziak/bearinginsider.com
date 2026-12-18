@@ -44,8 +44,10 @@ export default function ChangelogPage() {
             vaults. New fields: <Mono>nest.heldSource</Mono>, <Mono>nest.apiFetchedAt</Mono> (when
             the fields only Nest&apos;s API has were read) and{' '}
             <Mono>nest.onchain.sharesPostedBy</Mono>, <Mono>sharesPostedAt</Mono> and{' '}
-            <Mono>supply</Mono>. <Mono>nest.fetchedAt</Mono> is now the time of our chain reads.
-            Additive only.
+            <Mono>supply</Mono>. <Mono>nest.fetchedAt</Mono> is now the time of our chain reads.{' '}
+            <Mono>nest.apiListed</Mono> is false for a vault Nest&apos;s public list does not
+            include and <Mono>nest.partner</Mono> names the firm in the token&apos;s name; six such
+            vaults are added to <Mono>/v1/vaults</Mono>. Additive only.
           </P>
         </article>
         <article className="border-b border-rule py-8">
