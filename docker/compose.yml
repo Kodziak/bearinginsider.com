@@ -23,7 +23,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-    mem_limit: 1536m
+    # 120 connections in production (Hyperdrive's pool, the indexer, read-only tunnels): ~5 MB each.
+    mem_limit: 2048m
     cpus: 1.5
     logging: *logging
 

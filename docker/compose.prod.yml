@@ -18,7 +18,7 @@ services:
       - -c
       - ssl_key_file=/certs/server.key
       - -c
-      - max_connections=60
+      - max_connections=120
     volumes:
       - ./certs:/certs:ro
     networks:
