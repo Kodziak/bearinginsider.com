@@ -31,6 +31,7 @@ export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
     changes: [
       'Where Chainlink has no feed in its Feed Registry, USD prices are read from the feed contract directly (for example RLUSD, PYUSD, USDe, and AUSD and mUSD on Monad). Tokens with no feed at all take the price of their deepest on-chain pool (Uniswap v3 or Curve, at least $10,000 on each side, the quote token at its own Chainlink price), and the source names the pool. CoinGecko is used only where neither exists.',
       'Avant’s APY is computed from the chain instead of read from Avant’s API: the 24-hour share-price change for savkBTC, the 7-day price change for avkBTCx, the windows Avant’s app shows.',
+      'Nest: the daily share price is the accountant’s rate on Plume at the end of each UTC day, rebuilt from its rate updates (120 days; earlier days as Nest’s API reported them), so the 1, 7 and 30-day APY are on-chain. Hub vaults’ TVL is the share count across all chains that Nest posts on Plume, times the rate, in USD at Chainlink’s USDC price; Veda vaults keep Nest’s API TVL because bridged shares are burned on Plume and minted on chains we do not read.',
     ],
   },
   {

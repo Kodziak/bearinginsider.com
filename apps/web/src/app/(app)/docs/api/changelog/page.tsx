@@ -33,6 +33,21 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Nest read on Plume
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            The vault detail&apos;s <Mono>nest</Mono> object gains <Mono>tvlSource</Mono> and{' '}
+            <Mono>onchain</Mono> (share token, rate, base asset and its USD price, last rate update,
+            fees, pause flags, <Mono>historyFrom</Mono>). Nest&apos;s <Mono>tvlUsd</Mono> is tagged{' '}
+            <Mono>on-chain</Mono> for hub vaults, and <Mono>apySource</Mono> is{' '}
+            <Mono>share-price-30d</Mono> when the window was read on Plume. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             More prices read on-chain
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}
