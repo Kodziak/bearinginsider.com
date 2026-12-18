@@ -15,10 +15,16 @@ import {
   toEmberVault,
   type EmberSnapshot,
   type EmberVault,
+  type FallbackPrice,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
+import { desc, eq } from 'drizzle-orm';
 import { JSON_HEADERS } from '../http';
-import { Pipeline } from './base';
+import type { RpcPool } from '../rpc/pool';
+import { Pipeline, type PipelineDeps } from './base';
+import { readEmberOnchain } from './ember-onchain';
+import { loadFallbackPrices } from './morpho-prices';
+import type { ImplementationCache } from './upshift-onchain';
 import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults';
 
 /**
@@ -30,6 +36,14 @@ import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults'
  * Ember documents no rate limit and sent no rate-limit headers when probed. A failed or limited
  * request is never retried inside the run: the pipeline stays quiet for at least 30 minutes
  * (doubling to 6 hours on repeated failures, or the longer Retry-After the server gives).
+ *
+ * Then each vault's contract on every EVM chain we have an RPC pool for (Ethereum, Monad today) is
+ * read (ember-onchain.ts): rate and share price, total assets, cap, pauses, the withdrawal
+ * allow-list and the platform fee, and a daily share-price history from the vault's rate,
+ * backfilled through archive RPCs on its largest chain we read and kept in the snapshot. Sui,
+ * Pharos and Base have no RPC of ours: those chains and the vaults that live only there stay on the
+ * API, as do the performance and redemption fees, withdrawal period, target APY, depositor count
+ * and the capital report, which have no on-chain getter.
  */
 const HOUR = 3_600_000;
 const MIN_AGE_MS = 6 * HOUR - 10 * 60_000;
@@ -44,14 +58,22 @@ export class EmberVaultsPipeline extends Pipeline {
   readonly intervalMs = 15 * 60_000;
   private blockedUntil = 0;
   private failures = 0;
+  private readonly implementations: ImplementationCache = new Map();
+
+  constructor(
+    deps: PipelineDeps,
+    private readonly pools: ReadonlyMap<number, Pick<RpcPool, 'call'>> = new Map(),
+  ) {
+    super(deps);
+  }
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
     if ((await this.snapshotAgeMs(EMBER_VAULTS_SOURCE)) < MIN_AGE_MS) return;
     const counter: Counter = { http: 0 };
-    let snapshot: EmberSnapshot;
+    let api: EmberSnapshot;
     try {
-      snapshot = await collectEmberSnapshot(counter, (msg) =>
+      api = await collectEmberSnapshot(counter, (msg) =>
         this.logger.warn({ pipeline: this.name }, msg),
       );
     } catch (err) {
@@ -62,6 +84,18 @@ export class EmberVaultsPipeline extends Pipeline {
       throw err;
     }
     this.failures = 0;
+    const [prevRow] = await this.db
+      .select({ payload: apiSnapshots.payload })
+      .from(apiSnapshots)
+      .where(eq(apiSnapshots.source, EMBER_VAULTS_SOURCE))
+      .orderBy(desc(apiSnapshots.fetchedAt))
+      .limit(1);
+    const prev = emberSnapshotSchema.safeParse(prevRow?.payload);
+    const snapshot = await this.collect(
+      api,
+      prev.success ? prev.data : null,
+      await loadFallbackPrices(this.db),
+    );
     await this.db
       .insert(apiSnapshots)
       .values({ source: EMBER_VAULTS_SOURCE, status: 200, payload: snapshot });
@@ -69,11 +103,47 @@ export class EmberVaultsPipeline extends Pipeline {
       {
         pipeline: this.name,
         vaults: snapshot.vaults.length,
+        onchain: snapshot.vaults.filter((v) => v.onchain).length,
+        pendingDays: snapshot.onchain?.pendingDays,
+        onchainErrors: snapshot.onchain?.errors.length,
         listed: snapshot.listed,
         httpRequests: counter.http,
       },
       'snapshot stored',
     );
+  }
+
+  /** The API snapshot with each vault's contract reads on chains we read added. Writes nothing. */
+  async collect(
+    api: EmberSnapshot,
+    prev: EmberSnapshot | null,
+    fallback: ReadonlyMap<string, FallbackPrice>,
+    opts: { now?: number; backfillDaysPerRun?: number } = {},
+  ): Promise<EmberSnapshot> {
+    const { chains, series, run } = await readEmberOnchain({
+      pools: this.pools,
+      vaults: api.vaults,
+      prev,
+      fallback,
+      log: (m) => this.logger.warn({ pipeline: this.name }, m),
+      implementations: this.implementations,
+      now: opts.now,
+      backfillDaysPerRun: opts.backfillDaysPerRun,
+    });
+    if (run.errors.length)
+      this.logger.warn({ pipeline: this.name, errors: run.errors.slice(0, 10) }, 'on-chain errors');
+    return emberSnapshotSchema.parse({
+      ...api,
+      vaults: api.vaults.map((v) => ({
+        ...v,
+        chains: v.chains.map((c) => {
+          const o = chains.get(`${c.chainId}:${c.address.toLowerCase()}`);
+          return o ? { ...c, onchain: o } : c;
+        }),
+        ...(series.has(v.symbol) ? { onchain: series.get(v.symbol)! } : {}),
+      })),
+      onchain: run,
+    } satisfies EmberSnapshot);
   }
 }
 

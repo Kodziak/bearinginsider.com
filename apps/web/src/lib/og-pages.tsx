@@ -192,7 +192,7 @@ export const leveragedOg = () =>
         { label: 'Tydro', value: n('tydro') },
         { label: 'Euler', value: n('euler') },
       ],
-      source: `Morpho API, on-chain, Euler API · as of ${ogAsOf(d.morphoAsOf ?? d.tydroAsOf ?? d.eulerAsOf)}`,
+      source: `Morpho API, on-chain · as of ${ogAsOf(d.morphoAsOf ?? d.tydroAsOf ?? d.eulerAsOf)}`,
     });
   });
 

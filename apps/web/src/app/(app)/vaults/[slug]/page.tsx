@@ -90,7 +90,13 @@ import {
   UpshiftExposureColumn,
   UpshiftFactsCard,
 } from '@/components/vault/upshift';
-import { CONCRETE_APP, emberAppUrl, nestAppUrl, PARETO_LIVE_VAULTS } from '@bearing/core';
+import {
+  BLOCKHOUSE_VAULT_PAGE,
+  CONCRETE_APP,
+  emberAppUrl,
+  nestAppUrl,
+  PARETO_LIVE_VAULTS,
+} from '@bearing/core';
 import {
   ConcreteAboutCard,
   ConcreteExitColumn,
@@ -109,6 +115,12 @@ import {
   ParetoExposureColumn,
   ParetoFactsCard,
 } from '@/components/vault/pareto';
+import {
+  RoycoAboutCard,
+  RoycoExitColumn,
+  RoycoExposureColumn,
+  RoycoFactsCard,
+} from '@/components/vault/royco';
 import {
   WildcatAboutCard,
   WildcatExitColumn,
@@ -215,6 +227,7 @@ function openUrl(v: VaultSummary): string {
   if (v.kamino) return v.kamino.appUrl;
   if (v.nest) return nestAppUrl(v.nest.slug);
   if (v.ember) return emberAppUrl(v.ember.symbol);
+  if (v.provider === 'blockhouse') return BLOCKHOUSE_VAULT_PAGE;
   if (v.pareto) return PARETO_LIVE_VAULTS;
   if (v.wildcat) return PROVIDER_URL.wildcat.url;
   if (v.concrete) return CONCRETE_APP;
@@ -443,18 +456,20 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
                       ? 'Ember vault (receipt token)'
                       : v.concrete
                         ? 'Concrete Earn V2 vault (ERC-4626, share token is the vault)'
-                        : v.pareto
-                          ? 'Pareto credit vault (IdleCDOEpochVariant, AA tranche token)'
-                          : v.wildcat
-                            ? 'Wildcat market (rebasing token)'
-                            : v.onchain
-                              ? v.onchain.product.price.kind === 'oracle'
-                                ? 'Fund token priced by an on-chain oracle'
-                                : v.onchain.product.price.kind === 'centrifuge-vault'
-                                  ? 'Fund share token (ERC-7540 vaults)'
-                                  : 'Savings token (ERC-4626)'
-                              : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
-                                v.accountable?.implementation);
+                        : v.royco
+                          ? `Royco ${v.royco.kind} tranche over Bedrock shares`
+                          : v.pareto
+                            ? 'Pareto credit vault (IdleCDOEpochVariant, AA tranche token)'
+                            : v.wildcat
+                              ? 'Wildcat market (rebasing token)'
+                              : v.onchain
+                                ? v.onchain.product.price.kind === 'oracle'
+                                  ? 'Fund token priced by an on-chain oracle'
+                                  : v.onchain.product.price.kind === 'centrifuge-vault'
+                                    ? 'Fund share token (ERC-7540 vaults)'
+                                    : 'Savings token (ERC-4626)'
+                                : (IMPLEMENTATION[v.accountable?.implementation ?? ''] ??
+                                  v.accountable?.implementation);
   const asset =
     m?.asset.symbol ??
     v.accountable?.assetSymbol ??
@@ -467,6 +482,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
     v.pareto?.asset.symbol ??
     v.wildcat?.asset.symbol ??
     v.concrete?.asset.symbol ??
+    (v.royco ? 'USDC' : undefined) ??
     v.onchain?.product.asset.symbol ??
     v.denomination;
   const assetRef = assetRefOf(v);
@@ -495,7 +511,7 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               logo: curatorLogo(v.curator),
             }
           : { label: 'Curator', name: 'Not listed' }
-        : v.kamino || v.nest || v.onchain || v.pareto || v.wildcat || v.concrete
+        : v.kamino || v.nest || v.onchain || v.pareto || v.wildcat || v.concrete || v.royco
           ? {
               label: 'Protocol',
               name: PROVIDERS[v.provider].name,
@@ -723,6 +739,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <WildcatExposureColumn w={v.wildcat} v={v} />
             ) : v.concrete ? (
               <ConcreteExposureColumn c={v.concrete} />
+            ) : v.royco ? (
+              <RoycoExposureColumn r={v.royco} />
             ) : v.onchain ? (
               <OnchainExposureColumn o={v.onchain} />
             ) : (
@@ -754,6 +772,8 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <WildcatExitColumn w={v.wildcat} />
             ) : v.concrete ? (
               <ConcreteExitColumn c={v.concrete} />
+            ) : v.royco ? (
+              <RoycoExitColumn r={v.royco} />
             ) : v.onchain ? (
               <OnchainExitColumn v={v} o={v.onchain} now={d.now} />
             ) : (
@@ -893,6 +913,14 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
             <ReturnsSection result={await getReturns(v.slug, d)} />
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ConcreteAboutCard c={v.concrete} />
+              {eventsCard}
+            </div>
+          </>
+        ) : v.royco ? (
+          <>
+            <ReturnsSection result={await getReturns(v.slug, d)} />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <RoycoAboutCard r={v.royco} />
               {eventsCard}
             </div>
           </>
@@ -1803,6 +1831,12 @@ function ProviderFactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExt
       return v.wildcat ? <WildcatFactsCard v={v} w={v.wildcat} /> : null;
     case 'concrete':
       return v.concrete ? <ConcreteFactsCard v={v} c={v.concrete} /> : null;
+    case 'blockhouse':
+      return v.pareto ? (
+        <ParetoFactsCard v={v} p={v.pareto} />
+      ) : v.royco ? (
+        <RoycoFactsCard v={v} r={v.royco} />
+      ) : null;
     case 'sky':
     case 'ethena':
     case 'spark':
@@ -1848,21 +1882,36 @@ function AvantFactsCard({ v, e }: { v: VaultSummary; e: NonNullable<VaultSummary
         <Fact label="Tranche" value={e.tranche === 'senior' ? 'Senior' : 'Junior'} />
         <Fact label="Cooldown" value={fmtCooldown(e.cooldownSeconds)} />
         <Fact label={`APY, ${days}d`} value={pct(v.netApy)} />
-        <Fact
-          label="Reported APY"
-          value={
-            <>
-              {e.apyReported === null ? '—' : pct(e.apyReported)}
-              <span className="block font-sans text-[12px] text-faint">
-                Avant API, cross-check only
-              </span>
-            </>
-          }
-        />
-        <Fact
-          label="On-chain minus reported"
-          value={diff === null ? '—' : signed(diff * 100, 2, ' pp')}
-        />
+        {e.apyReportedWindowDays !== null &&
+        Math.round(e.apyReportedWindowDays) === Math.round(days) ? null : (
+          <>
+            <Fact
+              label={
+                e.apyReportedWindowDays === null
+                  ? 'Reported APY'
+                  : `APY, ${num(e.apyReportedWindowDays, 0)}d`
+              }
+              value={
+                <>
+                  {e.apyReported === null ? '—' : pct(e.apyReported)}
+                  <span className="block font-sans text-[12px] text-faint">
+                    {e.apyReportedWindowDays === null
+                      ? 'Avant API, cross-check only'
+                      : 'On-chain, the window Avant’s app shows'}
+                  </span>
+                </>
+              }
+            />
+            <Fact
+              label={
+                e.apyReportedWindowDays === null
+                  ? 'On-chain minus reported'
+                  : `${days}d minus ${num(e.apyReportedWindowDays, 0)}d`
+              }
+              value={diff === null ? '—' : signed(diff * 100, 2, ' pp')}
+            />
+          </>
+        )}
         <Fact label="Total assets" value={`${num(e.totalAssets, 2)} ${e.assetSymbol}`} />
         <Fact label="Total supply" value={`${num(e.totalSupply, 2)} ${e.symbol}`} />
         <Fact
@@ -1922,7 +1971,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
   const atomaSrc = at ? `Vault contract` : '';
   const lagoonSrc = lg ? (lg.onchain ? 'Vault contract' : 'Lagoon API') : '';
   const eu = v.euler;
-  const eulerSrc = eu ? 'Euler API' : '';
+  const eulerSrc = eu ? (eu.onchainAt ? 'Vault contract' : 'Euler API') : '';
   const rows: { label: string; value: string | null; source: string }[] = at
     ? [
         {
@@ -2213,7 +2262,9 @@ function ContractsCard({ d }: { d: VaultDetail }) {
                       ? 'Lagoon API vault list, on-chain'
                       : 'Lagoon API'
                     : d.summary.euler
-                      ? 'Euler API'
+                      ? d.summary.euler.onchainAt
+                        ? 'On-chain (vault contract)'
+                        : 'Euler API'
                       : d.summary.wildcat
                         ? 'Wildcat ArchController, on-chain'
                         : 'Accountable API'}
@@ -3254,6 +3305,7 @@ function EulerFactsCard({ d, e }: { d: VaultDetail; e: EulerFactsT }) {
         />
         <Fact label="Governor" value={e.governor ? link(e.governor) : 'None (renounced)'} />
         <Fact label="Prices quoted in" value={e.unitOfAccount ?? '—'} />
+        <Fact label="Oracle router" value={e.oracle ? link(e.oracle) : '—'} />
         <Fact
           label="Max liquidation discount"
           value={e.maxLiquidationDiscount === null ? '—' : pct(e.maxLiquidationDiscount, 0)}
@@ -3279,10 +3331,20 @@ function EulerFactsCard({ d, e }: { d: VaultDetail; e: EulerFactsT }) {
         <Fact label="Data source" value={sourceLink(e.appUrl, 'Euler app')} />
       </dl>
       <p className="mt-4 text-[12px] text-muted">
-        Rates, caps, cash and collaterals are Euler’s Data API values for this vault (
-        {e.onchainName}
-        ); BearingInsider does not read the vault contract. The oracle router is not in the batch
-        call we use, so it is not shown; the vault on Euler lists it.
+        {e.onchainAt ? (
+          <>
+            Rates, caps, cash, fees and collaterals are read from the vault contract (
+            {e.onchainName})
+            {e.blockNumber ? ` at block ${e.blockNumber.toLocaleString('en-US')}` : ''}. USD amounts
+            use {e.assetUsd ? e.assetUsd.source : 'no USD price'}. The name, curator, rewards and
+            creation date come from Euler’s Data API.
+          </>
+        ) : (
+          <>
+            Rates, caps, cash and collaterals are Euler’s Data API values for this vault (
+            {e.onchainName}); the vault contract could not be read at this snapshot.
+          </>
+        )}
       </p>
     </Card>
   );

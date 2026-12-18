@@ -87,6 +87,7 @@ const SNAPSHOT_SOURCE_OF_PREFIX: Record<string, string> = {
   // Event slugs of a Curvance market token (the vault's prefix, curvance, is an on-chain product).
   curvancemarket: 'curvance:markets',
   concrete: 'concrete:vaults',
+  blockhouse: 'blockhouse:vaults',
   ...Object.fromEntries(ONCHAIN_PROVIDERS.map((p) => [p, 'onchain:vaults'])),
 };
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DAY_MS, utcDayStart } from './history';
 import { SOLANA_CHAIN_ID } from './kamino';
 
 /**
@@ -6,7 +7,24 @@ import { SOLANA_CHAIN_ID } from './kamino';
  * BNB Chain, Arc, Base and others. Accounting (the share price) lives on Plume, the hub accountant.
  * Written by the indexer pipeline `nest-vaults` into api_snapshots (source NEST_VAULTS_SOURCE).
  *
- * Source: Nest's public Core API, no key (https://api.nest.credit/v1, OpenAPI at /v1/docs, checked
+ * On chain (Plume, read by our indexer since 2026-12-18; `onchain` on each vault): the share token's
+ * name, symbol, decimals and supply on Plume; the accountant's share rate, base asset, last update,
+ * pause flag and fees; the teller's pause flag; and the daily share price, rebuilt from the
+ * accountant's ExchangeRateUpdated events. Two accountant families:
+ * - `boring` (Nest's 'boringNest': Veda BoringVault + AccountantWithRateProviders + LayerZero
+ *   teller). Bridging burns shares on the source chain and mints them on the destination, so the
+ *   vault's totalSupply on Plume counts only shares held on Plume (nOPAL on 2026-12-18: 10.6M on
+ *   Plume, 31.0M on Ethereum, 75.9M on BNB Chain, more on Avalanche, Arc, Robinhood and Solana).
+ *   Its TVL stays from Nest's API: we read no RPC for most of those chains.
+ * - `hub` (Nest's 'nest': NestShareOFT, a burn-and-mint LayerZero OFT, + NestHubAccountant). The
+ *   updater posts the global share count across all chains with each rate update
+ *   (`totalSharesLastUpdate`); TVL is that count times the rate, in USD.
+ * Still from the API (no chain path): the vault list and its slugs and names, holders, target APY,
+ * target composition and the USD held in other Nest vaults (positions), deposit assets, the chains
+ * a share is on, the liquidity schedule, Nest's own navApy and compositionApy, the TVL history and
+ * the TVL of `boring` vaults. Daily prices from before the on-chain window are kept from the API.
+ *
+ * API source: Nest's public Core API, no key (https://api.nest.credit/v1, OpenAPI at /v1/docs, checked
  * 2026-12-11). No rate limit is documented and none was signalled in response headers.
  * - `GET /vaults`: every vault with contracts, composition targets, deposit assets, holders.
  * - `GET /vaults/apy`: per vault `navApy` (from the share price) and `compositionApy` (value-weighted
@@ -15,7 +33,8 @@ import { SOLANA_CHAIN_ID } from './kamino';
  *   headline; app.plume.org shows navApy.sec30d. We compute our own 1, 7 and 30-day APY from the
  *   daily share price (same rule as every other product) and keep theirs as a cross-check.
  * - `GET /vaults/tvl`: TVL in USD per vault, one reading per UTC day.
- * - `GET /vaults/{slug}/price-history` and `/tvl-history`: one point per UTC day (Plume chain).
+ * - `GET /vaults/{slug}/tvl-history`: one point per UTC day. `/price-history` (same shape) is read
+ *   only for a vault whose accountant could not be read on chain.
  * - `GET /vaults/{slug}/positions`: holdings. Read only for vaults whose target composition names
  *   another Nest vault (nALPHA holds nOPAL, nTBILL, …), so totals can leave out the dollars already
  *   counted in the held vault.
@@ -113,6 +132,38 @@ const apyWindows = z.object({
   sec30d: z.number().nullable(),
 });
 
+/** What the indexer reads on Plume for one vault, at one block. Fees are fractions. */
+export const nestOnchainSchema = z.object({
+  block: z.number(),
+  /** Time of the read (the block's time is within seconds of it). */
+  readAt: z.string(),
+  /** `boring`: Veda BoringVault and accountant; `hub`: NestShareOFT and NestHubAccountant. */
+  family: z.enum(['boring', 'hub']),
+  shareName: z.string().nullable(),
+  shareSymbol: z.string().nullable(),
+  decimals: z.number(),
+  /** Shares on Plume (totalSupply). Bridged shares are burned here and minted on the other chain. */
+  plumeSupply: z.number(),
+  /** Hub accountants only: the share count across all chains the updater posted with the last rate. */
+  globalShares: z.number().nullable(),
+  /** Share price in the base asset, as the accountant states it (getRate). */
+  rate: z.number(),
+  base: z.object({ address: z.string(), symbol: z.string().nullable(), decimals: z.number() }),
+  /** USD price of the base asset used for TVL; null when none was available. */
+  baseUsd: z.object({ price: z.number(), at: z.string(), source: z.string() }).nullable(),
+  /** Time of the accountant's last rate update. */
+  lastRateUpdate: z.string().nullable(),
+  accountantPaused: z.boolean().nullable(),
+  /** Teller (deposits and bridging) of `boring` vaults; null for hub vaults or when unread. */
+  tellerPaused: z.boolean().nullable(),
+  /** Annual management (platform) fee the accountant takes from the rate. */
+  managementFee: z.number().nullable(),
+  /** Hub accountants only: fee on gains above the high-water mark, and the hurdle rate. */
+  performanceFee: z.number().nullable(),
+  hurdleRate: z.number().nullable(),
+});
+export type NestOnchain = z.infer<typeof nestOnchainSchema>;
+
 export const nestVaultSchema = z.object({
   /** Nest's slug (nest-alpha-vault); our page slug is nestVaultSlug(slug). */
   slug: z.string(),
@@ -133,13 +184,26 @@ export const nestVaultSchema = z.object({
   tvlUsd: z.number().nullable(),
   /** UTC day (ms) of the TVL reading. */
   tvlDay: z.number().nullable(),
+  /**
+   * Where tvlUsd comes from: 'on-chain' (hub vaults: global shares × rate × base USD) or 'nest-api'.
+   * Absent on snapshots before 2026-12-18 (all API).
+   */
+  tvlSource: z.enum(['on-chain', 'nest-api']).optional(),
   /** USD of this vault's holdings that are shares of other Nest vaults, by held slug. */
   heldInNest: z.array(z.object({ slug: z.string(), usd: z.number() })),
   /** Nest's own APY figures, ratios, kept as a cross-check. */
   navApy: apyWindows,
   compositionApy: apyWindows,
-  /** Daily share price on Plume, [day ms, price], oldest first. */
+  /**
+   * Daily share price on Plume, [day ms, price], oldest first: the rate in effect at the end of each
+   * UTC day (the newest rate for today). Days from `historyOnchainFrom` on are read on chain; older
+   * days are Nest's API figures carried from earlier snapshots.
+   */
   history: z.array(z.tuple([z.number(), z.number()])),
+  /** First day (ms) of `history` read on chain; null or absent when all of it is from the API. */
+  historyOnchainFrom: z.number().nullable().optional(),
+  /** Plume reads; null or absent when the accountant could not be read (then all API). */
+  onchain: nestOnchainSchema.nullable().optional(),
   /** Daily TVL in USD, [day ms, usd], oldest first. */
   tvlHistory: z.array(z.tuple([z.number(), z.number()])),
   composition: z.array(z.object({ slug: z.string(), name: z.string() })),
@@ -229,7 +293,7 @@ export interface NestExtras {
   schedule: z.infer<typeof nestScheduleSchema>[string] | undefined;
 }
 
-/** One listed row plus what the per-vault calls returned, to a snapshot vault. */
+/** One listed row plus what the per-vault calls returned, to a snapshot vault (all API figures). */
 export function toNestVault(raw: NestVaultRaw, x: NestExtras): NestVault {
   const tvl = finite(x.tvl?.tvl) ?? finite(raw.tvl);
   const day = finite(x.tvl?.day);
@@ -249,6 +313,7 @@ export function toNestVault(raw: NestVaultRaw, x: NestExtras): NestVault {
     targetApy: finite(raw.targetApy),
     tvlUsd: tvl,
     tvlDay: day === null ? null : day * 1000,
+    tvlSource: 'nest-api',
     heldInNest: x.heldInNest,
     navApy: toWindows(x.apy?.navApy),
     compositionApy: toWindows(x.apy?.compositionApy),
@@ -286,4 +351,164 @@ export function nestClosedDays(
   if (!Number.isFinite(at)) return [...history];
   const dayStart = at - (at % 86_400_000);
   return history.filter(([t]) => t < dayStart);
+}
+
+// --- on-chain (Plume) ----------------------------------------------------------------------
+
+const USDC_ETHEREUM = '1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+
+/**
+ * Base assets of Nest accountants on Plume, by lowercase address, to the fallback-price key they are
+ * priced at (Chainlink USDC/USD on Ethereum). Checked on explorer.plume.org on 2026-12-18.
+ */
+export const NEST_BASE_ASSETS: Readonly<Record<string, { key: string; note: string }>> = {
+  '0x222365ef19f7947e5484218551b56bb3965aa7af': { key: USDC_ETHEREUM, note: 'USDC on Plume' },
+  '0x78add880a697070c1e765ac44d65323a0dcce913': {
+    key: USDC_ETHEREUM,
+    note: 'USDC.e, USDC bridged by Stargate',
+  },
+  '0x54fd4da2fa19cf0f63d8f93a6ea5bed3f9c042c6': {
+    key: USDC_ETHEREUM,
+    note: 'USDC through the Plume bridge',
+  },
+  '0xdddd73f5df1f0dc31373357beac77545dc5a6f3f': {
+    key: USDC_ETHEREUM,
+    note: 'pUSD, Plume’s USDC wrapper, counted as one USDC',
+  },
+};
+
+/** Fee scales: Veda's accountant states fees in basis points, Nest's hub accountant in 1e6. */
+const BORING_FEE_SCALE = 10_000;
+const HUB_FEE_SCALE = 1_000_000;
+
+/** Raw contract reads of one vault, as the pipeline decodes them (bigints as numbers of units). */
+export interface NestReads {
+  block: number;
+  readAt: string;
+  family: 'boring' | 'hub';
+  shareName: string | null;
+  shareSymbol: string | null;
+  decimals: number;
+  totalSupply: bigint;
+  rate: bigint;
+  /** Decimals of the rate: the accountant's (Veda) or its base decimals (hub). */
+  rateDecimals: number;
+  base: string;
+  baseSymbol: string | null;
+  baseDecimals: number;
+  /** totalSharesLastUpdate from the accountant state. */
+  sharesLastUpdate: bigint;
+  lastUpdate: number;
+  paused: boolean;
+  tellerPaused: boolean | null;
+  managementFee: number;
+  performanceFee: number | null;
+  hurdleRate: number | null;
+}
+
+const units = (v: bigint, decimals: number) => Number(v) / 10 ** decimals;
+
+/** Reads of one vault to its `onchain` block, with the base asset's USD price when known. */
+export function toNestOnchain(
+  r: NestReads,
+  usd: { price: number; at: string; source: string } | null,
+): NestOnchain {
+  const scale = r.family === 'hub' ? HUB_FEE_SCALE : BORING_FEE_SCALE;
+  return {
+    block: r.block,
+    readAt: r.readAt,
+    family: r.family,
+    shareName: clean(r.shareName),
+    shareSymbol: clean(r.shareSymbol),
+    decimals: r.decimals,
+    plumeSupply: units(r.totalSupply, r.decimals),
+    globalShares: r.family === 'hub' ? units(r.sharesLastUpdate, r.decimals) : null,
+    rate: units(r.rate, r.rateDecimals),
+    base: { address: r.base.toLowerCase(), symbol: clean(r.baseSymbol), decimals: r.baseDecimals },
+    baseUsd: usd,
+    lastRateUpdate: r.lastUpdate > 0 ? new Date(r.lastUpdate * 1000).toISOString() : null,
+    accountantPaused: r.paused,
+    tellerPaused: r.tellerPaused,
+    managementFee: r.managementFee / scale,
+    performanceFee: r.performanceFee === null ? null : r.performanceFee / scale,
+    hurdleRate: r.hurdleRate === null ? null : r.hurdleRate / scale,
+  };
+}
+
+/**
+ * TVL in USD read on chain: hub vaults only (global shares × rate × base USD). Null for `boring`
+ * vaults, whose shares on other chains we do not read, and when the base has no USD price.
+ */
+export function nestOnchainTvl(o: NestOnchain): number | null {
+  if (o.globalShares === null || !o.baseUsd) return null;
+  const v = o.globalShares * o.rate * o.baseUsd.price;
+  return Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+/** One ExchangeRateUpdated event: the new rate (in units) and the accountant's time (seconds). */
+export interface NestRateEvent {
+  time: number;
+  rate: number;
+}
+
+/**
+ * Daily closes from an accountant's rate updates: for each UTC day from `from` (ms) to the day of
+ * `now`, the rate in effect at the end of that day; for today, the newest rate. Pass every update
+ * read, also those before `from`: they set the rate the window opens with. Without one before
+ * `from`, the series starts on the day of the first update (the rate before it is not known).
+ */
+export function nestRateCloses(
+  events: readonly NestRateEvent[],
+  o: { from: number; now: number },
+): [number, number][] {
+  const sorted = events.filter((e) => e.rate > 0).toSorted((a, b) => a.time - b.time);
+  const first = sorted[0];
+  if (!first) return [];
+  const today = utcDayStart(o.now);
+  const out: [number, number][] = [];
+  let rate: number | null = null;
+  let i = 0;
+  for (
+    let day = Math.max(utcDayStart(o.from), utcDayStart(first.time * 1000));
+    day <= today;
+    day += DAY_MS
+  ) {
+    const end = Math.min(day + DAY_MS, o.now + 1);
+    while (i < sorted.length && sorted[i]!.time * 1000 < end) rate = sorted[i++]!.rate;
+    if (rate !== null) out.push([day, rate]);
+  }
+  return out;
+}
+
+/**
+ * The stored daily series with on-chain closes laid over it: on-chain days win, older days (from the
+ * API, or earlier runs) are kept, nothing before `keepFrom` (ms).
+ */
+export function mergeNestHistory(
+  stored: readonly [number, number][],
+  onchain: readonly [number, number][],
+  keepFrom: number,
+): [number, number][] {
+  const firstOnchain = onchain[0]?.[0] ?? Number.POSITIVE_INFINITY;
+  const byDay = new Map<number, number>();
+  for (const [t, p] of stored) if (t >= keepFrom && t < firstOnchain) byDay.set(utcDayStart(t), p);
+  for (const [t, p] of onchain) if (t >= keepFrom) byDay.set(t, p);
+  return [...byDay].sort((a, b) => a[0] - b[0]);
+}
+
+/** True when every stored daily price was read on chain. */
+export function nestHistoryOnchain(v: Pick<NestVault, 'history' | 'historyOnchainFrom'>): boolean {
+  const first = v.history[0]?.[0];
+  const from = v.historyOnchainFrom;
+  return first !== undefined && from !== null && from !== undefined && first >= from;
+}
+
+/** True when every point a window of `days` back from the newest point uses was read on chain. */
+export function nestWindowOnchain(
+  v: Pick<NestVault, 'history' | 'historyOnchainFrom'>,
+  days: number,
+): boolean {
+  const last = v.history.at(-1)?.[0];
+  const from = v.historyOnchainFrom;
+  return last !== undefined && from !== null && from !== undefined && last - days * DAY_MS >= from;
 }

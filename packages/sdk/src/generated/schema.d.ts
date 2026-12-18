@@ -366,7 +366,7 @@ export interface components {
              * @description Provider that issues or runs the product.
              * @enum {string}
              */
-            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
             /** @description Curator or manager. Midas is its own issuer. */
             curator: string | null;
             /**
@@ -390,7 +390,7 @@ export interface components {
             /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: 30-day share-price change after fees, as reported by its API under seven days of our readings. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
-            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
+            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "kamino-share-price" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
             /** @description Share of the capacity in use, 0 to 1. Null when the product has no stated capacity. */
             capacityUsed: number | null;
             /** @description Net flows over the last 30 days: mints minus burns or deposits minus withdrawals. In USD. Null when unknown. */
@@ -596,6 +596,73 @@ export interface components {
                 /** @description Cumulative USD of redemptions Plume commits to fulfil by this date. */
                 usd: number;
             }[];
+            /**
+             * @description Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api.
+             * @enum {string}
+             */
+            tvlSource: "on-chain" | "nest-api";
+            /** @description Reads on Plume by our indexer. Null when the accountant could not be read. */
+            onchain: {
+                /** @description Plume block of the read. */
+                block: number;
+                /**
+                 * Format: date-time
+                 * @description Time of the block. ISO 8601 UTC.
+                 */
+                readAt: string;
+                /**
+                 * @description Contract family: boring (Veda BoringVault and accountant) or hub (NestShareOFT and NestHubAccountant).
+                 * @enum {string}
+                 */
+                family: "boring" | "hub";
+                /** @description Share token name. */
+                shareName: string | null;
+                /** @description Share token symbol. */
+                shareSymbol: string | null;
+                /** @description Share token decimals. */
+                decimals: number;
+                /** @description Shares on Plume (totalSupply). Bridged shares are burned on Plume and minted on the other chain, so this leaves them out. */
+                plumeSupply: number;
+                /** @description Hub vaults only: share count across all chains, as posted with the last rate update. */
+                globalShares: number | null;
+                /** @description Share price in the base asset, as the accountant sets it. */
+                rate: number;
+                /** @description Asset the rate is stated in. */
+                base: {
+                    /** @description Base asset on Plume, lowercase. */
+                    address: string;
+                    /** @description Base asset symbol. */
+                    symbol: string | null;
+                    /** @description Base asset decimals. */
+                    decimals: number;
+                };
+                /** @description USD price of the base asset used for TVL. */
+                baseUsd: {
+                    /** @description USD per base unit. */
+                    price: number;
+                    /**
+                     * Format: date-time
+                     * @description Time of the price. ISO 8601 UTC.
+                     */
+                    at: string;
+                    /** @description Price source. */
+                    source: string;
+                } | null;
+                /** @description Time of the accountant’s last rate update. */
+                lastRateUpdate: string | null;
+                /** @description Accountant pause flag. */
+                accountantPaused: boolean | null;
+                /** @description Boring vaults only: teller pause flag (deposits and bridging). */
+                tellerPaused: boolean | null;
+                /** @description Annual management fee taken from the rate. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                managementFee: number | null;
+                /** @description Hub vaults only: fee on gains above the high-water mark. Null where the accountant has none. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                performanceFee: number | null;
+                /** @description Hub vaults only: annual hurdle rate before the performance fee. Fraction: 0.0642 is 6.42%. Null when unknown. */
+                hurdleRate: number | null;
+                /** @description First day of the daily share price read on chain; earlier days are Nest API figures. */
+                historyFrom: string | null;
+            } | null;
             /**
              * Format: date-time
              * @description Time of the Nest API read. ISO 8601 UTC.
@@ -819,7 +886,7 @@ export interface components {
              * @description Provider that issues or runs the product.
              * @enum {string}
              */
-            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
             /** @description Curator or manager. Midas is its own issuer. */
             curator: string | null;
             /**
@@ -843,7 +910,7 @@ export interface components {
             /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: 30-day share-price change after fees, as reported by its API under seven days of our readings. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
-            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
+            apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "kamino-share-price" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
             /** @description Share of the capacity in use, 0 to 1. Null when the product has no stated capacity. */
             capacityUsed: number | null;
             /** @description Net flows over the last 30 days: mints minus burns or deposits minus withdrawals. In USD. Null when unknown. */
@@ -908,7 +975,7 @@ export interface components {
             /** @description How the yield is put together. Null when there is no APY. */
             yieldBasis: {
                 /** @description Where the numbers come from. Null when withheld. */
-                source: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "kamino-api" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
+                source: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "kamino-share-price" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
                 /** @description One sentence on how base, incentives and total relate. Null when withheld. */
                 basis: string | null;
                 /** @description Merkl rewards, when part of this yield. */
@@ -1994,7 +2061,7 @@ export interface components {
         MarketResponse: {
             data: components["schemas"]["Market"];
             meta: components["schemas"]["Meta"] & {
-                /** @description Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler. */
+                /** @description Block the market was read at: Tydro, Aave, Spark, Compound, Curvance and Euler. Null for Morpho, and for an Euler row whose figures came from Euler’s API. */
                 blockNumber: number | null;
             };
         };
@@ -2111,7 +2178,7 @@ export interface components {
                 url: string;
             }[];
             /** @description Providers the incident is listed under. */
-            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance")[];
+            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance")[];
             /** @description Tracked products the sources name. */
             productSlugs: string[];
             morphoVaults: {
@@ -2136,7 +2203,7 @@ export interface components {
              * @description Provider id.
              * @enum {string}
              */
-            id: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+            id: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
             /** @description Name. */
             name: string;
             /** @description What the provider does. */
@@ -2462,7 +2529,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Category. */
                 category?: "tbill" | "fixed-income" | "private-credit" | "basis" | "lending" | "strategy" | "leveraged-yield" | "other";
                 /** @description Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink. */
@@ -2747,7 +2814,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Vault slug. */
                 slug?: string;
                 /** @description Category. */
@@ -2790,7 +2857,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Vault slug named by the incident. */
                 slug?: string;
                 /** @description Page size, 1 to 500. Default 50. */

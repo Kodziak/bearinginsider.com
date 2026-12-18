@@ -159,6 +159,7 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
                   slug === 'pareto' ||
                   slug === 'wildcat' ||
                   slug === 'concrete' ||
+                  slug === 'blockhouse' ||
                   vaults.some((v) => v.onchain)
                     ? ['Chains', String(s.chains.length), s.chains.map(chainLabel).join(' · ')]
                     : [
@@ -318,13 +319,42 @@ async function Provider({ params }: { params: PageProps<'/providers/[slug]'>['pa
               })()}
             </p>
           ) : null}
+          {slug === 'blockhouse' && u.blockhouse ? (
+            <div className="mt-4 flex flex-col gap-2 text-[14px] text-muted">
+              <p>
+                The list is the contracts on Blockhouse’s vault page: the Bedrock vault and the
+                Senior and Junior tranches of the Royco market that holds its shares.
+                {(() => {
+                  const held = vaults.reduce((a, v) => a + (v.tvlHeldInListedUsd ?? 0), 0);
+                  return held > 0
+                    ? ` ${usd(held)} of the tranches’ TVL is Bedrock shares, already in the Bedrock vault’s TVL, and is counted once in the totals.`
+                    : '';
+                })()}
+              </p>
+              <p>
+                Not listed: the HFT Market Making vault (VIP only) and the closed Funding Rate
+                Arbitrage vault, which publish no contract, and Blockhouse’s exchange-connected
+                strategy accounts, which are off-chain. The Bedrock vault is not on Pareto’s address
+                list, so it is not on the{' '}
+                <Link href="/providers/pareto" className="text-ink hover:underline">
+                  Pareto
+                </Link>{' '}
+                page.
+              </p>
+            </div>
+          ) : null}
           {slug === 'pareto' && u.pareto ? (
             <div className="mt-4 flex flex-col gap-2 text-[14px] text-muted">
               <p>
                 This list follows the vault addresses Pareto publishes (no contract lists them), so
                 a vault Pareto adds is not seen until it is added here. {u.pareto.snapshot.listed}{' '}
                 vaults on Ethereum are on that list; {u.pareto.snapshot.belowFloor.vaults} are under
-                $100K ({usd(u.pareto.snapshot.belowFloor.tvlUsd)} together) and not listed here.
+                $100K ({usd(u.pareto.snapshot.belowFloor.tvlUsd)} together) and not listed here. The
+                Bedrock vault, a Pareto vault that is not on that list, is listed under{' '}
+                <Link href="/providers/blockhouse" className="text-ink hover:underline">
+                  Blockhouse
+                </Link>
+                , which offers it.
               </p>
               <p>
                 Not read:{' '}
@@ -661,7 +691,20 @@ function EulerCoverage({ snap }: { snap: EulerSnapshot }) {
       ) : null}
       {snap.failedChains.length > 0 ? (
         <p>
-          Not listed: Euler’s API did not answer for {snap.failedChains.map(chainLabel).join(', ')}.
+          Not listed at this snapshot: {snap.failedChains.map(chainLabel).join(', ')} (no vault list
+          from Euler’s API and none stored, or the chain could not be read).
+        </p>
+      ) : null}
+      {snap.catalogCarried?.length ? (
+        <p>
+          Euler’s API did not answer for {snap.catalogCarried.map(chainLabel).join(', ')}: the vault
+          list and labels are the previous snapshot’s, the figures are read on-chain afresh.
+        </p>
+      ) : null}
+      {snap.onchainFailed?.length ? (
+        <p>
+          The vault contracts on {snap.onchainFailed.map(chainLabel).join(', ')} could not be read
+          at this snapshot: figures there are Euler’s API values.
         </p>
       ) : null}
     </div>

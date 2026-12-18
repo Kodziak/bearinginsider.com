@@ -20,6 +20,7 @@ export function apyWindowGap(v: V): number | null {
 function singleRate(v: V): string | null {
   switch (v.apySource) {
     case 'euler-api':
+    case 'euler-onchain':
       return 'Rate now';
     case 'accountable-api':
       return 'As reported';

@@ -395,6 +395,7 @@ type Kind =
   | 'pareto'
   | 'wildcat'
   | 'concrete'
+  | 'royco'
   | 'onchain';
 type Read = 'balanceOf' | 'totalSupply' | 'decimals';
 
@@ -417,6 +418,7 @@ const KIND_NAME: Record<Kind, string> = {
   pareto: 'Pareto vault shares',
   wildcat: 'Wildcat market tokens',
   concrete: 'Concrete vault shares',
+  royco: 'Royco tranche tokens (Blockhouse)',
   onchain: 'Savings tokens',
 };
 
@@ -517,6 +519,13 @@ function onChainTargets(
       add(v.concrete.chainId, {
         kind: 'concrete',
         address: v.concrete.address.toLowerCase(),
+        vault: v,
+        reads: ['balanceOf', 'decimals'],
+      });
+    if (v.royco)
+      add(v.royco.chainId, {
+        kind: 'royco',
+        address: v.royco.address.toLowerCase(),
         vault: v,
         reads: ['balanceOf', 'decimals'],
       });
@@ -892,6 +901,27 @@ export async function getWallet(
           valueAsOf: usd === null ? null : oldest(at, p.blockAt),
           supplyShare: p.totalSupply ? shares / p.totalSupply : null,
         });
+      } else if (t.kind === 'royco') {
+        // Tranche tokens: the address's share of the supply times the tranche's NAV in USD.
+        const r = v.royco!;
+        const shares = Number(raw) / 10 ** (got.decimals == null ? 18 : Number(got.decimals));
+        if (!(shares > 1e-9)) return;
+        const usd = r.tvlUsd !== null && r.totalSupply ? (shares / r.totalSupply) * r.tvlUsd : null;
+        positions.push({
+          ...common,
+          balance: shares,
+          usd,
+          usdNote:
+            usd !== null
+              ? null
+              : r.navUsdc === null
+                ? 'The tranche’s NAV could not be read: the market’s oracle refuses Bedrock’s price as too old'
+                : 'No USD price for USDC',
+          valueBasis:
+            'Tokens read now ÷ the tranche supply read at the last snapshot × the tranche’s NAV in USD (USDC at the Chainlink price)',
+          valueAsOf: usd === null ? null : oldest(at, r.blockAt),
+          supplyShare: r.totalSupply ? shares / r.totalSupply : null,
+        });
       } else if (t.kind === 'wildcat') {
         // The market token rebases: its balance is already what the market owes the holder, in
         // the asset (the scale factor is applied inside balanceOf). Value = balance × the USD
@@ -949,7 +979,7 @@ export async function getWallet(
         });
       } else {
         // Nest: the same token on several chains and TVL across all of them, so value = shares ×
-        // the latest daily share price Nest's API reports (in its dollar deposit unit).
+        // the newest share price in the snapshot (the accountant's rate on Plume, in its dollar base).
         const n = v.nest!;
         const shares = Number(raw) / 10 ** Number(got.decimals);
         if (!(shares > 1e-9)) return;
@@ -961,8 +991,10 @@ export async function getWallet(
           chainId,
           balance: shares,
           usd,
-          usdNote: usd === null ? 'No share price in Nest’s API snapshot' : null,
-          valueBasis: 'Shares read now × the latest daily share price in Nest’s API (USD unit)',
+          usdNote: usd === null ? 'No share price in the Nest snapshot' : null,
+          valueBasis: n.onchain
+            ? `Shares read now × the accountant’s rate on Plume (${n.onchain.base.symbol ?? 'USD'} per share, counted as USD)`
+            : 'Shares read now × the latest daily share price in Nest’s API (USD unit)',
           valueAsOf: usd === null || !last ? null : oldest(at, last[0], n.fetchedAt),
           supplyShare: null,
         });

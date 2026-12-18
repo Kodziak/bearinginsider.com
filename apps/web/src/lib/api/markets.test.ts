@@ -8,6 +8,7 @@ const { toAaveData } = await import('@/lib/aave');
 const { toCompoundData } = await import('@/lib/compound');
 const { toCurvanceData } = await import('@/lib/curvance');
 const {
+  licenseEulerMarket,
   licenseMarket,
   morphoPriceSourceKey,
   morphoRules,
@@ -219,6 +220,9 @@ const euler = {
   maxBorrowLtv: 0.87,
   collateralSymbols: ['WETH'],
   small: false,
+  onchain: false,
+  priceSource: null,
+  blockNumber: null,
 };
 
 const aave = toAaveData(pool('aave-core', 'aave', 1) as never, NOW, new Set());
@@ -263,8 +267,28 @@ describe('market rows of every platform', () => {
     expect(ROWS.curvance.url).toBe(`https://bearinginsider.com/markets/curvance/143-${addr(51)}`);
   });
 
-  test('Euler figures are withheld, on-chain platforms keep theirs', () => {
-    const e = licenseMarket(ROWS.euler);
+  test('Euler figures read on-chain are returned; a CoinGecko price withholds the USD amounts', () => {
+    const chain = { ...euler, onchain: true, blockNumber: 24_000_000 };
+    const on = licenseEulerMarket({
+      ...chain,
+      priceSource: 'Euler oracle router 0x83b3…7136, USDC/USD',
+    });
+    expect(on.dto.supplyUsd).toBe(4_000_000);
+    expect(on.dto.supplyApy).toBe(0.03);
+    expect((on.dto as { maxBorrowLtv?: number }).maxBorrowLtv).toBe(0.87);
+    expect(on.dto.withheld).toEqual([]);
+    expect(on.gated).toEqual([]);
+    const cg = licenseEulerMarket({
+      ...chain,
+      priceSource: "CoinGecko AUSD/USD (the vault's oracle gave no quote)",
+    });
+    expect(cg.dto.supplyUsd).toBeNull();
+    expect(cg.dto.supplyApy).toBe(0.03);
+    expect(cg.gated).toEqual(['coingecko']);
+  });
+
+  test('Euler API figures are withheld, on-chain platforms keep theirs', () => {
+    const e = licenseEulerMarket(euler);
     expect(e.dto.supplyUsd).toBeNull();
     expect(e.dto.supplyApy).toBeNull();
     expect(e.dto.withheld).toContain('supplyUsd');
@@ -282,6 +306,22 @@ describe('Morpho licence by source', () => {
   test('price sources map to licence sources', () => {
     expect(morphoPriceSourceKey('Chainlink USDC/USD on Ethereum')).toBe('on-chain');
     expect(morphoPriceSourceKey('CoinGecko RLUSD/USD')).toBe('coingecko');
+    // DEX pools read on-chain, also with a Chainlink EUR leg and as a market oracle's loan price.
+    expect(
+      morphoPriceSourceKey(
+        'Uniswap v3 EURCV/USDC pool 0x1f195908f2ee7a6fc15d33b30c82298f568e805c on Ethereum',
+      ),
+    ).toBe('on-chain');
+    expect(
+      morphoPriceSourceKey(
+        'Curve EUROP/EURC pool 0x7015d460019a67d1f0272a784bc18c47951d2ed1 on Ethereum × Chainlink EURC/USD',
+      ),
+    ).toBe('on-chain');
+    expect(
+      morphoPriceSourceKey(
+        'Morpho market oracle (x in EURCV) × Uniswap v3 EURCV/USDC pool 0x1f19 on Ethereum',
+      ),
+    ).toBe('on-chain');
     expect(morphoPriceSourceKey('Morpho Read API (defillama)')).toBe('morpho-api');
     expect(morphoPriceSourceKey(null)).toBe('morpho-api');
     expect(

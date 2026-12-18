@@ -1,7 +1,9 @@
 import {
   CHAINLINK_DENOM,
+  CHAINLINK_DIRECT_FEEDS,
   CHAINLINK_FEED_REGISTRY,
   CHAINLINK_TOKENS_SOURCE,
+  PENDLE_MARKETS_SOURCE,
   chainlinkCandidateKeys,
   type ChainlinkTokenPrice,
   type ChainlinkTokenSnapshot,
@@ -30,6 +32,12 @@ const REGISTRY_ABI = parseAbi([
 const NOT_FOUND = /Feed not found/;
 const USDC = '1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 
+const FEED_ABI = parseAbi([
+  'function description() view returns (string)',
+  'function decimals() view returns (uint8)',
+  'function latestRoundData() view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)',
+]);
+
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 type Quote = keyof typeof CHAINLINK_DENOM;
 
@@ -53,6 +61,8 @@ export class ChainlinkTokenPricesPipeline extends Pipeline {
   constructor(
     deps: PipelineDeps,
     private readonly ethereum: RpcPool,
+    /** Pools of the other chains with direct feeds (Monad). A chain without one is skipped. */
+    private readonly others: ReadonlyMap<number, RpcPool> = new Map(),
   ) {
     super(deps);
   }
@@ -64,7 +74,18 @@ export class ChainlinkTokenPricesPipeline extends Pipeline {
         select payload from ${apiSnapshots} where source = ${MORPHO_MARKETS_SOURCE}
         order by fetched_at desc limit 1
       ) s`)) as unknown as { k: string }[];
-    const snapshot = await this.collect(chainlinkCandidateKeys(morphoKeys.map((r) => r.k)));
+    // Accounting assets of Pendle's Ethereum markets: wrapped ones by the token behind the wrapper.
+    const pendleKeys = (await this.db.execute(sql`
+      select distinct '1:' || lower(coalesce(m->'asset'->'wraps'->>'address', m->'asset'->>'address')) as k
+      from (
+        select payload from ${apiSnapshots} where source = ${PENDLE_MARKETS_SOURCE}
+        order by fetched_at desc limit 1
+      ) s, jsonb_array_elements(s.payload->'markets') m
+      where (m->>'chainId')::int = 1 and m->'asset'->>'address' <> '0x0000000000000000000000000000000000000000'
+    `)) as unknown as { k: string }[];
+    const snapshot = await this.collect(
+      chainlinkCandidateKeys([...morphoKeys, ...pendleKeys].map((r) => r.k)),
+    );
     await this.db
       .insert(apiSnapshots)
       .values({ source: CHAINLINK_TOKENS_SOURCE, status: 200, payload: snapshot });
@@ -161,7 +182,62 @@ export class ChainlinkTokenPricesPipeline extends Pipeline {
         feed: own.feed,
       };
     }
+    await this.readDirect(tokens);
     return { readAt, block: block.toString(), tokens };
+  }
+
+  /**
+   * Feeds the registry does not list (CHAINLINK_DIRECT_FEEDS), read one eth_call at a time with no
+   * Multicall3. A feed that answers a different description() is skipped; a failed read leaves the
+   * token to the registry price or the next source.
+   */
+  private async readDirect(tokens: Record<string, ChainlinkTokenPrice>): Promise<void> {
+    for (const [key, f] of Object.entries(CHAINLINK_DIRECT_FEEDS)) {
+      const pool = f.chainId === 1 ? this.ethereum : this.others.get(f.chainId);
+      if (!pool) continue;
+      const address = f.feed as Hex;
+      await Bun.sleep(400);
+      // The public endpoints answer 429 in bursts: a failed feed is tried again after a pause.
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const read = <T>(functionName: 'description' | 'decimals' | 'latestRoundData') =>
+            pool.call(
+              'any',
+              (c) => c.readContract({ address, abi: FEED_ABI, functionName }) as Promise<T>,
+              { maxAttempts: 4 },
+            );
+          const description = await read<string>('description');
+          if (description.replace(/\s+/g, ' ').trim() !== f.pair) {
+            this.logger.warn(
+              { key, feed: f.feed, description },
+              'chainlink direct feed: description mismatch',
+            );
+            break;
+          }
+          const decimals = await read<number>('decimals');
+          const round =
+            await read<readonly [bigint, bigint, bigint, bigint, bigint]>('latestRoundData');
+          const answer = Number(round[1]) / 10 ** Number(decimals);
+          const updatedMs = Number(round[3]) * 1000;
+          if (answer > 0 && updatedMs > 0)
+            tokens[key] = {
+              ...(f.chainId === 1 ? {} : { chainId: f.chainId }),
+              usd: answer,
+              updatedAt: new Date(updatedMs).toISOString(),
+              pair: f.note ? `${f.pair} (${f.note})` : f.pair,
+              feed: f.feed,
+            };
+          break;
+        } catch (err) {
+          if (attempt === 3)
+            this.logger.warn(
+              { key, feed: f.feed, err: String(err).slice(0, 160) },
+              'chainlink direct feed read failed',
+            );
+          else await Bun.sleep(2_000 * attempt);
+        }
+      }
+    }
   }
 
   private registry(

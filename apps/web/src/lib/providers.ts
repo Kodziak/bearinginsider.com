@@ -50,7 +50,7 @@ export const PROVIDERS: Record<
       'Issues avkBTC yield products on Ink: savkBTC, the senior tranche (an ERC-4626 vault over avkBTC with a 24 hour cooldown), and avkBTCx, the junior tranche (also called avkBTC MAX, priced by a price feed). Both are listed in Tydro Earn.',
     dataSources: [
       'TVL, share price and the 7-day APY: read on-chain on Ink at one block, hourly',
-      'Reported APY: Avant’s own API (app.avantprotocol.com/api/apy), shown as a cross-check and never used as the net APY',
+      'APY over the window Avant’s app shows (24 hours for savkBTC, 7 days for avkBTCx): read on-chain from the share price, shown beside the 7-day APY',
       'Holders and flows: share-token Transfer events on Ink (own indexer)',
       'Incentives: Merkl campaigns on the share token (token APR added to the total, points shown apart)',
     ],
@@ -91,10 +91,11 @@ export const PROVIDERS: Record<
     about:
       'Modular lending protocol (Euler v2). Each EVK vault lends one asset against the collateral vaults its governor accepts, at a rate set by the vault’s interest rate model; curators group vaults into markets. Deposits can be withdrawn at any time up to the cash the vault holds. We list lending vaults Euler itself lists for lending on Ethereum, Arbitrum and Monad with at least $100K supplied.',
     dataSources: [
-      'Vault list, TVL, supply and borrow APY, utilization and Euler’s visibility verdict: Euler’s public Data API V3 (v3.euler.finance/v3/evk/vaults), snapshot every hour',
-      'Caps, cash, governor, interest rate model, hooks and accepted collaterals with their LTVs: the batch detail endpoint of the same API (/v3/evk/vaults/batch), one request per chain',
+      'Vault list and Euler’s visibility verdict: Euler’s public Data API V3 (v3.euler.finance/v3/evk/vaults), every hour; the creation date and the rate model’s type name from its batch detail endpoint',
+      'Every figure is read from the vault contract on-chain, hourly, at one block per chain: total assets, cash, total borrows, interest rate and fee, caps, governor, interest rate model, hooks, oracle router, unit of account and each accepted collateral with its LTVs',
+      'USD values: the vault’s own oracle router prices the asset in its unit of account, converted to USD with Chainlink for ETH, BTC or EUR units; Chainlink or CoinGecko when the oracle gives no quote',
       'Market and curator names: Euler’s labels (/v3/labels/vaults and /v3/labels/entities, the data of the euler-labels repository)',
-      'APY: the current supply rate, as Euler’s API states it, not a trailing average. Live lend-side reward campaigns (/v3/apys/rewards) and the deposit asset’s own yield (/v3/apys/intrinsic) are added as Euler states them; points are shown apart, never added',
+      'APY: the current supply rate, computed from the vault’s rate read on-chain, not a trailing average. Live lend-side reward campaigns (/v3/apys/rewards) and the deposit asset’s own yield (/v3/apys/intrinsic) are added as Euler’s API states them; points are shown apart, never added',
       'Left out: deprecated vaults, vaults Euler hides or does not list for lending, and collateral-only vaults (no borrowing configured, so no interest). Their counts are on this page',
       'Vaults on Base, Unichain, Plasma, HyperEVM, BNB Chain and other chains we do not index are left out',
     ],
@@ -137,8 +138,9 @@ export const PROVIDERS: Record<
       'Nest is the vault protocol of Plume, an RWA chain. Depositors put in stablecoins and hold a vault share token whose price moves with the vault’s net asset value, which Nest’s accountant on Plume updates. Shares are also bridged to Ethereum, BNB Chain, Arc, Base, Solana and others. Exits go through instant redemption where liquidity allows, else a queue with a waiting period. We list vaults with at least $100K TVL.',
     dataSources: [
       'Vault list, contracts, deposit assets, holders and composition targets: Nest’s public Core API (api.nest.credit/v1/vaults), one run every 6 hours',
-      'TVL: the USD figure Nest’s API states for the vault, one reading per UTC day (/vaults/tvl). Where a vault holds shares of another listed Nest vault (nALPHA holds nOPAL), totals leave those dollars out so they are counted once',
-      'APY: the realised 1, 7 and 30-day change of the daily share price on Plume (/vaults/{slug}/price-history), annualised and compounded by us, after fees taken in the price. Nest’s own navApy and compositionApy are shown beside it; Nest’s app shows navApy sec30d, a month-end window',
+      'Read on Plume (chain 98866) by our indexer, every 6 hours: the share token’s name, symbol and supply on Plume; the accountant’s rate, base asset, last update, management and performance fees and pause flag; the teller’s pause flag',
+      'TVL: for hub vaults (NestShareOFT and NestHubAccountant), the share count across all chains that Nest’s updater posts on Plume with each rate, times the rate, in USD at Chainlink’s USDC price. For boring vaults (Veda BoringVault), the USD figure Nest’s API states (/vaults/tvl): bridging burns shares on Plume and mints them on the other chain, and we do not read most of those chains. Where a vault holds shares of another listed Nest vault (nALPHA holds nOPAL), totals leave those dollars out so they are counted once',
+      'APY: the realised 1, 7 and 30-day change of the daily share price, annualised and compounded by us, after fees taken in the price. The daily price is the accountant’s rate at the end of each UTC day, from its rate updates on Plume; days before the 120-day window read on chain are Nest’s API figures (/vaults/{slug}/price-history). Nest’s own navApy and compositionApy are shown beside it; Nest’s app shows navApy sec30d, a month-end window',
       'Redemption commitments: the dollar amounts Plume commits to fulfil by each date (/vaults/liquidity-schedule)',
       'Category: the asset class Nest’s docs name for the vault (packages/registry/src/categories.ts); vaults it does not name stay Other',
       'Left out: vaults under $100K TVL. Their count and TVL are on this page',
@@ -203,6 +205,21 @@ export const PROVIDERS: Record<
       'APY: realised change of the share price (convertToAssets) over 30 days, from daily archive reads on Ethereum and Arbitrum. No figure for a window in which the price did not change. Stable’s public RPC keeps no old state, so its history starts at our first read',
       'USD value: Chainlink USDC/USD, USDT/USD and BTC/USD on Ethereum, CoinGecko for USD1, and the Aave v3 oracle on Ethereum for weETH and wstETH. Vaults in BTCcx, WLFIcx, thBILL and CT have no USD price we read and are stated in their own asset',
       'Left out: Earn V1 vaults, vaults under $100K, empty and test vaults and vaults whose strategy accounting has expired. The count and size are on the methodology page',
+    ],
+  },
+  blockhouse: {
+    name: 'Blockhouse',
+    role: 'Trading platform; its credit vault runs on Pareto and Royco contracts on Ethereum',
+    url: 'https://crypto.blockhouse.app/strategies',
+    about:
+      'Blockhouse (Blockhouse Labs, Inc.) runs a trading terminal and strategy accounts, and offers one on-chain credit vault, “Systematic Trading”. Depositors put in USDC and choose one of three positions. Base deposits into the Bedrock vault, a Pareto credit vault that lends to a systematic market-making facility in cycles at a rate set for each cycle; the share price steps up when a cycle settles. Senior and Junior are the two tranches of a Royco market that holds Bedrock shares: Junior takes a loss first and Senior pays it part of the yield for that cover. A withdrawal is requested between cycles and paid when the next cycle completes. Blockhouse says it is not a party to the credit facility and does not hold deposits; Pareto requires a Keyring identity check, and the vault is not offered to US persons. Its other strategies, the HFT Market Making vault (VIP only), the closed Funding Rate Arbitrage vault and the exchange-connected strategy accounts, publish no contract and are not listed.',
+    dataSources: [
+      'Vault list: the contracts on Blockhouse’s vault page (Technical specifications, crypto.blockhouse.app, 2026-12-18), kept as config here. The Senior and Junior tranche tokens are read from the Royco market; their implementations match Royco’s Key Addresses page',
+      'Bedrock vault: the same contract reads as every Pareto vault (TVL, share price, stated rate, fees, cycle dates, wallet check, default flag), hourly at one block on Ethereum',
+      'Senior and Junior: totalAssets and convertToAssets of each tranche (NAV in USDC and the claim on Bedrock shares), the market’s coverage and its minimum, and the EntryPoint’s request delays, at the same block. The yield share Senior pays Junior is set in the market’s accountant, which is not verified source: not read',
+      'APY: realised change of each share price over 30 days, from daily archive reads since the contracts were deployed. The prices step when a cycle settles, so a window with no step has no figure. Blockhouse’s stated APYs are not used',
+      'Counted once: the Senior and Junior tranches hold Bedrock shares and nothing else, so totals count the Bedrock vault and leave the tranches out',
+      'USD price: Chainlink USDC/USD on Ethereum',
     ],
   },
   sky: {
@@ -411,6 +428,7 @@ export const PROVIDER_ORDER: Provider[] = [
   'avant',
   'pareto',
   'concrete',
+  'blockhouse',
   'atoma',
   'tydro',
   'curvance',
@@ -435,5 +453,6 @@ export const SNAPSHOT_PROVIDERS: Provider[] = [
   'centrifuge',
   'pareto',
   'concrete',
+  'blockhouse',
 ];
 export type { VaultSummary };

@@ -12,6 +12,8 @@ function measuredFrom(v: V): string {
   const source = v.apySource ?? (v.provider === 'midas' ? 'nav-30d' : null);
   if (v.provider === 'lagoon' && source === 'share-price-30d')
     return 'Change of the vault’s share price from the valuation at or before 30 days (7 for the 7d figure) before the latest valuation to that latest valuation, read on-chain, compounded over the days between the two. After fees. The price moves only when a valuation settles, so the window is never shorter than 30 days (a younger vault starts at its first valuation) and a markdown inside it is never skipped. Under seven days between the two valuations, Lagoon’s own figure is shown.';
+  if (v.provider === 'nest' && source === 'share-price-30d')
+    return 'Change of the share price the vault’s accountant on Plume sets, read on chain: the rate in effect at the end of each UTC day, from its rate updates, compounded by us. After fees taken in the price. Nest’s app shows navApy over a month-end window (sec30d), so its figure can differ.';
   if (v.provider === 'pareto' && source === 'share-price-30d')
     return 'Change of the vault’s share price (tranchePrice) between two on-chain reads about 30 days apart, compounded by us. After the performance and management fees. The price steps when an epoch settles, so a window in which it did not move has no figure. The stated rate for the epoch is shown apart.';
   switch (source) {
@@ -27,10 +29,14 @@ function measuredFrom(v: V): string {
       return 'Change of the share price between two on-chain reads about 7 days apart. After fees.';
     case 'lagoon-api':
       return 'Lagoon’s 30-day share-price performance, compounded by us. The 7d figure is its weekly share-price change, compounded the same way.';
+    case 'kamino-share-price':
+      return 'Growth of the tokens one share redeems for over about 30 days, from one point a day: our own read of the vault on Solana, and for days before the move to chain reads in December 2026 the points Kamino’s API reported. After fees; farm rewards are shown apart.';
     case 'kamino-api':
-      return 'Growth of the tokens one share redeems for, from Kamino’s daily history, over about 30 days. After fees; farm rewards are shown apart.';
+      return 'Kamino’s own 30-day APY less the farm and incentive rewards it states, as its API reports them, while fewer than 7 days of tokens per share are stored.';
     case 'euler-api':
-      return 'The supply rate the vault pays now, from its interest rate model (Euler API). A current rate, not a trailing average, so it moves with utilization.';
+      return 'The supply rate the vault paid at the snapshot, from its interest rate model, as Euler’s API stated it. A current rate, not a trailing average, so it moves with utilization.';
+    case 'euler-onchain':
+      return 'The supply rate the vault pays now, read from the vault contract: its borrow rate per second compounded over a year, times utilization, less the interest fee. A current rate, not a trailing average, so it moves with utilization.';
     case 'accountable-api':
       return 'Net APY as the Accountable API reports it. We do not recompute it.';
     case 'upshift-api':
@@ -57,7 +63,7 @@ export function apyMethod(v: V): string[] {
     lines.push(
       'This is the figure the provider reports, not our 30-day APY. Rankings, medians and the tables’ APY column use the 30-day APY from the product’s own share price or NAV, where we hold one.',
     );
-  if (v.apySource !== 'euler-api')
+  if (v.apySource !== 'euler-api' && v.apySource !== 'euler-onchain')
     lines.push(
       'Protocol apps usually show the rate paid right now. This is what holders earned over the window, so the two can differ.',
     );

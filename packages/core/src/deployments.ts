@@ -96,6 +96,12 @@ const rows: [chainId: number, address: string, block: number, at: string][] = [
   [1, '0x9372a533db980bd9591d3c7c457dc220bf1a0ab4', 24_735_559, '2026-03-25T15:48:35Z'],
   // pareto-axiom-wbtc (AA token, first block with code)
   [1, '0xd1624bb76743dd8dc8d8043246e7338a5cd23772', 25_947_704, '2026-09-10T14:51:47Z'],
+  // blockhouse-bedrock (pBedrockStrategies, first block with code, found 2026-12-18)
+  [1, '0x4ab3ff2cd2451bb7831b874e8327dd2c1f9552b5', 25_795_607, '2026-08-20T10:02:47Z'],
+  // blockhouse-senior (Royco senior tranche token, first block with code)
+  [1, '0x9e271739a529a338239940998ce9a7d54871ca7d', 25_855_619, '2026-08-28T18:45:59Z'],
+  // blockhouse-junior (Royco junior tranche token, first block with code)
+  [1, '0xd05d5b71911c710ab6587cd4efc8dfb980f471ac', 25_855_619, '2026-08-28T18:45:59Z'],
   // concrete-delta-weeth (share token, first block with code)
   [1, '0xb9dc54c8261745cb97070cefbe3d3d815aee8f20', 23_996_053, '2025-12-12T10:48:23Z'],
   // concrete-btcx-prime (share token, first block with code)

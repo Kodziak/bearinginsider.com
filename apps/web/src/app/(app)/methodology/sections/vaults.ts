@@ -45,7 +45,7 @@ export function leveragedSection(): Section {
           'Rates on those pools are read on-chain like Tydro’s. Compound’s per-second rate is compounded to an APY (Compound’s app shows APR). Curvance’s is the rate model’s rate now, compounded every 10 minutes.',
           'Morpho rates are computed from the verified adaptive curve, so a market on another rate model is not listed.',
           'Tydro rates are the pool’s variable rate, read on-chain.',
-          'Euler rates are the lending vault’s current borrow APY from Euler’s Data API, and available liquidity is the cash the vault holds, limited by its borrow cap.',
+          'Euler rates are the lending vault’s current borrow APY, computed from its rate read on-chain, and available liquidity is the cash the vault holds, limited by its borrow cap.',
         ],
       },
       {

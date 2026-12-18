@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SOLANA_CHAIN_ID } from './kamino';
+import { upshiftOnchainRunSchema, upshiftOnchainSchema } from './upshift-onchain';
 
 /**
  * Upshift (upshift.finance): a vault platform where each vault is run by an independent strategist
@@ -220,6 +221,12 @@ export const upshiftVaultSchema = z.object({
     waived: z.boolean().nullable(),
   }),
   detailUrl: z.string(),
+  /**
+   * Contract reads of an EVM vault on a chain we have an RPC for (see upshift-onchain.ts). Absent
+   * on Solana, Sui and Stellar vaults and on chains we do not read; the API figures above stay as
+   * Upshift states them, for comparison.
+   */
+  onchain: upshiftOnchainSchema.nullable().optional(),
 });
 export type UpshiftVault = z.infer<typeof upshiftVaultSchema>;
 
@@ -253,6 +260,8 @@ export const upshiftSnapshotSchema = z.object({
   }),
   /** Visible, active vaults on a chain we have no name for: per chain, count and TVL. */
   otherChains: z.array(z.object({ chainId: z.number(), vaults: z.number(), tvlUsd: z.number() })),
+  /** The run's contract reads: blocks, history days still to read, errors. */
+  onchain: upshiftOnchainRunSchema.optional(),
 });
 export type UpshiftSnapshot = z.infer<typeof upshiftSnapshotSchema>;
 

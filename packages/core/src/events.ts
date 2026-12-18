@@ -188,7 +188,7 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     euler: {
-      sources: ['euler-api'],
+      sources: ['onchain-snapshot', 'euler-api'],
       tracks: [
         'governor',
         'supply and borrow caps',
@@ -230,7 +230,8 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     kamino: {
-      sources: ['kamino-api'],
+      // Chain reads since 2026-12-18; earlier changes came from Kamino API snapshots.
+      sources: ['onchain-snapshot', 'kamino-api'],
       tracks: [
         'performance and management fee',
         'vault admin and allocation admin',
@@ -238,26 +239,30 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     upshift: {
-      sources: ['upshift-api'],
+      sources: ['upshift-api', 'onchain-snapshot'],
       tracks: [
         'strategists',
         'instant redemption pause (RWA)',
         'display buffer on the withdrawal period',
         'KYC requirement',
+        'deposit and withdrawal pauses, withdrawal period (lagDuration), management, performance and withdrawal fees and deposit cap, read from the vault contract on chains we read',
+        `${DAILY_NAV_DROPS}, read on-chain`,
       ],
     },
     nest: {
-      sources: ['nest-api'],
+      sources: ['nest-api', 'onchain-snapshot'],
       tracks: [
         'accountant and teller contracts',
         'chains the share token is on',
         'accepted deposit assets',
         'target APY Nest states',
+        'management and performance fee (read on Plume)',
+        'accountant and teller pause (read on Plume)',
         DAILY_NAV_DROPS,
       ],
     },
     ember: {
-      sources: ['ember-api'],
+      sources: ['ember-api', 'onchain-snapshot'],
       tracks: [
         'performance, management and redemption fee',
         'vault managers',
@@ -266,6 +271,7 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         'withdrawal period',
         'private, deprecated and withdrawals disabled marks',
         'target APY Ember states',
+        'deposit and withdrawal pauses read from the vault contract on chains we read',
         DAILY_NAV_DROPS,
       ],
     },
@@ -302,6 +308,17 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         'deposit hook contract',
         'withdrawal queue on or off',
         'strategy accounting expired',
+        DAILY_NAV_DROPS,
+      ],
+    },
+    blockhouse: {
+      sources: ['onchain-snapshot'],
+      tracks: [
+        'Bedrock vault: borrower default flag, fees, deposit limit, early exit and mid-cycle deposit switches, wallet check contract',
+        'Senior and Junior: pause flags of the tranche, the Royco market and its EntryPoint',
+        'market state, requests on or off, deposit and redemption delays',
+        'minimum junior coverage',
+        'the market oracle refusing a Bedrock price older than its limit, and accepting one again',
         DAILY_NAV_DROPS,
       ],
     },

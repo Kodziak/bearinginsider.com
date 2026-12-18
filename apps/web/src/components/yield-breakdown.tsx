@@ -117,6 +117,7 @@ export function YieldCard({
               ? 'Total is below the 3M T-bill, split unknown'
               : null;
   const morpho = y.source === 'morpho-api' || y.source === 'morpho-onchain';
+  const euler = y.source === 'euler-api' || y.source === 'euler-onchain';
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader
@@ -144,7 +145,7 @@ export function YieldCard({
                       ? '30d on-chain share-price change, annualised'
                       : y.source === 'lagoon-api'
                         ? '30d performance rate Lagoon reports, annualised'
-                        : y.source === 'euler-api'
+                        : euler
                           ? 'Supply rate now, from the interest rate model, after the interest fee'
                           : y.source === 'upshift-api'
                             ? 'Realised APY Upshift states over its default window'
@@ -165,7 +166,7 @@ export function YieldCard({
               detail={
                 morpho
                   ? 'No live Merkl campaign on this vault'
-                  : y.source === 'euler-api'
+                  : euler
                     ? 'No live lend-side campaign Euler lists for this vault'
                     : 'None reported'
               }
@@ -201,7 +202,7 @@ export function YieldCard({
                   ? 'No Merkl campaign on this product. Other Midas programmes are not tracked'
                   : y.source === 'share-price-7d'
                     ? 'Rewards on this product are not tracked'
-                    : y.source === 'euler-api'
+                    : euler
                       ? 'Euler’s rewards data failed at this snapshot, so rewards are not counted'
                       : 'Rewards on this vault are not tracked'
             }
@@ -221,7 +222,7 @@ export function YieldCard({
                     ? 'Base only; venue points are not included'
                     : y.source === 'lagoon-api'
                       ? 'Base plus native yield of the deposit asset; airdrops and incentives not included'
-                      : y.source === 'euler-api'
+                      : euler
                         ? 'Supply rate plus live reward APR and the deposit asset’s own yield; points not included'
                         : y.source === 'upshift-api'
                           ? 'Base only; campaign APY and rewards Upshift lists are not included'

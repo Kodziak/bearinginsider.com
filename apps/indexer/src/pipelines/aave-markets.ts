@@ -4,12 +4,12 @@ import {
   AAVE_MARKETS,
   AAVE_MARKETS_SOURCE,
   AVANT_INK,
+  AVANT_REPORTED_SOURCE,
   INK_CHAIN_ID,
   aaveMarketSchema,
   aaveRayToNumber,
   aaveSnapshotSchema,
   buildAaveReserve,
-  avantPercentToRatio,
   bonusToRatio,
   bpsToRatio,
   sharePriceApy,
@@ -409,15 +409,6 @@ async function merklIncentives(counter: Counter, warn: (m: string) => void): Pro
     warn(`merkl incentives unavailable: ${err instanceof Error ? err.message : String(err)}`);
   }
   return inc;
-}
-
-async function reportedApy(url: string, counter: Counter): Promise<number | null> {
-  try {
-    const body = (await getJson(url, counter)) as { apy?: string | number };
-    return avantPercentToRatio(body.apy);
-  } catch {
-    return null;
-  }
 }
 
 /** Runs one read against a chain: Ink on its own fallback client, other chains through the RPC pool. */
@@ -848,8 +839,6 @@ export async function collectAaveSnapshot(
     oldBlock,
     block.timestamp,
     kbtc.priceUsd,
-    counter,
-    warn,
   );
   const earn: AaveEarnProduct[] = products.map((p) => {
     const key = p.address.toLowerCase();
@@ -886,8 +875,6 @@ async function collectAvant(
   old: bigint,
   headTs: bigint,
   kbtcUsd: number,
-  counter: Counter,
-  warn: (m: string) => void,
 ): Promise<Omit<AaveEarnProduct, 'incentivesApr' | 'points'>[]> {
   const one = 10n ** 18n;
   const sav = AVANT_INK.savkbtc as Address;
@@ -921,11 +908,24 @@ async function collectAvant(
   const juniorNow = unitsToNumber(jPriceNow, 18);
   const juniorThen = unitsToNumber(jPriceThen, 18);
 
-  const [seniorReported, juniorReported] = await Promise.all([
-    reportedApy(AVANT_INK.apiSenior, counter),
-    reportedApy(AVANT_INK.apiJunior, counter),
+  // Avant's app shows the senior APY as the 24-hour change of the share price, compounded to a
+  // year (it matched the app's own figure to 0.01 pp on 2026-12-18), and the junior APY as the
+  // 7-day change of PriceStorage.lastPrice. Both are reproduced here from the chain.
+  const blocksPerSec = Number(head - old) / Number(headTs - oldBlock.timestamp);
+  const dayBlock = head - BigInt(Math.round(86_400 * blocksPerSec));
+  const [dayTs, dayRate] = await Promise.all([
+    client.getBlock({ blockNumber: dayBlock }).then((b) => b.timestamp),
+    client.readContract({
+      address: sav,
+      abi: vaultAbi,
+      functionName: 'convertToAssets',
+      args: [one],
+      blockNumber: dayBlock,
+    }) as Promise<bigint>,
   ]);
-  if (seniorReported === null || juniorReported === null) warn('avant reported APY unavailable');
+  const dayElapsed = Number(headTs - dayTs);
+  const seniorReported = sharePriceApy(seniorNow, unitsToNumber(dayRate, 18), dayElapsed);
+  const juniorReported = sharePriceApy(juniorNow, juniorThen, Number(jTsNow - jTsThen));
 
   const asset = { address: AVANT_INK.avkbtc, symbol: 'avkBTC', decimals: 18, priceUsd: kbtcUsd };
   const seniorAssets = unitsToNumber(now[2] as bigint, 18);
@@ -952,7 +952,8 @@ async function collectAvant(
       apyWindowDays: seniorElapsed / 86_400,
       apyDerivation: 'ERC-4626 convertToAssets(1e18) now vs 7d ago, compounded to a year',
       apyReported: seniorReported,
-      apyReportedSource: AVANT_INK.apiSenior,
+      apyReportedWindowDays: dayElapsed / 86_400,
+      apyReportedSource: AVANT_REPORTED_SOURCE.senior,
       cooldownSeconds: Number(now[5]),
     },
     {
@@ -975,7 +976,8 @@ async function collectAvant(
       apyDerivation:
         'PriceStorage.lastPrice() now vs 7d ago (price timestamps), compounded to a year',
       apyReported: juniorReported,
-      apyReportedSource: AVANT_INK.apiJunior,
+      apyReportedWindowDays: Number(jTsNow - jTsThen) / 86_400,
+      apyReportedSource: AVANT_REPORTED_SOURCE.junior,
       cooldownSeconds: null,
     },
   ];

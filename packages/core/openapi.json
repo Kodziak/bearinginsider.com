@@ -4,7 +4,7 @@
     "title": "BearingInsider API",
     "version": "1.0.0",
     "summary": "Read-only facts about tokenized yield products and lending markets.",
-    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.18.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
+    "description": "Free, JSON, CORS open. Every number carries a source and an as-of time; there are no ratings. Conventions: keys are camelCase; rates are fractions (0.0642 is 6.42%); money is USD unless a field says otherwise; instants are ISO 8601 UTC and calendar days are YYYY-MM-DD; an unknown value is null, never omitted. Figures whose source does not allow redistribution yet are null and listed in the row's withheld; meta.attribution lists the credit lines to show. Methodology version 1.19.0. Please credit \"Data: BearingInsider\" with a link to https://bearinginsider.com.",
     "license": {
       "name": "Free to use with attribution",
       "url": "https://bearinginsider.com/docs/api#attribution"
@@ -76,6 +76,7 @@
                 "ember",
                 "pareto",
                 "concrete",
+                "blockhouse",
                 "sky",
                 "ethena",
                 "spark",
@@ -753,6 +754,7 @@
                 "ember",
                 "pareto",
                 "concrete",
+                "blockhouse",
                 "sky",
                 "ethena",
                 "spark",
@@ -890,6 +892,7 @@
                 "ember",
                 "pareto",
                 "concrete",
+                "blockhouse",
                 "sky",
                 "ethena",
                 "spark",
@@ -1509,6 +1512,7 @@
               "ember",
               "pareto",
               "concrete",
+              "blockhouse",
               "sky",
               "ethena",
               "spark",
@@ -1589,7 +1593,9 @@
                   "share-price-30d",
                   "lagoon-api",
                   "euler-api",
+                  "euler-onchain",
                   "kamino-api",
+                  "kamino-share-price",
                   "upshift-api",
                   "nest-api",
                   "ember-api",
@@ -2229,6 +2235,172 @@
             },
             "description": "Redemption commitments as Nest publishes them, nearest first. Empty when Nest states none."
           },
+          "tvlSource": {
+            "type": "string",
+            "enum": ["on-chain", "nest-api"],
+            "description": "Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api."
+          },
+          "onchain": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "block": {
+                    "type": "integer",
+                    "description": "Plume block of the read."
+                  },
+                  "readAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Time of the block. ISO 8601 UTC."
+                  },
+                  "family": {
+                    "type": "string",
+                    "enum": ["boring", "hub"],
+                    "description": "Contract family: boring (Veda BoringVault and accountant) or hub (NestShareOFT and NestHubAccountant)."
+                  },
+                  "shareName": {
+                    "description": "Share token name.",
+                    "type": ["string", "null"]
+                  },
+                  "shareSymbol": {
+                    "description": "Share token symbol.",
+                    "type": ["string", "null"]
+                  },
+                  "decimals": {
+                    "type": "integer",
+                    "description": "Share token decimals."
+                  },
+                  "plumeSupply": {
+                    "type": "number",
+                    "description": "Shares on Plume (totalSupply). Bridged shares are burned on Plume and minted on the other chain, so this leaves them out."
+                  },
+                  "globalShares": {
+                    "description": "Hub vaults only: share count across all chains, as posted with the last rate update.",
+                    "type": ["number", "null"]
+                  },
+                  "rate": {
+                    "type": "number",
+                    "description": "Share price in the base asset, as the accountant sets it."
+                  },
+                  "base": {
+                    "type": "object",
+                    "properties": {
+                      "address": {
+                        "type": "string",
+                        "description": "Base asset on Plume, lowercase."
+                      },
+                      "symbol": {
+                        "description": "Base asset symbol.",
+                        "type": ["string", "null"]
+                      },
+                      "decimals": {
+                        "type": "integer",
+                        "description": "Base asset decimals."
+                      }
+                    },
+                    "required": ["address", "symbol", "decimals"],
+                    "description": "Asset the rate is stated in."
+                  },
+                  "baseUsd": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "price": {
+                            "type": "number",
+                            "description": "USD per base unit."
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Time of the price. ISO 8601 UTC."
+                          },
+                          "source": {
+                            "type": "string",
+                            "description": "Price source."
+                          }
+                        },
+                        "required": ["price", "at", "source"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "USD price of the base asset used for TVL."
+                  },
+                  "lastRateUpdate": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Time of the accountant’s last rate update."
+                  },
+                  "accountantPaused": {
+                    "description": "Accountant pause flag.",
+                    "type": ["boolean", "null"]
+                  },
+                  "tellerPaused": {
+                    "description": "Boring vaults only: teller pause flag (deposits and bridging).",
+                    "type": ["boolean", "null"]
+                  },
+                  "managementFee": {
+                    "description": "Annual management fee taken from the rate. Fraction: 0.0642 is 6.42%. Null when unknown.",
+                    "type": ["number", "null"]
+                  },
+                  "performanceFee": {
+                    "description": "Hub vaults only: fee on gains above the high-water mark. Null where the accountant has none. Fraction: 0.0642 is 6.42%. Null when unknown.",
+                    "type": ["number", "null"]
+                  },
+                  "hurdleRate": {
+                    "description": "Hub vaults only: annual hurdle rate before the performance fee. Fraction: 0.0642 is 6.42%. Null when unknown.",
+                    "type": ["number", "null"]
+                  },
+                  "historyFrom": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "First day of the daily share price read on chain; earlier days are Nest API figures."
+                  }
+                },
+                "required": [
+                  "block",
+                  "readAt",
+                  "family",
+                  "shareName",
+                  "shareSymbol",
+                  "decimals",
+                  "plumeSupply",
+                  "globalShares",
+                  "rate",
+                  "base",
+                  "baseUsd",
+                  "lastRateUpdate",
+                  "accountantPaused",
+                  "tellerPaused",
+                  "managementFee",
+                  "performanceFee",
+                  "hurdleRate",
+                  "historyFrom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reads on Plume by our indexer. Null when the accountant could not be read."
+          },
           "fetchedAt": {
             "type": "string",
             "format": "date-time",
@@ -2248,6 +2420,8 @@
           "composition",
           "heldInNest",
           "liquiditySchedule",
+          "tvlSource",
+          "onchain",
           "fetchedAt"
         ]
       },
@@ -3363,6 +3537,7 @@
               "ember",
               "pareto",
               "concrete",
+              "blockhouse",
               "sky",
               "ethena",
               "spark",
@@ -3443,7 +3618,9 @@
                   "share-price-30d",
                   "lagoon-api",
                   "euler-api",
+                  "euler-onchain",
                   "kamino-api",
+                  "kamino-share-price",
                   "upshift-api",
                   "nest-api",
                   "ember-api",
@@ -3655,7 +3832,9 @@
                           "share-price-30d",
                           "lagoon-api",
                           "euler-api",
+                          "euler-onchain",
                           "kamino-api",
+                          "kamino-share-price",
                           "upshift-api",
                           "nest-api",
                           "ember-api",
@@ -6534,7 +6713,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler."
+                    "description": "Block the market was read at: Tydro, Aave, Spark, Compound, Curvance and Euler. Null for Morpho, and for an Euler row whose figures came from Euler’s API."
                   }
                 },
                 "required": ["blockNumber"]
@@ -6842,6 +7021,7 @@
                 "ember",
                 "pareto",
                 "concrete",
+                "blockhouse",
                 "sky",
                 "ethena",
                 "spark",
@@ -6953,6 +7133,7 @@
               "ember",
               "pareto",
               "concrete",
+              "blockhouse",
               "sky",
               "ethena",
               "spark",

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 import { withPolicy } from '@bearing/core/api';
 import type { VaultSummary } from '@/lib/data';
 import { apySourceKey, gateSummary, tagsOf } from './licensing';
@@ -66,6 +66,53 @@ const morphoChain = {
   morpho: { onchainAt: '2026-12-08T00:00:00Z' },
 } as unknown as VaultSummary;
 
+describe('Euler', () => {
+  const euler = (facts: Record<string, unknown>) =>
+    ({
+      ...base,
+      provider: 'euler',
+      apySource: facts.onchainAt ? 'euler-onchain' : 'euler-api',
+      dataSource: facts.onchainAt ? 'on-chain' : 'euler-api',
+      euler: facts,
+    }) as unknown as VaultSummary;
+  const at = '2026-12-18T15:00:00.000Z';
+
+  test('an on-chain row keeps TVL, APY and capacity; rewards stay Euler API and are withheld', () => {
+    const g = gateSummary(
+      euler({
+        onchainAt: at,
+        assetUsd: { price: 1, at, source: 'Euler oracle router 0x83b3…7136, USDC/USD' },
+      }),
+    );
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    expect(g.capacityUsed).toBe(0.4);
+    expect(g.yield?.base).toBe(0.05);
+    expect(g.yield?.incentives).toEqual([]);
+    expect(tagsOf(g).withheld).toEqual(expect.arrayContaining(['incentives', 'totalApy']));
+    expect(tagsOf(g).withheld).not.toContain('tvlUsd');
+    expect(tagsOf(g).gated).toEqual(['euler-api']);
+  });
+
+  test('a CoinGecko fallback price withholds the USD TVL only', () => {
+    const g = gateSummary(
+      euler({
+        onchainAt: at,
+        assetUsd: { price: 1, at, source: "CoinGecko AUSD/USD (the vault's oracle gave no quote)" },
+      }),
+    );
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBe(0.05);
+  });
+
+  test('a row with the API figures (no on-chain read) is withheld as before', () => {
+    const g = gateSummary(euler({}));
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBeNull();
+    expect(g.capacityUsed).toBeNull();
+  });
+});
+
 describe('gateSummary', () => {
   test('an Upshift row keeps its identity and loses every API figure', () => {
     const g = gateSummary(upshift);
@@ -80,6 +127,54 @@ describe('gateSummary', () => {
     );
     expect(tagsOf(g).gated).toEqual(['upshift-api']);
     expect(upshift.tvlUsd).toBe(1_000_000); // the website's data is untouched
+  });
+
+  test('an Upshift or Ember row read on-chain is public field by field', () => {
+    const chain = {
+      ...upshift,
+      apySource: 'share-price-30d',
+      dataSource: 'on-chain',
+      capacityUsed: null,
+      yield: { ...base.yield!, incentives: [] },
+      fieldSources: { tvl: ['on-chain'], price: 'on-chain' },
+    } as VaultSummary;
+    const g = gateSummary(chain);
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    // The rewards Upshift lists (and so the total) stay the API's.
+    expect(tagsOf(g).withheld.toSorted()).toEqual(['incentivesRate', 'totalApy']);
+    // TVL priced by CoinGecko is withheld; the APY from the share price stays.
+    const cg = gateSummary({
+      ...chain,
+      fieldSources: { tvl: ['on-chain', 'coingecko'], price: 'on-chain' },
+    } as VaultSummary);
+    expect(cg.tvlUsd).toBeNull();
+    expect(cg.netApy).toBe(0.05);
+    // On-chain APY with the API's TVL (an asset with no USD price): only the TVL is withheld.
+    const mixed = gateSummary({
+      ...chain,
+      fieldSources: { tvl: ['upshift-api'], price: 'on-chain' },
+    } as VaultSummary);
+    expect(mixed.tvlUsd).toBeNull();
+    expect(mixed.netApy).toBe(0.05);
+    // Ember: what the capital report says is held in other Ember vaults stays Ember's.
+    const ember = vaultRow(
+      gateSummary({
+        ...chain,
+        provider: 'ember',
+        tvlHeldInListedUsd: 1000,
+        fieldSources: {
+          tvl: ['on-chain'],
+          price: 'on-chain',
+          capacity: 'on-chain',
+          held: 'ember-api',
+        },
+      } as VaultSummary),
+    );
+    expect(ember.tvlUsd).toBe(1_000_000);
+    expect(ember.tvlHeldInListedUsd).toBeNull();
+    expect(ember.withheld).toContain('tvlHeldInListedUsd');
+    expect(ember.withheld).not.toContain('tvlUsd');
   });
 
   test('flipping the source restores the figures', () => {
@@ -125,8 +220,9 @@ describe('gateSummary', () => {
       expect(row.withheld).toEqual(
         expect.arrayContaining(['apyWindows', 'tvlHeldInListedUsd', 'apyOutlier']),
       );
-      // Accountable's share-price series is rebuilt on-chain by our indexer, so its 90-day high is ours.
-      if (provider === 'accountable') expect(row.belowHigh).not.toBeNull();
+      // Accountable's share-price series is rebuilt on-chain by our indexer, and Euler's is read
+      // on-chain into vault_tvl_daily, so their 90-day high is ours.
+      if (provider === 'accountable' || provider === 'euler') expect(row.belowHigh).not.toBeNull();
       else expect(row.belowHigh).toBeNull();
     }
     const m = vaultRow(gateSummary({ ...midas, ...extra } as VaultSummary));
@@ -217,4 +313,81 @@ describe('sample responses', () => {
     }
     expect(j.meta.attribution[0]).toBe('Data: BearingInsider, https://bearinginsider.com');
   });
+});
+
+describe('Nest rows: figures read on Plume are on-chain, the rest stay nest-api', () => {
+  const nest = (tvlSource: 'on-chain' | 'nest-api', apySource: string) =>
+    ({
+      ...base,
+      provider: 'nest',
+      apySource,
+      dataSource: 'nest-api',
+      nest: { tvlSource, history: [[1, 1]], historyOnchainFrom: 1 },
+    }) as unknown as VaultSummary;
+  const tagged = (v: VaultSummary, field: string) =>
+    tagsOf(gateSummary(v, withPolicy({ 'nest-api': false })))
+      .sources.filter((s) => s.field === field)
+      .map((s) => s.source);
+
+  test('hub TVL and an on-chain APY window are served even with the API gated', () => {
+    const v = nest('on-chain', 'share-price-30d');
+    const g = gateSummary(v, withPolicy({ 'nest-api': false }));
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    expect(tagged(v, 'tvlUsd')).toEqual(['on-chain']);
+    expect(apySourceKey(v)).toBe('on-chain');
+  });
+
+  test('API TVL and an API APY window carry nest-api', () => {
+    const v = nest('nest-api', 'nest-api');
+    const g = gateSummary(v, withPolicy({ 'nest-api': false }));
+    expect(g.tvlUsd).toBeNull();
+    expect(g.netApy).toBeNull();
+    expect(tagsOf(g).gated).toEqual(['nest-api']);
+  });
+});
+
+describe('kamino: chain reads are on-chain, holders and rewards stay Kamino API', () => {
+  const kamino = (k: Record<string, unknown>, apySource = 'kamino-share-price') =>
+    ({
+      ...base,
+      provider: 'kamino',
+      apySource,
+      dataSource: 'on-chain',
+      kamino: k,
+    }) as unknown as VaultSummary;
+  const chain = { slot: 1 };
+
+  test('TVL is on-chain once the snapshot carries the chain read; API before', () => {
+    expect(
+      tagsOf(gateSummary(kamino({ chain, series: { apiUntil: null } }))).sources,
+    ).toContainEqual(expect.objectContaining({ field: 'tvlUsd', source: 'on-chain' }));
+    expect(tagsOf(gateSummary(kamino({}))).sources).toContainEqual(
+      expect.objectContaining({ field: 'tvlUsd', source: 'kamino-api' }),
+    );
+  });
+
+  test('APY is on-chain only when both ends of the window are chain reads', () => {
+    expect(apySourceKey(kamino({ chain, realised: { onchain: true } }))).toBe('on-chain');
+    expect(apySourceKey(kamino({ chain, realised: { onchain: false } }))).toBe('kamino-api');
+    expect(apySourceKey(kamino({ chain }, 'kamino-api'))).toBe('kamino-api');
+  });
+
+  test('rewards are tagged Kamino API', () => {
+    const tags = tagsOf(gateSummary(kamino({ chain, realised: { onchain: true } })));
+    expect(tags.sources).toContainEqual(
+      expect.objectContaining({ field: 'incentives', source: 'kamino-api' }),
+    );
+  });
+});
+
+test('kamino liveSince is the vault account’s creation time, on-chain on chain snapshots', async () => {
+  mock.module('server-only', () => ({}));
+  const { detailRules } = await import('./vault-detail');
+  const rule = (k: Record<string, unknown>) =>
+    detailRules({ ...base, provider: 'kamino', kamino: k } as unknown as VaultSummary).find(
+      (r) => r.path === 'liveSince',
+    )?.sources;
+  expect(rule({ chain: { slot: 1 }, series: { apiUntil: '2026-12-18' } })).toEqual(['on-chain']);
+  expect(rule({})).toEqual(['kamino-api']);
 });

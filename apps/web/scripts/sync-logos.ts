@@ -136,6 +136,12 @@ const CURVANCE_ICON =
 /** xStocks' own mark: the apple-touch-icon xstocks.fi declares (checked 2026-12-08). */
 const XSTOCKS_ICON = 'https://xstocks.fi/apple-touch-icon.png';
 
+/**
+ * Blockhouse's own mark: the only icon crypto.blockhouse.app declares is <link rel="icon"
+ * href="/favicon.ico"> (checked 2026-12-18), an ICO sharp cannot read, so `fromIco` decodes it.
+ */
+const BLOCKHOUSE_ICON = 'https://crypto.blockhouse.app/favicon.ico';
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const slugify = (s: string) =>
   s
@@ -155,6 +161,40 @@ async function fetchOk(url: string, tries = 4): Promise<Response | null> {
   return null;
 }
 
+/**
+ * A sharp pipeline for a downloaded logo. For an ICO file, its largest image: a PNG entry as is, a
+ * 32-bit BMP entry (bottom-up BGRA) as raw RGBA. Anything else goes to sharp unchanged.
+ */
+function fromIco(buf: Buffer): ReturnType<typeof sharp> {
+  // density: render SVGs (often a 48px viewBox) sharp before resizing; ignored for raster input.
+  const plain = sharp(buf, { density: 300 });
+  if (buf.length < 6 || buf.readUInt16LE(0) !== 0 || buf.readUInt16LE(2) !== 1) return plain;
+  let best = { w: 0, size: 0, offset: 0 };
+  for (let i = 0; i < buf.readUInt16LE(4); i++) {
+    const e = 6 + 16 * i;
+    const w = buf[e] || 256;
+    if (w > best.w) best = { w, size: buf.readUInt32LE(e + 8), offset: buf.readUInt32LE(e + 12) };
+  }
+  const img = buf.subarray(best.offset, best.offset + best.size);
+  if (img.readUInt32BE(0) === 0x89504e47) return sharp(img);
+  const width = img.readInt32LE(4);
+  const height = img.readInt32LE(8) / 2;
+  if (img.readUInt16LE(14) !== 32) return plain;
+  const start = img.readUInt32LE(0);
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const src = start + ((height - 1 - y) * width + x) * 4;
+      const dst = (y * width + x) * 4;
+      rgba[dst] = img[src + 2]!;
+      rgba[dst + 1] = img[src + 1]!;
+      rgba[dst + 2] = img[src]!;
+      rgba[dst + 3] = img[src + 3]!;
+    }
+  }
+  return sharp(rgba, { raw: { width, height, channels: 4 } });
+}
+
 /** Resize to 96×96 WebP and write public/logos/<dir>/<name>.webp. Returns the public path. */
 async function save(dir: string, name: string, url: string): Promise<string | null> {
   if (existsSync(new URL(`${dir}/${name}.webp`, ROOT))) return `/logos/${dir}/${name}.webp`;
@@ -162,8 +202,7 @@ async function save(dir: string, name: string, url: string): Promise<string | nu
   if (!res) return null;
   const input = Buffer.from(await res.arrayBuffer());
   await mkdir(new URL(`${dir}/`, ROOT), { recursive: true });
-  // density: render SVGs (often a 48px viewBox) sharp before resizing; ignored for raster input.
-  const out = await sharp(input, { density: 300 })
+  const out = await fromIco(input)
     .resize(96, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .webp({ quality: 88 })
     .toBuffer();
@@ -281,6 +320,13 @@ if (!MAP_ONLY) {
   const path = await save('providers', 'curvance', CURVANCE_ICON).catch(() => null);
   if (path) providers.curvance = path;
   else console.error('Curvance provider logo failed');
+}
+
+// Blockhouse: the provider mark from crypto.blockhouse.app. Its vaults use it.
+if (!MAP_ONLY) {
+  const path = await save('providers', 'blockhouse', BLOCKHOUSE_ICON).catch(() => null);
+  if (path) providers.blockhouse = path;
+  else console.error('Blockhouse provider logo failed');
 }
 
 // Concrete: the provider mark from concrete.xyz. Its vaults use it (no per-vault marks are read).

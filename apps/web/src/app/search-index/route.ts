@@ -115,6 +115,7 @@ export async function GET() {
       ...(v.ember?.chains ?? []),
       ...(v.pareto ? [{ address: v.pareto.address }, { address: v.pareto.token }] : []),
       ...(v.concrete ? [v.concrete] : []),
+      ...(v.royco ? [{ address: v.royco.address }, { address: v.royco.kernel }] : []),
       v.morpho,
       v.lagoon,
       v.euler,
@@ -153,6 +154,7 @@ export async function GET() {
         v.wildcat?.asset.symbol,
         ...(v.ember?.managers ?? []),
         v.pareto?.borrower.name,
+        v.royco?.symbol,
         ...(aliases.get(v.slug) ?? []),
         ...addrs,
       ]

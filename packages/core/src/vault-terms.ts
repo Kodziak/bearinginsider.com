@@ -1,4 +1,8 @@
 import { eulerHookState } from './euler';
+
+/** Where an Euler vault's hooks and caps were read: the vault contract, or Euler's API before. */
+const eulerBasis = (e: { onchainAt?: string | null } | undefined) =>
+  e?.onchainAt ? 'Vault contract' : 'Euler API';
 /**
  * Redemption terms, access and deposit status of a vault, derived from facts a source states.
  * A value that cannot be derived is 'unknown'; nothing here guesses. Pure: `now` is a parameter.
@@ -231,7 +235,21 @@ export interface TermsInput {
    * Upshift: the API's requires_kyc flag, and which chain family the vault is on. Only vaults with
    * status active are in the snapshot.
    */
-  upshift?: { requiresKyc: boolean | null; kind?: string; address?: string; chainId?: number };
+  upshift?: {
+    requiresKyc: boolean | null;
+    kind?: string;
+    address?: string;
+    chainId?: number;
+    /** Contract reads, on EVM vaults on chains we read (upshift-onchain.ts). */
+    onchain?: {
+      block: number;
+      lagSeconds: number | null;
+      depositsPaused: boolean | null;
+      withdrawalsPaused: boolean | null;
+      depositCap: number | null;
+      totalAssets: number | null;
+    } | null;
+  };
   /** Kamino Earn: the balance the vault holds uninvested, and the reserves it lends to. */
   kamino?: {
     availableUsd: number | null;
@@ -252,7 +270,7 @@ export interface TermsInput {
     isPrivate: boolean;
     kycRequired: boolean;
     deprecated: boolean;
-    chains: { status: string | null }[];
+    chains: { status: string | null; onchain?: { depositsPaused: boolean | null } | null }[];
     instant: { fee: number; holdback: number } | null;
   };
   /** Pareto: epoch state and switches read from the vault contract. */
@@ -276,6 +294,8 @@ export interface TermsInput {
     hooks: { target: string | null; operations: string[] };
     cash: number | null;
     supplyCap: number | null;
+    /** Set when the vault was read from its contract (else Euler's API figures). */
+    onchainAt?: string | null;
   };
   /**
    * On-chain savings tokens (onchain-vaults: Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge):
@@ -293,6 +313,22 @@ export interface TermsInput {
       fixedTermEnd: string | null;
       mode: 'open' | 'credential' | null;
     };
+  };
+  /**
+   * Blockhouse's Royco tranches: pause flags, request settings and the Bedrock vault's cycle, which
+   * a redemption (paid in Bedrock shares) still has to pass.
+   */
+  royco?: {
+    paused: boolean | null;
+    requests: { enabled: boolean; redemptionDelaySec: number } | null;
+    market: {
+      paused: boolean | null;
+      entryPointPaused: boolean | null;
+      /** The market's oracle refuses Bedrock's price as older than its limit. */
+      priceStale?: boolean | null;
+    } | null;
+    /** The Bedrock vault's epoch plus its buffer, in seconds; null when unread. */
+    bedrockCycleSec: number | null;
   };
   /** Concrete: access, pause and queue state read from the vault contract (see concreteAccess). */
   concrete?: {
@@ -371,6 +407,21 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
         exitBasis:
           "Upshift's app states 24 hours for the Stellar vault; its docs say Stellar vaults redeem instantly, up to the vault's local balance (checked 2026-12-15)",
       };
+    const o = v.upshift.onchain;
+    if (o?.withdrawalsPaused === true)
+      return {
+        exit: 'unknown',
+        exitBasis: `Vault contract: withdrawalsPaused() is true (block ${o.block})`,
+      };
+    // A lag of 0 on a lending pool does not say a redemption is paid at once: left unknown.
+    if (o && o.lagSeconds !== null && o.lagSeconds > 0) {
+      const exit = cooldownTerm(o.lagSeconds);
+      const days = Number((o.lagSeconds / DAY_S).toFixed(2));
+      return {
+        exit,
+        exitBasis: `Vault contract: lagDuration() is ${days} ${days === 1 ? 'day' : 'days'} before a redemption can be claimed (read on-chain, block ${o.block}); Upshift processes claimable redemptions daily (Upshift docs)`,
+      };
+    }
     const lag = v.upshift.address ? UPSHIFT_REVIEWED_LAG[v.upshift.address.toLowerCase()] : null;
     if (lag?.days !== undefined) {
       const exit = daysTerm(lag.days);
@@ -393,6 +444,16 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
         };
     }
     return unknown;
+  }
+  if (v.royco) {
+    const r = v.royco;
+    if (!r.requests || r.bedrockCycleSec === null) return unknown;
+    const hours = Math.round(r.requests.redemptionDelaySec / 3_600);
+    const days = Math.round((r.bedrockCycleSec / DAY_S) * 10) / 10;
+    return {
+      exit: cooldownTerm(r.requests.redemptionDelaySec + r.bedrockCycleSec),
+      exitBasis: `Royco EntryPoint: a redemption request executes after ${hours} hours and pays Bedrock vault shares, which leave that vault by a request between cycles, paid once the next ${days}-day cycle has settled`,
+    };
   }
   if (v.pareto) {
     const p = v.pareto;
@@ -524,6 +585,24 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
           accessBasis:
             'Upshift API: requires_kyc is false, which says no KYC check, not that every address can deposit',
         };
+  if (v.royco)
+    return {
+      access: 'kyc',
+      accessBasis:
+        'Blockhouse docs: Pareto requires a Keyring identity check before a deposit, and a tranche is entered with Bedrock vault shares; not offered to US persons. The tranche contract itself is not read for a wallet check',
+    };
+  if (v.pareto && v.provider === 'blockhouse')
+    return v.pareto.wallet.keyring !== null
+      ? {
+          access: 'kyc',
+          accessBasis:
+            'Vault contract: deposits and withdrawal requests check the wallet against a Keyring credential policy (isWalletAllowed); Blockhouse’s docs add that the vault is not offered to US persons',
+        }
+      : {
+          access: 'unknown',
+          accessBasis:
+            'Vault contract: no wallet checker is set; Blockhouse’s docs still describe a Keyring check and no US persons',
+        };
   if (v.pareto)
     return v.pareto.wallet.keyring !== null
       ? {
@@ -570,16 +649,16 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
     if (state === 'disabled')
       return {
         access: 'unknown',
-        accessBasis: 'Euler API: deposits are disabled (hooked with no hook target)',
+        accessBasis: `${eulerBasis(v.euler)}: deposits are disabled (hooked with no hook target)`,
       };
     return state === 'hooked'
       ? {
           access: 'unknown',
-          accessBasis: 'Euler API: deposits go through a hook contract, which can restrict them',
+          accessBasis: `${eulerBasis(v.euler)}: deposits go through a hook contract, which can restrict them`,
         }
       : {
           access: 'permissionless',
-          accessBasis: 'Euler API: no hook on deposit or mint, so any address can deposit',
+          accessBasis: `${eulerBasis(v.euler)}: no hook on deposit or mint, so any address can deposit`,
         };
   }
   if (v.provider === 'midas')
@@ -616,6 +695,31 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
   if (v.lagoon?.paused) return { status: 'paused', statusBasis: 'Lagoon API: the vault is paused' };
   if (v.lagoon?.state && /^closed$/i.test(v.lagoon.state))
     return { status: 'closed', statusBasis: 'Lagoon API: vault state is closed' };
+  if (v.royco) {
+    const r = v.royco;
+    if (r.paused === true || r.market?.paused === true || r.market?.entryPointPaused === true)
+      return {
+        status: 'paused',
+        statusBasis: 'Royco contracts: the tranche, the market or the EntryPoint is paused',
+      };
+    if (r.market?.priceStale === true)
+      return {
+        status: 'closed',
+        statusBasis:
+          'Royco market: its oracle refuses the Bedrock share price as older than its limit, so the market’s accounting reverts until the Bedrock cycle settles',
+      };
+    if (r.requests === null || r.paused === null) return { status: 'unknown', statusBasis: null };
+    if (!r.requests.enabled)
+      return {
+        status: 'closed',
+        statusBasis: 'Royco EntryPoint: requests are off for this tranche',
+      };
+    return {
+      status: 'open',
+      statusBasis:
+        'Royco EntryPoint: deposit requests are on; the market takes deposits only while junior coverage stays above its minimum',
+    };
+  }
   if (v.pareto) {
     const p = v.pareto;
     if (p.defaulted === true)
@@ -666,9 +770,15 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
           };
   }
   if (v.ember) {
-    const states = v.ember.chains.map((c) => c.status?.toLowerCase() ?? null);
+    // A chain whose contract has deposits paused is paused, whatever the API's status says.
+    const states = v.ember.chains.map((c) =>
+      c.onchain?.depositsPaused === true ? 'paused' : (c.status?.toLowerCase() ?? null),
+    );
     if (states.length > 0 && states.every((s) => s === 'paused'))
-      return { status: 'paused', statusBasis: 'Ember API: the vault is paused on every chain' };
+      return {
+        status: 'paused',
+        statusBasis: 'Ember API and vault contracts: the vault is paused on every chain',
+      };
     if (v.ember.deprecated)
       return {
         status: 'closed',
@@ -687,18 +797,18 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
       ? { status: 'closed', statusBasis: 'Market contract: the deposit cap is zero' }
       : { status: 'open', statusBasis: 'Market contract: not closed, below its deposit cap' };
   if (v.euler?.supplyCap === 0)
-    return { status: 'closed', statusBasis: 'Euler API: the supply cap is zero' };
+    return { status: 'closed', statusBasis: `${eulerBasis(v.euler)}: the supply cap is zero` };
   if (v.euler && eulerHookState(v.euler.hooks, ['deposit', 'mint']) === 'disabled')
     return {
       status: 'closed',
-      statusBasis: 'Euler API: deposits are disabled (hooked with no hook target)',
+      statusBasis: `${eulerBasis(v.euler)}: deposits are disabled (hooked with no hook target)`,
     };
   if (v.capacityUsed !== null && v.capacityUsed >= CAPPED_AT)
     return { status: 'capped', statusBasis: 'Capacity used is 99% or more' };
   if (v.euler)
     return {
       status: 'open',
-      statusBasis: 'Euler API: below the supply cap (pause state is not read)',
+      statusBasis: `${eulerBasis(v.euler)}: below the supply cap (pause state is not read)`,
     };
   if (v.atoma) return { status: 'open', statusBasis: 'Vault contract: not paused, below its cap' };
   if (v.onchain && v.provider === 'spark' && onchainReviewed(v))
@@ -707,6 +817,29 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
       statusBasis:
         'Spark docs: the Vault V2 contract has no pause; its maxDeposit is unlimited (contract)',
     };
+  if (v.upshift?.onchain) {
+    const o = v.upshift.onchain;
+    if (o.depositsPaused === true)
+      return {
+        status: 'paused',
+        statusBasis: `Vault contract: depositsPaused() is true (block ${o.block})`,
+      };
+    if (
+      o.depositCap !== null &&
+      o.depositCap > 0 &&
+      o.totalAssets !== null &&
+      o.totalAssets >= o.depositCap * CAPPED_AT
+    )
+      return {
+        status: 'capped',
+        statusBasis: 'Vault contract: total assets are 99% or more of depositCap()',
+      };
+    if (o.depositsPaused === false)
+      return {
+        status: 'open',
+        statusBasis: `Vault contract: deposits are not paused${o.depositCap !== null ? ', below depositCap()' : ''}; Upshift API: status is active`,
+      };
+  }
   if (v.upshift)
     return {
       status: 'open',

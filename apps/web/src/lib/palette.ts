@@ -37,6 +37,8 @@ const WILDCAT = '#a23d86';
 const CURVANCE = '#4f46a5';
 // Concrete: a slate teal, 5.6:1 on white.
 const SLATE_TEAL = '#35666b';
+// Blockhouse: a dark graphite blue, near its dark mark, 9:1 on white.
+const GRAPHITE = '#3b4557';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   tbill: NAVY,
@@ -81,6 +83,7 @@ export const PROVIDER_COLOR: Record<string, string> = {
   pareto: GOLD,
   wildcat: WILDCAT,
   concrete: SLATE_TEAL,
+  blockhouse: GRAPHITE,
   sky: STEEL,
   ethena: INDIGO,
   spark: SIENNA,

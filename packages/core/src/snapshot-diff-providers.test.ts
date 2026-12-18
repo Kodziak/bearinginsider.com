@@ -46,6 +46,27 @@ describe('Kamino', () => {
     expect(rest).toEqual([]);
     expect(e!.title).toBe('Performance fee changed from 10% to 15%');
     expect(e!.source).toBe('kamino-api');
+    const chain = run('kamino:vaults', fixture.kamino, (p) => {
+      const v = p.vaults[0];
+      v.chain = {
+        slot: 1,
+        readAt: '2026-12-18T15:00:00.000Z',
+        tokenAvailable: 0,
+        invested: 1,
+        aum: 1,
+        pendingFees: 0,
+        sharesIssued: 1,
+        sharesSupply: 1,
+        cumulativeInterest: 0,
+        depositCap: null,
+        unallocated: { weight: 0, capTokens: null },
+        price: null,
+        reservesAsOf: null,
+        farm: null,
+      };
+      v.performanceFee = 0.15;
+    });
+    expect(chain[0]!.source).toBe('onchain-snapshot');
   });
   test('an admin change keeps the case of Solana addresses', () => {
     const admin = 'JC8sPweHaHr1kWzAvykaAmLsWtSWhi3M4NnyYGRdxgkt';
@@ -72,6 +93,58 @@ describe('Upshift', () => {
       p.vaults[i].withdrawalMarginSec += 86_400;
     });
     expect(out.map((e) => e.kind).toSorted()).toEqual(['curator-change', 'setting-change']);
+  });
+  test('contract reads: pauses, lag, fees and cap, from the on-chain snapshot source', () => {
+    const onchain = {
+      family: 'tokenized-vault',
+      implementation: null,
+      implementationVerified: true,
+      block: 1,
+      blockAt: '2026-12-15T10:00:00.000Z',
+      shareToken: '0x1',
+      shareSymbol: 'x',
+      shareDecimals: 6,
+      asset: { address: '0x2', symbol: 'USDC', decimals: 6 },
+      totalAssets: 100,
+      totalSupply: 100,
+      sharePrice: 1,
+      navUpdatedAt: null,
+      assetUsd: null,
+      tvlUsd: null,
+      depositCap: 1_000,
+      maxSupply: null,
+      maxDeposit: null,
+      maxWithdrawal: null,
+      depositsPaused: false,
+      withdrawalsPaused: false,
+      lagSeconds: 259_200,
+      fees: { management: 0.005, performance: 0, withdrawal: 0, instantRedemption: 0.002 },
+      history: [],
+      historyGaps: [],
+      historyFrom: null,
+      errors: [],
+    };
+    const before = structuredClone(fixture.upshift) as Json;
+    const i = before.vaults.findIndex((v: Json) => v.kind === 'evm');
+    before.vaults[i].onchain = onchain;
+    const out = run('upshift:vaults', before, (p) => {
+      const o = p.vaults[i].onchain;
+      o.depositsPaused = true;
+      o.lagSeconds = 345_600;
+      o.fees.management = 0.01;
+      o.depositCap = 2_000;
+    });
+    expect(out.map((e) => e.kind).toSorted()).toEqual([
+      'fee-change',
+      'limit-change',
+      'setting-change',
+      'setting-change',
+    ]);
+    expect(new Set(out.map((e) => e.source))).toEqual(new Set(['onchain-snapshot']));
+    // A vault read on-chain for the first time is not a change.
+    expect(run('upshift:vaults', fixture.upshift, (p) => (p.vaults[i].onchain = onchain))).toEqual(
+      [],
+    );
   });
   test('an emptied strategist list is not a change', () => {
     expect(
@@ -100,6 +173,39 @@ describe('Nest', () => {
     const [e] = nest(0.99);
     expect(e!.kind).toBe('share-price-drop');
     expect(e!.dedupeKey).toMatch(/^share-price-drop:nest-.*:\d{4}-\d{2}-\d{2}$/);
+  });
+  test('fees and pause flags read on Plume are on-chain events', () => {
+    const onchain = {
+      block: 1,
+      readAt: '2026-12-15T10:00:00.000Z',
+      family: 'hub',
+      shareName: 'x',
+      shareSymbol: 'x',
+      decimals: 6,
+      plumeSupply: 1,
+      globalShares: 2,
+      rate: 1.05,
+      base: { address: '0x0', symbol: 'USDC', decimals: 6 },
+      baseUsd: null,
+      lastRateUpdate: null,
+      accountantPaused: false,
+      tellerPaused: null,
+      managementFee: 0.005,
+      performanceFee: 0.05,
+      hurdleRate: 0,
+    };
+    const before = structuredClone(fixture.nest) as Json;
+    before.vaults[0].onchain = onchain;
+    const out = run('nest:vaults', before, (p) => {
+      p.vaults[0].onchain.managementFee = 0.01;
+      p.vaults[0].onchain.accountantPaused = true;
+    });
+    expect(out.map((e) => [e.kind, e.source])).toEqual([
+      ['fee-change', 'onchain-snapshot'],
+      ['setting-change', 'onchain-snapshot'],
+    ]);
+    expect(out[0]!.details).toMatchObject({ fee: 'management', from: 0.005, to: 0.01 });
+    expect(out[1]!.details).toMatchObject({ setting: 'accountant-paused', to: true });
   });
 });
 

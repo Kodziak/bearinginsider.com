@@ -69,6 +69,11 @@ export interface TvlHistory {
   /** Concrete vaults' daily TVL, read on-chain once a day (120 days) in the asset, at today's USD price; vaults with no USD price left out. */
   concrete: DayPoint[];
   /**
+   * Blockhouse: the Bedrock vault's daily TVL in USD, read on-chain once a day (120 days). The
+   * Senior and Junior tranches hold Bedrock shares, so they add nothing.
+   */
+  blockhouse: DayPoint[];
+  /**
    * Savings tokens read on-chain (the onchain:vaults snapshot): supply times share price once a
    * day, at today's USD price of the deposit asset, less shares held by another listed one. Our
    * daily readings start about 37 days before the pipeline's first run, so each series starts there, not when the token did.
@@ -95,6 +100,7 @@ export interface TvlHistory {
     ember: number;
     pareto: number;
     concrete: number;
+    blockhouse: number;
   };
   /**
    * Where the Upshift days come from: 'history' is the daily readings Upshift's API carries (from
@@ -472,10 +478,14 @@ function emberDaily(u: Universe): { points: DayPoint[]; vaults: number } {
 }
 
 /** Pareto: the snapshot's daily TVL per vault in USD, from `getContractValue()` at each day's last block. */
-function paretoDaily(u: Universe): { points: DayPoint[]; vaults: number } {
+function paretoDaily(
+  u: Universe,
+  provider: 'pareto' | 'blockhouse' = 'pareto',
+): { points: DayPoint[]; vaults: number } {
   const series: DayPoint[][] = [];
   for (const v of u.vaults) {
-    if (!v.pareto || v.pareto.tvlHistory.length === 0) continue;
+    // Blockhouse's Bedrock vault is a Pareto vault too: each provider sums its own.
+    if (v.provider !== provider || !v.pareto || v.pareto.tvlHistory.length === 0) continue;
     series.push(v.pareto.tvlHistory.map(([day, usd]) => ({ day: dayOf(day), usd })));
   }
   return { points: sumSteps(series), vaults: series.length };
@@ -572,6 +582,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
     const ember = emberDaily(u);
     const pareto = paretoDaily(u);
     const concrete = concreteDaily(u);
+    const blockhouse = paretoDaily(u, 'blockhouse');
     const onchain = onchainDaily(u);
     // A bad read (a NAV posted at the wrong scale, say) must not flatten the chart: spikes are
     // rejected per provider before the series are stacked.
@@ -590,6 +601,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       ember: rejectSpikes(ember.points),
       pareto: rejectSpikes(pareto.points),
       concrete: rejectSpikes(concrete.points),
+      blockhouse: rejectSpikes(blockhouse.points),
       sky: rejectSpikes(onchain.sky ?? []),
       ethena: rejectSpikes(onchain.ethena ?? []),
       spark: rejectSpikes(onchain.spark ?? []),
@@ -617,6 +629,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
       ember: anchored('ember'),
       pareto: anchored('pareto'),
       concrete: anchored('concrete'),
+      blockhouse: anchored('blockhouse'),
       sky: anchored('sky'),
       ethena: anchored('ethena'),
       spark: anchored('spark'),
@@ -645,6 +658,7 @@ export async function getTvlHistory(u: Universe): Promise<TvlHistory> {
         ember: ember.vaults,
         pareto: pareto.vaults,
         concrete: concrete.vaults,
+        blockhouse: blockhouse.vaults,
       },
       upshiftFrom: upshift.from,
       morphoWithoutLongHistory: morpho.withoutLong,
@@ -839,6 +853,19 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
         source: 'vault contract, getContractValue at the last block of each UTC day, last 120 days',
         method: `Value of the vault in ${v.pareto.asset.symbol}, net of unclaimed fees, at the Chainlink ${v.pareto.asset.symbol === 'WBTC' ? 'BTC' : v.pareto.asset.symbol} / USD price of that block.`,
         asOf: v.pareto.tvlHistory.at(-1)![0],
+        statedUsd: 'In USD at the Chainlink price read at each block.',
+      };
+    if (v.royco && v.royco.tvlHistory.length >= 2)
+      return {
+        status: 'ready',
+        points: v.royco.tvlHistory.map(([day, usd]) => ({ day, v: usd })),
+        kind: 'usd',
+        unit: 'USD',
+        source:
+          'tranche contract, totalAssets (NAV in USDC) at the last block of each UTC day, since the market was deployed',
+        method:
+          'NAV of the tranche in USDC at the Chainlink USDC / USD price of that block. It is Bedrock shares held through the Royco market, already in the Bedrock vault’s TVL.',
+        asOf: v.royco.tvlHistory.at(-1)![0],
         statedUsd: 'In USD at the Chainlink price read at each block.',
       };
     if (v.concrete && v.concrete.tvlHistory.length >= 2)

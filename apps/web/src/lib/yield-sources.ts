@@ -72,6 +72,7 @@ export function earnsIn(v: VaultSummary): string {
     v.pareto?.asset.symbol ??
     v.wildcat?.asset.symbol ??
     v.concrete?.asset.symbol ??
+    (v.royco ? 'USDC' : undefined) ??
     v.onchain?.product.asset.symbol ??
     v.denomination
   );

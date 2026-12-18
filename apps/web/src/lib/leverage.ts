@@ -152,7 +152,9 @@ const HEADLINE_WINDOW: Record<NonNullable<VaultSummary['apySource']>, string> = 
   'share-price-30d': '30-day share-price change, annualised',
   'lagoon-api': '30-day performance rate from the Lagoon API, compounded',
   'euler-api': 'current supply rate from the Euler API',
-  'kamino-api': '30-day tokens-per-share growth, annualised, from the Kamino API',
+  'euler-onchain': 'current supply rate, read from the vault contract',
+  'kamino-api': 'Kamino’s own 30-day APY less the rewards it states, from the Kamino API',
+  'kamino-share-price': '30-day tokens-per-share growth, annualised, from daily reads of the vault',
   'upshift-api': 'realised APY over the default window (7 or 30 days) from the Upshift API',
   'nest-api': 'realised 30d APY from the daily share price in the Nest API',
   'ember-api': 'realised 30d APY from the daily share price in the Ember API',
@@ -766,7 +768,7 @@ function eulerCandidates(
         totalSuppliedUsd: l.tvlUsd,
         utilization: l.utilization,
         asOf,
-        source: 'Euler Data API (vault rates and collateral LTVs)',
+        source: 'Euler vault contract, read on-chain (rates and collateral LTVs)',
       });
     }
   }

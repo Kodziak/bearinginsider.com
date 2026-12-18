@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { SUI_CHAIN_ID } from './upshift';
+import {
+  emberChainOnchainSchema,
+  emberOnchainRunSchema,
+  emberVaultOnchainSchema,
+} from './ember-onchain';
 
 /**
  * Ember (ember.so): a platform that tokenizes funds and strategies run by outside vault managers
@@ -179,6 +184,8 @@ export const emberVaultSchema = z.object({
       /** Deposits and their cap in the deposit coin. */
       totalAssets: z.number().nullable(),
       cap: z.number().nullable(),
+      /** Contract reads on an EVM chain we have an RPC for; absent elsewhere (see ember-onchain.ts). */
+      onchain: emberChainOnchainSchema.nullable().optional(),
     }),
   ),
   tvlUsd: z.number().nullable(),
@@ -213,6 +220,11 @@ export const emberVaultSchema = z.object({
    * closed UTC days only. */
   history: z.array(day),
   tvlHistory: z.array(day),
+  /**
+   * Daily share price read on-chain, on the largest EVM chain of the vault we have an RPC for.
+   * Absent for vaults on Sui, Pharos or Base only. `history` above stays Ember's API series.
+   */
+  onchain: emberVaultOnchainSchema.nullable().optional(),
 });
 export type EmberVault = z.infer<typeof emberVaultSchema>;
 
@@ -223,6 +235,8 @@ export const emberSnapshotSchema = z.object({
   floorUsd: z.number(),
   vaults: z.array(emberVaultSchema),
   belowFloor: z.object({ vaults: z.number(), tvlUsd: z.number() }),
+  /** The run's contract reads: blocks, history days still to read, errors. */
+  onchain: emberOnchainRunSchema.optional(),
 });
 export type EmberSnapshot = z.infer<typeof emberSnapshotSchema>;
 

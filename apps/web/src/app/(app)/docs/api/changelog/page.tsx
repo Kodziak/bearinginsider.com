@@ -33,6 +33,116 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Lagoon and Accountable read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Lagoon and Accountable rows read from the vault contracts have <Mono>dataSource</Mono>{' '}
+            <Mono>on-chain</Mono>. Their <Mono>tvlUsd</Mono>, price history and returns are tagged{' '}
+            <Mono>on-chain</Mono> and served, unless the asset is priced by CoinGecko or, for
+            Lagoon, by Lagoon&apos;s own figure. <Mono>netApy</Mono> and <Mono>apyWindows</Mono>{' '}
+            have <Mono>apySource</Mono> <Mono>share-price-30d</Mono> when the window was read
+            on-chain; a Lagoon vault with under 7 days between valuations keeps{' '}
+            <Mono>lagoon-api</Mono>. Incentives, Accountable&apos;s capacity and the provider totals
+            in <Mono>/providers</Mono> stay <Mono>lagoon-api</Mono> or <Mono>accountable-api</Mono>{' '}
+            and withheld. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Upshift and Ember read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            On Upshift and Ember rows for vaults on Ethereum and Monad, <Mono>tvlUsd</Mono>,{' '}
+            <Mono>netApy</Mono>, <Mono>apyWindows</Mono>, price history and returns, and
+            Ember&apos;s <Mono>capacityUsed</Mono> are served when they were read on-chain.{' '}
+            <Mono>sources</Mono> tags each one; the rest stays <Mono>upshift-api</Mono> or{' '}
+            <Mono>ember-api</Mono> and withheld. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            A new provider, Blockhouse
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            <Mono>provider</Mono> has a new value, <Mono>blockhouse</Mono>: the Bedrock credit vault
+            and its Royco Senior and Junior tranches on Ethereum, read on-chain. The tranches&apos;
+            TVL is inside Bedrock&apos;s and counted once. Clients should accept provider values
+            they do not know. No field was added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Kamino read on Solana
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Kamino rows read on Solana have <Mono>dataSource</Mono> <Mono>on-chain</Mono> and{' '}
+            <Mono>tvlUsd</Mono> tagged <Mono>on-chain</Mono>. <Mono>apySource</Mono> has a new
+            value, <Mono>kamino-share-price</Mono>, used once 30 days of our own reads exist; until
+            then the APY stays <Mono>kamino-api</Mono>. Holders and rewards stay{' '}
+            <Mono>kamino-api</Mono>. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Euler figures read on-chain are public
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Euler market and vault figures are read from the vault contracts and tagged{' '}
+            <Mono>on-chain</Mono>, so they are returned instead of null. <Mono>apySource</Mono> has
+            a new value, <Mono>euler-onchain</Mono>, and Euler market rows carry{' '}
+            <Mono>meta.blockNumber</Mono>. Rewards, intrinsic yield and <Mono>liveSince</Mono> stay{' '}
+            <Mono>euler-api</Mono> and withheld, and so do <Mono>totalApy</Mono>,{' '}
+            <Mono>incentives</Mono> and <Mono>incentivesRate</Mono> that depend on them. A withheld{' '}
+            <Mono>incentivesRate</Mono> is now null for every provider, as documented, where it was
+            sometimes 0. Clients should accept apySource values they do not know.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Nest read on Plume
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            The vault detail&apos;s <Mono>nest</Mono> object gains <Mono>tvlSource</Mono> and{' '}
+            <Mono>onchain</Mono> (share token, rate, base asset and its USD price, last rate update,
+            fees, pause flags, <Mono>historyFrom</Mono>). Nest&apos;s <Mono>tvlUsd</Mono> is tagged{' '}
+            <Mono>on-chain</Mono> for hub vaults, and <Mono>apySource</Mono> is{' '}
+            <Mono>share-price-30d</Mono> when the window was read on Plume. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            More prices read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            A token&apos;s USD price can now come from a Chainlink feed read directly or from its
+            deepest Uniswap v3 or Curve pool, named with the pool address. Both are tagged{' '}
+            <Mono>on-chain</Mono>, so more Morpho USD amounts are returned instead of withheld. No
+            field was added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Morpho market figures read on-chain are public
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

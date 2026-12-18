@@ -230,7 +230,7 @@ function controlFact(i: RiskInput): RiskFacts['control'] {
   });
   if (own.length === 0)
     return none(
-      `We do not read the contracts of ${i.providerName} products yet, so who can upgrade or own them is not recorded.`,
+      `We do not check the owner and upgrade rights of ${i.providerName} contracts yet, so who can upgrade or own them is not recorded.`,
     );
   const powers = powersOf(own).filter((p) => !isZero(p.address));
   const resolved = powers.map((p) => ({ p, a: resolve(p, i.admins) }));

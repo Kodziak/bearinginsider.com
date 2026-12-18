@@ -59,7 +59,9 @@ const APY_SOURCE: Record<ApySource, string> = {
   'share-price-30d': 'annualised 30-day share-price change',
   'lagoon-api': 'Lagoon 30-day share-price rate, compounded',
   'euler-api': 'supply rate now, from the interest rate model',
-  'kamino-api': 'Kamino 30-day tokens-per-share growth, annualised',
+  'euler-onchain': 'supply rate now, from the interest rate model, read on-chain',
+  'kamino-api': 'Kamino’s own 30-day APY less the rewards it states',
+  'kamino-share-price': '30-day tokens-per-share growth, annualised, from daily reads of the vault',
   'upshift-api': 'Upshift realised APY over its default window (7 or 30 days)',
   'nest-api': 'Realised 30d APY from Nest’s daily share price on Plume',
   'ember-api': 'Realised 30d APY from Ember’s daily share price',
@@ -632,11 +634,29 @@ function Fees({ c }: { c: Col }) {
                         ['Management', v.ember.managementFee],
                         ['Redemption', v.ember.redemptionFee],
                       ]
-                    : [];
+                    : v.upshift?.onchain?.fees
+                      ? [
+                          ['Management', v.upshift.onchain.fees.management],
+                          ['Performance', v.upshift.onchain.fees.performance],
+                          ['Withdrawal', v.upshift.onchain.fees.withdrawal],
+                          ['Instant redemption', v.upshift.onchain.fees.instantRedemption],
+                        ]
+                      : [];
   const shown = parts.filter(([, x]) => x !== null) as [string, number][];
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
   if (shown.length === 0 && !instant && v.onchain?.product.fees)
     return <Sub>{v.onchain.product.fees.basis}</Sub>;
+  if (v.royco)
+    return (
+      <>
+        <Dash />
+        <Sub>
+          Tranche fee not read (the market’s accountant is not verified source); Royco’s docs state
+          0% for Senior and Junior tranches. The Bedrock vault’s performance fee is in the price of
+          the shares it holds.
+        </Sub>
+      </>
+    );
   if (shown.length === 0 && !instant)
     return (
       <>
@@ -664,12 +684,16 @@ function Fees({ c }: { c: Col }) {
               ? 'Vault contract'
               : 'Lagoon API'
             : v.euler
-              ? 'Euler API'
+              ? v.euler.onchainAt
+                ? 'Euler vault contract'
+                : 'Euler API'
               : v.accountable
                 ? 'Accountable API'
                 : v.kamino
-                  ? 'Kamino API'
-                  : v.pareto || v.concrete
+                  ? v.kamino.chain
+                    ? 'Vault account on Solana'
+                    : 'Kamino API'
+                  : v.pareto || v.concrete || v.upshift
                     ? 'Vault contract'
                     : v.ember
                       ? 'Ember API'

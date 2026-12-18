@@ -30,8 +30,8 @@ export interface MorphoToken {
   symbol: string;
   decimals: number;
   /**
-   * USD price: the Read API's (DefiLlama), or on an on-chain row a fallback from CoinGecko or
-   * Chainlink where the snapshot records one (priceSource). Null when there is none.
+   * USD price: the Read API's (DefiLlama), or on an on-chain row a fallback from Chainlink, an
+   * on-chain DEX pool or CoinGecko where the snapshot records one (priceSource). Null when there is none.
    */
   priceUsd: number | null;
   /** ISO time of that price, and where it comes from. Null when unpriced or not recorded. */

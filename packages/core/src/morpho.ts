@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   CHAINLINK_ETHEREUM_EQUIVALENT,
+  CHAINLINK_FRESH_MS,
   chainlinkTokenFallback,
   type ChainlinkTokenSnapshot,
 } from './chainlink-tokens';
@@ -12,6 +13,7 @@ import {
   type SpotSnapshot,
 } from './pegs';
 import { TARGET_UTILIZATION } from './rates';
+import { tokenDexFallback, type TokenDexSnapshot } from './token-dex-prices';
 
 export { TARGET_UTILIZATION };
 
@@ -317,7 +319,7 @@ export const MORPHO_REFERENCE_PRICED: Readonly<
 };
 
 export const MORPHO_FALLBACK_PRICE_NOTE =
-  'While the Morpho Read API is unavailable, USD prices are read on-chain where Chainlink has a feed for the token (the Feed Registry on Ethereum, by token address; a token quoted in ETH or BTC is converted with ETH/USD or BTC/USD), and WETH, WBTC and cbBTC fall back to Chainlink ETH/USD and BTC/USD. A collateral token takes its market’s own oracle price times the loan token’s USD price. Stablecoins without a feed take CoinGecko’s spot price, else its peg series. Other tokens keep the last Read API price, dated as such.';
+  'While the Morpho Read API is unavailable, USD prices are read on-chain where Chainlink has a feed for the token (the Feed Registry on Ethereum, by token address, and USD feeds read directly from the feed contract; a token quoted in ETH or BTC is converted with ETH/USD or BTC/USD), and WETH, WBTC and cbBTC fall back to Chainlink ETH/USD and BTC/USD. A collateral token takes its market’s own oracle price times the loan token’s USD price. Tokens without a feed take the price of their deepest on-chain DEX pool (Uniswap v3 or Curve, at least $10,000 on each side, the pool named in the source), else CoinGecko’s spot price, else its peg series. Other tokens keep the last Read API price, dated as such.';
 
 /** The `chainlink` api_snapshots payload (reference-prices pipeline). */
 export type ChainlinkReference = Partial<Record<string, { usd: number; updatedAt: string }>>;
@@ -336,6 +338,8 @@ export function morphoFallbackPrices(
   tokens: ChainlinkTokenSnapshot | null = null,
   /** Further token keys to price from `tokens` (e.g. every token of a snapshot). */
   keys: Iterable<string> = [],
+  /** DEX pool prices read on-chain: below Chainlink, above CoinGecko. */
+  dex: TokenDexSnapshot | null = null,
 ): Map<string, FallbackPrice> {
   const out = new Map<string, FallbackPrice>();
   const ref = (k: string) => {
@@ -367,6 +371,12 @@ export function morphoFallbackPrices(
     if (have && Date.parse(have.at) >= c.at) continue;
     out.set(key, { price: c.usd, at: isoOf(c.at), source: `CoinGecko ${symbol}/USD` });
   }
+  // On-chain DEX pools replace CoinGecko for tokens without a Chainlink feed.
+  const dexKeys = new Set<string>();
+  for (const [key, p] of tokenDexFallback(dex)) {
+    out.set(key, p);
+    dexKeys.add(key);
+  }
   for (const [key, { feed, symbol }] of Object.entries(MORPHO_REFERENCE_PRICED)) {
     const r = ref(feed);
     if (!r) continue;
@@ -389,7 +399,9 @@ export function morphoFallbackPrices(
   ]);
   for (const [key, p] of cl) {
     const have = out.get(key);
-    if (!have || Date.parse(p.at) >= Date.parse(have.at)) out.set(key, p);
+    // Chainlink outranks a DEX pool unless its round is older than a feed's longest heartbeat.
+    const slack = dexKeys.has(key) ? CHAINLINK_FRESH_MS : 0;
+    if (!have || Date.parse(p.at) + slack >= Date.parse(have.at)) out.set(key, p);
   }
   return out;
 }

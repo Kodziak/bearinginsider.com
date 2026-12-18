@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import {
   CHAINLINK_FRESH_MS,
   chainlinkCandidateKeys,
@@ -7,6 +7,14 @@ import {
   type ChainlinkTokenSnapshot,
 } from './chainlink-tokens';
 import { applyOraclePrices, morphoFallbackPrices, morphoPriceAsOf } from './morpho';
+import { CHAINLINK_DIRECT_FEEDS } from './chainlink-tokens';
+import { PEG_ASSETS } from './pegs';
+import {
+  tokenDexFallback,
+  tokenDexLabel,
+  type TokenDexPrice,
+  type TokenDexSnapshot,
+} from './token-dex-prices';
 
 const USDC = '1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const MONAD_USDC = '143:0x754704bc059f8c67012fed69bc8a327a5aafb603';
@@ -124,5 +132,129 @@ describe('oracle-priced collateral', () => {
     );
     expect(r.refreshed).toBe(0);
     expect(r.tokens['1:0xcoll']!.price!.price).toBe(1000);
+  });
+});
+
+const EURCV = '1:0x5f7827fdeb7c20b443265fc2f40845b715385ff2';
+const MUSD = '143:0xaca92e438df0b2401ff60da7e4337b687a2435da';
+const NOW = Date.parse('2026-12-18T15:00:00Z');
+
+const dexPrice = (over: Partial<TokenDexPrice> = {}): TokenDexPrice => ({
+  usd: 1.0681,
+  symbol: 'EURCV',
+  chainId: 1,
+  dex: 'uniswap-v3',
+  pool: '0x1f195908f2ee7a6fc15d33b30c82298f568e805c',
+  fee: 500,
+  quoteSymbol: 'USDC',
+  quoteAddress: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+  quotePrice: 1.0684,
+  quoteUsd: 0.9997,
+  quoteUsdSource: 'USDC/USD',
+  quoteBalance: 1_519_481,
+  tokenBalance: 1_606_760,
+  block: 26_657_931,
+  at: '2026-12-18T14:48:47.000Z',
+  ...over,
+});
+const dexSnap = (prices: Record<string, TokenDexPrice>): TokenDexSnapshot => ({
+  readAt: '2026-12-18T14:49:00.000Z',
+  chains: { '1': { block: 26_657_931, blockTime: '2026-12-18T14:48:47.000Z' } },
+  failed: [],
+  prices,
+});
+
+describe('direct Chainlink feeds', () => {
+  test('every direct feed is a plain "X / USD" feed bound to a token on its own chain', () => {
+    for (const [key, f] of Object.entries(CHAINLINK_DIRECT_FEEDS)) {
+      expect(key.startsWith(`${f.chainId}:0x`)).toBe(true);
+      expect(f.pair).toMatch(/ \/ USD$/);
+      expect(f.feed).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    }
+    // Every peg-asset token with a direct feed is a token we price by address.
+    for (const key of Object.keys(CHAINLINK_DIRECT_FEEDS))
+      if (key in PEG_ASSETS) expect(PEG_ASSETS[key]).toBeTruthy();
+  });
+
+  test('a token on another chain takes its own feed, labelled with that chain', () => {
+    const withMonad: ChainlinkTokenSnapshot = {
+      ...snap,
+      tokens: {
+        ...snap.tokens,
+        [MUSD]: {
+          chainId: 143,
+          usd: 0.9998,
+          updatedAt: '2026-12-18T14:33:52.000Z',
+          pair: 'MUSD / USD',
+          feed: '0x78470CDDC272E0540757fFbd5160D7877a060681',
+        },
+      },
+    };
+    const f = chainlinkTokenFallback(withMonad, [MUSD]);
+    expect(f.get(MUSD)?.source).toBe('Chainlink MUSD/USD on Monad');
+    expect(f.get(MUSD)?.at).toBe('2026-12-18T14:30:00.000Z');
+  });
+});
+
+describe('DEX pool prices in the fallback map', () => {
+  // morphoFallbackPrices judges a pool snapshot's age against the clock.
+  beforeAll(() => setSystemTime(new Date(NOW)));
+  afterAll(() => setSystemTime());
+
+  test('label names the pool and chain; a EURC quote names its Chainlink pair', () => {
+    expect(tokenDexLabel(dexPrice())).toBe(
+      'Uniswap v3 EURCV/USDC pool 0x1f195908f2ee7a6fc15d33b30c82298f568e805c on Ethereum',
+    );
+    expect(
+      tokenDexLabel(
+        dexPrice({
+          dex: 'curve',
+          symbol: 'EUROP',
+          quoteSymbol: 'EURC',
+          quoteUsdSource: 'EURC/USD',
+        }),
+      ),
+    ).toBe(
+      'Curve EUROP/EURC pool 0x1f195908f2ee7a6fc15d33b30c82298f568e805c on Ethereum × Chainlink EURC/USD',
+    );
+  });
+
+  test('a pool price replaces CoinGecko where no feed exists', () => {
+    const spot = { coins: { 'societe-generale-forge-eurcv': { usd: 1.07, at: NOW } } };
+    const f = morphoFallbackPrices(null, null, spot, snap, [], dexSnap({ [EURCV]: dexPrice() }));
+    expect(f.get(EURCV)?.source).toMatch(/^Uniswap v3 EURCV\/USDC pool 0x1f19/);
+    expect(f.get(EURCV)?.price).toBe(1.0681);
+    expect(f.get(EURCV)?.at).toBe('2026-12-18T14:48:47.000Z');
+  });
+
+  test('Chainlink outranks a pool even when the pool read is newer, until the round is stale', () => {
+    const key = USDC;
+    // Round dated by the read (fresh): wins over a pool read 18 minutes later.
+    const fresh = morphoFallbackPrices(null, null, null, snap, [], dexSnap({ [key]: dexPrice() }));
+    expect(fresh.get(key)?.source).toBe('Chainlink USDC/USD on Ethereum');
+    // A round past the longest heartbeat before the pool read loses to the pool.
+    const stale: ChainlinkTokenSnapshot = {
+      ...snap,
+      readAt: '2026-12-21T00:00:00.000Z',
+      tokens: {
+        [USDC]: {
+          usd: 0.9998,
+          updatedAt: '2026-12-16T15:00:00.000Z',
+          pair: 'USDC / USD',
+          feed: '0x1',
+        },
+      },
+    };
+    const g = morphoFallbackPrices(null, null, null, stale, [], dexSnap({ [key]: dexPrice() }));
+    expect(g.get(key)?.source).toMatch(/^Uniswap v3/);
+  });
+
+  test('a snapshot or a price older than three hours is not used', () => {
+    const old = dexSnap({ [EURCV]: dexPrice() });
+    expect(tokenDexFallback(old, Date.parse('2026-12-18T18:00:00Z')).size).toBe(0);
+    expect(tokenDexFallback(old, Date.parse('2026-12-18T16:00:00Z')).size).toBe(1);
+    const oldPrice = dexSnap({ [EURCV]: dexPrice({ at: '2026-12-18T10:00:00.000Z' }) });
+    expect(tokenDexFallback(oldPrice, NOW).size).toBe(0);
+    expect(tokenDexFallback(null, NOW).size).toBe(0);
   });
 });

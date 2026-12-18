@@ -303,6 +303,64 @@ export const NestVaultFacts = z
       ),
       'Redemption commitments as Nest publishes them, nearest first. Empty when Nest states none.',
     ),
+    tvlSource: d(
+      z.enum(['on-chain', 'nest-api']),
+      'Where the row’s tvlUsd comes from: on-chain (hub vaults: global share count × rate × USDC price) or nest-api.',
+    ),
+    onchain: nullableOf(
+      z.object({
+        block: int('Plume block of the read.'),
+        readAt: at('Time of the block.'),
+        family: d(
+          z.enum(['boring', 'hub']),
+          'Contract family: boring (Veda BoringVault and accountant) or hub (NestShareOFT and NestHubAccountant).',
+        ),
+        shareName: nstr('Share token name.'),
+        shareSymbol: nstr('Share token symbol.'),
+        decimals: int('Share token decimals.'),
+        plumeSupply: d(
+          z.number(),
+          'Shares on Plume (totalSupply). Bridged shares are burned on Plume and minted on the other chain, so this leaves them out.',
+        ),
+        globalShares: nullableOf(
+          z.number(),
+          'Hub vaults only: share count across all chains, as posted with the last rate update.',
+        ),
+        rate: d(z.number(), 'Share price in the base asset, as the accountant sets it.'),
+        base: d(
+          z.object({
+            address: str('Base asset on Plume, lowercase.'),
+            symbol: nstr('Base asset symbol.'),
+            decimals: int('Base asset decimals.'),
+          }),
+          'Asset the rate is stated in.',
+        ),
+        baseUsd: nullableOf(
+          z.object({
+            price: d(z.number(), 'USD per base unit.'),
+            at: at('Time of the price.'),
+            source: str('Price source.'),
+          }),
+          'USD price of the base asset used for TVL.',
+        ),
+        lastRateUpdate: nullableOf(iso, 'Time of the accountant’s last rate update.'),
+        accountantPaused: nullableOf(z.boolean(), 'Accountant pause flag.'),
+        tellerPaused: nullableOf(
+          z.boolean(),
+          'Boring vaults only: teller pause flag (deposits and bridging).',
+        ),
+        managementFee: rate('Annual management fee taken from the rate.'),
+        performanceFee: rate(
+          'Hub vaults only: fee on gains above the high-water mark. Null where the accountant has none.',
+        ),
+        hurdleRate: rate('Hub vaults only: annual hurdle rate before the performance fee.'),
+        historyFrom: nullableOf(
+          isoDay,
+          'First day of the daily share price read on chain; earlier days are Nest API figures.',
+        ),
+      }),
+      'Reads on Plume by our indexer. Null when the accountant could not be read.',
+    ),
     fetchedAt: at('Time of the Nest API read.'),
   })
   .meta({ id: 'NestVaultFacts' });
@@ -844,7 +902,7 @@ export const MarketResponse = envelope(
   metaWith(Meta, {
     blockNumber: nullableOf(
       z.number().int(),
-      'Block the market was read at: Tydro, Aave, Spark, Compound and Curvance. Null for Morpho and Euler.',
+      'Block the market was read at: Tydro, Aave, Spark, Compound, Curvance and Euler. Null for Morpho, and for an Euler row whose figures came from Euler’s API.',
     ),
   }),
 ).meta({ id: 'MarketResponse' });

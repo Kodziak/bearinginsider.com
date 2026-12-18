@@ -149,7 +149,7 @@ async function load(): Promise<CatalogWire> {
       v.asset.address,
       price,
       u.euler!.fetchedAt,
-      'Euler Data API',
+      'Euler vault contract, read on-chain',
       v.tvlUsd,
     );
     for (const c of v.collaterals)
@@ -475,7 +475,7 @@ async function load(): Promise<CatalogWire> {
         borrowApy: l.borrowApy,
         supplyApy: 0,
         availableUsd: Math.round(Math.min(l.cashUsd, room)),
-        source: 'Euler Data API',
+        source: 'Euler vault contract, read on-chain',
         asOf: u.euler!.fetchedAt,
       });
   }

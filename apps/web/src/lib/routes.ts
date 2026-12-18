@@ -107,6 +107,8 @@ export function depositAssetsOf(
   if (v.pareto) return at(v.pareto.asset.symbol, v.pareto.chainId, v.pareto.asset.address);
   if (v.wildcat) return at(v.wildcat.asset.symbol, v.wildcat.chainId, v.wildcat.asset.address);
   if (v.concrete) return at(v.concrete.asset.symbol, v.concrete.chainId, v.concrete.asset.address);
+  // Blockhouse's tranches take USDC through its app: a Bedrock deposit, then a Royco request.
+  if (v.royco) return at('USDC', v.royco.chainId, '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48');
   if (v.upshift) return at(v.upshift.depositSymbol, v.upshift.chainId);
   // Only tokens with a deposit asset: USYC is priced by an oracle in USD.
   if (v.onchain?.product.asset.address)

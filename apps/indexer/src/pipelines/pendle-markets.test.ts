@@ -73,6 +73,42 @@ describe('marketRow', () => {
     expect(mon.liquidityUsd).toBeNull();
   });
 
+  test('MON takes the price of WMON from its Chainlink feed, and the source names the chain', () => {
+    const native = reads({
+      sy: { ...reads().sy, asset: '0x0000000000000000000000000000000000000000', assetDecimals: 6 },
+    });
+    const monad = new Map([
+      [
+        '143:0x3bd359c1119da7da1d913d1c4d2b7c461115433a',
+        {
+          price: 0.00845,
+          at: '2026-12-18T14:30:00.000Z',
+          source: 'Chainlink MON/USD (WMON is MON one for one) on Monad',
+        },
+      ],
+    ]);
+    expect(marketRow(143, native, NOW, monad).assetUsd?.source).toBe(
+      'Chainlink MON/USD (WMON is MON one for one) on Monad',
+    );
+  });
+
+  test('a DEX pool price keeps its pool in the source', () => {
+    const asset = '0x2a8e1e676ec238d8a992307b495b45b3feaa5e86';
+    const pool = new Map([
+      [
+        `1:${asset}`,
+        {
+          price: 0.99951,
+          at: '2026-12-18T14:48:47.000Z',
+          source: 'Curve OUSD/USDC pool 0x6d18e1a7faeb1f0467a77c0d293872ab685426dc on Ethereum',
+        },
+      ],
+    ]);
+    const r = marketRow(1, reads({ sy: { ...reads().sy, asset } }), NOW, pool);
+    expect(r.assetUsd?.source).toMatch(/^Curve OUSD\/USDC pool 0x6d18/);
+    expect(r.liquidityUsd).toBeCloseTo(r.liquidityAsset! * 0.99951, 6);
+  });
+
   test('Pendle’s 18-decimal wrapper takes the price of the token it wraps', () => {
     const wrapper = '0x7777777777777777777777777777777777777777' as const;
     const r = marketRow(

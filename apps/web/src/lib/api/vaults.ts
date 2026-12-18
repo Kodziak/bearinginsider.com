@@ -66,12 +66,14 @@ export function vaultRow(summary: VaultSummary, policy: LicencePolicy = LICENCE)
     backfillProgress: round(v.coverage.progress, 4) ?? 0,
     incentivesTracked: y?.incentivesTracked ?? null,
     baseApy: round(y?.base, 6),
-    incentivesRate: y?.incentivesTracked
-      ? round(
-          counted.reduce((a, i) => a + (i.apy ?? 0), 0),
-          6,
-        )
-      : null,
+    // Withheld when the incentive rows are (their source is gated) even if the base is public.
+    incentivesRate:
+      y?.incentivesTracked && !tags.withheld.includes('incentivesRate')
+        ? round(
+            counted.reduce((a, i) => a + (i.apy ?? 0), 0),
+            6,
+          )
+        : null,
     totalApy: y?.incentivesTracked ? round(y.total, 6) : null,
     incentives: (y?.incentives ?? []).map(incentiveDto),
     curators: v.curators ?? (v.curator ? [v.curator] : []),
@@ -151,7 +153,7 @@ export function vaultSourceLine(policy: LicencePolicy = LICENCE): string {
     ['merkl', 'Merkl API'],
   ];
   return [
-    'On-chain indexer (Midas, Accountable, Avant, Atoma, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Curvance)',
+    'On-chain indexer (Midas, Accountable, Avant, Atoma, Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge, Curvance, Kamino on Solana, and Upshift and Ember vaults on Ethereum and Monad)',
     ...apis.filter(([k]) => allPublic([k], policy)).map(([, n]) => n),
   ].join(', ');
 }

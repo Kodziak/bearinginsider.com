@@ -8,8 +8,15 @@ import {
   PARETO_LIQUIDITY_DOC,
   PARETO_LIVE_VAULTS,
   PARETO_RATE_BASIS,
+  BLOCKHOUSE_BEDROCK_IMPLEMENTATION_SOURCE,
+  BLOCKHOUSE_KEYRING_DOC,
+  BLOCKHOUSE_REGIONS_DOC,
+  BLOCKHOUSE_VAULT_PAGE,
+  BLOCKHOUSE_WITHDRAW_DOC,
+  blockhouseSlug,
   paretoEpochState,
 } from '@bearing/core';
+import Link from 'next/link';
 import { AddressRef } from '@/components/vault/address-ref';
 import { Column, Fact } from '@/components/vault/nest';
 import { MetricLabel } from '@/components/metric-label';
@@ -34,6 +41,9 @@ const link = (href: string, text: ReactNode) => (
     {text} <ExternalLink size={13} />
   </a>
 );
+
+/** Blockhouse's Bedrock vault: a Pareto vault that Blockhouse lists, not Pareto. */
+const viaBlockhouse = (p: ParetoFacts) => p.slug.startsWith('blockhouse-');
 
 const day = (ms: number) => date(new Date(ms).toISOString());
 /** Fees go down to 0.05% or none: two decimals, and "None" for zero. */
@@ -64,7 +74,11 @@ export function ParetoExposureColumn({ p }: { p: ParetoFacts }) {
     <Column
       n={2}
       question="What am I exposed to?"
-      answer={`A credit facility to ${p.borrower.name}`}
+      answer={
+        viaBlockhouse(p)
+          ? 'A credit facility to a borrower Blockhouse does not name'
+          : `A credit facility to ${p.borrower.name}`
+      }
       chip={{ text: `Curator ${p.curator}`, tone: 'muted' }}
       rows={[
         {
@@ -91,13 +105,36 @@ export function ParetoExposureColumn({ p }: { p: ParetoFacts }) {
         },
       ]}
     >
-      <p className="text-[13px] text-muted">
-        The deposits of the vault are lent to this one borrower for each epoch. The borrower’s name
-        is from {link(PARETO_LIVE_VAULTS, 'Pareto’s live-vaults page')}, which ties it to this
-        vault’s token ({PARETO_CHECKED_AT}); the borrower address is read from the strategy
-        contract. What the borrower does with the money is not shown by the contracts, and nothing
-        here is read from the borrower’s side.
-      </p>
+      {viaBlockhouse(p) ? (
+        <p className="text-[13px] text-muted">
+          The deposits of the vault are lent to this one borrower for each cycle. Blockhouse’s{' '}
+          {link(BLOCKHOUSE_VAULT_PAGE, 'vault page')} describes a facility that finances a
+          systematic market-making strategy and says Blockhouse is not a party to it; the borrower
+          address is read from the strategy contract. Most Bedrock shares are held by the{' '}
+          <Link
+            href={`/vaults/${blockhouseSlug('senior')}`}
+            className="text-ink hover:text-accent hover:underline"
+          >
+            Senior
+          </Link>{' '}
+          and{' '}
+          <Link
+            href={`/vaults/${blockhouseSlug('junior')}`}
+            className="text-ink hover:text-accent hover:underline"
+          >
+            Junior
+          </Link>{' '}
+          tranches.
+        </p>
+      ) : (
+        <p className="text-[13px] text-muted">
+          The deposits of the vault are lent to this one borrower for each epoch. The borrower’s
+          name is from {link(PARETO_LIVE_VAULTS, 'Pareto’s live-vaults page')}, which ties it to
+          this vault’s token ({PARETO_CHECKED_AT}); the borrower address is read from the strategy
+          contract. What the borrower does with the money is not shown by the contracts, and nothing
+          here is read from the borrower’s side.
+        </p>
+      )}
     </Column>
   );
 }
@@ -143,9 +180,17 @@ export function ParetoExitColumn({ p, now }: { p: ParetoFacts; now: number }) {
     >
       <p className="text-[13px] text-muted">
         While an epoch runs the vault contract reports <span className="font-mono">paused</span> as
-        true. That is the normal cycle, not an incident. Pareto describes the exit in{' '}
-        {link(PARETO_LIQUIDITY_DOC, 'its liquidity page')}: a request between epochs is claimed once
-        the next epoch has settled. The terms above are read from the contract.
+        true. That is the normal cycle, not an incident.{' '}
+        {viaBlockhouse(p) ? (
+          <>
+            Blockhouse calls an epoch a cycle and describes the exit in{' '}
+            {link(BLOCKHOUSE_WITHDRAW_DOC, 'its docs')}
+          </>
+        ) : (
+          <>Pareto describes the exit in {link(PARETO_LIQUIDITY_DOC, 'its liquidity page')}</>
+        )}
+        : a request between epochs is claimed once the next epoch has settled. The terms above are
+        read from the contract.
       </p>
     </Column>
   );
@@ -211,7 +256,10 @@ export function ParetoFactsCard({ v, p }: { v: VaultSummary; p: ParetoFacts }) {
             )
           }
         />
-        <Fact label="Rate type (Pareto docs)" value={p.rate ?? 'Not stated'} />
+        <Fact
+          label={viaBlockhouse(p) ? 'Rate type (Blockhouse docs)' : 'Rate type (Pareto docs)'}
+          value={p.rate ?? 'Not stated'}
+        />
       </dl>
 
       <p className="mt-4 text-[13px] text-muted">
@@ -248,6 +296,32 @@ export function ParetoFactsCard({ v, p }: { v: VaultSummary; p: ParetoFacts }) {
 }
 
 export function ParetoAboutCard({ p }: { p: ParetoFacts }) {
+  if (viaBlockhouse(p))
+    return (
+      <Card className="p-4 sm:p-5 lg:p-7">
+        <CardHeader title="About this vault" subtitle="From the contracts and Blockhouse’s pages" />
+        <p className="mt-4 text-[14px] text-ink">
+          The Bedrock vault is a Pareto credit vault on {chainLabel(p.chainId)} that Blockhouse
+          offers as the “Base” position of its Systematic Trading vault. Depositors put in{' '}
+          {p.asset.symbol} and hold {p.asset.symbol === 'USDC' ? 'pBedrockStrategies' : 'AA'}{' '}
+          tokens; the vault lends the deposits to one facility for each cycle at the rate set for
+          it, and the token price steps up when the cycle settles.
+        </p>
+        <p className="mt-4 text-[13px] text-muted">
+          It is not on Pareto’s published address list; the contracts are the ones Blockhouse’s
+          vault page lists. Its implementation is newer than the one behind Pareto’s listed vaults
+          and is verified source ({link(BLOCKHOUSE_BEDROCK_IMPLEMENTATION_SOURCE, 'Sourcify')}).
+          Blockhouse states that deposits need a Keyring check and that the vault is not offered to
+          US persons.
+        </p>
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[13px]">
+          {link(BLOCKHOUSE_VAULT_PAGE, 'Vault page')}
+          {link(BLOCKHOUSE_KEYRING_DOC, 'Keyring check')}
+          {link(BLOCKHOUSE_REGIONS_DOC, 'Regional availability')}
+          {link(PARETO_FEES_DOC, 'Pareto fees')}
+        </p>
+      </Card>
+    );
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader title="About this vault" subtitle="From the contracts and Pareto’s docs" />

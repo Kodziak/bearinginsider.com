@@ -48,6 +48,8 @@ import {
   EMBER_CATEGORY_SOURCE,
   EMBER_STRATEGY_CATEGORY,
   PARETO_CATEGORY_SOURCE,
+  BLOCKHOUSE_CATEGORY,
+  BLOCKHOUSE_CATEGORY_SOURCE,
   EMBER_VAULT_CATEGORY,
   WILDCAT_CATEGORY,
   WILDCAT_CATEGORY_SOURCE,
@@ -169,25 +171,35 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'upshift',
-    from: 'convertToAssets of one share, read on-chain at 00:00 UTC each day; a vault has a 30-day APY only once 30 days of these readings are stored',
+    from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum and Monad (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure',
   },
   {
     provider: 'lagoon',
     from: 'convertToAssets of one share on the vault contract at its latest valuation, against the price at the valuation at or before 30 days before it (valuation times are lastFeeTime, read on-chain), compounded over the days between the two, so the window is never shorter than 30 days (a younger vault starts at its first valuation) and a markdown inside it is never skipped; Lagoon’s own figure when the two valuations are under seven days apart, none when the curator turned annualisation off in Lagoon. Fees, pending requests, the high-water mark and the roles are read from the contract too; the vault list, curator names, category and incentives are Lagoon’s API',
   },
-  { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
-  { provider: 'nest', from: 'the daily share price Nest’s API reports' },
+  {
+    provider: 'kamino',
+    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state',
+  },
+  {
+    provider: 'nest',
+    from: 'the accountant’s rate on Plume at the end of each UTC day, rebuilt from its rate updates read on-chain (120 days; earlier days as Nest’s API reports them)',
+  },
   {
     provider: 'concrete',
     from: 'convertToAssets of one share on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days or fewer than 30 days are stored (Stable has no archive node, so its days start at our first read)',
   },
   {
     provider: 'ember',
-    from: 'the daily share price Ember’s API reports, in the deposit coin; none while the price has not changed for 30 days',
+    from: 'the vault’s share price in the deposit coin, read on-chain at the last block of each UTC day from the rate its manager sets (one share is 1e18 ÷ rate), on Ethereum or Monad where the vault is deployed there, 120 days back; a vault only on Sui, Base or Pharos uses the daily share price Ember’s API reports. None while the price has not changed for 30 days',
   },
   {
     provider: 'pareto',
     from: 'tranchePrice of the AA token on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days (it steps when an epoch settles). The stated rate, getApr, is shown apart and is before the performance fee',
+  },
+  {
+    provider: 'blockhouse',
+    from: 'tranchePrice of the Bedrock vault’s share token, and convertToAssets (USDC NAV per token) of each Royco tranche, read on-chain at the last block of each UTC day since the contracts were deployed; none while the price has not changed for 30 days (it steps when a cycle settles). Blockhouse’s stated APYs are not used',
   },
   {
     provider: 'wildcat',
@@ -240,7 +252,7 @@ function apySection(): Section {
       },
       {
         title: 'Products without one',
-        body: 'A product with no series like this has no 30-day APY: Avant, whose figure is a 7-day window, Upshift vaults until 30 days of readings are stored, and any product that is too young or whose price has stopped updating. They keep their provider’s figure and are left out of rankings and medians.',
+        body: 'A product with no series like this has no 30-day APY: Avant, whose figure is a 7-day window, Upshift vaults on chains we do not read, and any product that is too young or whose price has stopped updating. They keep their provider’s figure and are left out of rankings and medians.',
       },
       {
         title: 'What uses it',
@@ -454,6 +466,17 @@ export const CATEGORY_RULES: CategoryRule[] = [
     ],
   },
   {
+    provider: 'blockhouse',
+    how: `The Bedrock vault lends to one credit facility through a Pareto vault, and the Senior and Junior tranches hold its shares, so all three are ${cat(BLOCKHOUSE_CATEGORY.category)}. The vault list is the contracts on Blockhouse’s vault page; the tranches hold only Bedrock shares, so totals count the Bedrock vault and leave the tranches out.`,
+    mappings: [`${BLOCKHOUSE_CATEGORY.stated} → ${cat(BLOCKHOUSE_CATEGORY.category)}`],
+    sources: [
+      {
+        href: BLOCKHOUSE_CATEGORY_SOURCE,
+        label: 'Blockhouse strategies page, checked 18 Dec 2026',
+      },
+    ],
+  },
+  {
     provider: 'wildcat',
     how: `Every Wildcat market is ${cat(WILDCAT_CATEGORY.category)}: Wildcat’s docs describe the protocol as undercollateralised, fixed-rate credit markets.`,
     mappings: [`${WILDCAT_CATEGORY.stated} → ${cat(WILDCAT_CATEGORY.category)}`],
@@ -594,7 +617,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Share price fall',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest, Ember and Upshift vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step; Blockhouse’s Bedrock vault and its Senior and Junior tranches follow the same rule. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
       },
       {
         title: 'APY drop (Accountable)',
@@ -602,7 +625,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Pauses',
-        body: 'A pause seen by comparing two snapshots (an Accountable, Lagoon or Atoma vault, a Tydro reserve) is detected. A pause in a Midas contract’s on-chain logs is a change, because Midas pauses single functions as routine operations. Unpausing, and a Tydro reserve being frozen or unfrozen, are changes.',
+        body: 'A pause seen by comparing two snapshots (an Accountable, Lagoon or Atoma vault, a Tydro reserve, deposits or withdrawals paused in an Upshift or Ember vault contract) is detected. A pause in a Midas contract’s on-chain logs is a change, because Midas pauses single functions as routine operations. Unpausing, and a Tydro reserve being frozen or unfrozen, are changes.',
       },
       {
         title: 'Markets added and removed (Morpho)',

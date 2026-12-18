@@ -8,7 +8,6 @@ import {
   bpsToRatio,
   buildAaveReserve,
   capToNull,
-  avantPercentToRatio,
   rayAprToApy,
   aaveRayToNumber,
   sharePriceApy,
@@ -54,10 +53,10 @@ describe('config helpers', () => {
     expect(sharePriceApy(1, 1, 0)).toBeNull();
   });
 
-  test('reported percent', () => {
-    expect(avantPercentToRatio('2.89')).toBeCloseTo(0.0289, 10);
-    expect(avantPercentToRatio(null)).toBeNull();
-    expect(avantPercentToRatio('x')).toBeNull();
+  test('Avant senior APY from the 24-hour share-price change', () => {
+    // savkBTC convertToAssets(1e18) read on Ink on 2026-12-18: now and exactly 86,400 s earlier.
+    // Avant's app showed 2.72% at the time.
+    expect(sharePriceApy(1.007846018806747, 1.007771955981087, 86_400)).toBeCloseTo(0.02719, 4);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   type SourceKey,
   type SourceTag,
 } from '@bearing/core/api';
+import { nestHistoryOnchain } from '@bearing/core';
 import type { Universe, VaultSummary } from '@/lib/data';
 import type { Provider } from '@bearing/registry';
 
@@ -34,13 +35,18 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   // Figures read from the vault contracts (pipeline lagoon-vaults); the vault list, curator names
   // and incentives stay Lagoon's API (see the helpers below).
   lagoon: 'on-chain',
-  euler: 'euler-api',
-  kamino: 'kamino-api',
+  // Read from the vault contracts by our indexer since 2026-12-18; the catalog (labels, rewards,
+  // intrinsic yield, creation time) stays on Euler's API, see eulerKey and incentiveSourceKey.
+  euler: 'on-chain',
+  // Vault state, AUM, fees and prices read from Solana since 2026-12-18; holders and rewards stay
+  // Kamino API (incentiveSourceKey, the kamino rules below).
+  kamino: 'on-chain',
   upshift: 'upshift-api',
   nest: 'nest-api',
   ember: 'ember-api',
   pareto: 'on-chain',
   concrete: 'on-chain',
+  blockhouse: 'on-chain',
   // Read from public contracts by our indexer (pipeline onchain-vaults).
   sky: 'on-chain',
   ethena: 'on-chain',
@@ -58,12 +64,20 @@ export function apySourceKey(v: VaultSummary): SourceKey {
   // A Morpho row refreshed by the on-chain overlay has APY windows computed from share prices
   // read on-chain (APY_METHOD); every other Morpho row carries the API's averages.
   if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
+  // Upshift and Ember: windows measured on the on-chain series, also when none has a figure (a
+  // paused vault whose price has not moved).
+  if (v.apySource === null && v.fieldSources?.price === 'on-chain' && v.apyWindows)
+    return 'on-chain';
   switch (v.apySource) {
     case 'nav-30d':
     case 'morpho-onchain':
+    case 'euler-onchain':
     case 'share-price-7d':
     case 'share-price-30d':
       return 'on-chain';
+    // Our chain reads at both ends of the window, else a window that starts on a stored API point.
+    case 'kamino-share-price':
+      return v.kamino?.realised?.onchain ? 'on-chain' : 'kamino-api';
     case 'accountable-api':
     case 'morpho-api':
     case 'lagoon-api':
@@ -79,6 +93,12 @@ export function apySourceKey(v: VaultSummary): SourceKey {
   }
 }
 
+/**
+ * Source of an Euler vault's figures: on-chain when the row was read from the contracts, else the
+ * API (snapshots before the on-chain reads, or a chain whose read failed while the API answered).
+ */
+const eulerKey = (v: VaultSummary): SourceKey => (v.euler?.onchainAt ? 'on-chain' : 'euler-api');
+
 /** Source of the incentive rows: Merkl for Midas, Avant and Morpho; the issuer's API otherwise. */
 export function incentiveSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'midas' || v.provider === 'avant' || v.provider === 'morpho') return 'merkl';
@@ -89,13 +109,26 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
   // Accountable's points and token rewards come from its API.
   if (v.provider === 'accountable')
     return v.yield?.incentives.length ? 'accountable-api' : apySourceKey(v);
+  // Euler's reward campaigns and the deposit asset's intrinsic yield come from its API.
+  if (v.provider === 'euler') return 'euler-api';
+  if (v.provider === 'kamino') return 'kamino-api';
   return PROVIDER_SOURCE[v.provider];
 }
 
 /** TVL in USD is an amount times a USD price. Morpho prices its assets from its API snapshot. */
 function tvlSources(v: VaultSummary): SourceKey[] {
+  // Upshift and Ember: on-chain per vault where we read its contracts, the API elsewhere.
+  if (v.fieldSources) return v.fieldSources.tvl;
   if (v.provider === 'morpho')
     return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
+  // Euler: amounts read on-chain times the vault oracle's price (on-chain), or our fallback price
+  // when the oracle gave none (Chainlink on-chain, else CoinGecko).
+  if (v.provider === 'euler') {
+    if (!v.euler?.onchainAt) return ['euler-api'];
+    return coingeckoPriced({ assetUsd: v.euler.assetUsd ?? null })
+      ? ['on-chain', 'coingecko']
+      : ['on-chain'];
+  }
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
@@ -118,6 +151,10 @@ function tvlSources(v: VaultSummary): SourceKey[] {
       ? ['on-chain', 'coingecko']
       : ['on-chain'];
   }
+  // Nest hub vaults: global shares × rate read on Plume, priced by Chainlink; others from the API.
+  if (v.nest) return [v.nest.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api'];
+  // A Kamino snapshot from before the chain reads carries the API's TVL.
+  if (v.kamino && !v.kamino.chain) return ['kamino-api'];
   return [PROVIDER_SOURCE[v.provider]];
 }
 
@@ -131,13 +168,25 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'accountable') return 'on-chain';
   // Lagoon's daily share price is read from the vault contract (vault_tvl_daily).
   if (v.provider === 'lagoon') return v.lagoon?.onchain ? 'on-chain' : 'lagoon-api';
-  return PROVIDER_SOURCE[v.provider];
+  // Nest: rebuilt from the accountant's rate updates on Plume, except days carried from the API.
+  if (v.nest) return nestPriceSource(v.nest);
+  // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
+  // Kamino's daily series holds Kamino API points until they age out (from 2026-12-18 on, our reads).
+  if (v.kamino && (!v.kamino.series || v.kamino.series.apiUntil)) return 'kamino-api';
+  return v.fieldSources?.price ?? PROVIDER_SOURCE[v.provider];
 }
+
+/** 'on-chain' when every stored daily price of a Nest vault was read on Plume, else 'nest-api'. */
+export const nestPriceSource = (n: Parameters<typeof nestHistoryOnchain>[0]): SourceKey =>
+  nestHistoryOnchain(n) ? 'on-chain' : 'nest-api';
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
 const capacitySource = (v: VaultSummary): SourceKey =>
-  // Accountable's capacity is a figure of its API.
-  v.provider === 'accountable' ? 'accountable-api' : PROVIDER_SOURCE[v.provider];
+  v.provider === 'accountable'
+    ? 'accountable-api'
+    : v.provider === 'euler'
+      ? eulerKey(v)
+      : (v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider]);
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {
@@ -154,7 +203,10 @@ export function rowRules(v: VaultSummary): FieldRule[] {
     { path: 'totalApy', sources: [...apy, inc] },
     { path: 'incentives', sources: [inc], blank: [] },
     { path: 'apyWindows', sources: apy },
-    { path: 'tvlHeldInListedUsd', sources: tvlSources(v) },
+    {
+      path: 'tvlHeldInListedUsd',
+      sources: v.fieldSources?.held ? [v.fieldSources.held] : tvlSources(v),
+    },
     { path: 'belowHigh', sources: [priceSourceKey(v)] },
     { path: 'apyOutlier', sources: [...apy, priceSourceKey(v)] },
   ];

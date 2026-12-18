@@ -219,6 +219,27 @@ function onchainPrice(o: NonNullable<VaultSummary['onchain']>): RiskInput['revie
   };
 }
 
+/** How an Upshift vault read on-chain is priced, by contract family. */
+function upshiftPrice(
+  o: NonNullable<NonNullable<VaultSummary['upshift']>['onchain']>,
+): RiskInput['reviewedPrice'] {
+  return o.family === 'tokenized-vault'
+    ? {
+        kind: 'operator-nav',
+        text: 'NAV reported by the operator',
+        detail:
+          'The share price is the vault’s total assets over its share supply. Total assets is a value the operator reports to the contract, less fees owed. We read it on-chain.',
+        source: 'Vault contract, on-chain',
+      }
+    : {
+        kind: 'onchain-reads',
+        text: 'Set by the pool contract',
+        detail:
+          'The share price is convertToAssets on the pool contract: its total assets divided by the share supply. We read it on-chain.',
+        source: 'Vault contract, on-chain',
+      };
+}
+
 function build(
   v: VaultSummary,
   u: Universe,
@@ -267,15 +288,40 @@ function build(
                   'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets moves only at settlement, when the Safe accepts the valuation the valuation manager proposed, after fees. We read it on-chain.',
                 source: 'Vault contract, on-chain',
               }
-            : v.concrete
+            : v.royco
               ? {
                   kind: 'onchain-reads',
-                  text: 'Follows value reported for the strategies',
+                  text: 'Follows the Bedrock price through the market’s oracle',
                   detail:
-                    'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets is the cached amount plus what each strategy reports through off-chain accounting, which moves in steps no larger than the threshold the strategy sets and stops (the read reverts) when its validity period passes. We read it on-chain.',
-                  source: 'Vault contract, on-chain',
+                    'The share price is convertToAssets on the tranche: its NAV in USDC per tranche token. The NAV is the market’s Bedrock shares valued at its oracle, which reads the Bedrock vault’s share price, split between Senior and Junior by the market’s coverage and yield-share rules. We read it on-chain.',
+                  source: 'Tranche contract, on-chain',
                 }
-              : undefined,
+              : v.concrete
+                ? {
+                    kind: 'onchain-reads',
+                    text: 'Follows value reported for the strategies',
+                    detail:
+                      'The share price is convertToAssets on the vault: total assets divided by the share supply. Total assets is the cached amount plus what each strategy reports through off-chain accounting, which moves in steps no larger than the threshold the strategy sets and stops (the read reverts) when its validity period passes. We read it on-chain.',
+                    source: 'Vault contract, on-chain',
+                  }
+                : v.nest?.onchain
+                  ? {
+                      kind: 'operator-nav',
+                      text: 'Rate posted to the accountant',
+                      detail: `The share price is the rate in the vault’s accountant on Plume (${v.nest.onchain.family === 'hub' ? 'NestHubAccountant' : 'Veda AccountantWithRateProviders'}). Nest’s updater posts it, and the contract limits how far one update may move it. We read it and its update events on-chain.`,
+                      source: 'Accountant contract on Plume, on-chain',
+                    }
+                  : v.upshift?.onchain
+                    ? upshiftPrice(v.upshift.onchain)
+                    : v.ember && v.fieldSources?.price === 'on-chain'
+                      ? {
+                          kind: 'operator-nav',
+                          text: 'Rate set by the vault’s operator',
+                          detail:
+                            'The share price is set by the operator writing a rate (shares per deposit coin) to the vault contract; one share is 1e18 ÷ rate. We read it on-chain.',
+                          source: 'Vault contract, on-chain',
+                        }
+                      : undefined,
     holders: live !== undefined ? live : (l.holders?.get(v.slug) ?? null),
     holdersFailed: live === undefined && l.holders === null,
     terms: terms?.[v.slug] ?? null,

@@ -1,5 +1,5 @@
 import type { Chain } from 'viem';
-import { arbitrum, ink, mainnet, monad, plasma } from 'viem/chains';
+import { arbitrum, ink, mainnet, monad, plasma, plumeMainnet } from 'viem/chains';
 
 /**
  * One public endpoint and what it can do. Capabilities are measured, not assumed
@@ -86,6 +86,12 @@ export type ReadOnlyChain = Omit<ChainConfig, 'slug'> & { slug: string };
  * whose product lives only in contract reads (Wildcat) may name them; the pool in apps/indexer
  * accepts them through readChainConfig. Measured 2026-12-16: eth_call, multicall3 and eth_getLogs
  * (5,000 blocks) work on rpc.plasma.to; drpc's free plan caps logs at 100 blocks.
+ *
+ * Plume (98866, Nest's accounting chain), measured 2026-12-18: all three serve eth_call at old
+ * blocks (a share token's totalSupply at block 50,331,648, February 2026), multicall3 and JSON-RPC
+ * batches. rpc.plume.org answered eth_getLogs over 10,000,000 blocks in about a second (5,000,000
+ * is configured); thirdweb caps logs at 1,000 blocks and drpc's free plan at 100. Blocks come
+ * about every 0.4 s (0.41 to 0.44 s over 2026).
  */
 export const READ_ONLY_CHAINS: Record<number, ReadOnlyChain> = {
   9745: {
@@ -97,6 +103,18 @@ export const READ_ONLY_CHAINS: Record<number, ReadOnlyChain> = {
     rpc: [
       { url: 'https://rpc.plasma.to', maxLogRange: 5_000, archive: true },
       { url: 'https://plasma.drpc.org', maxLogRange: 100, archive: true },
+    ],
+  },
+  98866: {
+    id: 98866,
+    slug: 'plume',
+    name: 'Plume',
+    viem: plumeMainnet,
+    blockTimeSec: 0.4,
+    rpc: [
+      { url: 'https://rpc.plume.org', maxLogRange: 5_000_000, archive: true },
+      { url: 'https://98866.rpc.thirdweb.com', maxLogRange: 1_000, archive: true },
+      { url: 'https://plume.drpc.org', maxLogRange: 100, archive: true },
     ],
   },
 };

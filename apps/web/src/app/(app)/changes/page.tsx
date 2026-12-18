@@ -153,8 +153,8 @@ async function Body() {
           the Morpho, Euler, Kamino or Ember API, the start date per the Upshift API, the inception
           date per the Lagoon API, the first token mint seen on-chain (Midas, Accountable, Avant and
           Atoma), the block that deployed a Wildcat market, or the block that deployed the share
-          token (Nest, Concrete and the savings tokens read on-chain). They are not the date
-          BearingInsider added the product.
+          token (Nest, Concrete, Blockhouse and the savings tokens read on-chain). They are not the
+          date BearingInsider added the product.
           {c.launchesHidden > 0
             ? ` Launches with TVL under ${usd(LAUNCH_MIN_TVL_USD)}, or no TVL yet, are not listed: ${c.launchesHidden} hidden.`
             : ''}

@@ -47,6 +47,7 @@ export type CuratedIncident = z.infer<typeof CuratedIncident>;
 const VERIFIED = '2026-12-14';
 const VERIFIED_DEC_15 = '2026-12-15';
 const VERIFIED_DEC_16 = '2026-12-16';
+const VERIFIED_DEC_18 = '2026-12-18';
 
 export const CURATED_INCIDENTS: readonly CuratedIncident[] = z.array(CuratedIncident).parse([
   {
@@ -1446,6 +1447,9 @@ export const INCIDENT_REVIEWS: Record<(typeof PROVIDER_IDS)[number], string> = {
   ember: VERIFIED_DEC_16,
   pareto: VERIFIED_DEC_16,
   concrete: VERIFIED_DEC_16,
+  // Searched 2026-12-18 (Blockhouse, its vault, Royco, Pareto since Dec 16, Keyring): nothing found.
+  // The market is Royco Day, not Dawn: Royco's Dawn recovery-shortfall note does not apply.
+  blockhouse: VERIFIED_DEC_18,
   sky: VERIFIED_DEC_15,
   ethena: VERIFIED_DEC_15,
   spark: VERIFIED_DEC_15,

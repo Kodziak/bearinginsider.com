@@ -1,20 +1,32 @@
 import {
   UPSHIFT_VAULTS_SOURCE,
   buildUpshiftSnapshot,
+  type FallbackPrice,
   upshiftListSchema,
   upshiftListUrl,
   upshiftSnapshotSchema,
   type UpshiftSnapshot,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
+import { desc, eq } from 'drizzle-orm';
 import { JSON_HEADERS } from '../http';
-import { Pipeline } from './base';
+import type { RpcPool } from '../rpc/pool';
+import { Pipeline, type PipelineDeps } from './base';
+import { loadFallbackPrices } from './morpho-prices';
+import { readUpshiftOnchain, type ImplementationCache } from './upshift-onchain';
 
 /**
  * Hourly snapshot of Upshift vaults from its public REST API (api.upshift.finance/v1, no key).
  * One request per run: the list carries every field we show, and the single-vault route returns
  * the same row, so there are no per-vault calls. `load_snapshots=false` keeps it to about 0.6 MB.
  * We do not call the keyed institutional /api/v1 routes.
+ *
+ * Then every EVM vault on a chain we have an RPC pool for (Ethereum, Monad today) is read from its
+ * contract (upshift-onchain.ts): share price, total assets, caps, pauses, lag and fees, and a daily
+ * share-price history backfilled through archive RPCs and kept in the snapshot. Its TVL is total
+ * assets times the asset's USD price from the fallback map (loadFallbackPrices). The API keeps the
+ * vault list, names, strategists, descriptions, rewards and every vault on Solana, Sui, Stellar and
+ * EVM chains we do not read.
  *
  * Upshift documents no numeric limit ("rate-limit state is reported in the response headers"), and
  * the list answered with none, so the run reads x-ratelimit-* and Retry-After when they appear. A
@@ -56,14 +68,22 @@ export class UpshiftVaultsPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
   private blockedUntil = 0;
   private failures = 0;
+  private readonly implementations: ImplementationCache = new Map();
+
+  constructor(
+    deps: PipelineDeps,
+    private readonly pools: ReadonlyMap<number, Pick<RpcPool, 'call'>> = new Map(),
+  ) {
+    super(deps);
+  }
 
   async poll(): Promise<void> {
     if (Date.now() < this.blockedUntil) return;
     if ((await this.snapshotAgeMs(UPSHIFT_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
     const counter: Counter = { http: 0 };
-    let snapshot: UpshiftSnapshot;
+    let api: UpshiftSnapshot;
     try {
-      snapshot = await collectUpshiftSnapshot(counter, (msg) =>
+      api = await collectUpshiftSnapshot(counter, (msg) =>
         this.logger.warn({ pipeline: this.name }, msg),
       );
     } catch (err) {
@@ -74,6 +94,18 @@ export class UpshiftVaultsPipeline extends Pipeline {
       throw err;
     }
     this.failures = 0;
+    const [prevRow] = await this.db
+      .select({ payload: apiSnapshots.payload })
+      .from(apiSnapshots)
+      .where(eq(apiSnapshots.source, UPSHIFT_VAULTS_SOURCE))
+      .orderBy(desc(apiSnapshots.fetchedAt))
+      .limit(1);
+    const prev = upshiftSnapshotSchema.safeParse(prevRow?.payload);
+    const snapshot = await this.collect(
+      api,
+      prev.success ? prev.data : null,
+      await loadFallbackPrices(this.db),
+    );
     await this.db
       .insert(apiSnapshots)
       .values({ source: UPSHIFT_VAULTS_SOURCE, status: 200, payload: snapshot });
@@ -81,11 +113,43 @@ export class UpshiftVaultsPipeline extends Pipeline {
       {
         pipeline: this.name,
         vaults: snapshot.vaults.length,
+        onchain: snapshot.vaults.filter((v) => v.onchain).length,
+        pendingDays: snapshot.onchain?.pendingDays,
+        onchainErrors: snapshot.onchain?.errors.length,
         listed: snapshot.listed,
         httpRequests: counter.http,
       },
       'snapshot stored',
     );
+  }
+
+  /** The API snapshot with each readable EVM vault's contract reads added. Writes nothing. */
+  async collect(
+    api: UpshiftSnapshot,
+    prev: UpshiftSnapshot | null,
+    fallback: ReadonlyMap<string, FallbackPrice>,
+    opts: { now?: number; backfillDaysPerRun?: number } = {},
+  ): Promise<UpshiftSnapshot> {
+    const { byKey, run } = await readUpshiftOnchain({
+      pools: this.pools,
+      vaults: api.vaults,
+      prev,
+      fallback,
+      log: (m) => this.logger.warn({ pipeline: this.name }, m),
+      implementations: this.implementations,
+      now: opts.now,
+      backfillDaysPerRun: opts.backfillDaysPerRun,
+    });
+    if (run.errors.length)
+      this.logger.warn({ pipeline: this.name, errors: run.errors.slice(0, 10) }, 'on-chain errors');
+    return upshiftSnapshotSchema.parse({
+      ...api,
+      vaults: api.vaults.map((v) => {
+        const o = byKey.get(`${v.chainId}:${v.address.toLowerCase()}`);
+        return o ? { ...v, onchain: o } : v;
+      }),
+      onchain: run,
+    });
   }
 }
 

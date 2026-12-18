@@ -3,13 +3,22 @@ import { getVaultPriceHistory } from './vault-price-history';
 import {
   dropNavOutliers,
   MORPHO_VAULT_HISTORY_SOURCE,
+  nestHistoryOnchain,
   morphoVaultHistoryEntrySchema,
   type MorphoVaultHistoryEntry,
 } from '@bearing/core';
 import { sources } from '@bearing/db';
 import { PRODUCTS, type Product } from '@bearing/registry';
 import { sql } from 'drizzle-orm';
-import { getUniverse, loadKaminoHistory, morphoSeries, type VaultSummary } from './data';
+import {
+  emberOnchainSeries,
+  emberUsesOnchain,
+  getUniverse,
+  loadKaminoHistory,
+  morphoSeries,
+  upshiftSeries,
+  type VaultSummary,
+} from './data';
 import { getAave } from './aave';
 import { getDb } from './db';
 import { getMorpho } from './morpho';
@@ -152,6 +161,7 @@ async function loadVaultDetail(slug: string, seriesOnly = false): Promise<VaultD
   if (summary.pareto) return paretoDetail(summary, summary.pareto, universe.now);
   if (summary.wildcat) return wildcatDetail(summary, summary.wildcat, universe.now);
   if (summary.concrete) return concreteDetail(summary, summary.concrete, universe.now);
+  if (summary.royco) return roycoDetail(summary, summary.royco, universe.now);
   if (summary.onchain) return onchainDetail(summary, summary.onchain, universe.now);
 
   const isMidas = summary.provider === 'midas';
@@ -667,28 +677,26 @@ async function lagoonDetail(
 }
 
 /**
- * An Euler vault, like a Lagoon one, comes from an hourly API snapshot only. The price series is
- * the vault's exchange rate (assets per share, which grows as borrowers pay interest), one point per
- * day from the stored snapshots, so it starts when we started storing.
+ * An Euler vault comes from the hourly euler:vaults snapshot, whose figures are read from the vault
+ * contract. The price series is the vault's share price (assets per share, which grows as
+ * borrowers pay interest): convertToAssets of one whole share, read by our indexer at the last
+ * block before 00:00 UTC each day (vault_tvl_daily, backfilled from archive reads), the series the
+ * 30-day APY uses too. Today's point is the snapshot's own read.
  */
 async function eulerDetail(
   summary: VaultSummary,
   e: NonNullable<VaultSummary['euler']>,
   now: number,
 ): Promise<VaultDetail> {
-  const history = await rows<{ day: Date; v: string | null }>(sql`
-    select s.day, x->>'sharePrice' as v
-    from (
-      select distinct on (date_trunc('day', fetched_at)) date_trunc('day', fetched_at) as day, payload
-      from api_snapshots
-      where source = 'euler:vaults' and status = 200 and fetched_at > now() - interval '400 days'
-      order by date_trunc('day', fetched_at), fetched_at desc
-    ) s, jsonb_array_elements(s.payload->'vaults') x
-    where x->>'address' = ${e.address.toLowerCase()} and (x->>'chainId')::int = ${e.chainId}
-    order by 1`).catch(() => []);
+  const history = await rows<{ day: string; v: string; d: number }>(sql`
+    select day::text as day, share_price::text as v, asset_decimals as d
+    from vault_tvl_daily
+    where chain_id = ${e.chainId} and vault = ${e.address.toLowerCase()}
+      and share_price is not null and day >= current_date - 400
+    order by day`).catch(() => []);
   const priceSeries = history
-    .filter((r) => r.v !== null && Number(r.v) > 0)
-    .map((r) => ({ day: new Date(r.day).getTime(), v: Number(r.v) }));
+    .map((r) => ({ day: Date.parse(`${r.day}T00:00:00Z`), v: Number(r.v) / 10 ** Number(r.d) }))
+    .filter((p) => Number.isFinite(p.v) && p.v > 0);
   const today = Math.floor(new Date(e.fetchedAt).getTime() / DAY) * DAY;
   if (e.sharePrice !== null && e.sharePrice > 0 && priceSeries.at(-1)?.day !== today)
     priceSeries.push({ day: today, v: e.sharePrice });
@@ -712,11 +720,11 @@ async function eulerDetail(
       priceSeries.length >= 2
         ? null
         : e.sharePrice === null
-          ? 'Euler’s API gave no exchange rate for this vault.'
-          : `BearingInsider has stored Euler’s exchange rate only since ${first ? new Date(first.day).toISOString().slice(0, 10) : 'today'}. The chart appears once there are two days.`,
+          ? 'The vault contract gave no share price at the last read.'
+          : `BearingInsider has read this vault’s share price only since ${first ? new Date(first.day).toISOString().slice(0, 10) : 'today'}. The chart appears once there are two days.`,
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Euler API (exchangeRate, assets per share), one stored snapshot per day',
+    priceSource: `vault contract, convertToAssets (${e.asset.symbol} per share), last block of each UTC day, last 400 days`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],
@@ -737,10 +745,11 @@ async function eulerDetail(
 }
 
 /**
- * A Kamino vault comes from an hourly API snapshot plus a stored daily series (kamino:vault-history,
- * 90 days from first sight). The price series is tokens per share (deposit tokens one share
- * redeems for), one point a day. No contracts: Solana accounts are not EVM contracts and the
- * contract checks do not apply; the addresses are in the Kamino facts card.
+ * A Kamino vault comes from an hourly snapshot (vault and reserve accounts read on Solana, holders
+ * and rewards from Kamino's API) plus a stored daily series (kamino:vault-history). The price
+ * series is tokens per share (deposit tokens one share redeems for), one point a day: our chain
+ * read since 2026-12-18, Kamino's API points before. No contracts: Solana accounts are not EVM
+ * contracts and the contract checks do not apply; the addresses are in the Kamino facts card.
  */
 async function kaminoDetail(
   summary: VaultSummary,
@@ -766,7 +775,9 @@ async function kaminoDetail(
         : 'BearingInsider has stored fewer than two days of this vault’s share price. The chart appears once there are two.',
     droppedPoints: 0,
     priceLabel: 'Tokens per share',
-    priceSource: `Kamino API (${k.asset.symbol} one share redeems for), one point a day`,
+    priceSource: k.chain
+      ? `Vault account on Solana (${k.asset.symbol} one share redeems for), one point a day${k.series?.apiUntil ? `; days to ${k.series.apiUntil} as Kamino’s API reported them` : ''}`
+      : `Kamino API (${k.asset.symbol} one share redeems for), one point a day`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],
@@ -782,29 +793,38 @@ async function kaminoDetail(
 }
 
 /**
- * An Upshift vault comes from an hourly API snapshot only. The list carries no share-price series
- * (its per-vault history sits in a deprecated 14 MB array or on a per-vault route), so there is no
- * chart and no contract sync: the live figures are in the facts card, addresses linked to the
- * chain's explorer.
+ * An Upshift vault comes from an hourly snapshot: Upshift's API list, plus contract reads for EVM
+ * vaults on chains we read, which carry the share price at the last block of each UTC day. The
+ * API list carries no share-price series, so a vault we do not read on-chain has no chart. No
+ * contract sync: the live figures are in the facts card, addresses linked to the chain's explorer.
  */
 function upshiftDetail(
   summary: VaultSummary,
   u: NonNullable<VaultSummary['upshift']>,
   now: number,
 ): VaultDetail {
+  const priceSeries = upshiftSeries(u).map(([day, v]) => ({ day, v }));
+  const symbol = u.onchain?.asset.symbol ?? 'asset';
   return {
     summary,
     product: null,
-    priceSeries: [],
+    priceSeries,
     priceSampling: [],
-    dailyFrom: null,
+    dailyFrom: priceSeries[0]?.day ?? null,
     assetSeries: [],
     priceUnavailable:
-      'Upshift’s API list gives no share-price history, and BearingInsider has not stored one for this vault.',
+      priceSeries.length >= 2
+        ? null
+        : u.onchain
+          ? 'The vault’s daily share price is still being read on-chain.'
+          : 'Upshift’s API list gives no share-price history, and BearingInsider does not read this vault’s chain.',
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Upshift API',
-    change30d: null,
+    priceSource:
+      priceSeries.length >= 2
+        ? `Vault contract, read on-chain at the last block of each UTC day (${symbol} per share)`
+        : 'Upshift API',
+    change30d: priceSeries.length >= 2 ? change30d(priceSeries, now) : null,
     now,
     flows: [],
     holders: null,
@@ -819,9 +839,10 @@ function upshiftDetail(
 }
 
 /**
- * A Nest (Plume) vault comes from a snapshot of Nest's Core API taken every 6 hours, which carries
- * the vault's daily share price on Plume for the last 120 days. No contract sync: the addresses
- * (share token, accountant, teller) are in the Nest facts card, linked to Plume's explorer.
+ * A Nest (Plume) vault comes from the nest:vaults snapshot taken every 6 hours: Nest's Core API for
+ * the catalogue, Plume reads for the share price, whose daily history (120 days) is rebuilt from the
+ * accountant's rate updates. No contract sync: the addresses (share token, accountant, teller) are
+ * in the Nest facts card, linked to Plume's explorer.
  */
 function nestDetail(
   summary: VaultSummary,
@@ -839,10 +860,12 @@ function nestDetail(
     priceUnavailable:
       priceSeries.length >= 2
         ? null
-        : 'Nest’s API gave fewer than two days of this vault’s share price.',
+        : 'Fewer than two days of this vault’s share price are stored.',
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Nest API, daily share price on Plume (USD per share), last 120 days',
+    priceSource: nestHistoryOnchain(n)
+      ? 'Accountant rate on Plume at the end of each UTC day, read on chain (base asset per share), last 120 days'
+      : 'Daily share price on Plume (USD per share), last 120 days: from the accountant’s rate updates read on chain, earlier days as Nest’s API reports them',
     change30d: change30d(priceSeries, now),
     now,
     flows: [],
@@ -911,7 +934,8 @@ function emberDetail(
   e: NonNullable<VaultSummary['ember']>,
   now: number,
 ): VaultDetail {
-  const priceSeries = e.history.map(([day, v]) => ({ day, v }));
+  const onchain = emberUsesOnchain(e);
+  const priceSeries = (onchain ? emberOnchainSeries(e) : e.history).map(([day, v]) => ({ day, v }));
   return {
     summary,
     product: null,
@@ -925,7 +949,9 @@ function emberDetail(
         : 'Ember’s API gave fewer than two days of this vault’s share price.',
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: `Ember API, daily share price (${e.deposit.symbol} per share), last 120 days`,
+    priceSource: onchain
+      ? `Vault contract rate, read on-chain at the last block of each UTC day (${e.deposit.symbol} per share)`
+      : `Ember API, daily share price (${e.deposit.symbol} per share), last 120 days`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],
@@ -985,6 +1011,45 @@ function paretoDetail(
  * A Concrete vault: the snapshot carries the share price (convertToAssets) at the last block of each
  * UTC day plus the head read. Stable has no archive node, so its days start at our first run.
  */
+/** A Royco tranche of Blockhouse's vault: NAV per tranche token at the last block of each UTC day. */
+function roycoDetail(
+  summary: VaultSummary,
+  r: NonNullable<VaultSummary['royco']>,
+  now: number,
+): VaultDetail {
+  const priceSeries = r.history.map(([day, v]) => ({ day, v }));
+  const head = Date.parse(r.blockAt);
+  if (r.sharePrice !== null && Number.isFinite(head) && head > (priceSeries.at(-1)?.day ?? 0))
+    priceSeries.push({ day: head, v: r.sharePrice });
+  return {
+    summary,
+    product: null,
+    priceSeries,
+    priceSampling: [],
+    dailyFrom: priceSeries[0]?.day ?? null,
+    assetSeries: [],
+    priceUnavailable:
+      priceSeries.length >= 2
+        ? null
+        : 'Fewer than two days of this tranche’s NAV per share have been read.',
+    droppedPoints: 0,
+    priceLabel: 'NAV per share',
+    priceSource:
+      'tranche contract, convertToAssets (USDC NAV per tranche token), last block of each UTC day since the market was deployed',
+    change30d: change30d(priceSeries, now),
+    now,
+    flows: [],
+    holders: null,
+    supply: null,
+    withdrawals: null,
+    liveSince: null,
+    contracts: [],
+    config: [],
+    feedUpdates: [],
+    midasFees: null,
+  };
+}
+
 function concreteDetail(
   summary: VaultSummary,
   c: NonNullable<VaultSummary['concrete']>,

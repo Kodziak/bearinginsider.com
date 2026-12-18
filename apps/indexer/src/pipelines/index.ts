@@ -17,6 +17,7 @@ import { BenchmarksPipeline } from './benchmarks';
 import { CoingeckoPegsPipeline } from './coingecko-pegs';
 import { CoingeckoSpotPipeline } from './coingecko-spot';
 import { ChainlinkTokenPricesPipeline } from './chainlink-token-prices';
+import { TokenDexPricesPipeline } from './token-dex-prices';
 import { ContractFactsPipeline } from './contract-facts';
 import { DerivePipeline } from './derive';
 import { DerivedFactsPipeline } from './derived-facts';
@@ -29,6 +30,7 @@ import {
 } from './equity-issuers';
 import { EmberVaultsPipeline } from './ember-vaults';
 import { ParetoVaultsPipeline } from './pareto-vaults';
+import { BlockhouseVaultsPipeline } from './blockhouse-vaults';
 import { WildcatMarketsPipeline } from './wildcat-markets';
 import { EvmLogsPipeline } from './evm-logs';
 import { EulerVaultsPipeline } from './euler-vaults';
@@ -103,13 +105,17 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new AaveReserveHistoryPipeline(deps),
     new AtomaVaultsPipeline(deps),
     new LagoonVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
-    new EulerVaultsPipeline(deps),
+    new EulerVaultsPipeline(
+      deps,
+      new Map([1, 42161, 143].map((id) => [id, rpcPool(id, deps.logger)])),
+    ),
     new KaminoVaultsPipeline(deps),
-    new UpshiftVaultsPipeline(deps),
+    new UpshiftVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
     new UpshiftHistoryPipeline(deps),
-    new NestVaultsPipeline(deps),
-    new EmberVaultsPipeline(deps),
+    new NestVaultsPipeline(deps, rpcPool(98866, deps.logger)),
+    new EmberVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
     new ParetoVaultsPipeline(deps, rpcPool(1, deps.logger)),
+    new BlockhouseVaultsPipeline(deps, rpcPool(1, deps.logger)),
     new WildcatMarketsPipeline(
       deps,
       new Map([1, 9745].map((id) => [id, rpcPool(id, deps.logger)])),
@@ -142,7 +148,12 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new CoingeckoPegsPipeline(deps),
     new CoingeckoSpotPipeline(deps),
     new ReferencePricesPipeline(deps, rpcPool(1, deps.logger)),
-    new ChainlinkTokenPricesPipeline(deps, rpcPool(1, deps.logger)),
+    new ChainlinkTokenPricesPipeline(
+      deps,
+      rpcPool(1, deps.logger),
+      new Map([[143, rpcPool(143, deps.logger)]]),
+    ),
+    new TokenDexPricesPipeline(deps),
     new ContractFactsPipeline(
       deps,
       CHAIN_IDS.map((id) => rpcPool(id, deps.logger)),
