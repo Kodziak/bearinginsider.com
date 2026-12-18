@@ -498,7 +498,12 @@ export interface AccountableFacts {
   fetchedAt: string;
   /** The share contract's reads (accountable:vaults), null when there are none. */
   onchain?: (AccountableOnchain & { fetchedAt: string }) | null;
+  /** Fields above read from the share vault, the loan or its FeeManager rather than the API. */
+  onchainFields?: AccountableOnchainField[];
 }
+
+export type AccountableOnchainField =
+  'capacity' | 'performanceFee' | 'permissionLevel' | 'isPaused' | 'maturesAt' | 'depositClosesAt';
 
 export interface Universe {
   vaults: VaultSummary[];
@@ -1054,7 +1059,9 @@ function lagoonSummary(v: LagoonVault, fetchedAt: string): VaultSummary {
           }
         : { apyWindows: { d1: null, d7: lagoonApy7d(v), d30: netApy } }),
     yield: netApy === null ? null : lagoonYield(v, netApy),
-    capacityUsed: null,
+    // v0.6 vaults state a deposit cap (maxCap); v0.5 vaults have none.
+    capacityUsed:
+      v.onchain?.maxCap && v.onchain.maxCap > 0 ? v.onchain.totalAssets / v.onchain.maxCap : null,
     ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
     spark: [],
     netFlows30dUsd: null,
@@ -2761,9 +2768,12 @@ async function loadUniverse(): Promise<Universe> {
   for (const l of loans.filter((x) => (V0_CHAINS as readonly number[]).includes(x.chain_id))) {
     const product = PRODUCTS.find((p) => p.slug === `accountable-${l.id}`);
     const tvlAsset = l.tvl;
+    // The share vault's reads, by its address (a discovered vault carries the API id too).
+    const shares = (l as { shares_address?: string | null }).shares_address?.toLowerCase();
     const oc =
-      accountableSnap?.snapshot.items.find((x) => x.id === l.id && x.chainId === l.chain_id) ??
-      null;
+      accountableSnap?.snapshot.items.find(
+        (x) => x.chainId === l.chain_id && (x.shares === shares || x.id === l.id),
+      ) ?? null;
     if (oc) {
       vaults.push(
         accountableOnchainSummary(
@@ -3111,12 +3121,27 @@ function applyMerklToTokens(
   }
 }
 
-/** Accountable's facts of one loan; `tvlAsset` from the share contract when it was read. */
+/**
+ * Accountable's facts of one loan. Where the share vault, the loan or its FeeManager was read
+ * (accountable:vaults), capacity, performance fee, permission level, pause and the term dates are
+ * those reads; the rest (name, borrower, verification level, the deposit flag) is the API's.
+ */
 function accountableFacts(
   l: AccountableLoan,
   fetchedAt: Date,
   onchain: AccountableFacts['onchain'],
 ): AccountableFacts {
+  const fields: AccountableOnchainField[] = [];
+  const pick = <T>(field: AccountableOnchainField, chain: T | null | undefined, api: T | null) => {
+    if (chain === null || chain === undefined) return api;
+    fields.push(field);
+    return chain;
+  };
+  const terms = onchain?.terms ?? null;
+  const iso = (t: number | null) => (t === null ? null : new Date(t * 1000).toISOString());
+  // The API states these times as unix seconds (numbers), though typed as strings.
+  const apiTime = (t: string | number | null) => (typeof t === 'number' ? iso(t) : t);
+  if (terms) fields.push('maturesAt', 'depositClosesAt');
   return {
     id: l.id,
     implementation: l.loan_implementation,
@@ -3124,18 +3149,28 @@ function accountableFacts(
     assetDecimals: l.asset_decimals,
     apy7d: l.apy_7d === null ? null : l.apy_7d / 100,
     apy30d: l.apy_30d === null ? null : l.apy_30d / 100,
-    performanceFee: l.performance_fee === null ? null : l.performance_fee / 1_000_000,
+    performanceFee: pick(
+      'performanceFee',
+      onchain?.fees?.performance,
+      l.performance_fee === null ? null : l.performance_fee / 1_000_000,
+    ),
     totalReturn: l.total_return_all === null ? null : l.total_return_all / 100,
-    capacity: l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals,
+    capacity: pick(
+      'capacity',
+      onchain?.capacity,
+      l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals,
+    ),
     tvlAsset: onchain ? onchain.tvlAsset : l.tvl === null ? null : l.tvl / 10 ** l.asset_decimals,
-    permissionLevel: l.permissionLevel,
+    permissionLevel: pick('permissionLevel', onchain?.permissionLevel, l.permissionLevel),
     canDeposit: l.can_deposit,
-    isPaused: l.is_paused,
-    maturesAt: l.matures_at,
-    depositClosesAt: l.deposit_closes_at,
+    isPaused: pick('isPaused', terms?.paused, l.is_paused),
+    // A loan whose terms were read: its dates are the contract's, none when it sets none.
+    maturesAt: terms ? iso(terms.maturityAt) : apiTime(l.matures_at),
+    depositClosesAt: terms ? iso(terms.depositClosesAt) : apiTime(l.deposit_closes_at),
     verificationLevel: l.verification_level,
     fetchedAt: new Date(fetchedAt).toISOString(),
     onchain,
+    onchainFields: fields,
   };
 }
 
@@ -3182,7 +3217,8 @@ function accountableOnchainSummary(
   const realised = oc.apy30d !== null && Number.isFinite(oc.apy30d) ? oc.apy30d : null;
   const apiNet = l.net_apy === null ? null : l.net_apy / 100;
   const tvlUsd = oc.tvlUsd ?? num(l.tvl_in_usd);
-  const capacity = l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals;
+  const capacity =
+    oc.capacity ?? (l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals);
   const toT = oc.blockTime * 1000;
   const span = (apy: number | null, ret: number | null, d: number | null): Apy | null =>
     apy === null || ret === null || d === null
@@ -3252,8 +3288,8 @@ interface AccountableLoan {
   permissionLevel: number | null;
   can_deposit: boolean | null;
   is_paused: boolean | null;
-  matures_at: string | null;
-  deposit_closes_at: string | null;
+  matures_at: string | number | null;
+  deposit_closes_at: string | number | null;
   verification_level: string | null;
   visible?: boolean | null;
   opportunities_public?: boolean | null;

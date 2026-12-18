@@ -218,7 +218,7 @@ export function diffLagoonVault(pair: SnapshotPair<LagoonVault>): ProductEventDr
   const { prev, cur } = pair;
   const slug = lagoonVaultSlug(cur.chainId, cur.address);
   const target = { slug, chainId: cur.chainId, address: cur.address };
-  // Curators come from Lagoon's list; every other field is a contract read once both snapshots
+  // Curators come from our registry (mapped from Lagoon's list); every other field is a contract read once both snapshots
   // have one (`onchain`), else the API's per-vault call.
   const api = collector(pair, { ...target, source: 'lagoon-api' });
   const chain = !!prev.onchain && !!cur.onchain;

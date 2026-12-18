@@ -51,7 +51,7 @@ import { Avatar, Card, CardHeader, ChainMark, CuratorMark, Marked, Pill } from '
 import { curatorLogo, productLogo, providerLogo } from '@/lib/logos';
 import { CATEGORY_COLOR, OTHER_COLOR } from '@/lib/palette';
 import { getTbill, getTbillIndex, type Tbill, type TbillIndex } from '@/lib/benchmarks';
-import type { VaultSummary } from '@/lib/data';
+import type { AccountableOnchainField, VaultSummary } from '@/lib/data';
 import { getUniverse, recordOnly, UNALLOCATED_ID } from '@/lib/data';
 import { getProductEvents, getSnapshotTrackingStart, type ProductEvent } from '@/lib/events';
 import {
@@ -1963,6 +1963,12 @@ function PathwayCard({ d }: { d: VaultDetail }) {
   const v = d.summary;
   const a = v.accountable;
   const fetched = a ? 'Accountable API' : '';
+  // Fields read from the share vault, the loan or its FeeManager (accountable:vaults).
+  const accSrc = (f: AccountableOnchainField) =>
+    a?.onchainFields?.includes(f) ? 'Share vault and loan, on-chain' : fetched;
+  const withdrawalDays = a?.onchain?.terms?.withdrawalPeriodSeconds
+    ? a.onchain.terms.withdrawalPeriodSeconds / 86_400
+    : null;
   const { minAmount, fee, limit } = midasConfig(d);
   const provider = PROVIDER_URL[v.provider];
 
@@ -2098,7 +2104,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
               {
                 label: 'Deposits',
                 value: a.isPaused ? 'Paused' : a.canDeposit ? 'Open' : 'Closed',
-                source: fetched,
+                source: a.isPaused ? accSrc('isPaused') : fetched,
               },
               { label: 'Deposit asset', value: a.assetSymbol, source: fetched },
               {
@@ -2107,20 +2113,27 @@ function PathwayCard({ d }: { d: VaultDetail }) {
                   a.permissionLevel === null
                     ? null
                     : (ACCOUNTABLE_ACCESS[a.permissionLevel] ?? `Level ${a.permissionLevel}`),
-                source: fetched,
+                source: accSrc('permissionLevel'),
               },
               {
                 label: 'Maturity',
                 value: a.maturesAt ? date(a.maturesAt) : 'Open-ended',
-                source: fetched,
+                source: accSrc('maturesAt'),
               },
               {
                 label: 'Deposit window closes',
                 value: a.depositClosesAt ? date(a.depositClosesAt) : 'No deadline',
-                source: fetched,
+                source: accSrc('depositClosesAt'),
               },
               { label: 'Eligibility and KYC', value: null, source: '' },
-              { label: 'Exit terms', value: null, source: '' },
+              {
+                label: 'Exit terms',
+                value:
+                  withdrawalDays === null
+                    ? null
+                    : `${withdrawalDays.toLocaleString('en-US', { maximumFractionDigits: 1 })}-day withdrawal period in the loan terms`,
+                source: withdrawalDays === null ? '' : 'Loan terms, on-chain',
+              },
             ]
           : [
               { label: 'Eligibility', value: null, source: '' },
@@ -3099,6 +3112,24 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
             )
           }
         />
+        {/* Read on snapshots that carry maxCap (v0.6); null there means no cap is set. */}
+        {oc && oc.version?.startsWith('v0.6') && oc.maxCap !== undefined ? (
+          <Fact
+            label="Deposit cap"
+            value={
+              oc.maxCap == null ? (
+                'None'
+              ) : (
+                <>
+                  {oc.maxCap.toLocaleString('en-US', { maximumFractionDigits: 0 })} {l.asset.symbol}
+                  <span className="block font-sans text-[12px] text-faint">
+                    maxCap(), {pct(oc.totalAssets / oc.maxCap, 0)} used
+                  </span>
+                </>
+              )
+            }
+          />
+        ) : null}
         <Fact
           label="Chain"
           value={
@@ -3121,11 +3152,12 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
       <p className="mt-4 text-[12px] text-muted">
         {oc ? (
           <>
-            Share price, total assets, fees, high-water mark, pending requests and roles are read
-            from the vault contract at block {oc.blockNumber.toLocaleString('en-US')} (
-            {ago(new Date(oc.blockTime * 1000))}). USD value uses {oc.priceSource ?? 'no price'}.
-            Curator, category, description, incentives, Lagoon’s own APRs and the observed
-            settlement time are Lagoon’s API values.
+            Share price, total assets, fees, deposit cap, high-water mark, pending requests and
+            roles are read from the vault contract at block {oc.blockNumber.toLocaleString('en-US')}{' '}
+            ({ago(new Date(oc.blockTime * 1000))}). USD value uses {oc.priceSource ?? 'no price'}.
+            The vault was found in Lagoon’s factory logs; its curator and category are from our
+            registry. Description, incentives, Lagoon’s own APRs and the observed settlement time
+            are Lagoon’s API values.
           </>
         ) : (
           <>

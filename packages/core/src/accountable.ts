@@ -182,11 +182,14 @@ export function yieldBreakdown(item: {
 }
 
 /**
- * Snapshot `accountable:vaults`: every listed Accountable vault read from its share contract (an
- * ERC-7540 vault whose `strategy()` is the loan) at a finalized block. Discovery stays the API
- * list (source `accountable`): Accountable's factories are not verified and which loans are public
- * (`visible`, `private_items`) is only in the API.
+ * Snapshot `accountable:vaults`: every Accountable vault on the chains we read, from its share
+ * contract (an ERC-7540 vault whose `strategy()` is the loan) and its loan at a finalized block.
  *
+ * - List: the share vaults Accountable's vault factories announced (accountable:discovery, see
+ *   vault-discovery.ts) once a chain's scan reached its head; until then the API list's vaults.
+ *   Which vaults are public (`visible`, `private_items`), their names, borrowers (company_name),
+ *   points and token rewards, verification level and the deposit flag stay Accountable's API:
+ *   no contract holds them. A discovered vault the API does not list has `id` null.
  * - `sharePrice`: convertToAssets(10^decimals) in asset units, the same call evm-state stores daily
  *   in state_samples, so both ends of a window are one function.
  * - `tvlAsset`: totalSupply x sharePrice. The share contract's own totalAssets() is only the cash it
@@ -195,13 +198,40 @@ export function yieldBreakdown(item: {
  *   shares for a younger vault); APY is compounded over the real window, none below seven days.
  * - USD: the asset's price from our price feeds (Chainlink first). Without one, the API's
  *   tvl_in_usd stays, tagged `accountable-api` (`priceSource` null, `tvlUsd` null here).
+ * - Terms: permissionLevel() and transferableShares() on the share vault; the loan's `loan()`
+ *   struct (maxCapacity, deposit and withdrawal periods, duration, terms time), paused() and
+ *   loanState(); the fee rates from the loan's FeeManager (`performanceFee(loan)`,
+ *   `managementFee(loan)`, `establishmentFee(loan)`, 1e6 = 100%). The FeeManager is not verified:
+ *   its getters are the signature-database names of its selectors, and performanceFee matched the
+ *   API's performance_fee on all 33 listed vaults on 2026-12-18 (dry run), as did maxCapacity the
+ *   API's capacity and permissionLevel the API's permissionLevel.
  */
 export const ACCOUNTABLE_VAULTS_SOURCE = 'accountable:vaults';
 
 const dailyPointSchema = z.object({ day: z.string(), sharePrice: z.number() });
 
+/** A loan's terms read on-chain (amounts in asset units, times in unix seconds). */
+export const accountableTermsSchema = z.object({
+  /** Raw loanState(); the enum is not in the ABI, so it is not labelled. */
+  loanState: z.number().nullable(),
+  paused: z.boolean().nullable(),
+  depositPeriodSeconds: z.number(),
+  withdrawalPeriodSeconds: z.number(),
+  /** 0 = no fixed term. */
+  durationSeconds: z.number(),
+  startTime: z.number().nullable(),
+  termsSetTime: z.number().nullable(),
+  /** startTime + duration, when both are set. */
+  maturityAt: z.number().nullable(),
+  /** termsSetTime + depositPeriod for a loan that has not started, when both are set. */
+  depositClosesAt: z.number().nullable(),
+  minDeposit: z.number(),
+});
+export type AccountableTerms = z.infer<typeof accountableTermsSchema>;
+
 export const accountableOnchainSchema = z.object({
-  id: z.number(),
+  /** Accountable's API id; null for a discovered vault the API does not list. */
+  id: z.number().nullable(),
   chainId: z.number(),
   shares: z.string(),
   blockNumber: z.number(),
@@ -228,6 +258,22 @@ export const accountableOnchainSchema = z.object({
   window30dDays: z.number().nullable(),
   apy7d: z.number().nullable(),
   apy30d: z.number().nullable(),
+  /** strategy(), when its vault() is this share vault. */
+  loan: z.string().nullable().optional(),
+  permissionLevel: z.number().nullable().optional(),
+  transferable: z.boolean().nullable().optional(),
+  /** FeeManager rates as ratios; a getter that reverts is null. */
+  fees: z
+    .object({
+      performance: z.number().nullable(),
+      management: z.number().nullable(),
+      establishment: z.number().nullable(),
+    })
+    .nullable()
+    .optional(),
+  /** loan().maxCapacity, asset units. */
+  capacity: z.number().nullable().optional(),
+  terms: accountableTermsSchema.nullable().optional(),
 });
 export type AccountableOnchain = z.infer<typeof accountableOnchainSchema>;
 
@@ -240,12 +286,23 @@ export const accountableVaultsSnapshotSchema = z.object({
     z.object({ chainId: z.number(), blockNumber: z.number(), blockTime: z.number() }),
   ),
   items: z.array(accountableOnchainSchema),
+  /** Where each chain's list came from, and how many vaults the factories created there. */
+  lists: z
+    .array(
+      z.object({
+        chainId: z.number(),
+        source: z.enum(['factory-logs', 'api']),
+        discovered: z.number(),
+        read: z.number(),
+      }),
+    )
+    .optional(),
 });
 export type AccountableVaultsSnapshot = z.infer<typeof accountableVaultsSnapshotSchema>;
 
 /** The figures of one vault from its contract reads and its daily share prices. */
 export function accountableOnchain(input: {
-  id: number;
+  id: number | null;
   chainId: number;
   shares: string;
   blockNumber: number;
@@ -260,6 +317,12 @@ export function accountableOnchain(input: {
   price: { usd: number; source: string } | null;
   /** 00:00 UTC share prices on days the vault had shares, any order. */
   history: readonly LagoonDailyPrice[];
+  loan?: string | null;
+  permissionLevel?: number | null;
+  transferable?: boolean | null;
+  fees?: AccountableOnchain['fees'];
+  capacity?: number | null;
+  terms?: AccountableTerms | null;
 }): AccountableOnchain {
   const { history, price, ...rest } = input;
   const from7d = lagoonWindowStart(history, input.blockTime, 7);
@@ -281,5 +344,40 @@ export function accountableOnchain(input: {
     window30dDays: w30.days,
     apy7d: w7.apy,
     apy30d: w30.apy,
+  };
+}
+
+/** A loan's terms from its `loan()` struct (raw integers, viem shapes) and getters. */
+export function accountableTerms(
+  loan: Record<string, unknown>,
+  assetDecimals: number,
+  extra: { loanState: number | null; paused: boolean | null },
+): AccountableTerms | null {
+  const big = (k: string) => {
+    const v = loan[k];
+    return typeof v === 'bigint' ? v : null;
+  };
+  const n = (k: string) => {
+    const v = big(k);
+    return v === null ? null : Number(v);
+  };
+  const dp = n('depositPeriod');
+  const wp = n('withdrawalPeriod');
+  const dur = n('duration');
+  const minDep = big('minDeposit');
+  if (dp === null || wp === null || dur === null || minDep === null) return null;
+  const start = n('startTime') || null;
+  const set = n('termsSetTime') || null;
+  const base = 10n ** BigInt(assetDecimals);
+  return {
+    ...extra,
+    depositPeriodSeconds: dp,
+    withdrawalPeriodSeconds: wp,
+    durationSeconds: dur,
+    startTime: start,
+    termsSetTime: set,
+    maturityAt: start !== null && dur > 0 ? start + dur : null,
+    depositClosesAt: start === null && set !== null && dp > 0 ? set + dp : null,
+    minDeposit: Number(minDep / base) + Number(minDep % base) / Number(base),
   };
 }

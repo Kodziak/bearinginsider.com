@@ -308,6 +308,28 @@ describe('gateSummary', () => {
     const api = vaultRow(gateSummary(acc(null, [], false)));
     expect(api.netApy).toBeNull();
     expect(api.tvlUsd).toBeNull();
+    // The loan's maxCapacity read on-chain: capacity used is public.
+    const cap = {
+      ...acc('Chainlink USDC/USD on Ethereum', []),
+      accountable: {
+        onchain: { priceSource: 'Chainlink USDC/USD on Ethereum' },
+        onchainFields: ['capacity'],
+      },
+    } as unknown as VaultSummary;
+    expect(vaultRow(gateSummary(cap)).capacityUsed).toBe(0.5);
+  });
+
+  test('Lagoon capacity used is the vault’s maxCap read on-chain: public', () => {
+    const lg = {
+      ...base,
+      provider: 'lagoon',
+      apySource: 'share-price-30d',
+      dataSource: 'on-chain',
+      capacityUsed: 0.25,
+      yield: { ...base.yield!, incentives: [] },
+      lagoon: { onchain: { priceSource: 'Chainlink USDC/USD on Ethereum' } },
+    } as unknown as VaultSummary;
+    expect(vaultRow(gateSummary(lg)).capacityUsed).toBe(0.25);
   });
 
   test('gating is idempotent', () => {

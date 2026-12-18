@@ -5,22 +5,24 @@ import { z } from 'zod';
  * Written by the indexer pipeline `lagoon-vaults` into api_snapshots (source LAGOON_VAULTS_SOURCE),
  * read by the web universe.
  *
- * Two sources. Lagoon's app API (the one app.lagoon.finance renders from) is the vault list:
- * which vaults Lagoon shows (isVisible), curator names, strategy category, description, the
- * incentives and native yields it lists, its observed settlement time, share-class bundles and the
- * curator's choice to turn annualisation off. Those fields have no chain path.
+ * The vault list is on-chain: every vault Lagoon's factories created (pipeline lagoon-discovery,
+ * see vault-discovery.ts) on the chains we read, listed when our registry knows it
+ * (packages/registry/src/lagoon.ts: the vaults Lagoon's app showed on 2026-12-18, with their
+ * curators, strategy category and display name) or when its on-chain TVL is at or above the
+ * $100K floor, less the vaults the registry marks as not shown by Lagoon.
  *
  * Every figure is read from the vault contract at one block by the same pipeline (`onchain`):
- * total assets and supply, share price, fees, high-water mark, pending deposits and redemptions,
- * the last settled valuation, the role addresses, state, pause and whitelist. The 7- and 30-day
- * returns are the change of that share price against the daily on-chain share price in
- * vault_tvl_daily (pipeline vault-tvl-history), compounded to a year like every share-price APY.
- * A vault whose chain read failed keeps the API's figures and `onchain: null`.
+ * total assets and supply, share price, fees, deposit cap (v0.6), high-water mark, pending
+ * deposits and redemptions, the last settled valuation, the role addresses (valuation manager,
+ * whitelist manager…), state, pause and whitelist. The 7- and 30-day returns are the change of
+ * that share price against the daily on-chain share price in vault_tvl_daily (pipeline
+ * vault-tvl-history), compounded to a year like every share-price APY.
  *
- * Discovery stays Lagoon's list: vaults come from more than one factory (the documented
- * OptinProxyFactory on Ethereum, an undocumented BeaconProxyFactory on Arbitrum, and older vaults
- * with no version), so factory logs from the documented addresses do not cover the list, and they
- * would also return vaults Lagoon does not show.
+ * Lagoon's app API stays for what no contract holds: the incentives, airdrops and native yields it
+ * lists (with its APR estimates), the vault description, its observed settlement time, share-class
+ * bundles, the curator's choice to turn annualisation off, Lagoon's own APRs (the fallback when two
+ * valuations are under seven days apart) and its count of vaults on chains we do not read. When it
+ * fails, the previous snapshot's API fields are carried forward.
  */
 
 export const LAGOON_VAULTS_SOURCE = 'lagoon:vaults';
@@ -162,6 +164,8 @@ export const lagoonOnchainSchema = z.object({
   sharePrice: z.number().nullable(),
   /** FeeManager storage: the share price above which the performance fee is charged. */
   highWaterMark: z.number().nullable(),
+  /** maxCap(), asset units: the deposit cap (v0.6 only; null before, or when uncapped). */
+  maxCap: z.number().nullable().optional(),
   /** feeRates(), ratios. Entry and exit exist from v0.6 only (null before). */
   fees: z.object({
     management: z.number().nullable(),
@@ -290,7 +294,24 @@ export const lagoonSnapshotSchema = z.object({
   chains: z
     .array(z.object({ chainId: z.number(), blockNumber: z.number(), blockTime: z.number() }))
     .optional(),
-  /** What was left out because the chain is not indexed: per chain, count and TVL. */
+  /**
+   * Where each chain's vault list came from: `factory-logs` once the discovery scan reached the
+   * head, else `previous` (the last snapshot's list, kept while the scan catches up). Absent on
+   * snapshots from when the list was Lagoon's API.
+   */
+  lists: z
+    .array(
+      z.object({
+        chainId: z.number(),
+        source: z.enum(['factory-logs', 'previous']),
+        /** Vaults the factories created (and seeds), all of them. */
+        discovered: z.number(),
+        /** Of those, listed: known to the registry, or at or above the floor. */
+        listed: z.number(),
+      }),
+    )
+    .optional(),
+  /** What was left out because the chain is not indexed: per chain, count and TVL (Lagoon's API). */
   otherChains: z.array(
     z.object({ chainId: z.number(), name: z.string(), vaults: z.number(), tvlUsd: z.number() }),
   ),
@@ -434,6 +455,64 @@ export function toLagoonVault(
     detailOk: detail !== null,
     detailUrl: lagoonVaultUrl(chainId, item.address),
     appUrl: lagoonAppUrl(chainId, item.address),
+  };
+}
+
+/** Registry facts of one vault (packages/registry/src/lagoon.ts), curators resolved. */
+export interface LagoonRegistryFacts {
+  name: string;
+  curators: { id: string; name: string; url: string | null }[];
+  category: { key: string; label: string } | null;
+  assetClass: string | null;
+}
+
+/**
+ * A listed vault's row before its contract reads are laid over. Name, curators, strategy category
+ * and asset class are the registry's; a vault the registry does not know carries its contract name
+ * and none of the others. Lagoon's list item and detail, when Lagoon lists the vault, give the
+ * API-only fields (description, extras, settlement time, bundle, its own APRs).
+ */
+export function lagoonBaseRow(input: {
+  chainId: number;
+  address: string;
+  contract: {
+    name: string | null;
+    symbol: string | null;
+    decimals: number;
+    asset: { address: string; symbol: string | null; decimals: number };
+  };
+  registry: LagoonRegistryFacts | null;
+  item: LagoonListItem | null;
+  detail: LagoonDetail | null;
+  nowSec?: number;
+}): LagoonVault {
+  const c = input.contract;
+  const item: LagoonListItem = input.item ?? {
+    address: input.address,
+    name: c.name?.trim() || input.address,
+    symbol: c.symbol ?? '',
+    decimals: c.decimals,
+    asset: {
+      address: c.asset.address,
+      symbol: c.asset.symbol ?? '',
+      decimals: c.asset.decimals,
+      priceUsd: null,
+      category: null,
+    },
+    curators: [],
+    chain: { id: input.chainId, name: '' },
+    strategyCategory: null,
+    state: null,
+  };
+  const row = toLagoonVault(item, input.detail, input.nowSec);
+  const r = input.registry;
+  return {
+    ...row,
+    name: r?.name ?? (c.name?.trim() || row.name),
+    symbol: c.symbol ?? row.symbol,
+    curators: r?.curators ?? [],
+    strategyCategory: r?.category ?? null,
+    asset: { ...row.asset, category: r?.assetClass ?? null },
   };
 }
 

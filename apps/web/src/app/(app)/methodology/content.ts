@@ -163,7 +163,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'atoma', from: 'the vault share price we read on-chain' },
   {
     provider: 'accountable',
-    from: 'convertToAssets of one share on the share contract, read every hour, against our daily on-chain reading about 30 days earlier (from the first day with shares for a younger vault). TVL is the share supply times that price; the vault list, capacity, performance fee, terms and incentives are Accountable’s API, and a vault with fewer than seven days of our readings keeps Accountable’s net APY',
+    from: 'convertToAssets of one share on the share contract, read every hour, against our daily on-chain reading about 30 days earlier (from the first day with shares for a younger vault). TVL is the share supply times that price; the vault list comes from Accountable’s vault-factory logs, capacity, fees and terms from the loan and its FeeManager, names, borrowers and incentives from Accountable’s API, and a vault with fewer than seven days of our readings keeps Accountable’s net APY',
   },
   {
     provider: 'euler',
@@ -397,7 +397,7 @@ export const CATEGORY_RULES: CategoryRule[] = [
   },
   {
     provider: 'lagoon',
-    how: 'The strategy category the vault’s curator set in Lagoon. A vault with none, or with one not listed here, is Other.',
+    how: 'The strategy category the vault’s curator set in Lagoon, as Lagoon’s app showed it on 2026-12-18, kept in our registry by vault address. A vault with none, one not listed here, or one found later in Lagoon’s factory logs, is Other.',
     mappings: tableMappings(LAGOON_STRATEGY_CATEGORY),
     sources: [{ href: LAGOON_CATEGORY_SOURCE, label: 'Lagoon app API, strategyCategory' }],
   },

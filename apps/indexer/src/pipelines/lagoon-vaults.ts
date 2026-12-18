@@ -1,8 +1,15 @@
 import { CHAIN_IDS } from '@bearing/chains';
 import { JSON_HEADERS } from '../http';
 import {
+  LAGOON_DISCOVERY,
+  LAGOON_DISCOVERY_SOURCE,
   LAGOON_SLOTS,
   LAGOON_VAULTS_SOURCE,
+  DISCOVERY_SLACK_BLOCKS,
+  discoveredVaults,
+  discoveryDone,
+  discoverySnapshotSchema,
+  lagoonBaseRow,
   lagoonDetailSchema,
   lagoonListItemSchema,
   lagoonListSchema,
@@ -13,19 +20,21 @@ import {
   slotAddress,
   slotState,
   slotUint,
-  toLagoonVault,
   units,
   withLagoonOnchain,
+  type DiscoverySnapshot,
   type FallbackPrice,
   type LagoonDailyPrice,
   type LagoonDetail,
   type LagoonListItem,
   type LagoonOnchain,
+  type LagoonRegistryFacts,
   type LagoonSlot,
   type LagoonSnapshot,
   type LagoonVault,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
+import { LAGOON_CURATORS, LAGOON_UNLISTED, LAGOON_VAULTS } from '@bearing/registry';
 import { desc, eq, sql } from 'drizzle-orm';
 import { parseAbi } from 'viem';
 import type { RpcPool } from '../rpc/pool';
@@ -34,26 +43,30 @@ import { loadFallbackPrices } from './morpho-prices';
 import { multicallAt } from './onchain-vaults';
 
 /**
- * Hourly snapshot of Lagoon vaults (source lagoon:vaults): Lagoon's app API for the vault list and
- * the fields that have no chain path, and the vault contracts for every figure.
+ * Hourly snapshot of Lagoon vaults (source lagoon:vaults): the vault list from Lagoon's factory
+ * logs (lagoon-discovery), every figure from the vault contracts, display facts from our registry,
+ * and Lagoon's app API only for what no contract holds.
  *
- * API (app.lagoon.finance/api): one list request (pageSize 100, about 60 vaults today), then one
- * detail request per vault on a chain we index with TVL at or above the listing floor, one at a
- * time. Lagoon publishes no rate limit; requests are spaced 1.5 s apart, a 429 or 5xx waits for
- * Retry-After (or 10 s, doubling) up to three tries, and a vault whose detail fails keeps its list
- * fields. When the list itself fails, the previous snapshot's API fields are carried forward (and
- * apiFetchedAt keeps their time) so the contract reads still run.
+ * List: per chain, every vault lagoon:discovery found once its scan reached the head (until then,
+ * the previous snapshot's list of that chain), less LAGOON_UNLISTED. A vault the registry knows is
+ * listed whatever its TVL; any other is screened with two cheap multicalls (asset, totalAssets,
+ * the asset's decimals) and listed at or above the $100K floor.
  *
  * Chain: per chain, at the finalized block, two multicalls (getters, then the share price, the
  * silo balances and the protocol rate that need the first answers) and nine eth_getStorageAt per
- * vault for the values that have no getter (LAGOON_SLOTS). About 50 multicall sub-calls and 450
- * storage reads an hour in all. The share price only moves when a valuation settles, so the 7- and
- * 30-day windows run between valuations: from the latest (lastFeeTime now, at the current price) back
- * to the one at or before 30 (or 7) days earlier, found as lastFeeTime read at the block of the
- * newest daily reading in vault_tvl_daily (written by vault-tvl-history) at or before that cutoff,
- * with that reading's price. Those
- * archive reads are a few per vault once a day; a time read once is carried in the snapshot.
- * A vault whose required reads fail keeps the API's figures with `onchain: null`.
+ * listed vault for the values that have no getter (LAGOON_SLOTS). The share price only moves when a
+ * valuation settles, so the 7- and 30-day windows run between valuations: from the latest
+ * (lastFeeTime now, at the current price) back to the one at or before 30 (or 7) days earlier,
+ * found as lastFeeTime read at the block of the newest daily reading in vault_tvl_daily (written by
+ * vault-tvl-history) at or before that cutoff, with that reading's price. Those archive reads are
+ * a few per vault once a day; a time read once is carried in the snapshot.
+ *
+ * API (app.lagoon.finance/api): one list request (Lagoon's count of vaults on other chains, and the
+ * asset price of the rare vault no feed prices), then one detail request per listed vault at or
+ * above the floor that Lagoon lists, one at a time, spaced 1.5 s apart, for the incentives, native
+ * yields, description, settlement time, bundle and Lagoon's own APRs. A 429 or 5xx waits for
+ * Retry-After (or 10 s, doubling) up to three tries. A vault whose detail fails keeps the previous
+ * snapshot's API fields.
  */
 const HOUR = 3_600_000;
 const GAP_MS = 1_500;
@@ -78,6 +91,7 @@ const vaultAbi = parseAbi([
   'function safe() view returns (address)',
   'function isAsyncOnly() view returns (bool)',
   'function balanceOf(address) view returns (uint256)',
+  'function maxCap() view returns (uint256)',
 ]);
 /** v0.5: two rates. v0.6 adds entry, exit and haircut in the same struct. */
 const rates2Abi = parseAbi([
@@ -96,17 +110,53 @@ const registryAbi = parseAbi(['function protocolRate(address vault) view returns
 const RETH = '1:0xae78736cd615f374d3085123a210448e74fc6393';
 const WETH = '1:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
 const rethAbi = parseAbi(['function getExchangeRate() view returns (uint256)']);
+const MAX_UINT = 2n ** 256n - 1n;
 
 export interface Counter {
   http: number;
 }
 
-/** What the API gave: vault rows (API figures), the list's totals and the chains left out. */
-export interface LagoonApiResult {
+/** Lagoon's list: items by `${chainId}:${address}`, its total count and the chains we do not read. */
+export interface LagoonApiList {
   fetchedAt: string;
   listed: number;
-  vaults: LagoonVault[];
+  items: Map<string, LagoonListItem>;
   otherChains: LagoonSnapshot['otherChains'];
+}
+
+/** A vault to read: its address and Lagoon's price of its asset (the last-resort price). */
+export interface LagoonTarget {
+  address: string;
+  asset: { priceUsd: number | null };
+}
+
+const vkey = (chainId: number, address: string) => `${chainId}:${address.toLowerCase()}`;
+
+/** Registry facts of a vault, curators resolved; null when the registry does not know it. */
+export function lagoonRegistry(chainId: number, address: string): LagoonRegistryFacts | null {
+  const e = LAGOON_VAULTS[vkey(chainId, address)];
+  if (!e) return null;
+  return {
+    name: e.name,
+    curators: e.curators.map((id) => ({
+      id,
+      name: LAGOON_CURATORS[id]?.name ?? id,
+      url: LAGOON_CURATORS[id]?.url ?? null,
+    })),
+    category: e.category,
+    assetClass: e.assetClass,
+  };
+}
+
+export interface LagoonCollectInput {
+  discovery: DiscoverySnapshot | null;
+  prev: LagoonSnapshot | null;
+  prices: ReadonlyMap<string, FallbackPrice>;
+  history: ReadonlyMap<string, LagoonDailyPrice[]>;
+  /** Lagoon's list, null when it failed (or in a dry run). */
+  api: LagoonApiList | null;
+  /** One vault's detail from Lagoon's API; absent in a dry run (the previous API fields stay). */
+  detail?: (chainId: number, address: string) => Promise<LagoonDetail | null>;
 }
 
 export class LagoonVaultsPipeline extends Pipeline {
@@ -123,26 +173,48 @@ export class LagoonVaultsPipeline extends Pipeline {
   async poll(): Promise<void> {
     if ((await this.snapshotAgeMs(LAGOON_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
     const warn = (msg: string) => this.logger.warn({ pipeline: this.name }, msg);
-    const [row] = await this.db
-      .select({ payload: apiSnapshots.payload })
-      .from(apiSnapshots)
-      .where(eq(apiSnapshots.source, LAGOON_VAULTS_SOURCE))
-      .orderBy(desc(apiSnapshots.fetchedAt))
-      .limit(1);
-    const prevParsed = lagoonSnapshotSchema.safeParse(row?.payload);
+    const latest = async (source: string) =>
+      (
+        await this.db
+          .select({ payload: apiSnapshots.payload })
+          .from(apiSnapshots)
+          .where(eq(apiSnapshots.source, source))
+          .orderBy(desc(apiSnapshots.fetchedAt))
+          .limit(1)
+      )[0]?.payload;
+    const prevParsed = lagoonSnapshotSchema.safeParse(await latest(LAGOON_VAULTS_SOURCE));
     const prev = prevParsed.success ? prevParsed.data : null;
+    const discParsed = discoverySnapshotSchema.safeParse(await latest(LAGOON_DISCOVERY_SOURCE));
+    const discovery = discParsed.success ? discParsed.data : null;
 
     const counter: Counter = { http: 0 };
-    let api: LagoonApiResult | null = null;
+    let api: LagoonApiList | null = null;
     try {
-      api = await fetchLagoonApi(counter, warn);
+      api = await fetchLagoonList(counter, warn);
     } catch (err) {
-      if (!prev) throw err;
-      warn(`lagoon: API failed, carrying its fields forward: ${String(err).slice(0, 200)}`);
+      warn(`lagoon: API list failed, carrying its fields forward: ${String(err).slice(0, 200)}`);
     }
     const prices = await loadFallbackPrices(this.db);
     const history = await loadLagoonHistory(this.db);
-    const snapshot = await this.collect(api, prev, prices, history);
+    const snapshot = await this.collect({
+      discovery,
+      prev,
+      prices,
+      history,
+      api,
+      detail: async (chainId, address) => {
+        try {
+          const parsed = lagoonDetailSchema.safeParse(
+            await paced(lagoonVaultUrl(chainId, address), counter),
+          );
+          if (parsed.success) return parsed.data;
+          warn(`lagoon: detail for ${address} did not parse`);
+        } catch (err) {
+          warn(`lagoon: detail for ${address} failed: ${String(err).slice(0, 200)}`);
+        }
+        return null;
+      },
+    });
     await this.db
       .insert(apiSnapshots)
       .values({ source: LAGOON_VAULTS_SOURCE, status: 200, payload: snapshot });
@@ -151,7 +223,7 @@ export class LagoonVaultsPipeline extends Pipeline {
         pipeline: this.name,
         vaults: snapshot.vaults.length,
         onchain: snapshot.vaults.filter((v) => v.onchain).length,
-        detailFailed: snapshot.vaults.filter((v) => !v.detailOk).length,
+        lists: snapshot.lists,
         apiOk: api !== null,
         httpRequests: counter.http,
       },
@@ -160,56 +232,105 @@ export class LagoonVaultsPipeline extends Pipeline {
   }
 
   /**
-   * The snapshot from the API result (or, when it is null, the previous snapshot's API fields)
-   * with every vault's contract reads laid over. Pure apart from the RPC reads.
+   * The snapshot: the list from discovery (or the previous snapshot per chain while discovery
+   * catches up), contract reads for every listed vault, registry facts, and Lagoon's API fields
+   * where it lists the vault. Pure apart from the RPC reads and the `detail` requests.
    */
-  async collect(
-    api: LagoonApiResult | null,
-    prev: LagoonSnapshot | null,
-    prices: ReadonlyMap<string, FallbackPrice>,
-    history: ReadonlyMap<string, LagoonDailyPrice[]>,
-  ): Promise<LagoonSnapshot> {
-    const base = api ?? {
-      fetchedAt: prev?.apiFetchedAt ?? prev?.fetchedAt ?? new Date().toISOString(),
-      listed: prev?.listed ?? 0,
-      vaults: prev?.vaults ?? [],
-      otherChains: prev?.otherChains ?? [],
-    };
-    if (base.vaults.length === 0)
-      throw new Error('lagoon: no vault list (API failed, no previous)');
+  async collect(input: LagoonCollectInput): Promise<LagoonSnapshot> {
+    const { discovery, prev, prices, history, api } = input;
     const cache = new Map<string, number>();
     for (const v of prev?.vaults ?? [])
       for (const r of v.onchain?.valuationReads ?? [])
         cache.set(`${v.chainId}:${v.address}:${r.block}`, r.at);
+    const prevRows = new Map((prev?.vaults ?? []).map((v) => [vkey(v.chainId, v.address), v]));
     const chains: NonNullable<LagoonSnapshot['chains']> = [];
-    const reads = new Map<string, LagoonOnchain | null>();
+    const lists: NonNullable<LagoonSnapshot['lists']> = [];
+    const rows: LagoonVault[] = [];
     const errors: string[] = [];
+
     await Promise.all(
-      [...Map.groupBy(base.vaults, (v) => v.chainId)].map(async ([chainId, list]) => {
-        const pool = this.pools.get(chainId);
-        if (!pool) return;
+      [...this.pools].map(async ([chainId, pool]) => {
+        const state = discovery?.chains[String(chainId)];
+        const done = discoveryDone(state, DISCOVERY_SLACK_BLOCKS);
+        const found = discoveredVaults(LAGOON_DISCOVERY, chainId, state);
+        // Until the scan reached the head, the previous list of this chain stays, plus what was
+        // found so far.
+        const candidates = new Set<string>(found.keys());
+        if (!done)
+          for (const v of prev?.vaults ?? [])
+            if (v.chainId === chainId) candidates.add(v.address.toLowerCase());
+        for (const a of candidates)
+          if (LAGOON_UNLISTED[vkey(chainId, a)] !== undefined) candidates.delete(a);
+        if (candidates.size === 0) return;
+        const apiPrice = (a: string) =>
+          api?.items.get(vkey(chainId, a))?.asset.priceUsd ??
+          prevRows.get(vkey(chainId, a))?.asset.priceUsd ??
+          null;
         try {
-          const r = await readChain(pool, list, prices, history, cache);
+          const block = (await pool.call('any', (c) => c.getBlock({ blockTag: 'finalized' })))
+            .number;
+          const unknown = [...candidates].filter(
+            (a) => !lagoonRegistry(chainId, a) && !(!done && prevRows.has(vkey(chainId, a))),
+          );
+          const tvl = await screenTvl(pool, block, unknown, prices, apiPrice);
+          const listed = [...candidates].filter(
+            (a) => !unknown.includes(a) || (tvl.get(a) ?? 0) >= FLOOR_USD,
+          );
+          lists.push({
+            chainId,
+            source: done ? 'factory-logs' : 'previous',
+            discovered: found.size,
+            listed: listed.length,
+          });
+          const targets = listed.map((address) => ({
+            address,
+            asset: { priceUsd: apiPrice(address) },
+          }));
+          const r = await readChain(pool, targets, prices, history, cache, block);
           chains.push(r.chain);
-          for (const [k, v] of r.reads) reads.set(k, v);
+          for (const address of listed) {
+            const k = vkey(chainId, address);
+            const oc = r.reads.get(k) ?? null;
+            const item = api?.items.get(k) ?? null;
+            const prevRow = prevRows.get(k) ?? null;
+            if (!oc && !prevRow) continue;
+            const tvlUsd = oc?.priceUsd != null ? oc.totalAssets * oc.priceUsd : null;
+            // Lagoon's detail only for a vault it lists, at or above the floor.
+            let detail: LagoonDetail | null = null;
+            if (item && input.detail && (tvlUsd ?? 0) >= FLOOR_USD)
+              detail = await input.detail(chainId, address);
+            const base = oc
+              ? lagoonBaseRow({
+                  chainId,
+                  address,
+                  contract: oc,
+                  registry: lagoonRegistry(chainId, address),
+                  item,
+                  detail,
+                })
+              : prevRow!;
+            rows.push(withLagoonOnchain(carryApiFields(base, detail, prevRow), oc));
+          }
         } catch (err) {
           errors.push(`chain ${chainId}: ${String(err).slice(0, 200)}`);
+          // The chain failed: its previous rows stay, without contract reads.
+          for (const v of prev?.vaults ?? [])
+            if (v.chainId === chainId) rows.push({ ...v, onchain: null });
         }
       }),
     );
     if (errors.length)
       this.logger.warn({ pipeline: this.name, errors }, 'lagoon chain reads failed');
-    const vaults = base.vaults.map((v) =>
-      withLagoonOnchain(v, reads.get(`${v.chainId}:${v.address}`) ?? null),
-    );
+    if (rows.length === 0) throw new Error('lagoon: no vaults (no discovery, no previous)');
     const snapshot: LagoonSnapshot = {
       fetchedAt: new Date().toISOString(),
-      listed: base.listed || vaults.length,
+      listed: api?.listed ?? prev?.listed ?? rows.length,
       floorUsd: FLOOR_USD,
-      vaults,
-      apiFetchedAt: base.fetchedAt,
+      vaults: rows.toSorted((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0)),
+      apiFetchedAt: api?.fetchedAt ?? prev?.apiFetchedAt ?? prev?.fetchedAt,
       chains: chains.toSorted((a, b) => a.chainId - b.chainId),
-      otherChains: base.otherChains,
+      lists: lists.toSorted((a, b) => a.chainId - b.chainId),
+      otherChains: api?.otherChains ?? prev?.otherChains ?? [],
     };
     const parsed = lagoonSnapshotSchema.safeParse(snapshot);
     if (!parsed.success)
@@ -218,6 +339,88 @@ export class LagoonVaultsPipeline extends Pipeline {
       );
     return parsed.data;
   }
+}
+
+/**
+ * Lagoon's API-only fields: from this run's detail, else the previous snapshot's row (a failed or
+ * skipped detail request keeps what Lagoon last said).
+ */
+export function carryApiFields(
+  row: LagoonVault,
+  detail: LagoonDetail | null,
+  prevRow: LagoonVault | null,
+): LagoonVault {
+  if (detail || !prevRow?.detailOk) return row;
+  return {
+    ...row,
+    description: prevRow.description,
+    return7d: prevRow.return7d,
+    return30d: prevRow.return30d,
+    returnSinceInception: prevRow.returnSinceInception,
+    apr7d: prevRow.apr7d,
+    apr30d: prevRow.apr30d,
+    apr30dBase: prevRow.apr30dBase,
+    apy30d: prevRow.apy30d,
+    window30dDays: prevRow.window30dDays,
+    extras: prevRow.extras,
+    disableAnnualization: prevRow.disableAnnualization,
+    inceptionAt: prevRow.inceptionAt,
+    settlementSec: prevRow.settlementSec,
+    bundle: prevRow.bundle,
+    detailOk: true,
+  };
+}
+
+/** USD TVL of vaults the registry does not know: asset, totalAssets and the asset's decimals. */
+async function screenTvl(
+  pool: RpcPool,
+  block: bigint,
+  vaults: string[],
+  prices: ReadonlyMap<string, FallbackPrice>,
+  apiPrice: (address: string) => number | null,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const first = new Map<string, Record<string, Res>>();
+  for (const part of chunks(vaults, VAULTS_PER_CALL * 2)) {
+    const calls = new Map(
+      part.map((a) => {
+        const address = a as `0x${string}`;
+        return [
+          a,
+          {
+            asset: { address, abi: vaultAbi, functionName: 'asset' },
+            totalAssets: { address, abi: vaultAbi, functionName: 'totalAssets' },
+          },
+        ];
+      }),
+    );
+    for (const [k, v] of await multicallAt(pool, block, calls)) first.set(k, v as never);
+  }
+  const assets = [
+    ...new Set([...first.values()].map((r) => ok<string>(r.asset)?.toLowerCase()).filter(Boolean)),
+  ] as string[];
+  const decimals = new Map<string, number>();
+  for (const part of chunks(assets, VAULTS_PER_CALL * 2)) {
+    const calls = new Map(
+      part.map((a) => [
+        a,
+        { d: { address: a as `0x${string}`, abi: erc20Abi, functionName: 'decimals' } },
+      ]),
+    );
+    for (const [k, v] of await multicallAt(pool, block, calls)) {
+      const d = ok<number>((v as Record<string, Res>).d);
+      if (d !== null) decimals.set(k, Number(d));
+    }
+  }
+  for (const [a, r] of first) {
+    const asset = ok<string>(r.asset)?.toLowerCase();
+    const raw = ok<bigint>(r.totalAssets);
+    const d = asset ? decimals.get(asset) : undefined;
+    if (!asset || raw === null || d === undefined) continue;
+    const p = assetPrice(pool.chainId, asset, prices, null, apiPrice(a));
+    if (p.price !== null) out.set(a, units(raw, d) * p.price);
+  }
+  return out;
 }
 
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
@@ -229,21 +432,25 @@ const bpsRatio = (v: number | bigint | null | undefined) =>
 /** Contract reads of every vault of one chain at its finalized block. */
 export async function readChain(
   pool: RpcPool,
-  list: LagoonVault[],
+  list: LagoonTarget[],
   prices: ReadonlyMap<string, FallbackPrice>,
   history: ReadonlyMap<string, LagoonDailyPrice[]>,
   /** lastFeeTime already read at a past block, by `${chainId}:${vault}:${block}`. */
   cache: ReadonlyMap<string, number> = new Map(),
+  /** The block to read at; the finalized block when absent. */
+  at?: bigint,
 ): Promise<{
   chain: { chainId: number; blockNumber: number; blockTime: number };
   reads: Map<string, LagoonOnchain | null>;
 }> {
   const chainId = pool.chainId;
-  const head = await pool.call('any', (c) => c.getBlock({ blockTag: 'finalized' }));
+  const head = await pool.call('any', (c) =>
+    at === undefined ? c.getBlock({ blockTag: 'finalized' }) : c.getBlock({ blockNumber: at }),
+  );
   const block = head.number;
   const blockTime = Number(head.timestamp);
-  const key = (v: LagoonVault) => `${chainId}:${v.address}`;
-  const addr = (v: LagoonVault) => v.address as `0x${string}`;
+  const key = (v: LagoonTarget) => `${chainId}:${v.address.toLowerCase()}`;
+  const addr = (v: LagoonTarget) => v.address as `0x${string}`;
 
   // Round 1: getters.
   const first = new Map<string, Record<string, Res>>();
@@ -266,6 +473,7 @@ export async function readChain(
             owner: g('owner'),
             safe: g('safe'),
             asyncOnly: g('isAsyncOnly'),
+            maxCap: g('maxCap'),
             rates2: { address: a, abi: rates2Abi, functionName: 'feeRates' },
             rates5: { address: a, abi: rates5Abi, functionName: 'feeRates' },
           },
@@ -405,6 +613,7 @@ export async function readChain(
     const pendingAssets = ok<bigint>(r2.pendingAssets);
     const pendingShares = ok<bigint>(r2.pendingShares);
     const price = assetPrice(chainId, asset, prices, ok<bigint>(r2.reth), v.asset.priceUsd);
+    const cap = ok<bigint>(r.maxCap);
     reads.set(key(v), {
       blockNumber: Number(block),
       blockTime,
@@ -416,6 +625,7 @@ export async function readChain(
       totalSupply: units(totalSupplyRaw, decimals),
       sharePrice,
       highWaterMark: hwmRaw === null || hwmRaw === 0n ? null : units(hwmRaw, assetDecimals),
+      maxCap: cap === null || cap === MAX_UINT ? null : units(cap, assetDecimals),
       fees: {
         management: bpsRatio(rates?.managementRate),
         performance: bpsRatio(rates?.performanceRate),
@@ -451,7 +661,7 @@ export async function readChain(
   // Window starts: lastFeeTime (the time of the valuation in effect) at the block of the newest
   // daily reading at or before 30 and 7 days before the latest valuation. Past blocks never
   // change, so a time read once is carried in the snapshot and not read again.
-  const want = new Map<string, { v: LagoonVault; block: number }>();
+  const want = new Map<string, { v: LagoonTarget; block: number }>();
   const plans = new Map<string, { c30: LagoonDailyPrice[]; c7: LagoonDailyPrice[] }>();
   for (const v of list) {
     const oc = reads.get(key(v));
@@ -601,65 +811,43 @@ async function paced(url: string, counter: Counter): Promise<unknown> {
   }
 }
 
-/** Lagoon's list and per-vault details as vault rows with the API's figures. Throws when the list fails. */
-export async function fetchLagoonApi(
+/** Lagoon's list (all chains): items by vault, its count and the chains we do not read. */
+export async function fetchLagoonList(
   counter: Counter,
   warn: (m: string) => void,
-): Promise<LagoonApiResult> {
-  const items: LagoonListItem[] = [];
+): Promise<LagoonApiList> {
+  const items = new Map<string, LagoonListItem>();
   let listed = 0;
+  const other = new Map<number, { name: string; vaults: number; tvlUsd: number }>();
   for (let page = 0; page < 10; page++) {
     const parsed = lagoonListSchema.safeParse(await paced(lagoonListUrl(page), counter));
     if (!parsed.success) throw new Error('lagoon: vault list did not parse');
     listed = parsed.data.totalCount ?? listed;
     for (const raw of parsed.data.vaults) {
       const item = lagoonListItemSchema.safeParse(raw);
-      if (item.success) items.push(item.data);
-      else warn(`lagoon: list item skipped, schema drift: ${JSON.stringify(raw).slice(0, 120)}`);
+      if (!item.success) {
+        warn(`lagoon: list item skipped, schema drift: ${JSON.stringify(raw).slice(0, 120)}`);
+        continue;
+      }
+      const i = item.data;
+      const chainId = Number(i.chain.id);
+      if (!SUPPORTED.has(chainId)) {
+        const o = other.get(chainId) ?? { name: i.chain.name, vaults: 0, tvlUsd: 0 };
+        o.vaults += 1;
+        o.tvlUsd += i.state?.totalAssetsUsd ?? 0;
+        other.set(chainId, o);
+        continue;
+      }
+      if (i.isVisible === false) continue;
+      items.set(vkey(chainId, i.address), i);
     }
     if (!parsed.data.hasNextPage) break;
   }
-  if (items.length === 0) throw new Error('lagoon: empty vault list');
-
-  const other = new Map<number, { name: string; vaults: number; tvlUsd: number }>();
-  const inScope: LagoonListItem[] = [];
-  for (const i of items) {
-    const chainId = Number(i.chain.id);
-    const tvl = i.state?.totalAssetsUsd ?? 0;
-    if (!SUPPORTED.has(chainId)) {
-      const o = other.get(chainId) ?? { name: i.chain.name, vaults: 0, tvlUsd: 0 };
-      o.vaults += 1;
-      o.tvlUsd += tvl;
-      other.set(chainId, o);
-      continue;
-    }
-    if (i.isVisible === false) continue;
-    inScope.push(i);
-  }
-
-  const vaults: LagoonVault[] = [];
-  for (const i of inScope) {
-    // Under the floor: list fields only (TVL counts in totals, the vault is not listed), no request.
-    if ((i.state?.totalAssetsUsd ?? 0) < FLOOR_USD) {
-      vaults.push(toLagoonVault(i, null));
-      continue;
-    }
-    let detail: LagoonDetail | null = null;
-    try {
-      const parsed = lagoonDetailSchema.safeParse(
-        await paced(lagoonVaultUrl(Number(i.chain.id), i.address), counter),
-      );
-      if (parsed.success) detail = parsed.data;
-      else warn(`lagoon: detail for ${i.address} did not parse`);
-    } catch (err) {
-      warn(`lagoon: detail for ${i.address} failed: ${String(err).slice(0, 200)}`);
-    }
-    vaults.push(toLagoonVault(i, detail));
-  }
+  if (items.size === 0 && other.size === 0) throw new Error('lagoon: empty vault list');
   return {
     fetchedAt: new Date().toISOString(),
-    listed: listed || items.length,
-    vaults,
+    listed: listed || items.size,
+    items,
     otherChains: [...other.entries()]
       .map(([chainId, o]) => ({ chainId, name: o.name, vaults: o.vaults, tvlUsd: o.tvlUsd }))
       .toSorted((a, b) => b.tvlUsd - a.tvlUsd),

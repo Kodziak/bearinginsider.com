@@ -94,17 +94,24 @@ export async function DataStatus() {
     .toSorted(([a], [b]) => Number(a) - Number(b))
     .flatMap(([chainId, h]) => timed(`${chainLabel(Number(chainId))} head`, h.at, HEAD_STALE_MS));
   const apis: SourceRow[] = [
-    // Share-contract reads, hourly; the vault list, capacity, fees and terms are Accountable's API.
+    // Vault list from factory logs; share-vault, loan and fee reads, hourly. Names, borrowers,
+    // visibility and rewards have no chain path: Accountable's API.
     ...timed('Accountable vaults, on-chain', u.accountableOnchainAt, API_STALE_MS),
-    ...timed('Accountable API', u.accountableFetchedAt, API_STALE_MS, 'note'),
+    ...timed(
+      'Accountable API (names, borrowers, rewards)',
+      u.accountableFetchedAt,
+      API_STALE_MS,
+      'note',
+    ),
     // The time of the Morpho vaults snapshot, read on-chain (morpho-vaults-onchain).
     ...timed('Morpho vaults, on-chain', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
     // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
     ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
-    // Contract reads, hourly; the vault list and curator names behind them are Lagoon's API.
+    // Vault list from factory logs and contract reads, hourly; curators from our registry. Lagoon's
+    // API only for the incentives, descriptions and settlement times no contract holds.
     ...timed('Lagoon vaults, on-chain', u.lagoon?.fetchedAt, API_STALE_MS),
     ...timed(
-      'Lagoon API (vault list)',
+      'Lagoon API (incentives, descriptions)',
       u.lagoon?.snapshot.apiFetchedAt ?? u.lagoon?.fetchedAt,
       API_STALE_MS,
     ),
