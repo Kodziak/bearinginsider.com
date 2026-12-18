@@ -33,6 +33,23 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Nest catalogue and TVL read on Plume
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            <Mono>nest.address</Mono>, <Mono>accountant</Mono> and <Mono>teller</Mono> are found
+            on-chain. <Mono>nest.tvlSource</Mono> <Mono>on-chain</Mono> now also covers boring
+            vaults. New fields: <Mono>nest.heldSource</Mono>, <Mono>nest.apiFetchedAt</Mono> (when
+            the fields only Nest&apos;s API has were read) and{' '}
+            <Mono>nest.onchain.sharesPostedBy</Mono>, <Mono>sharesPostedAt</Mono> and{' '}
+            <Mono>supply</Mono>. <Mono>nest.fetchedAt</Mono> is now the time of our chain reads.
+            Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Morpho read on-chain
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}
