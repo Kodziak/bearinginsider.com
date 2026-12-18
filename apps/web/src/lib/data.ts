@@ -225,7 +225,7 @@ export interface VaultSummary {
   lagoon?: LagoonFacts;
   /** Euler v2 lending vaults only: the snapshot entry from Euler's Data API. */
   euler?: EulerFacts;
-  /** Kamino Earn vaults (Solana) only: the snapshot entry from Kamino's API. */
+  /** Kamino Earn vaults (Solana) only: the snapshot entry (chain reads plus Kamino API fields). */
   kamino?: KaminoFacts;
   /** Upshift vaults only: the snapshot entry from Upshift's REST API. */
   upshift?: UpshiftFacts;
@@ -296,6 +296,9 @@ export interface ApyWindows {
  *   (Nest vaults whose 30-day window is not all read on Plume; the rest are 'share-price-30d').
  * - 'ember-api': the same from the daily share price Ember's API reports, in the deposit coin.
  * - 'wildcat-onchain': the annual rate the borrower set, read from the market contract, converted to a yearly rate.
+ * - 'kamino-share-price': realised 30-day growth of a Kamino vault's tokens per share from the stored
+ *   daily series: our chain reads, and before 2026-12-18 the points Kamino's API reported.
+ * - 'kamino-api': Kamino's own 30-day APY less the rewards it states (a vault under 7 days of series).
  */
 export type ApySource =
   | 'nav-30d'
@@ -308,6 +311,7 @@ export type ApySource =
   | 'euler-api'
   | 'euler-onchain'
   | 'kamino-api'
+  | 'kamino-share-price'
   | 'upshift-api'
   | 'nest-api'
   | 'ember-api'
@@ -1542,6 +1546,15 @@ function eulerSummary(v: EulerVault, snap: EulerSnapshot, fetchedAt: string): Va
 
 const KAMINO_BASE =
   'Base is the growth of the tokens one vault share redeems for over about the last 30 days, annualised and compounded; it is after the vault’s fees. It is realised, not a current rate.';
+const KAMINO_SERIES_CHAIN = ' Both ends of the window are our own reads of the vault on Solana.';
+const kaminoSeriesMixed = (v: KaminoVault) =>
+  v.series?.chainFrom
+    ? ` The daily points are our own reads of the vault on Solana from ${v.series.chainFrom}; earlier days are the points Kamino’s API reported.`
+    : ' The daily points so far are the ones Kamino’s API reported; our own daily reads of the vault on Solana are added from the next UTC day.';
+
+/** ApySource of a Kamino row. */
+export const kaminoApySource = (basis: KaminoFacts['apyBasis']): ApySource | null =>
+  basis === 'share-price' ? 'kamino-share-price' : basis === 'api-30d' ? 'kamino-api' : null;
 
 /** Kamino's base APY: realised share growth, else its own 30-day figure less the rewards it states. */
 export function kaminoBase(v: KaminoVault): {
@@ -1555,6 +1568,8 @@ export function kaminoBase(v: KaminoVault): {
 }
 
 function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBasis']): VaultYield {
+  // Rewards come from Kamino's API; a vault it has never answered for has no reward figures.
+  const rewardsKnown = v.api === undefined || v.api.at !== null;
   const incentives: VaultIncentive[] = [];
   if (v.incentives.farm > 0)
     incentives.push({
@@ -1580,24 +1595,30 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
   const basis =
     apyBasis === 'api-30d'
       ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
-      : KAMINO_BASE;
+      : KAMINO_BASE + (v.realised?.onchain ? KAMINO_SERIES_CHAIN : kaminoSeriesMixed(v));
   return {
     base,
     incentives,
     total: base + added,
-    incentivesTracked: true,
-    basis: added
-      ? `${basis} Total adds the farm and incentive APY Kamino states now, a simple sum.`
-      : `${basis} Kamino states no farm or incentive reward for this vault now, so rewards count as 0.`,
-    source: 'kamino-api',
+    incentivesTracked: rewardsKnown,
+    basis: !rewardsKnown
+      ? `${basis} Kamino’s API has not answered for this vault, so its rewards are unknown.`
+      : added
+        ? `${basis} Total adds the farm and incentive APY Kamino’s API states now, a simple sum.`
+        : `${basis} Kamino’s API states no farm or incentive reward for this vault now, so rewards count as 0.`,
+    source: kaminoApySource(apyBasis) ?? 'kamino-api',
   };
 }
 
 /**
- * 1d and 7d tokens-per-share growth, annualised, from the vault's daily series (spark: the last 30
- * daily points, oldest first). 30d is the headline base.
+ * 1d and 7d tokens-per-share growth, annualised, from the vault's daily series: dated in the
+ * snapshot (realised.d1/d7, null across a missing day); on older snapshots from the spark (the last
+ * 30 daily points, oldest first). 30d is the headline base.
  */
-function kaminoWindows(spark: number[], d30: number): ApyWindows {
+function kaminoWindows(v: KaminoVault, d30: number): ApyWindows {
+  if (v.realised && v.realised.d1 !== undefined && v.realised.d7 !== undefined)
+    return { d1: v.realised.d1, d7: v.realised.d7, d30 };
+  const spark = v.spark;
   const back = (days: number) => {
     const last = spark.at(-1);
     const first = spark.at(-1 - days);
@@ -1607,7 +1628,10 @@ function kaminoWindows(spark: number[], d30: number): ApyWindows {
   return { d1: back(1), d7: back(7), d30 };
 }
 
-/** Kamino Earn vault from the snapshot. Net APY is the realised 30-day APY, rewards apart. */
+/**
+ * Kamino Earn vault from the snapshot. Net APY is the realised 30-day APY, rewards apart. TVL is
+ * the vault's AUM read on-chain at the reserve-stored oracle price (API figures on older snapshots).
+ */
 function kaminoSummary(v: KaminoVault, snap: KaminoSnapshot, fetchedAt: string): VaultSummary {
   const { base, basis } = kaminoBase(v);
   return {
@@ -1620,17 +1644,16 @@ function kaminoSummary(v: KaminoVault, snap: KaminoSnapshot, fetchedAt: string):
     denomination: 'USD',
     tvlUsd: v.tvlUsd,
     netApy: base,
-    apySource: base === null ? null : 'kamino-api',
-    ...(base === null || basis !== 'share-price'
-      ? {}
-      : { apyWindows: kaminoWindows(v.spark, base) }),
+    apySource: base === null ? null : kaminoApySource(basis),
+    ...(base === null || basis !== 'share-price' ? {} : { apyWindows: kaminoWindows(v, base) }),
     yield: base === null ? null : kaminoYield(v, base, basis),
     capacityUsed: null,
     ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
     spark: v.spark,
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: 'kamino-api',
+    // TVL, fees and the series are chain reads on snapshots since 2026-12-18.
+    dataSource: v.chain ? 'on-chain' : 'kamino-api',
     kamino: { ...v, fetchedAt, apyBasis: basis, marketsOk: snap.marketsOk },
   };
 }

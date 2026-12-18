@@ -1,37 +1,23 @@
 import { describe, expect, test } from 'bun:test';
+import fixture from './kamino-chain.fixture.json';
+import { decodeKlendReserve, decodeKvault, kvaultHoldings, mintPrices } from './kamino-chain';
 import {
+  kaminoAppendDaily,
   kaminoDailyPoints,
   kaminoHistoryPointSchema,
   kaminoHistoryStart,
-  kaminoListItemSchema,
   kaminoMergeDaily,
   kaminoMetricsSchema,
   kaminoRealisedApy,
-  kaminoReserveSchema,
+  kaminoSeriesSources,
   kaminoSnapshotSchema,
-  kaminoTvlUsd,
   kaminoUsdSymbol,
   kaminoVaultSchema,
   toKaminoVault,
-  type KaminoReserveInfo,
+  type KaminoChainRead,
 } from './kamino';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const item = kaminoListItemSchema.parse({
-  address: 'B5pjfZAiKjyUEuqB2694NHrsjcaM67uuJaWqjzTVtzR6',
-  programId: 'KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd',
-  state: {
-    name: 'Example USDC',
-    tokenMint: USDC,
-    tokenMintDecimals: 6,
-    sharesMint: 'Shares1',
-    performanceFeeBps: 500,
-    managementFeeBps: 0,
-    vaultAdminAuthority: 'Admin1',
-    creationTimestamp: 1771118565,
-    vaultAllocationStrategy: [{ reserve: 'ResA' }, { reserve: 'ResB' }],
-  },
-});
 const metrics = kaminoMetricsSchema.parse({
   apy: '0.08',
   apy30d: '0.0784',
@@ -46,15 +32,31 @@ const metrics = kaminoMetricsSchema.parse({
 const pt = (ts: string, tps: string, reserves?: unknown) =>
   kaminoHistoryPointSchema.parse({ timestamp: ts, tvl: '1000000', tokensPerShare: tps, reserves });
 
+const unzip = (b64: string) => new Uint8Array(Bun.zstdDecompressSync(Buffer.from(b64, 'base64')));
+function chainRead(): KaminoChainRead {
+  const state = decodeKvault(fixture.vault.address, unzip(fixture.vault.data))!;
+  const reserves = new Map(
+    fixture.reserves.map(
+      (r) => [r.address, decodeKlendReserve(r.address, unzip(r.data))!] as const,
+    ),
+  );
+  const at = { slot: fixture.slot, unix: fixture.blockTime };
+  return {
+    state,
+    holdings: kvaultHoldings(state, reserves, at)!,
+    reserves,
+    marketNames: new Map([...reserves.values()].map((r) => [r.lendingMarket, 'Some Market'])),
+    price: mintPrices(reserves.values(), fixture.blockTime).get(state.tokenMint) ?? null,
+    sharesSupply: state.sharesIssued - 1000n,
+    slot: fixture.slot,
+    readAt: fixture.blockTime,
+  };
+}
+
 describe('kamino', () => {
   test('maps only listed mints to a USD symbol', () => {
     expect(kaminoUsdSymbol(USDC)).toBe('USDC');
     expect(kaminoUsdSymbol('So11111111111111111111111111111111111111112')).toBeNull();
-  });
-
-  test('tvl is invested plus available', () => {
-    expect(kaminoTvlUsd(metrics)).toBeCloseTo(1_000_000.5);
-    expect(kaminoTvlUsd({})).toBeNull();
   });
 
   test('daily points keep the first of each day, hourly or daily', () => {
@@ -93,51 +95,104 @@ describe('kamino', () => {
     expect(kaminoRealisedApy([])).toBeNull();
   });
 
-  test('toKaminoVault builds a row that passes the snapshot schema', () => {
-    const reserves = new Map<string, KaminoReserveInfo>([
-      [
-        'ResA',
-        {
-          market: 'Main Market',
-          reserve: kaminoReserveSchema.parse({
-            reserve: 'ResA',
-            liquidityToken: 'USDC',
-            totalSupplyUsd: '1000',
-            totalBorrowUsd: '800',
-            maxLtv: '0.8',
-            borrowApy: '0.1',
-          }),
-        },
-      ],
-    ]);
+  test('a chain point is appended once per day and never overwrites a stored day', () => {
+    const prev = [{ day: '2026-12-01', tokensPerShare: 1, tvlUsd: null }];
+    const a = kaminoAppendDaily(prev, { day: '2026-12-01', tokensPerShare: 2, tvlUsd: 1 });
+    expect(a).toBe(prev);
+    const b = kaminoAppendDaily(prev, { day: '2026-12-02', tokensPerShare: 1.01, tvlUsd: 1 });
+    expect(b.at(-1)).toEqual({ day: '2026-12-02', tokensPerShare: 1.01, tvlUsd: 1, src: 'chain' });
+    expect(kaminoAppendDaily(b, { day: '2026-12-02', tokensPerShare: 1.02, tvlUsd: 1 })).toBe(b);
+    expect(kaminoAppendDaily(prev, { day: '2026-12-03', tokensPerShare: 0, tvlUsd: 1 })).toBe(prev);
+    expect(kaminoSeriesSources(b)).toEqual({ chainFrom: '2026-12-02', apiUntil: '2026-12-01' });
+  });
+
+  test('realised apy says whether both ends are chain reads, and 1d/7d need that exact day', () => {
+    const days = Array.from({ length: 31 }, (_, i) => ({
+      day: new Date(Date.parse('2026-11-06') + i * 86_400_000).toISOString().slice(0, 10),
+      tokensPerShare: 1 + i * 0.0001,
+      tvlUsd: null,
+      src: i < 10 ? ('api' as const) : ('chain' as const),
+    }));
+    const r = kaminoRealisedApy(days)!;
+    expect(r.onchain).toBe(false);
+    expect(r.d1).toBeCloseTo((1.003 / 1.0029) ** 365 - 1, 8);
+    expect(r.d7).toBeCloseTo((1.003 / 1.0023) ** (365 / 7) - 1, 8);
+    expect(kaminoRealisedApy(days.map((d) => ({ ...d, src: 'chain' as const })))!.onchain).toBe(
+      true,
+    );
+    const gap = days.filter((d) => d.day !== '2026-11-29');
+    expect(kaminoRealisedApy(gap)!.d7).toBeNull();
+  });
+
+  test('a chain read late in its day counts the time actually elapsed', () => {
     const days = [
-      { day: '2026-11-06', tokensPerShare: 1, tvlUsd: 1 },
-      { day: '2026-12-06', tokensPerShare: 1.006, tvlUsd: 1 },
+      {
+        day: '2026-12-10',
+        tokensPerShare: 1,
+        tvlUsd: null,
+        src: 'chain' as const,
+        at: '2026-12-10T00:30:00.000Z',
+      },
+      {
+        day: '2026-12-17',
+        tokensPerShare: 1.001,
+        tvlUsd: null,
+        src: 'chain' as const,
+        at: '2026-12-17T00:30:00.000Z',
+      },
+      {
+        day: '2026-12-18',
+        tokensPerShare: 1.0012,
+        tvlUsd: null,
+        src: 'chain' as const,
+        at: '2026-12-18T12:30:00.000Z',
+      },
     ];
-    const v = toKaminoVault(item, metrics, {
-      reserves,
+    const r = kaminoRealisedApy(days)!;
+    expect(r.days).toBeCloseTo(8.5, 6);
+    expect(r.apy).toBeCloseTo(1.0012 ** (365 / 8.5) - 1, 8);
+    expect(r.d1).toBeCloseTo((1.0012 / 1.001) ** (365 / 1.5) - 1, 8);
+  });
+
+  test('toKaminoVault builds a row from the chain read that passes the snapshot schema', () => {
+    const c = chainRead();
+    const days = [
+      { day: '2026-11-18', tokensPerShare: 1, tvlUsd: 1 },
+      { day: '2026-12-18', tokensPerShare: 1.006, tvlUsd: 1, src: 'chain' as const },
+    ];
+    const v = toKaminoVault(
+      c,
+      {
+        metrics,
+        at: '2026-12-18T15:00:00.000Z',
+        reserveRows: pt('2026-12-18T00:00:00.000Z', '1', [
+          { pubkey: c.state.allocations[0]!.reserve, rewardsApy: '0.01', allocationRatio: '0.5' },
+        ]).reserves,
+      },
       days,
-      latestPointAt: '2026-12-06T00:00:00.000Z',
-      reserveRows: pt('2026-12-06T00:00:00.000Z', '1', [
-        { pubkey: 'ResA', supplyApy: '0.08', rewardsApy: '0', allocationRatio: '0.9' },
-        { pubkey: 'ResB', supplyApy: '0.01', rewardsApy: '0', allocationRatio: '0.00001' },
-      ]).reserves,
-    });
+    );
     expect(kaminoVaultSchema.safeParse(v).success).toBe(true);
-    expect(v.asset.symbol).toBe('USDC');
-    expect(v.performanceFee).toBeCloseTo(0.05);
-    expect(v.managementFee).toBe(0);
+    expect(v.name).toBe('Galaxy USDT');
+    expect(v.asset.symbol).toBe('USDT');
+    expect(v.managementFee).toBeCloseTo(0.0025);
+    expect(v.performanceFee).toBe(0);
+    expect(v.holders).toBe(12);
     expect(v.incentives.farm).toBeCloseTo(0.029);
-    expect(v.allocations).toHaveLength(1);
-    expect(v.allocations[0]).toMatchObject({
-      market: 'Main Market',
-      token: 'USDC',
-      utilization: 0.8,
-    });
-    expect(v.spark).toEqual([1, 1.006]);
-    expect(v.address).toBe('B5pjfZAiKjyUEuqB2694NHrsjcaM67uuJaWqjzTVtzR6');
+    expect(v.api).toEqual({ at: '2026-12-18T15:00:00.000Z', carried: false });
+    expect(v.tvlUsd).toBeCloseTo(c.holdings.aum * c.price!.usd, 4);
+    expect(v.chain!.sharesIssued - v.chain!.sharesSupply!).toBeCloseTo(0.001, 9);
+    const ratios =
+      v.allocations.reduce((a, x) => a + x.ratio, 0) + v.chain!.tokenAvailable / v.chain!.aum;
+    expect(ratios).toBeCloseTo(1, 6);
+    expect(v.allocations.every((a) => a.market === 'Some Market' && a.ratesFrom === 'chain')).toBe(
+      true,
+    );
+    expect(
+      v.allocations.find((a) => a.reserve === c.state.allocations[0]!.reserve)?.rewardsApy,
+    ).toBe(0.01);
+    expect(v.series).toEqual({ chainFrom: '2026-12-18', apiUntil: '2026-11-18' });
     const snap = kaminoSnapshotSchema.safeParse({
-      fetchedAt: '2026-12-06T00:00:00Z',
+      fetchedAt: '2026-12-18T15:00:00Z',
       floorUsd: 100000,
       vaults: [v],
       excluded: {
@@ -149,7 +204,35 @@ describe('kamino', () => {
       listed: 1,
       marketsOk: true,
       historyOk: true,
+      apiOk: true,
+      slot: fixture.slot,
+      source: 'test',
     });
     expect(snap.success).toBe(true);
+  });
+
+  test('a failed API call carries the previous row and says so', () => {
+    const c = chainRead();
+    const prev = toKaminoVault(c, { metrics, at: '2026-12-18T14:00:00.000Z' }, []);
+    const v = toKaminoVault(c, { metrics: null, at: '2026-12-18T15:00:00.000Z' }, [], {
+      vault: prev,
+      fetchedAt: '2026-12-18T14:00:00.000Z',
+    });
+    expect(v.holders).toBe(12);
+    expect(v.incentives).toEqual(prev.incentives);
+    expect(v.api).toEqual({ at: '2026-12-18T14:00:00.000Z', carried: true });
+    const none = toKaminoVault(c, { metrics: null, at: '2026-12-18T15:00:00.000Z' }, []);
+    expect(none.api).toEqual({ at: null, carried: true });
+    expect(none.holders).toBeNull();
+  });
+
+  test('old API-era snapshots still parse', () => {
+    const {
+      chain: _c,
+      api: _a,
+      series: _s,
+      ...old
+    } = toKaminoVault(chainRead(), { metrics, at: '2026-12-18T15:00:00.000Z' }, []);
+    expect(kaminoVaultSchema.safeParse(old).success).toBe(true);
   });
 });

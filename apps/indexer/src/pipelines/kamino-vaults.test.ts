@@ -1,0 +1,152 @@
+import { describe, expect, test } from 'bun:test';
+import { KLEND_PROGRAM, KVAULT_PROGRAM, type KaminoHistorySnapshot } from '@bearing/core';
+import fixture from '../../../../packages/core/src/kamino-chain.fixture.json';
+import type { RpcCtx } from './backpack-securities';
+import { collectKaminoSnapshot, type Counter } from './kamino-vaults';
+
+const VAULT = fixture.vault.address;
+const zstd = (data: string) => [data, 'base64+zstd'];
+
+/** A fake RPC answering from the fixture: one vault, its reserves, a market name, the share mint. */
+function fakeRpc(): RpcCtx {
+  const reserves = new Map(fixture.reserves.map((r) => [r.address, r.data]));
+  const name = Buffer.alloc(32);
+  name.write('Test Market');
+  return {
+    sleep: async () => {},
+    warn: () => {},
+    call: async (method, params) => {
+      const ctx = { slot: fixture.slot };
+      if (method === 'getProgramAccounts')
+        return {
+          context: ctx,
+          value: [
+            { pubkey: VAULT, account: { owner: KVAULT_PROGRAM, data: zstd(fixture.vault.data) } },
+          ],
+        };
+      if (method === 'getBlockTime') return fixture.blockTime;
+      if (method === 'getMultipleAccounts') {
+        const [keys, opts] = params as [string[], { encoding: string; dataSlice?: unknown }];
+        return {
+          context: ctx,
+          value: keys.map((k) => {
+            if (opts.encoding === 'jsonParsed')
+              return { data: { parsed: { type: 'mint', info: { supply: '1000', decimals: 6 } } } };
+            if (opts.dataSlice)
+              return { owner: KLEND_PROGRAM, data: [name.toString('base64'), 'base64'] };
+            const r = reserves.get(k);
+            return r ? { owner: KLEND_PROGRAM, data: zstd(r) } : null;
+          }),
+        };
+      }
+      throw new Error(`unexpected ${method}`);
+    },
+  };
+}
+
+const metrics = { numberOfHolders: 20, apyFarmRewards: '0.01', apy30d: '0.04' };
+
+describe('collectKaminoSnapshot', () => {
+  test('lists the vault from the chain, appends today, keeps stored days', async () => {
+    const counter: Counter = { http: 0, rpc: 0 };
+    const today = new Date(fixture.blockTime * 1000).toISOString().slice(0, 10);
+    const history: KaminoHistorySnapshot = {
+      fetchedAt: '2026-12-17T00:00:00.000Z',
+      vaults: { [VAULT]: [{ day: '2026-12-10', tokensPerShare: 1.02, tvlUsd: 1 }] },
+    };
+    const urls: string[] = [];
+    const { snapshot, history: out } = await collectKaminoSnapshot(
+      {
+        rpc: fakeRpc(),
+        counter,
+        warn: () => {},
+        nowMs: fixture.blockTime * 1000,
+        api: async (url) => {
+          urls.push(url);
+          return url.includes('/history') ? [] : metrics;
+        },
+      },
+      { history },
+    );
+    expect(snapshot.vaults).toHaveLength(1);
+    const v = snapshot.vaults[0]!;
+    expect(v.name).toBe('Galaxy USDT');
+    expect(v.holders).toBe(20);
+    expect(v.allocations.every((a) => a.market === 'Test Market')).toBe(true);
+    expect(v.chain?.sharesSupply).toBe(0.001);
+    expect(snapshot.slot).toBe(fixture.slot);
+    expect(snapshot.apiOk).toBe(true);
+    // Stored series kept, today's chain point appended; the API history call did not replace it.
+    expect(out.vaults[VAULT]!.map((d) => [d.day, d.src])).toEqual([
+      ['2026-12-10', undefined],
+      [today, 'chain'],
+    ]);
+    expect(urls.some((u) => u.includes('start=2026-12-07'))).toBe(true);
+    expect(counter.rpc).toBe(5);
+  });
+
+  test('a failed API call keeps the vault, carrying the previous row', async () => {
+    const counter: Counter = { http: 0, rpc: 0 };
+    const ok = await collectKaminoSnapshot({
+      rpc: fakeRpc(),
+      counter,
+      warn: () => {},
+      nowMs: fixture.blockTime * 1000,
+      api: async (url) => (url.includes('/history') ? [] : metrics),
+    });
+    const { snapshot } = await collectKaminoSnapshot(
+      {
+        rpc: fakeRpc(),
+        counter,
+        warn: () => {},
+        nowMs: fixture.blockTime * 1000 + 3_600_000,
+        api: async () => {
+          throw new Error('down');
+        },
+      },
+      {
+        history: ok.history,
+        snapshot: { snapshot: ok.snapshot, fetchedAt: ok.snapshot.fetchedAt },
+      },
+    );
+    expect(snapshot.vaults).toHaveLength(1);
+    expect(snapshot.vaults[0]!.holders).toBe(20);
+    expect(snapshot.vaults[0]!.api?.carried).toBe(true);
+    expect(snapshot.apiOk).toBe(false);
+    expect(snapshot.historyOk).toBe(false);
+  });
+});
+
+test('a vault whose series has no API point asks for the 90-day window and keeps its chain days', async () => {
+  const counter: Counter = { http: 0, rpc: 0 };
+  const today = new Date(fixture.blockTime * 1000).toISOString().slice(0, 10);
+  const urls: string[] = [];
+  const { history } = await collectKaminoSnapshot(
+    {
+      rpc: fakeRpc(),
+      counter,
+      warn: () => {},
+      nowMs: fixture.blockTime * 1000,
+      api: async (url) => {
+        urls.push(url);
+        if (!url.includes('/history')) return metrics;
+        return [
+          { timestamp: '2026-12-01T00:00:00.000Z', tokensPerShare: '1.01', tvl: '5' },
+          { timestamp: `${today}T00:00:00.000Z`, tokensPerShare: '1.02', tvl: '5' },
+        ];
+      },
+    },
+    {
+      history: {
+        fetchedAt: today,
+        vaults: { [VAULT]: [{ day: today, tokensPerShare: 1.03, tvlUsd: 1, src: 'chain' }] },
+      },
+    },
+  );
+  expect(urls.find((u) => u.includes('/history'))).toContain('start=2026-09-');
+  // API day merged in; today's chain point wins over the API point of the same day.
+  expect(history.vaults[VAULT]!.map((d) => [d.day, d.src, d.tokensPerShare])).toEqual([
+    ['2026-12-01', 'api', 1.01],
+    [today, 'chain', 1.03],
+  ]);
+});

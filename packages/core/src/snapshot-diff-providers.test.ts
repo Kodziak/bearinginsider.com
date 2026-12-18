@@ -46,6 +46,27 @@ describe('Kamino', () => {
     expect(rest).toEqual([]);
     expect(e!.title).toBe('Performance fee changed from 10% to 15%');
     expect(e!.source).toBe('kamino-api');
+    const chain = run('kamino:vaults', fixture.kamino, (p) => {
+      const v = p.vaults[0];
+      v.chain = {
+        slot: 1,
+        readAt: '2026-12-18T15:00:00.000Z',
+        tokenAvailable: 0,
+        invested: 1,
+        aum: 1,
+        pendingFees: 0,
+        sharesIssued: 1,
+        sharesSupply: 1,
+        cumulativeInterest: 0,
+        depositCap: null,
+        unallocated: { weight: 0, capTokens: null },
+        price: null,
+        reservesAsOf: null,
+        farm: null,
+      };
+      v.performanceFee = 0.15;
+    });
+    expect(chain[0]!.source).toBe('onchain-snapshot');
   });
   test('an admin change keeps the case of Solana addresses', () => {
     const admin = 'JC8sPweHaHr1kWzAvykaAmLsWtSWhi3M4NnyYGRdxgkt';

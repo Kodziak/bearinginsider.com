@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 import { withPolicy } from '@bearing/core/api';
 import type { VaultSummary } from '@/lib/data';
 import { apySourceKey, gateSummary, tagsOf } from './licensing';
@@ -239,4 +239,49 @@ describe('Nest rows: figures read on Plume are on-chain, the rest stay nest-api'
     expect(g.netApy).toBeNull();
     expect(tagsOf(g).gated).toEqual(['nest-api']);
   });
+});
+
+describe('kamino: chain reads are on-chain, holders and rewards stay Kamino API', () => {
+  const kamino = (k: Record<string, unknown>, apySource = 'kamino-share-price') =>
+    ({
+      ...base,
+      provider: 'kamino',
+      apySource,
+      dataSource: 'on-chain',
+      kamino: k,
+    }) as unknown as VaultSummary;
+  const chain = { slot: 1 };
+
+  test('TVL is on-chain once the snapshot carries the chain read; API before', () => {
+    expect(
+      tagsOf(gateSummary(kamino({ chain, series: { apiUntil: null } }))).sources,
+    ).toContainEqual(expect.objectContaining({ field: 'tvlUsd', source: 'on-chain' }));
+    expect(tagsOf(gateSummary(kamino({}))).sources).toContainEqual(
+      expect.objectContaining({ field: 'tvlUsd', source: 'kamino-api' }),
+    );
+  });
+
+  test('APY is on-chain only when both ends of the window are chain reads', () => {
+    expect(apySourceKey(kamino({ chain, realised: { onchain: true } }))).toBe('on-chain');
+    expect(apySourceKey(kamino({ chain, realised: { onchain: false } }))).toBe('kamino-api');
+    expect(apySourceKey(kamino({ chain }, 'kamino-api'))).toBe('kamino-api');
+  });
+
+  test('rewards are tagged Kamino API', () => {
+    const tags = tagsOf(gateSummary(kamino({ chain, realised: { onchain: true } })));
+    expect(tags.sources).toContainEqual(
+      expect.objectContaining({ field: 'incentives', source: 'kamino-api' }),
+    );
+  });
+});
+
+test('kamino liveSince is the vault account’s creation time, on-chain on chain snapshots', async () => {
+  mock.module('server-only', () => ({}));
+  const { detailRules } = await import('./vault-detail');
+  const rule = (k: Record<string, unknown>) =>
+    detailRules({ ...base, provider: 'kamino', kamino: k } as unknown as VaultSummary).find(
+      (r) => r.path === 'liveSince',
+    )?.sources;
+  expect(rule({ chain: { slot: 1 }, series: { apiUntil: '2026-12-18' } })).toEqual(['on-chain']);
+  expect(rule({})).toEqual(['kamino-api']);
 });

@@ -119,8 +119,12 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
     { path: 'price.source', sources: [price] },
     { path: 'price.change30d', sources: [price] },
     { path: 'price.points', sources: [price] },
-    // Euler's creation time is the API's (the factory event, not read by us).
-    { path: 'liveSince', sources: [v.provider === 'euler' ? 'euler-api' : price] },
+    // Euler's creation time is the API's (the factory event, not read by us); a Kamino vault's is in
+    // its account (chain snapshots), not its price series.
+    {
+      path: 'liveSince',
+      sources: [v.provider === 'euler' ? 'euler-api' : v.kamino?.chain ? 'on-chain' : price],
+    },
     { path: 'holders', sources: ['on-chain'] },
     { path: 'supplyTokens', sources: ['on-chain'] },
     { path: 'withdrawals', sources: ['on-chain'] },

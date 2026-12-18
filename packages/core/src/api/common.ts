@@ -70,6 +70,7 @@ export const APY_SOURCES = [
   'euler-api',
   'euler-onchain',
   'kamino-api',
+  'kamino-share-price',
   'upshift-api',
   'nest-api',
   'ember-api',

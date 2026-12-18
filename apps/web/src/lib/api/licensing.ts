@@ -34,7 +34,9 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   // Read from the vault contracts by our indexer since 2026-12-18; the catalog (labels, rewards,
   // intrinsic yield, creation time) stays on Euler's API, see eulerKey and incentiveSourceKey.
   euler: 'on-chain',
-  kamino: 'kamino-api',
+  // Vault state, AUM, fees and prices read from Solana since 2026-12-18; holders and rewards stay
+  // Kamino API (incentiveSourceKey, the kamino rules below).
+  kamino: 'on-chain',
   upshift: 'upshift-api',
   nest: 'nest-api',
   ember: 'ember-api',
@@ -64,6 +66,9 @@ export function apySourceKey(v: VaultSummary): SourceKey {
     case 'share-price-7d':
     case 'share-price-30d':
       return 'on-chain';
+    // Our chain reads at both ends of the window, else a window that starts on a stored API point.
+    case 'kamino-share-price':
+      return v.kamino?.realised?.onchain ? 'on-chain' : 'kamino-api';
     case 'accountable-api':
     case 'morpho-api':
     case 'lagoon-api':
@@ -91,6 +96,7 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'atoma') return 'atoma-api';
   // Euler's reward campaigns and the deposit asset's intrinsic yield come from its API.
   if (v.provider === 'euler') return 'euler-api';
+  if (v.provider === 'kamino') return 'kamino-api';
   return PROVIDER_SOURCE[v.provider];
 }
 
@@ -111,6 +117,8 @@ function tvlSources(v: VaultSummary): SourceKey[] {
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
   // Nest hub vaults: global shares × rate read on Plume, priced by Chainlink; others from the API.
   if (v.nest) return [v.nest.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api'];
+  // A Kamino snapshot from before the chain reads carries the API's TVL.
+  if (v.kamino && !v.kamino.chain) return ['kamino-api'];
   return [PROVIDER_SOURCE[v.provider]];
 }
 
@@ -126,6 +134,8 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Nest: rebuilt from the accountant's rate updates on Plume, except days carried from the API.
   if (v.nest) return nestPriceSource(v.nest);
   // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
+  // Kamino's daily series holds Kamino API points until they age out (from 2026-12-18 on, our reads).
+  if (v.kamino && (!v.kamino.series || v.kamino.series.apiUntil)) return 'kamino-api';
   return PROVIDER_SOURCE[v.provider];
 }
 

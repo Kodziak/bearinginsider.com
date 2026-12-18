@@ -457,7 +457,8 @@ export function diffKaminoVault(pair: SnapshotPair<KaminoVault>): ProductEventDr
     slug: kaminoVaultSlug(cur.address),
     chainId: SOLANA_CHAIN_ID,
     address: cur.address,
-    source: 'kamino-api',
+    // Fees, admins and tokens per share are chain reads on snapshots since 2026-12-18.
+    source: cur.chain ? 'onchain-snapshot' : 'kamino-api',
   });
   if (bothSet(prev.performanceFee, cur.performanceFee))
     fee(emit, 'performance', prev.performanceFee, cur.performanceFee);

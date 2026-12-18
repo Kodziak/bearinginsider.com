@@ -27,8 +27,10 @@ function measuredFrom(v: V): string {
       return 'Change of the share price between two on-chain reads about 7 days apart. After fees.';
     case 'lagoon-api':
       return 'Lagoon’s 30-day share-price performance, compounded by us. The 7d figure is its weekly share-price change, compounded the same way.';
+    case 'kamino-share-price':
+      return 'Growth of the tokens one share redeems for over about 30 days, from one point a day: our own read of the vault on Solana, and for days before the move to chain reads in December 2026 the points Kamino’s API reported. After fees; farm rewards are shown apart.';
     case 'kamino-api':
-      return 'Growth of the tokens one share redeems for, from Kamino’s daily history, over about 30 days. After fees; farm rewards are shown apart.';
+      return 'Kamino’s own 30-day APY less the farm and incentive rewards it states, as its API reports them, while fewer than 7 days of tokens per share are stored.';
     case 'euler-api':
       return 'The supply rate the vault paid at the snapshot, from its interest rate model, as Euler’s API stated it. A current rate, not a trailing average, so it moves with utilization.';
     case 'euler-onchain':

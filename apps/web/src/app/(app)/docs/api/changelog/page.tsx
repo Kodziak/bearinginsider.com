@@ -33,6 +33,21 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Kamino read on Solana
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Kamino rows read on Solana have <Mono>dataSource</Mono> <Mono>on-chain</Mono> and{' '}
+            <Mono>tvlUsd</Mono> tagged <Mono>on-chain</Mono>. <Mono>apySource</Mono> has a new
+            value, <Mono>kamino-share-price</Mono>, used once 30 days of our own reads exist; until
+            then the APY stays <Mono>kamino-api</Mono>. Holders and rewards stay{' '}
+            <Mono>kamino-api</Mono>. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Euler figures read on-chain are public
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

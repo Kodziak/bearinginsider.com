@@ -118,9 +118,9 @@ export function windowOf(v: VaultSummary): string {
         ? 'realized 7d APY, after fees'
         : 'realized 30d APY, after fees';
     case 'kamino-api':
-      return v.kamino?.apyBasis === 'api-30d'
-        ? 'Kamino’s own 30d APY less the rewards it states'
-        : 'realized 30d APY, after fees';
+      return 'Kamino’s own 30d APY less the rewards it states';
+    case 'kamino-share-price':
+      return 'realized 30d APY, after fees';
     case 'euler-api':
     case 'euler-onchain':
       return 'supply rate now';

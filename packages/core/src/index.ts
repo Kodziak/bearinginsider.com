@@ -24,6 +24,7 @@ export * from './snapshot-diff';
 export * from './derived-facts';
 export * from './jupiter-lend';
 export * from './kamino';
+export * from './kamino-chain';
 export * from './pegs';
 export * from './chainlink-tokens';
 export * from './token-dex-prices';
