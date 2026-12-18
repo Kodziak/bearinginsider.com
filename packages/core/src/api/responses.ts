@@ -281,7 +281,17 @@ export const NestVaultFacts = z
     ),
     accountant: nstr('Accountant contract that sets the share rate, found on chain.'),
     teller: nstr('Teller contract for deposits and withdrawals, found on chain.'),
-    chains: d(z.array(chainId), 'Chains the share token is on. 501 is Solana.'),
+    chains: d(
+      z.array(chainId),
+      'Chains the share token is on. 501 is Solana. For a vault outside Nest’s list: the chains we read where the token has a contract.',
+    ),
+    apiListed: d(
+      z.boolean(),
+      'Whether Nest’s public vault list includes the vault. False for vaults listed from the chain alone: their API-only fields are empty.',
+    ),
+    partner: nstr(
+      'A firm the vault’s token name names (as the name spells it). Not a curator: neither Nest nor the contract states a role.',
+    ),
     depositAssets: d(z.array(z.string()), 'Assets Nest accepts for deposits.'),
     holders: nullableOf(z.number().int(), 'Holders as Nest reports them.'),
     targetApy: rate('Target APY as Nest states it. A target, not a measurement.'),

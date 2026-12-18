@@ -182,8 +182,16 @@ export const nestVaultSchema = z.object({
   teller: z.string().nullable(),
   /** 'boringNest' or 'nest': Nest's own contract family label. */
   vaultType: z.string().nullable(),
-  /** Chains the share token is deployed on, Plume first; Solana as 501. */
+  /**
+   * Chains the share token is deployed on, Plume first; Solana as 501. From Nest's API; for a vault
+   * its API does not list, the chains we read where the token has a contract (Plume, Ethereum, Monad).
+   */
   chains: z.array(z.number()),
+  /**
+   * Whether Nest's public list (its API) includes the vault. False for vaults we list from the chain
+   * alone (no app page, no API fields). Absent before 2026-12-19 (all listed by Nest).
+   */
+  apiListed: z.boolean().optional(),
   depositAssets: z.array(z.string()),
   holders: z.number().nullable(),
   /** Target APY Nest states for the vault, a ratio; null on most. */

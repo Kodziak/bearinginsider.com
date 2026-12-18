@@ -2118,7 +2118,15 @@
             "items": {
               "type": "integer"
             },
-            "description": "Chains the share token is on. 501 is Solana."
+            "description": "Chains the share token is on. 501 is Solana. For a vault outside Nest’s list: the chains we read where the token has a contract."
+          },
+          "apiListed": {
+            "type": "boolean",
+            "description": "Whether Nest’s public vault list includes the vault. False for vaults listed from the chain alone: their API-only fields are empty."
+          },
+          "partner": {
+            "description": "A firm the vault’s token name names (as the name spells it). Not a curator: neither Nest nor the contract states a role.",
+            "type": ["string", "null"]
           },
           "depositAssets": {
             "type": "array",
@@ -2458,6 +2466,8 @@
           "accountant",
           "teller",
           "chains",
+          "apiListed",
+          "partner",
           "depositAssets",
           "holders",
           "targetApy",

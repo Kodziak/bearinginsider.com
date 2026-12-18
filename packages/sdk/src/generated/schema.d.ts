@@ -548,8 +548,12 @@ export interface components {
             accountant: string | null;
             /** @description Teller contract for deposits and withdrawals, found on chain. */
             teller: string | null;
-            /** @description Chains the share token is on. 501 is Solana. */
+            /** @description Chains the share token is on. 501 is Solana. For a vault outside Nest’s list: the chains we read where the token has a contract. */
             chains: number[];
+            /** @description Whether Nest’s public vault list includes the vault. False for vaults listed from the chain alone: their API-only fields are empty. */
+            apiListed: boolean;
+            /** @description A firm the vault’s token name names (as the name spells it). Not a curator: neither Nest nor the contract states a role. */
+            partner: string | null;
             /** @description Assets Nest accepts for deposits. */
             depositAssets: string[];
             /** @description Holders as Nest reports them. */

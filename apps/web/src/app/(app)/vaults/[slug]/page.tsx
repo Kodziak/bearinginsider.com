@@ -225,7 +225,7 @@ function openUrl(v: VaultSummary): string {
   if (v.lagoon) return v.lagoon.appUrl;
   if (v.euler) return v.euler.appUrl;
   if (v.kamino) return v.kamino.appUrl;
-  if (v.nest) return nestAppUrl(v.nest.slug);
+  if (v.nest) return v.nest.apiListed === false ? PROVIDER_URL.nest.url : nestAppUrl(v.nest.slug);
   if (v.ember) return emberAppUrl(v.ember.symbol);
   if (v.provider === 'blockhouse') return BLOCKHOUSE_VAULT_PAGE;
   if (v.pareto) return PARETO_LIVE_VAULTS;
@@ -721,7 +721,13 @@ async function Vault({ params }: { params: PageProps<'/vaults/[slug]'>['params']
               <NestExposureColumn
                 n={v.nest}
                 v={v}
-                listed={new Set(universe.vaults.flatMap((x) => (x.nest ? [x.nest.slug] : [])))}
+                listed={
+                  new Map(
+                    universe.vaults.flatMap((x) =>
+                      x.nest ? [[x.nest.slug, x.name] as const] : [],
+                    ),
+                  )
+                }
               />
             ) : v.ember ? (
               <EmberExposureColumn

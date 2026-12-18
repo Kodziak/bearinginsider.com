@@ -819,6 +819,7 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
           held,
         )
       : (prev?.heldInNest ?? []);
+    const apiListed = apiOk ? !!raw : (prev?.apiListed ?? own?.nestList !== false);
     vaults.push({
       slug: slugOf(addr),
       name: own?.name ?? onchain.shareName ?? raw?.name?.trim() ?? slugOf(addr),
@@ -829,6 +830,15 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
       vaultType: pick.family === 'boring' ? 'boringNest' : 'nest',
       ...fields,
       ...tvl,
+      apiListed,
+      // Not in Nest's list: the chains we read where the token has a contract.
+      ...(apiListed
+        ? {}
+        : {
+            chains: NEST_READ_CHAINS.filter(
+              (id) => id === PLUME_CHAIN_ID || onchain.supply?.[String(id)] !== undefined,
+            ),
+          }),
       tvlHistory,
       heldInNest,
       heldSource: holdingsComplete ? 'on-chain' : (prev?.heldSource ?? 'nest-api'),

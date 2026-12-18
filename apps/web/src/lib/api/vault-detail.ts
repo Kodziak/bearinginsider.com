@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ApiContractFactsDto, VaultDetailDto, VaultRowDto } from '@bearing/core/api';
 import { PLUME_CHAIN_ID, type ContractFacts } from '@bearing/core';
+import { NEST_VAULT_LISTING } from '@bearing/registry';
 import { getProductFacts } from '@/lib/facts';
 import { PROVIDERS } from '@/lib/providers';
 import { chainLabel, EXPLORER } from '@/lib/format';
@@ -183,6 +184,7 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       'compositionApy',
       'composition',
       'liquiditySchedule',
+      'apiListed',
       'apiFetchedAt',
     ])
       rules.push({ path: `nest.${f}`, sources: ['nest-api'] });
@@ -203,6 +205,8 @@ function nestDto(n: NonNullable<VaultDetail['summary']['nest']>): VaultDetailDto
     accountant: n.accountant,
     teller: n.teller,
     chains: n.chains,
+    apiListed: n.apiListed !== false,
+    partner: NEST_VAULT_LISTING[n.address]?.partner ?? null,
     depositAssets: n.depositAssets,
     holders: n.holders === null ? null : Math.round(n.holders),
     targetApy: round(n.targetApy, 6),

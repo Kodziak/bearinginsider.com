@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { NEST_REVIEWED_EXIT, nestAppUrl, nestVaultSlug, PLUME_CHAIN_ID } from '@bearing/core';
+import { NEST_VAULT_LISTING } from '@bearing/registry';
 import { AddressRef } from '@/components/vault/address-ref';
 import { MetricLabel } from '@/components/metric-label';
 import { RollNumber } from '@/components/roll-number';
@@ -103,14 +104,17 @@ function apiAsOf(n: NestFacts): string | null {
     : null;
 }
 
-/** Held Nest vaults that have a page here, by slug. */
-function heldLinks(n: NestFacts, listed: Set<string>) {
+/** False for a vault Nest's public list does not include (listed here from the chain alone). */
+const inNestList = (n: NestFacts) => n.apiListed !== false;
+
+/** Held Nest vaults, with their names and pages here where they have one. */
+function heldLinks(n: NestFacts, listed: ReadonlyMap<string, string>) {
   return n.heldInNest
     .filter((h) => h.usd >= 1)
     .toSorted((a, b) => b.usd - a.usd)
     .map((h) => ({
       ...h,
-      name: n.composition.find((c) => c.slug === h.slug)?.name ?? h.slug,
+      name: listed.get(h.slug) ?? n.composition.find((c) => c.slug === h.slug)?.name ?? h.slug,
       href: listed.has(h.slug) ? `/vaults/${nestVaultSlug(h.slug)}` : null,
     }));
 }
@@ -122,9 +126,14 @@ export function NestExposureColumn({
 }: {
   n: NestFacts;
   v: VaultSummary;
-  listed: Set<string>;
+  /** Nest vaults with a page here: slug to name. */
+  listed: ReadonlyMap<string, string>;
 }) {
   const held = heldLinks(n, listed);
+  const heldVia =
+    n.heldSource === 'on-chain'
+      ? ' (share balances on Plume, Ethereum and Monad, read on chain)'
+      : '';
   return (
     <Column
       n={2}
@@ -132,7 +141,9 @@ export function NestExposureColumn({
       answer={
         n.composition.length
           ? `${n.composition.length} target holding${n.composition.length === 1 ? '' : 's'}`
-          : 'Holdings not listed'
+          : held.length
+            ? `${held.length} Nest vault${held.length === 1 ? '' : 's'} held`
+            : 'Holdings not listed'
       }
       chip={{ text: 'Real-world assets', tone: 'muted' }}
       rows={[
@@ -158,14 +169,38 @@ export function NestExposureColumn({
             </li>
           ))}
         </ul>
+      ) : !inNestList(n) && held.length ? (
+        <ul className="flex flex-col gap-1.5 text-[14px]">
+          {held.map((h) => (
+            <li key={h.slug} className="flex justify-between gap-4">
+              {h.href ? (
+                <Link href={h.href} className="min-w-0 hover:underline">
+                  {h.name}
+                </Link>
+              ) : (
+                <span className="min-w-0">{h.name}</span>
+              )}
+              <span className="font-mono">{usd(h.usd)}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
-      <p className="mt-3 text-[13px] text-muted">
-        Target composition as Nest’s API lists it, not current weights.
-        {apiAsOf(n) ? ` ${apiAsOf(n)}` : ''}
-        {held.length
-          ? ` Now held in other Nest vaults${n.heldSource === 'on-chain' ? ' (share balances on Plume, Ethereum and Monad, read on chain)' : ''}: ${held.map((h) => `${h.name} ${usd(h.usd)}`).join(', ')}.`
-          : ''}
-      </p>
+      {inNestList(n) ? (
+        <p className="mt-3 text-[13px] text-muted">
+          Target composition as Nest’s API lists it, not current weights.
+          {apiAsOf(n) ? ` ${apiAsOf(n)}` : ''}
+          {held.length
+            ? ` Now held in other Nest vaults${heldVia}: ${held.map((h) => `${h.name} ${usd(h.usd)}`).join(', ')}.`
+            : ''}
+        </p>
+      ) : (
+        <p className="mt-3 text-[13px] text-muted">
+          Nest’s public list does not include this vault, so no target composition is stated.
+          {held.length
+            ? ` Above: the shares of other Nest vaults it holds now${heldVia}, in USD.`
+            : ' It holds no shares of other Nest vaults on the chains we read.'}
+        </p>
+      )}
     </Column>
   );
 }
@@ -187,7 +222,11 @@ export function NestExitColumn({ n }: { n: NestFacts }) {
               : 'Exit time not stated'
       }
       chip={{
-        text: s.length ? 'Liquidity schedule stated' : 'No schedule in the API',
+        text: s.length
+          ? 'Liquidity schedule stated'
+          : inNestList(n)
+            ? 'No schedule in the API'
+            : 'Not in Nest’s list',
         tone: 'muted',
       }}
       rows={s.map((x) => ({
@@ -210,7 +249,9 @@ export function NestExitColumn({ n }: { n: NestFacts }) {
         redemption window.{' '}
         {s.length
           ? 'Below: the redemptions Plume commits to fulfil by each date, cumulative, in USD, as Nest’s API states them.'
-          : 'Nest’s API states no liquidity schedule for this vault.'}
+          : inNestList(n)
+            ? 'Nest’s API states no liquidity schedule for this vault.'
+            : 'Nest’s public list does not include this vault, so no liquidity schedule is stated.'}
         {apiAsOf(n) ? ` ${apiAsOf(n)}` : ''}
       </p>
     </Column>
@@ -277,8 +318,17 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
         <Fact label={<MetricLabel id="tvl" />} value={usd(v.tvlUsd)} />
         <Fact label="Share price" value={last ? last[1].toFixed(6) : '—'} />
-        <Fact label="Holders" value={n.holders?.toLocaleString('en-US') ?? '—'} />
-        <Fact label="Target APY (Nest)" value={n.targetApy === null ? '—' : pct(n.targetApy)} />
+        {inNestList(n) ? (
+          <>
+            <Fact label="Holders" value={n.holders?.toLocaleString('en-US') ?? '—'} />
+            <Fact label="Target APY (Nest)" value={n.targetApy === null ? '—' : pct(n.targetApy)} />
+          </>
+        ) : (
+          <>
+            <Fact label="In Nest’s public list" value="No" />
+            <Fact label="Partner named in the token" value={partnerOf(n) ?? 'None'} />
+          </>
+        )}
         <Fact
           label="Accounting chain"
           value={
@@ -315,7 +365,7 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
         </p>
       ) : null}
       <p className="mt-3 text-[13px] text-muted">
-        Share token also on:{' '}
+        {inNestList(n) ? 'Share token also on' : 'Share token also on, of the chains we read'}:{' '}
         {n.chains
           .filter((c) => c !== PLUME_CHAIN_ID)
           .map(chainLabel)
@@ -323,6 +373,15 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
         .
       </p>
 
+      {inNestList(n) ? <NestOwnApy n={n} /> : null}
+    </Card>
+  );
+}
+
+/** Nest's own APY windows from its API, beside ours. */
+function NestOwnApy({ n }: { n: NestFacts }) {
+  return (
+    <>
       <h3 className="mt-6 text-[14px] font-medium">Nest’s own APY figures</h3>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 text-[13px] sm:gap-x-6">
         <span className="py-2 text-muted">Window</span>
@@ -345,11 +404,39 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
         value-weighted APY of what the vault holds now, which is an estimate rather than a return.
         Nest’s app shows the month-end NAV figure, so it can differ from the 30-day figure above.
       </p>
-    </Card>
+    </>
   );
 }
 
+/** The firm the vault's token name names, from our registry; null when none. */
+const partnerOf = (n: NestFacts) => NEST_VAULT_LISTING[n.address]?.partner ?? null;
+
 export function NestAboutCard({ n }: { n: NestFacts }) {
+  if (!inNestList(n)) {
+    const partner = partnerOf(n);
+    return (
+      <Card className="p-4 sm:p-5 lg:p-7">
+        <CardHeader title="About this vault" subtitle="As its contracts on Plume state it" />
+        <p className="mt-4 text-[14px] break-words text-ink">
+          {n.name} ({n.symbol ?? 'vault shares'}) is a vault Nest’s deployers created on Plume, with
+          a Nest accountant that sets its share price. Nest’s public vault list and app do not
+          include it, so its deposit assets, holders, targets and redemption terms are not stated.
+          {partner
+            ? ` Its token name names ${partner}; neither Nest nor the contract says what role that firm has.`
+            : ''}
+        </p>
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[13px]">
+          <Link href={`/address/${n.address}`} className="hover:text-accent hover:underline">
+            Share token contract
+          </Link>
+          {link(
+            'https://docs.nest.credit/about/liquidity-and-redemptions',
+            'Nest docs, redemptions',
+          )}
+        </p>
+      </Card>
+    );
+  }
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <CardHeader title="About this vault" subtitle="As Nest’s API and docs describe it" />
