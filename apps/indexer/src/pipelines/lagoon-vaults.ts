@@ -9,8 +9,7 @@ import {
   lagoonListUrl,
   lagoonSnapshotSchema,
   lagoonVaultUrl,
-  lagoonNearestValuation,
-  lagoonStartCandidates,
+  lagoonStartReading,
   slotAddress,
   slotState,
   slotUint,
@@ -22,7 +21,6 @@ import {
   type LagoonDetail,
   type LagoonListItem,
   type LagoonOnchain,
-  type LagoonValuation,
   type LagoonSlot,
   type LagoonSnapshot,
   type LagoonVault,
@@ -51,8 +49,9 @@ import { multicallAt } from './onchain-vaults';
  * vault for the values that have no getter (LAGOON_SLOTS). About 50 multicall sub-calls and 450
  * storage reads an hour in all. The share price only moves when a valuation settles, so the 7- and
  * 30-day windows run between valuations: from the latest (lastFeeTime now, at the current price) back
- * to the one nearest 30 (or at least 7) days earlier, found as lastFeeTime read at the block of a
- * daily reading in vault_tvl_daily (written by vault-tvl-history), with that reading's price. Those
+ * to the one at or before 30 (or 7) days earlier, found as lastFeeTime read at the block of the
+ * newest daily reading in vault_tvl_daily (written by vault-tvl-history) at or before that cutoff,
+ * with that reading's price. Those
  * archive reads are a few per vault once a day; a time read once is carried in the snapshot.
  * A vault whose required reads fail keeps the API's figures with `onchain: null`.
  */
@@ -449,18 +448,19 @@ export async function readChain(
     });
   }
 
-  // Window starts: lastFeeTime (the time of the valuation in effect) at the blocks of the daily
-  // readings around 30 and 7 days before the latest valuation. Past blocks never change, so a
-  // time read once is carried in the snapshot and not read again.
+  // Window starts: lastFeeTime (the time of the valuation in effect) at the block of the newest
+  // daily reading at or before 30 and 7 days before the latest valuation. Past blocks never
+  // change, so a time read once is carried in the snapshot and not read again.
   const want = new Map<string, { v: LagoonVault; block: number }>();
   const plans = new Map<string, { c30: LagoonDailyPrice[]; c7: LagoonDailyPrice[] }>();
   for (const v of list) {
     const oc = reads.get(key(v));
     if (!oc || oc.lastValuationAt === null) continue;
     const hist = history.get(key(v)) ?? [];
-    const c30 = lagoonStartCandidates(hist, oc.lastValuationAt, 30);
-    // The 7-day window starts at or before its cutoff only, so it never falls under seven days.
-    const c7 = lagoonStartCandidates(hist, oc.lastValuationAt, 7).slice(0, 1);
+    const s30 = lagoonStartReading(hist, oc.lastValuationAt, 30);
+    const s7 = lagoonStartReading(hist, oc.lastValuationAt, 7);
+    const c30 = s30 ? [s30] : [];
+    const c7 = s7 ? [s7] : [];
     plans.set(key(v), { c30, c7 });
     for (const c of [...c30, ...c7]) {
       const k = `${key(v)}:${c.block}`;
@@ -493,13 +493,16 @@ export async function readChain(
     const oc = reads.get(key(v));
     const plan = plans.get(key(v));
     if (!oc || !plan || oc.lastValuationAt === null) continue;
-    const withAt = (c: LagoonDailyPrice[]): LagoonValuation[] =>
-      c.flatMap((p) => {
-        const at = times.get(`${key(v)}:${p.block}`);
-        return at === undefined ? [] : [{ ...p, at }];
-      });
-    oc.from30d = lagoonNearestValuation(withAt(plan.c30), oc.lastValuationAt, 30);
-    oc.from7d = lagoonNearestValuation(withAt(plan.c7), oc.lastValuationAt, 7);
+    const endAt = oc.lastValuationAt;
+    // The valuation in effect at the reading, with the price that reading saw; none at or after
+    // the latest valuation (no settled valuation inside the window).
+    const start = (c: LagoonDailyPrice[]) => {
+      const p = c[0];
+      const at = p ? times.get(`${key(v)}:${p.block}`) : undefined;
+      return p && at !== undefined && at > 0 && at < endAt ? { ...p, at } : null;
+    };
+    oc.from30d = start(plan.c30);
+    oc.from7d = start(plan.c7);
     oc.valuationReads = [...plan.c30, ...plan.c7].flatMap((p) => {
       const at = times.get(`${key(v)}:${p.block}`);
       return at === undefined ? [] : [{ block: p.block!, at }];

@@ -2891,7 +2891,7 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
           <>
             <MetricLabel id="net-apy" /> {pct(v.netApy)} ·{' '}
             {v.apySource === 'share-price-30d'
-              ? 'share-price change between valuations about 30 days apart, read on-chain'
+              ? 'share-price change between valuations at least 30 days apart, read on-chain'
               : 'Lagoon’s 30-day performance rate'}
             {l.window30dDays !== null && l.window30dDays < 29.5
               ? ` over ${Math.round(l.window30dDays)} days`

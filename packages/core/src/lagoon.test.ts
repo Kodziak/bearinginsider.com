@@ -4,9 +4,8 @@ import {
   lagoonDetailSchema,
   lagoonListItemSchema,
   lagoonUnits,
-  lagoonNearestValuation,
   lagoonSpan,
-  lagoonStartCandidates,
+  lagoonStartReading,
   lagoonValuationSpan,
   lagoonWindowDays,
   lagoonWindowStart,
@@ -253,20 +252,13 @@ describe('valuation windows', () => {
   ];
   const endAt = t('2026-12-17T10:00:00Z');
 
-  test('candidates: the reading at or before the cutoff and the first later price change', () => {
-    const c = lagoonStartCandidates(hist, endAt, 30);
-    expect(c.map((x) => x.block)).toEqual([105, 108]);
+  test('the window starts at the newest reading at or before the cutoff', () => {
+    // Cutoff Nov 17 10:00: the Nov 17 reading (00:00) is the newest at or before it.
+    expect(lagoonStartReading(hist, endAt, 30)?.block).toBe(105);
+    expect(lagoonStartReading(hist, endAt, 7)?.block).toBe(108);
     // A vault younger than the window starts from its first reading.
-    expect(lagoonStartCandidates(hist.slice(4), endAt, 30).map((x) => x.block)).toEqual([108, 135]);
-  });
-
-  test('the valuation nearest the cutoff wins', () => {
-    const a = { ...hist[2]!, at: t('2026-11-12T18:00:00Z') };
-    const b = { ...hist[4]!, at: t('2026-11-19T15:00:00Z') };
-    // Cutoff Nov 17 10:00: Nov 19 15:00 is 2.2 days away, Nov 12 18:00 is 4.7.
-    expect(lagoonNearestValuation([a, b], endAt, 30)).toBe(b);
-    expect(lagoonNearestValuation([a], endAt, 30)).toBe(a);
-    expect(lagoonNearestValuation([{ ...a, at: endAt }], endAt, 30)).toBeNull();
+    expect(lagoonStartReading(hist.slice(4), endAt, 30)?.block).toBe(108);
+    expect(lagoonStartReading([], endAt, 30)).toBeNull();
   });
 
   test('APY between the two valuations, none under seven days', () => {

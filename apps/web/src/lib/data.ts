@@ -901,7 +901,7 @@ function lagoonDenomination(v: LagoonVault): Denomination {
 const LAGOON_BASE =
   'Base is Lagoon’s 30-day share-price performance rate, compounded to a year over its real window, after the vault’s fees.';
 const LAGOON_ONCHAIN_BASE =
-  'Base is the change of the vault’s share price between its latest valuation and the valuation nearest 30 days earlier, read from the vault contract (convertToAssets and the valuation time), compounded to a year over the days between them, after the vault’s fees. The share price moves only when a valuation settles.';
+  'Base is the change of the vault’s share price from the valuation at or before 30 days before its latest valuation to that latest valuation, read from the vault contract (convertToAssets and the valuation time), compounded to a year over the days between the two, after the vault’s fees. The share price moves only when a valuation settles, so the window is never shorter than 30 days and a markdown inside it is never skipped.';
 
 function lagoonYield(v: LagoonVault, base: number): VaultYield {
   const young = v.window30dDays !== null && v.window30dDays < 29.5;
@@ -909,7 +909,7 @@ function lagoonYield(v: LagoonVault, base: number): VaultYield {
   const onchain = !!v.onchain && v.onchain.apy30d != null;
   const basis = onchain
     ? young
-      ? `${LAGOON_ONCHAIN_BASE} No valuation sits nearer 30 days back, so the window is the ${Math.round(v.window30dDays!)} days between the two.`
+      ? `${LAGOON_ONCHAIN_BASE} The vault is younger than that, so the window starts at its first valuation, ${Math.round(v.window30dDays!)} days before the latest.`
       : LAGOON_ONCHAIN_BASE
     : young
       ? `${LAGOON_BASE} The vault is younger than 30 days, so the window is the ${Math.round(v.window30dDays!)} days Lagoon measures over.`

@@ -510,41 +510,21 @@ export interface LagoonValuation extends LagoonDailyPrice {
 const dayStart = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000;
 
 /**
- * Daily readings that can start a window ending at the valuation `endAt`: the newest reading at
- * or before `endAt - days` (the valuation in effect then is at or before the cutoff), and the first
- * later reading whose price differs from it (the first valuation after the cutoff). A vault younger
- * than the window uses its first reading. The valuation time of each is lastFeeTime at its block.
+ * The daily reading a window ending at the valuation `endAt` starts from: the newest one at or
+ * before `endAt - days`. The valuation in effect then (lastFeeTime at its block) is at or before the
+ * cutoff, so the window is never shorter than `days` and a markdown inside it is never skipped. A
+ * vault younger than the window starts from its first reading.
  */
-export function lagoonStartCandidates(
+export function lagoonStartReading(
   history: readonly LagoonDailyPrice[],
   endAt: number,
   days: number,
-): LagoonDailyPrice[] {
+): LagoonDailyPrice | null {
   const cutoff = endAt - days * 86_400;
   const rows = history
     .filter((p) => p.sharePrice > 0 && p.block !== undefined && dayStart(p.day) <= endAt)
     .toSorted((a, b) => (a.day < b.day ? -1 : 1));
-  if (rows.length === 0) return [];
-  const before = rows.filter((p) => dayStart(p.day) <= cutoff).at(-1);
-  const a = before ?? rows[0]!;
-  const b = rows.find(
-    (p) => p.day > a.day && dayStart(p.day) > cutoff && p.sharePrice !== a.sharePrice,
-  );
-  return b ? [a, b] : [a];
-}
-
-/** The candidate valuation nearest to `endAt - days`, ties to the earlier one. */
-export function lagoonNearestValuation(
-  candidates: readonly LagoonValuation[],
-  endAt: number,
-  days: number,
-): LagoonValuation | null {
-  const cutoff = endAt - days * 86_400;
-  const ok = candidates.filter((c) => c.at > 0 && c.at < endAt);
-  return (
-    ok.toSorted((x, y) => Math.abs(x.at - cutoff) - Math.abs(y.at - cutoff) || x.at - y.at)[0] ??
-    null
-  );
+  return rows.filter((p) => dayStart(p.day) <= cutoff).at(-1) ?? rows[0] ?? null;
 }
 
 /**
