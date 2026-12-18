@@ -9,7 +9,7 @@ import {
   type SourceKey,
   type SourceTag,
 } from '@bearing/core/api';
-import { nestHistoryOnchain } from '@bearing/core';
+import { MORPHO_READ_API_LAST_DAY, nestHistoryOnchain } from '@bearing/core';
 import type { Universe, VaultSummary } from '@/lib/data';
 import type { Provider } from '@bearing/registry';
 
@@ -181,6 +181,14 @@ function tvlSources(v: VaultSummary): SourceKey[] {
 export const coingeckoPriced = (r: { assetUsd: { source: string } | null }) =>
   /coingecko/i.test(r.assetUsd?.source ?? '');
 
+/** A Morpho vault's whole share-price series is our own reads: read on-chain, created after 4 Dec. */
+function morphoSeriesOnchain(v: VaultSummary): boolean {
+  const m = v.morpho;
+  if (!m?.onchainAt || m.createdAt === null || m.createdAt === undefined) return false;
+  const ms = m.createdAt > 1e12 ? m.createdAt : m.createdAt * 1000;
+  return ms >= Date.parse(`${MORPHO_READ_API_LAST_DAY}T00:00:00Z`) + 86_400_000;
+}
+
 /** Source of the daily price or NAV series behind history, returns and the price block. */
 export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's share-price series is read daily from the share contracts by our indexer.
@@ -192,9 +200,10 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
   // Kamino's daily series holds Kamino API points until they age out (from 2026-12-18 on, our reads).
   if (v.kamino && (!v.kamino.series || v.kamino.series.apiUntil)) return 'kamino-api';
-  // Morpho: the daily share price is read on-chain on overlay rows (its older points came with the
-  // Read API rows the series started from).
-  if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
+  // Morpho: the daily share price is read on-chain on overlay rows, but a vault created on or
+  // before the last Read API day has that API's points in its series (returns go back to
+  // inception), so the series stays that source.
+  if (v.provider === 'morpho') return morphoSeriesOnchain(v) ? 'on-chain' : 'morpho-api';
   return v.fieldSources?.price ?? PROVIDER_SOURCE[v.provider];
 }
 

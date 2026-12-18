@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { withPolicy } from '@bearing/core/api';
 import type { VaultSummary } from '@/lib/data';
-import { apySourceKey, gateSummary, tagsOf } from './licensing';
+import { apySourceKey, gateSummary, priceSourceKey, tagsOf } from './licensing';
 import { vaultRow } from './vaults';
 
 const base = {
@@ -189,6 +189,19 @@ describe('gateSummary', () => {
     expect(g.tvlUsd).toBe(1_000_000);
     expect(tagsOf(g).withheld).toEqual([]);
     expect(tagsOf(g).sources).toContainEqual({ field: 'incentives', source: 'merkl' });
+  });
+
+  test('Morpho: the price series stays the Read API while it holds days up to 4 Dec 2026', () => {
+    const at = (iso: string) =>
+      ({
+        ...morphoChain,
+        morpho: { onchainAt: '2026-12-18T00:00:00Z', createdAt: Date.parse(iso) / 1000 },
+      }) as unknown as VaultSummary;
+    expect(priceSourceKey(at('2025-06-01T00:00:00Z'))).toBe('morpho-api');
+    expect(priceSourceKey(at('2026-12-04T12:00:00Z'))).toBe('morpho-api');
+    expect(priceSourceKey(at('2026-12-05T00:00:00Z'))).toBe('on-chain');
+    expect(priceSourceKey(morphoChain)).toBe('morpho-api'); // no creation time
+    expect(priceSourceKey(morphoApi)).toBe('morpho-api');
   });
 
   test('Morpho: APY is on-chain on an overlay row and an API figure otherwise', () => {
