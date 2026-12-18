@@ -61,7 +61,7 @@ export class MorphoMarketsPipeline extends Pipeline {
   override readonly enabled = morphoApiCrosscheck();
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(MORPHO_API_MARKETS_SOURCE)) < HOUR - 60_000) return;
+    if (await this.notDue(MORPHO_API_MARKETS_SOURCE, HOUR - 60_000)) return;
 
     const snapshot = await this.collect();
     await this.db.insert(apiSnapshots).values({

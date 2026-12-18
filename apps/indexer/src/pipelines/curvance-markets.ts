@@ -358,7 +358,7 @@ export class CurvanceMarketsPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(CURVANCE_MARKETS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(CURVANCE_MARKETS_SOURCE, HOUR - 5 * 60_000)) return;
     const counter: Counter = { rpc: 0 };
     const [row] = await this.db
       .select({ payload: apiSnapshots.payload })

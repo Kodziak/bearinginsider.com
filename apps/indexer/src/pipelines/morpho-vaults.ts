@@ -84,7 +84,7 @@ export class MorphoVaultsPipeline extends Pipeline {
   override readonly enabled = morphoApiCrosscheck();
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(MORPHO_API_VAULTS_SOURCE)) < FRESH_MS) return;
+    if (await this.notDue(MORPHO_API_VAULTS_SOURCE, FRESH_MS)) return;
 
     const snapshot = await this.collect();
     await this.db
@@ -117,7 +117,7 @@ export class MorphoVaultHistoryPipeline extends Pipeline {
   override readonly enabled = morphoApiCrosscheck();
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(MORPHO_VAULT_HISTORY_SOURCE)) < HISTORY_FRESH_MS) return;
+    if (await this.notDue(MORPHO_VAULT_HISTORY_SOURCE, HISTORY_FRESH_MS)) return;
     const [latest] = await this.db
       .select({ payload: apiSnapshots.payload })
       .from(apiSnapshots)

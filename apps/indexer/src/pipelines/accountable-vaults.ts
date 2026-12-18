@@ -150,7 +150,7 @@ export class AccountableVaultsPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(ACCOUNTABLE_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(ACCOUNTABLE_VAULTS_SOURCE, HOUR - 5 * 60_000)) return;
     const [row] = await this.db
       .select({ payload: apiSnapshots.payload, fetchedAt: apiSnapshots.fetchedAt })
       .from(apiSnapshots)

@@ -16,7 +16,7 @@ export class CoingeckoSpotPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(SPOT_SOURCE)) < REFRESH_MS) return;
+    if (await this.notDue(SPOT_SOURCE, REFRESH_MS)) return;
     const { base, headers } = endpoint();
     const ids = SPOT_COIN_IDS.join(',');
     const res = await fetch(

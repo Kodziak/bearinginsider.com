@@ -172,7 +172,7 @@ export class LagoonVaultsPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(LAGOON_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(LAGOON_VAULTS_SOURCE, HOUR - 5 * 60_000)) return;
     const warn = (msg: string) => this.logger.warn({ pipeline: this.name }, msg);
     const latest = async (source: string) =>
       (

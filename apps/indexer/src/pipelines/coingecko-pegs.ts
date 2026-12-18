@@ -45,7 +45,7 @@ export class CoingeckoPegsPipeline extends Pipeline {
   readonly intervalMs = 30 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(PEG_SOURCE)) < REFRESH_MS) return;
+    if (await this.notDue(PEG_SOURCE, REFRESH_MS)) return;
     const { base, headers, gapMs } = endpoint();
 
     const [prev] = await this.db

@@ -74,7 +74,7 @@ export class AtomaVaultsPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(ATOMA_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(ATOMA_VAULTS_SOURCE, HOUR - 5 * 60_000)) return;
     const counter: Counter = { rpc: 0, http: 0 };
     const histRow = (
       await this.db

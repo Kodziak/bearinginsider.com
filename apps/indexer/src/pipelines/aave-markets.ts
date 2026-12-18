@@ -240,7 +240,7 @@ export class AaveMarketsPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(AAVE_MARKETS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(AAVE_MARKETS_SOURCE, HOUR - 5 * 60_000)) return;
     const counter: Counter = { rpc: 0, http: 0 };
     const snapshot = await collectAaveSnapshot(
       counter,

@@ -131,7 +131,7 @@ export class AccountableLoansPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(DERIVED_ACCOUNTABLE_LOANS_SOURCE)) < HOUR - 60_000) return;
+    if (await this.notDue(DERIVED_ACCOUNTABLE_LOANS_SOURCE, HOUR - 60_000)) return;
     const targets = await this.loadTargets();
     if (targets.length === 0) return;
 

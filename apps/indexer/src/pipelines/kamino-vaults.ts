@@ -115,7 +115,7 @@ export class KaminoVaultsPipeline extends Pipeline {
   readonly intervalMs = 5 * 60_000;
 
   async poll(): Promise<void> {
-    if ((await this.snapshotAgeMs(KAMINO_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
+    if (await this.notDue(KAMINO_VAULTS_SOURCE, HOUR - 5 * 60_000)) return;
     const counter: Counter = { http: 0, rpc: 0 };
     const latest = async (source: string) =>
       (

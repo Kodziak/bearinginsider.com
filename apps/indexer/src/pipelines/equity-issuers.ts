@@ -227,7 +227,7 @@ export class EquitySupplyPipeline extends Pipeline {
 
   async poll(): Promise<void> {
     if (process.uptime() < STARTUP_DELAY_S && !process.argv.includes('run-once')) return;
-    if ((await this.snapshotAgeMs(EQUITY_SUPPLY_SOURCE)) < REFRESH_MS) return;
+    if (await this.notDue(EQUITY_SUPPLY_SOURCE, REFRESH_MS)) return;
     const payload = await this.collect();
     await this.db.transaction(async (tx) => {
       await tx.insert(apiSnapshots).values({ source: EQUITY_SUPPLY_SOURCE, status: 200, payload });

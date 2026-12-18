@@ -266,7 +266,7 @@ export class XstocksSupplyPipeline extends Pipeline {
     // Hold off for the first minutes after a restart, when every pipeline starts at once and the
     // shared public RPCs (Ethereum, Arbitrum, Ink, Monad) are busiest. `run-once` is not delayed.
     if (process.uptime() < STARTUP_DELAY_S && !process.argv.includes('run-once')) return;
-    if ((await this.snapshotAgeMs(XSTOCKS_SUPPLY_SOURCE)) < REFRESH_MS) return;
+    if (await this.notDue(XSTOCKS_SUPPLY_SOURCE, REFRESH_MS)) return;
 
     const catalog = await this.loadCatalog();
     if (!catalog) {
