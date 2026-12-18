@@ -19,6 +19,13 @@ export const MORPHO_VAULTS_SOURCE = 'morpho:vaults';
 export const MORPHO_VAULT_CHAINS = [1, 42161, 143] as const;
 
 /**
+ * Last UTC day whose daily share price and total assets came from a Morpho Read API row (the last
+ * one, 4 Dec 2026 22:42 UTC); later days were read on-chain. A stored series that still reaches
+ * back to it is, in part, the Read API's data.
+ */
+export const MORPHO_READ_API_LAST_DAY = '2026-12-04';
+
+/**
  * Vaults read by selector although the list routes leave them out. GET /v0/vaults-v2 returns
  * listed vaults only (docs.morpho.org/api.md), so an unlisted V2 vault never reaches the curator
  * rule. Each entry is reviewed by hand and still has to pass that rule (a verified curator).
@@ -134,7 +141,8 @@ export const morphoVaultsSnapshotSchema = z.object({
   /**
    * 'onchain' rows only. Metadata (names, curators, fees, asset price, timelock, createdAt) is
    * carried from the newest API snapshot taken at `baseFetchedAt`; amounts are read from the
-   * chain at `onchainAt` (ISO).
+   * chain at `onchainAt` (ISO). On rows with `metadataOnchain`, present only while an asset price
+   * or a vault entry without roles still comes from that API snapshot.
    */
   onchainAt: z.string().optional(),
   baseFetchedAt: z.string().optional(),

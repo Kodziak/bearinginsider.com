@@ -93,7 +93,7 @@ export const marketsOg = () =>
         { label: 'Tydro reserves', value: ts ? String(ts.listed) : '—' },
         { label: 'Supplied in Morpho markets', value: data ? usd(supplied) : '—' },
       ],
-      source: `Morpho API, on-chain · as of ${ogAsOf(data?.snapshotAt ?? aave?.snapshotAt)}`,
+      source: `Morpho Blue, on-chain · as of ${ogAsOf(data?.snapshotAt ?? aave?.snapshotAt)}`,
     });
   });
 
@@ -192,7 +192,7 @@ export const leveragedOg = () =>
         { label: 'Tydro', value: n('tydro') },
         { label: 'Euler', value: n('euler') },
       ],
-      source: `Morpho API, on-chain, Euler API · as of ${ogAsOf(d.morphoAsOf ?? d.tydroAsOf ?? d.eulerAsOf)}`,
+      source: `Morpho Blue, on-chain, Euler API · as of ${ogAsOf(d.morphoAsOf ?? d.tydroAsOf ?? d.eulerAsOf)}`,
     });
   });
 
@@ -243,7 +243,7 @@ export const morphoMarketOg = (id: string) =>
         { k: 'Utilization', v: dash(m.utilization, (n) => pct(n, 1)) },
         { k: 'Supplied', v: usd(m.supplyUsd) },
       ],
-      source: `Morpho API, on-chain · as of ${ogAsOf(data.snapshotAt)}`,
+      source: `Morpho Blue, on-chain · as of ${ogAsOf(data.snapshotAt)}`,
     });
   });
 

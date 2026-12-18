@@ -507,7 +507,8 @@ export function denominationOf(name: string): Denomination {
 
 /** Unit an Accountable vault earns its yield in, from the asset it is denominated in. */
 export function denominationOfAsset(symbol: string): Denomination {
-  const s = symbol.trim();
+  // USD₮0 as its contract names it (Morpho rows read on-chain), USDT0 elsewhere.
+  const s = symbol.trim().replaceAll('₮', 'T');
   if (/^(a?usd|usd[a-z0-9]*)$/i.test(s)) return 'USD';
   // Dollar stablecoins whose symbol does not start with USD. Yield-bearing or synthetic dollars
   // (sUSDe, apxUSD…) are left out on purpose: they are a strategy, not the unit.

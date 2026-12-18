@@ -570,9 +570,10 @@ export class DerivePipeline extends Pipeline {
     const morphoStart = await this.trackingStart(MORPHO_VAULTS_SOURCE);
 
     let prev: { at: Date; metaAt: Date; vaults: Map<string, MorphoVault> } | null = null;
-    // Rows before on-chain metadata carried fees, timelock and curator from the API row.
+    // A vault entry without on-chain metadata (no roles) carries fees, timelock and curator from
+    // the API row of baseFetchedAt; detectMorphoChanges uses this only for such entries.
     const metaAt = (at: Date, s: MorphoVaultsSnapshot) =>
-      !s.metadataOnchain && s.baseFetchedAt ? new Date(s.baseFetchedAt) : at;
+      s.baseFetchedAt ? new Date(s.baseFetchedAt) : at;
     if (last !== null) {
       const [row] = await this.db
         .select()

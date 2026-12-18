@@ -206,6 +206,12 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
         }
       }
     }
+    const noMeta = listed.filter((v) => !meta.has(keyOf(v.chainId, v.address)));
+    if (noMeta.length)
+      this.logger.warn(
+        { vaults: noMeta.map((v) => `${v.chainId}:${v.address}`).slice(0, 20), n: noMeta.length },
+        'vault metadata not read: previous entry carried, or vault left out',
+      );
     // createdAt: block time of the factory's Create event for the vault.
     const createdBlock = new Map<string, { chainId: number; block: number }>();
     for (const v of listed) {
@@ -334,8 +340,9 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
       skipped: { unverifiedCurator: 0, failed: listed.length - vaults.length },
       origin: 'onchain',
       onchainAt: new Date(nowMs).toISOString(),
-      // Kept only while an asset price the Read API dated is still in use.
-      ...(apiPriced ? { baseFetchedAt } : {}),
+      // Kept while an asset price the Read API dated, or a vault whose metadata could not be read
+      // (carried from a row without on-chain metadata), still comes from that row.
+      ...(apiPriced || carried > 0 ? { baseFetchedAt } : {}),
       priceAsOf: repriced.priceAsOf,
       apyMethod: APY_METHOD,
       metadataOnchain: true,

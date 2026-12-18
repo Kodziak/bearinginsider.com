@@ -2,6 +2,7 @@ import 'server-only';
 import type { VaultDetail } from '@/lib/vault';
 import { dayPoints } from './vaults';
 import { allPublic, type SourceKey } from '@bearing/core/api';
+import { MORPHO_READ_API_LAST_DAY } from '@bearing/core';
 import { LICENCE, morphoAssetPriceKey, priceSourceKey, type LicencePolicy } from './licensing';
 
 export type HistoryMetric = 'price' | 'tvl' | 'flows';
@@ -30,8 +31,12 @@ export function historyOf(
   policy: LicencePolicy = LICENCE,
 ): HistoryResult {
   const r = rawHistory(d, metric);
-  const source: SourceKey =
-    metric === 'tvl'
+  // A Morpho series whose older days came from Read API rows stays that source until they roll off.
+  const morphoApiDays =
+    !!d.summary.morpho && r.points.some((p) => p.date <= MORPHO_READ_API_LAST_DAY);
+  const source: SourceKey = morphoApiDays
+    ? 'morpho-api'
+    : metric === 'tvl'
       ? d.summary.morpho
         ? // Total assets times the asset's USD price: on-chain amounts on overlay rows, priced
           // from wherever the asset's price came from.
@@ -97,12 +102,12 @@ function rawHistory(d: VaultDetail, metric: HistoryMetric): Raw {
       status: usd === null ? 'unavailable' : 'ready',
       unit: 'USD',
       description:
-        'Vault total assets per UTC day, last 90 days, valued at the asset price of the latest snapshot. Source: Morpho Read API.',
+        'Vault total assets per UTC day, last 90 days, valued at the asset price of the latest snapshot. Source: Morpho Read API until 4 Dec 2026, on-chain since.',
       points:
         usd === null
           ? []
           : dayPoints(m.tvlHistory.map(([t, assets]) => ({ day: t, v: assets * usd }))),
-      note: usd === null ? 'The Morpho API has no USD price for this asset.' : undefined,
+      note: usd === null ? 'No USD price for this asset.' : undefined,
     };
   }
   return {

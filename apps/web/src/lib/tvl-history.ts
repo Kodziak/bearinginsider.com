@@ -733,7 +733,7 @@ export async function getVaultTvl(d: VaultDetail, u: Universe): Promise<VaultTvl
       return finish(
         stitched(long, m.tvlHistory),
         m.asset.symbol,
-        'Morpho Read API (hourly snapshot, daily long history)',
+        'Morpho Read API until 4 Dec 2026 (daily long history), on-chain since',
         `Total assets of the vault in ${m.asset.symbol}: one point a month since inception, a week for the last year, a day for the last 90 days.`,
       );
     }

@@ -95,8 +95,8 @@ export async function DataStatus() {
     .flatMap(([chainId, h]) => timed(`${chainLabel(Number(chainId))} head`, h.at, HEAD_STALE_MS));
   const apis: SourceRow[] = [
     ...timed('Accountable API', u.accountableFetchedAt, API_STALE_MS, 'note'),
-    // The time of the Morpho snapshot. If the payload says it was read on-chain, only the time is shown.
-    ...timed('Morpho', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
+    // The time of the Morpho vaults snapshot, read on-chain (morpho-vaults-onchain).
+    ...timed('Morpho vaults, on-chain', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
     // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
     ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
     ...timed('Lagoon API', u.lagoon?.fetchedAt, API_STALE_MS),
