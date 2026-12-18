@@ -14,6 +14,7 @@ import { morphoVaultSlug, type MorphoVault, type MorphoVaultAllocation } from '.
  *   first snapshot". details.observedBetween holds the two snapshot times the change falls between.
  * - source `morpho-api`: same as the Accountable API, except share-price-drop, which comes from
  *   the vault's 90-day daily history and so reaches back up to 90 days before the first snapshot.
+ *   Morpho vault rows read on-chain (with `roles`) give the same changes with source `on-chain`.
  */
 
 /**
@@ -165,7 +166,7 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       tracks: ['pause state', 'loan state', 'capacity', 'performance fee', 'net APY drops'],
     },
     morpho: {
-      sources: ['morpho-api'],
+      sources: ['on-chain', 'morpho-api'],
       tracks: [
         'performance and management fee',
         'timelock',
@@ -1157,6 +1158,8 @@ export interface SnapshotPair<T> {
   prevAt: Date;
   at: Date;
   snapshotId: number;
+  /** Morpho: when the previous row's vault metadata was read (its API row), if older than prevAt. */
+  prevMetaAt?: Date;
 }
 
 const observed = (p: { prevAt: Date; at: Date }): [string, string] => [
@@ -1434,37 +1437,46 @@ export function detectMorphoChanges(pair: SnapshotPair<MorphoVault>): ProductEve
     chainId: cur.chainId,
     address: cur.address,
     at: pair.at,
-    source: 'morpho-api',
+    // Rows whose metadata was read on-chain carry the vault's roles.
+    source: cur.roles ? 'on-chain' : 'morpho-api',
   });
   const obs = { observedBetween: observed(pair) };
   const out: ProductEventDraft[] = [];
+  // The first row with on-chain metadata follows rows that carried the Read API's: a fee, timelock
+  // or cap the API left null is a first reading there, not a change. A value both sides know is
+  // compared, over the window since the API row the previous values came from (prevMetaAt).
+  const metaSwitch = !prev.roles && !!cur.roles;
+  const known = (a: number | null) => !metaSwitch || a !== null;
+  const metaObs = metaSwitch
+    ? { observedBetween: observed({ prevAt: pair.prevMetaAt ?? pair.prevAt, at: pair.at }) }
+    : obs;
 
-  if (!sameRatio(prev.performanceFee, cur.performanceFee)) {
+  if (known(prev.performanceFee) && !sameRatio(prev.performanceFee, cur.performanceFee)) {
     out.push(
       buildEvent('fee-change', base('fee-change', ':performance'), {
         fee: 'performance',
         from: prev.performanceFee,
         to: cur.performanceFee,
-        ...obs,
+        ...metaObs,
       }),
     );
   }
-  if (!sameRatio(prev.managementFee, cur.managementFee)) {
+  if (known(prev.managementFee) && !sameRatio(prev.managementFee, cur.managementFee)) {
     out.push(
       buildEvent('fee-change', base('fee-change', ':management'), {
         fee: 'management',
         from: prev.managementFee,
         to: cur.managementFee,
-        ...obs,
+        ...metaObs,
       }),
     );
   }
-  if (!sameRatio(prev.timelockSeconds, cur.timelockSeconds)) {
+  if (known(prev.timelockSeconds) && !sameRatio(prev.timelockSeconds, cur.timelockSeconds)) {
     out.push(
       buildEvent('timelock-change', base('timelock-change'), {
         fromSeconds: prev.timelockSeconds,
         toSeconds: cur.timelockSeconds,
-        ...obs,
+        ...metaObs,
       }),
     );
   }
@@ -1473,7 +1485,7 @@ export function detectMorphoChanges(pair: SnapshotPair<MorphoVault>): ProductEve
       buildEvent('curator-change', base('curator-change'), {
         from: { id: prev.curator.id, name: prev.curator.name },
         to: { id: cur.curator.id, name: cur.curator.name },
-        ...obs,
+        ...metaObs,
       }),
     );
   }
@@ -1518,16 +1530,18 @@ export function detectMorphoChanges(pair: SnapshotPair<MorphoVault>): ProductEve
       );
     }
   }
+  // V2 caps were carried from the API row until the switch as well.
+  const capObs = cur.version === 'v2' ? metaObs : obs;
   for (const a of cur.allocations) {
     const before = prevBy.get(a.marketId);
-    if (before && !sameCap(before.supplyCap, a.supplyCap)) {
+    if (before && known(before.supplyCap) && !sameCap(before.supplyCap, a.supplyCap)) {
       out.push(
         buildEvent('cap-change', base('cap-change', `:${a.marketId}`), {
           ...label(a),
           from: before.supplyCap,
           to: a.supplyCap,
           assetSymbol: cur.asset.symbol,
-          ...obs,
+          ...capObs,
         }),
       );
     }
@@ -1545,7 +1559,7 @@ export function detectSharePriceDrops(vault: MorphoVault): ProductEventDraft[] {
     slug: morphoVaultSlug(vault.chainId, vault.address),
     chainId: vault.chainId,
     address: vault.address,
-    source: 'morpho-api',
+    source: vault.roles ? 'on-chain' : 'morpho-api',
   });
 }
 

@@ -27,3 +27,15 @@ export interface MorphoMarketParamsSnapshot {
 
 export const morphoMarketKey = (chainId: number, marketId: string) =>
   `${chainId}:${marketId.toLowerCase()}`;
+
+/**
+ * The Morpho Read API pipelines are optional cross-checks: on-chain rows (sources 'morpho',
+ * 'morpho:history', 'morpho:vaults') are what the site reads. The API pipelines run only with
+ * MORPHO_API_CROSSCHECK=1 and write to these sources instead, so an API row never replaces an
+ * on-chain one.
+ */
+export const MORPHO_API_MARKETS_SOURCE = 'morpho:api';
+export const MORPHO_API_HISTORY_SOURCE = 'morpho:history:api';
+export const MORPHO_API_VAULTS_SOURCE = 'morpho:vaults:api';
+export const morphoApiCrosscheck = (env: Record<string, string | undefined> = process.env) =>
+  env.MORPHO_API_CROSSCHECK === '1';

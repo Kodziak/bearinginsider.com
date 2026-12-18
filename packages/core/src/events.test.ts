@@ -277,6 +277,46 @@ describe('morpho changes', () => {
     );
   });
 
+  test('the first row with on-chain metadata: a value the API left null is no change', () => {
+    const roles = {
+      curator: '0xc',
+      owner: '0xo',
+      guardian: null,
+      feeRecipient: null,
+      managementFeeRecipient: null,
+    };
+    const capped = (cap: number | null) => [
+      { ...alloc('m1', 0.6), supplyCap: cap },
+      alloc('m2', 0.4),
+    ];
+    const apiRow = vault({ allocations: capped(null) });
+    const cur = vault({ managementFee: 0, allocations: capped(5e6), roles });
+    expect(detectMorphoChanges(pairOf(apiRow, cur))).toEqual([]);
+    // A fee both sides know is compared, over the window since the API row it was carried from.
+    const apiAt = new Date('2026-12-04T00:00:00Z');
+    const raised = detectMorphoChanges({
+      ...pairOf(
+        apiRow,
+        vault({ performanceFee: 0.5, managementFee: 0, allocations: capped(5e6), roles }),
+      ),
+      prevMetaAt: apiAt,
+    });
+    expect(raised.map((e) => [e.kind, e.source])).toEqual([['fee-change', 'on-chain']]);
+    expect(raised[0]!.details).toMatchObject({
+      from: 0.1,
+      to: 0.5,
+      observedBetween: [apiAt.toISOString(), T1.toISOString()],
+    });
+    // From then on, on-chain rows are compared hour to hour.
+    const next = detectMorphoChanges(
+      pairOf(
+        cur,
+        vault({ performanceFee: 0.4, managementFee: 0, allocations: capped(5e6), roles }),
+      ),
+    );
+    expect(next.map((e) => [e.kind, e.source])).toEqual([['fee-change', 'on-chain']]);
+  });
+
   test('an empty allocation list is treated as a failed fetch', () => {
     const events = detectMorphoChanges(pairOf(vault(), vault({ allocations: [] })));
     expect(events).toEqual([]);

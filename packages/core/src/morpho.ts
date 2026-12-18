@@ -145,7 +145,8 @@ export const morphoMarketStateResponseSchema = z.looseObject({ data: morphoMarke
 
 export const morphoLiquiditySchema = z.looseObject({
   market_liquidity: str,
-  reallocatable_liquidity: str,
+  /** Absent on on-chain rows of chains without a confirmed PublicAllocator. */
+  reallocatable_liquidity: str.optional(),
   last_indexed_block: intLike.optional(),
 });
 export const morphoLiquidityResponseSchema = z.looseObject({ data: morphoLiquiditySchema });
@@ -184,8 +185,12 @@ export const morphoStateHistoryResponseSchema = z.looseObject({
 });
 
 export const morphoSnapshotSchema = z.looseObject({
-  source: z.literal('morpho-read-api'),
-  baseUrl: str,
+  /**
+   * 'morpho-read-api': written by the Read API pipeline, or an older on-chain overlay of such a
+   * row. 'morpho-blue-onchain': listed, configured and read on-chain (morpho-markets-onchain).
+   */
+  source: z.enum(['morpho-read-api', 'morpho-blue-onchain']),
+  baseUrl: str.optional(),
   fetchedAt: str,
   chains: z.array(morphoChainSchema),
   markets: z.array(
@@ -216,11 +221,19 @@ export const morphoSnapshotSchema = z.looseObject({
    */
   priceAsOf: str.optional(),
   loanPriceAsOf: str.optional(),
+  /**
+   * 'morpho-blue-onchain' rows: exit liquidity (market liquidity and borrow to target; no
+   * reallocatable liquidity) was computed on-chain at onchainAt, not carried from the Read API row.
+   */
+  liquidityOnchain: z.boolean().optional(),
+  /** 'morpho-blue-onchain' rows: `${chainId}:${block}` -> unix seconds, kept so blocks are read once. */
+  blockTimes: z.record(str, z.number()).optional(),
 });
 export type MorphoSnapshot = z.infer<typeof morphoSnapshotSchema>;
 
 export const morphoHistorySnapshotSchema = z.looseObject({
-  source: z.literal('morpho-read-api'),
+  /** 'morpho-blue-onchain': rebuilt from Morpho Blue reads (morpho-history-onchain). */
+  source: z.enum(['morpho-read-api', 'morpho-blue-onchain']),
   fetchedAt: str,
   lookback: str,
   /** What the APY fields average over. The Read API derives it from the lookback. */
@@ -303,7 +316,7 @@ export interface FallbackPrice {
 
 /**
  * Tokens priced from a Chainlink reference feed (source 'chainlink', ETH/USD and BTC/USD on
- * Ethereum) while the Read API is unavailable. Addresses and symbols as the Read API's token
+ * Ethereum) on on-chain rows. Addresses and symbols as the Read API's token
  * metadata gives them in our snapshot. WETH is ETH one for one. WBTC and cbBTC are priced at the
  * BTC reference price, not at their own market price, and the source says so.
  */
@@ -317,7 +330,7 @@ export const MORPHO_REFERENCE_PRICED: Readonly<
 };
 
 export const MORPHO_FALLBACK_PRICE_NOTE =
-  'While the Morpho Read API is unavailable, USD prices are read on-chain where Chainlink has a feed for the token (the Feed Registry on Ethereum, by token address; a token quoted in ETH or BTC is converted with ETH/USD or BTC/USD), and WETH, WBTC and cbBTC fall back to Chainlink ETH/USD and BTC/USD. A collateral token takes its market’s own oracle price times the loan token’s USD price. Stablecoins without a feed take CoinGecko’s spot price, else its peg series. Other tokens keep the last Read API price, dated as such.';
+  'USD prices are read on-chain where Chainlink has a feed for the token (the Feed Registry on Ethereum, by token address; a token quoted in ETH or BTC is converted with ETH/USD or BTC/USD), and WETH, WBTC and cbBTC fall back to Chainlink ETH/USD and BTC/USD. A collateral token takes its market’s own oracle price times the loan token’s USD price. Stablecoins without a feed take CoinGecko’s spot price, else its peg series. Other tokens keep the last Read API price, dated as such.';
 
 /** The `chainlink` api_snapshots payload (reference-prices pipeline). */
 export type ChainlinkReference = Partial<Record<string, { usd: number; updatedAt: string }>>;
