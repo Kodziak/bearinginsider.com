@@ -29,6 +29,7 @@ export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
     version: '1.19.0',
     date: '2026-12-18',
     changes: [
+      'Tokenized equities: the paused state of each xStock token and its multiplier changes are read from the token contracts. The token list, names, ISINs, share holdings, quotes and dividend amounts stay with the issuers’ APIs.',
       'Morpho is read on-chain: markets are listed from Morpho Blue’s CreateMarket logs (created at that block’s time), and vault names, assets, curators, owners, fees, timelocks, allocations and caps from the vault contracts. Curator names come from our registry by address. The vault list is Morpho’s listing of 4 December 2026 plus vaults we review. Reallocatable liquidity is no longer shown. Share-price and TVL history before 5 December 2026 stays as Morpho’s API reported it.',
       'Where Chainlink has no feed in its Feed Registry, USD prices are read from the feed contract directly (for example RLUSD, PYUSD, USDe, and AUSD and mUSD on Monad). Tokens with no feed at all take the price of their deepest on-chain pool (Uniswap v3 or Curve, at least $10,000 on each side, the quote token at its own Chainlink price), and the source names the pool. CoinGecko is used only where neither exists.',
       'Avant’s APY is computed from the chain instead of read from Avant’s API: the 24-hour share-price change for savkBTC, the 7-day price change for avkBTCx, the windows Avant’s app shows.',
