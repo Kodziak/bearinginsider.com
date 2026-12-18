@@ -1844,7 +1844,10 @@ const kaminoSeriesMixed = (v: KaminoVault) =>
 export const kaminoApySource = (basis: KaminoFacts['apyBasis']): ApySource | null =>
   basis === 'share-price' ? 'kamino-share-price' : basis === 'api-30d' ? 'kamino-api' : null;
 
-/** Kamino's base APY: realised share growth, else its own 30-day figure less the rewards it states. */
+/**
+ * Kamino's base APY: realised share growth, else its own 30-day figure less the farm and incentive
+ * rewards (the farm figure is our chain read on snapshots since 2026-12-18 evening; see kaminoYield).
+ */
 export function kaminoBase(v: KaminoVault): {
   base: number | null;
   basis: KaminoFacts['apyBasis'];
@@ -1855,9 +1858,14 @@ export function kaminoBase(v: KaminoVault): {
   return { base: Math.max(0, d30 - v.incentives.farm - v.incentives.incentives), basis: 'api-30d' };
 }
 
+/** True when the farm APY in the row is our read of the farm account on Solana. */
+const kaminoFarmOnchain = (v: KaminoVault) => v.farmRewards?.src === 'chain';
+
 function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBasis']): VaultYield {
-  // Rewards come from Kamino's API; a vault it has never answered for has no reward figures.
+  // The farm APY is read on Solana; the vault incentive APY is Kamino's API figure, so a vault the
+  // API has never answered for has no complete reward figures.
   const rewardsKnown = v.api === undefined || v.api.at !== null;
+  const farmChain = kaminoFarmOnchain(v);
   const incentives: VaultIncentive[] = [];
   if (v.incentives.farm > 0)
     incentives.push({
@@ -1867,7 +1875,9 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
       apy: v.incentives.farm,
       unit: 'apr',
       inTotal: true,
-      note: 'Reward APY on the vault’s farm as Kamino’s API states it now (apyFarmRewards), not a trailing average',
+      note: farmChain
+        ? 'Reward APY of the vault’s farm, read on Solana: the farm’s current reward rate a year, at the reward token’s price stored on a Kamino Lend reserve, over the value of the shares staked in it; now, not a trailing average'
+        : 'Reward APY on the vault’s farm as Kamino’s API states it now (apyFarmRewards), not a trailing average',
     });
   if (v.incentives.incentives > 0)
     incentives.push({
@@ -1882,8 +1892,13 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
   const added = incentives.reduce((a, i) => a + (i.apy ?? 0), 0);
   const basis =
     apyBasis === 'api-30d'
-      ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
+      ? farmChain
+        ? 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm reward APY read on Solana and the incentive APY Kamino’s API states.'
+        : 'Under 7 days of stored history, so base is Kamino’s own 30-day APY less the farm and incentive rewards it states.'
       : KAMINO_BASE + (v.realised?.onchain ? KAMINO_SERIES_CHAIN : kaminoSeriesMixed(v));
+  const stated = farmChain
+    ? 'the farm reward APY read on Solana and the incentive APY Kamino’s API states'
+    : 'the farm and incentive APY Kamino’s API states';
   return {
     base,
     incentives,
@@ -1892,8 +1907,10 @@ function kaminoYield(v: KaminoVault, base: number, apyBasis: KaminoFacts['apyBas
     basis: !rewardsKnown
       ? `${basis} Kamino’s API has not answered for this vault, so its rewards are unknown.`
       : added
-        ? `${basis} Total adds the farm and incentive APY Kamino’s API states now, a simple sum.`
-        : `${basis} Kamino’s API states no farm or incentive reward for this vault now, so rewards count as 0.`,
+        ? `${basis} Total adds ${stated} now, a simple sum.`
+        : farmChain
+          ? `${basis} The vault’s farm issues nothing now and Kamino’s API states no incentive, so rewards count as 0.`
+          : `${basis} Kamino’s API states no farm or incentive reward for this vault now, so rewards count as 0.`,
     source: kaminoApySource(apyBasis) ?? 'kamino-api',
   };
 }

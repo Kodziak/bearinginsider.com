@@ -109,9 +109,14 @@ export async function DataStatus() {
       API_STALE_MS,
     ),
     ...timed('Euler vaults, on-chain', u.euler?.fetchedAt, API_STALE_MS),
-    // Vault and reserve accounts read on Solana; holders and rewards still from Kamino's API.
+    // Vaults, reserves, farm rewards and holders read on Solana; Kamino's own APY windows and its
+    // vault and reserve incentive APYs still from its API.
     ...timed(
-      u.kamino?.snapshot.slot ? 'Kamino, on-chain and API' : 'Kamino API',
+      u.kamino?.snapshot.vaults.some((v) => v.holdersRead?.src === 'chain')
+        ? 'Kamino, on-chain (incentives, APY windows: API)'
+        : u.kamino?.snapshot.slot
+          ? 'Kamino, on-chain and API'
+          : 'Kamino API',
       u.kamino?.fetchedAt,
       API_STALE_MS,
     ),

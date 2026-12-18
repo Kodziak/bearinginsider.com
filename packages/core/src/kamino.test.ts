@@ -226,6 +226,90 @@ describe('kamino', () => {
     expect(none.holders).toBeNull();
   });
 
+  test('holders and the farm APY come from the chain read when there is one', () => {
+    const c = chainRead();
+    const farm = c.state.farm!;
+    const v = toKaminoVault(
+      {
+        ...c,
+        holders: 21,
+        farm: {
+          address: farm,
+          read: 'ok',
+          at: fixture.blockTime,
+          apy: {
+            ok: true,
+            apy: 0.02,
+            staked: 100,
+            stakedUsd: 102,
+            rewards: [
+              {
+                mint: 'M',
+                perYear: 2.04,
+                usd: 1,
+                priceReserve: 'R',
+                priceAsOf: fixture.blockTime,
+                apy: 0.02,
+              },
+            ],
+          },
+        },
+      },
+      { metrics, at: '2026-12-18T15:00:00.000Z' },
+      [],
+    );
+    expect(kaminoVaultSchema.safeParse(v).success).toBe(true);
+    expect(v.holders).toBe(21);
+    expect(v.holdersRead).toEqual({
+      src: 'chain',
+      at: new Date(fixture.blockTime * 1000).toISOString(),
+      carried: false,
+    });
+    expect(v.incentives.farm).toBe(0.02);
+    expect(v.farmRewards).toMatchObject({ src: 'chain', apy: 0.02, api: 0.029, reason: null });
+
+    // Next run: the scan failed and the farm is of a kind not computed. The chain count is carried
+    // with its time; the farm APY is Kamino's, with the reason.
+    const next = toKaminoVault(
+      {
+        ...c,
+        holders: null,
+        farm: {
+          address: farm,
+          read: 'ok',
+          at: fixture.blockTime,
+          apy: { ok: false, unsupported: 'issues per slot' },
+        },
+      },
+      { metrics, at: '2026-12-18T16:00:00.000Z' },
+      [],
+      { vault: v, fetchedAt: '2026-12-18T15:00:00.000Z' },
+    );
+    expect(next.holders).toBe(21);
+    expect(next.holdersRead).toMatchObject({ src: 'chain', carried: true });
+    expect(next.incentives.farm).toBeCloseTo(0.029);
+    expect(next.farmRewards).toMatchObject({
+      src: 'api',
+      reason: 'farm issues per slot, not computed',
+    });
+  });
+
+  test('a farm account that does not exist issues nothing', () => {
+    const c = chainRead();
+    const v = toKaminoVault(
+      {
+        ...c,
+        farm: { address: c.state.farm!, read: 'missing', apy: null, at: fixture.blockTime },
+      },
+      { metrics, at: '2026-12-18T15:00:00.000Z' },
+      [],
+    );
+    expect(v.incentives.farm).toBe(0);
+    expect(v.farmRewards).toMatchObject({ src: 'chain', apy: 0, reason: 'no farm account' });
+    // No chain count and no carried one: Kamino's figure, tagged.
+    expect(v.holdersRead).toMatchObject({ src: 'api', carried: false });
+  });
+
   test('old API-era snapshots still parse', () => {
     const {
       chain: _c,
