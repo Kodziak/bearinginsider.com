@@ -183,7 +183,7 @@ export function detailRules(v: VaultDetail['summary']): FieldRule[] {
       'compositionApy',
       'composition',
       'liquiditySchedule',
-      'fetchedAt',
+      'apiFetchedAt',
     ])
       rules.push({ path: `nest.${f}`, sources: ['nest-api'] });
     rules.push({ path: 'nest.onchain', sources: ['on-chain'] });
@@ -250,6 +250,7 @@ function nestDto(n: NonNullable<VaultDetail['summary']['nest']>): VaultDetailDto
         }
       : null,
     fetchedAt: toIso(n.fetchedAt) ?? n.fetchedAt,
+    apiFetchedAt: n.apiFetchedAt ? (toIso(n.apiFetchedAt) ?? n.apiFetchedAt) : null,
   };
 }
 

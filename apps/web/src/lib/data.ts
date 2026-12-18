@@ -367,7 +367,11 @@ export type LagoonFacts = LagoonVault & { fetchedAt: string };
 
 export type UpshiftFacts = UpshiftVault & { fetchedAt: string };
 
-export type NestFacts = NestVault & { fetchedAt: string };
+/**
+ * `apiFetchedAt`: when the fields only Nest's API has (holders, targets, composition, schedule, its
+ * APY windows) were read; older than fetchedAt when the API failed and they were carried.
+ */
+export type NestFacts = NestVault & { fetchedAt: string; apiFetchedAt: string | null };
 
 export type EmberFacts = EmberVault & { fetchedAt: string };
 
@@ -1238,7 +1242,12 @@ const NEST_STALE_MS = 3 * DAY;
  * (`share-price-30d`) when the whole window was read on chain, else Nest's API figures
  * (`nest-api`). TVL is the share count posted on Plume × rate when fresh, else Nest's API (`tvlSource`).
  */
-export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>): VaultSummary {
+export function nestSummary(
+  v: NestVault,
+  fetchedAt: string,
+  listed: Set<string>,
+  apiFetchedAt: string | null = fetchedAt,
+): VaultSummary {
   const points = v.history.map(([t, nav]) => ({ t, nav }));
   const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
   const windows = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
@@ -1276,7 +1285,7 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
     dataSource: onchainApy && v.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api',
-    nest: { ...v, fetchedAt },
+    nest: { ...v, fetchedAt, apiFetchedAt },
   };
 }
 
@@ -2890,7 +2899,14 @@ async function loadUniverse(): Promise<Universe> {
   const nestListed = new Set((nestSnap?.snapshot.vaults ?? []).map((n) => n.slug));
   for (const raw of nestSnap?.snapshot.vaults ?? []) {
     const n = { ...raw, history: nestClosedDays(raw.history, nestSnap!.fetchedAt) };
-    const v = nestSummary(n, nestSnap!.fetchedAt, nestListed);
+    const v = nestSummary(
+      n,
+      nestSnap!.fetchedAt,
+      nestListed,
+      nestSnap!.snapshot.apiFetchedAt === undefined
+        ? nestSnap!.fetchedAt
+        : nestSnap!.snapshot.apiFetchedAt,
+    );
     vaults.push(v);
     navSeriesOf.set(v.slug, {
       points: n.history.map(([t, nav]) => ({ t, v: nav })),

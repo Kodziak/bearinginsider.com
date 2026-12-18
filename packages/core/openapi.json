@@ -2438,7 +2438,19 @@
           "fetchedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "Time of the Nest API read. ISO 8601 UTC."
+            "description": "Time of our snapshot (the reads on chain). ISO 8601 UTC."
+          },
+          "apiFetchedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time the fields only Nest’s API has were read (chains, depositAssets, holders, targetApy, navApy, compositionApy, composition, liquiditySchedule). Older than fetchedAt when the API did not answer and they were carried."
           }
         },
         "required": [
@@ -2457,7 +2469,8 @@
           "liquiditySchedule",
           "tvlSource",
           "onchain",
-          "fetchedAt"
+          "fetchedAt",
+          "apiFetchedAt"
         ]
       },
       "ContractFacts": {

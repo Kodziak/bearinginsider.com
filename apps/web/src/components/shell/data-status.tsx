@@ -117,9 +117,9 @@ export async function DataStatus() {
     ),
     ...timed('Upshift API and contracts', u.upshift?.fetchedAt, API_STALE_MS),
     // Nest: catalogue, share price, fees, TVL and holdings in other Nest vaults read on chain;
-    // targets, holders, deposit assets and the liquidity schedule from Nest's API.
+    // holders, targets, deposit assets, chains, the liquidity schedule and TVL history from its API.
     ...timed(
-      'Nest vaults, on-chain (targets, holders, schedule: Nest API)',
+      'Nest vaults, on-chain (holders, targets, schedule, chains, TVL history: Nest API)',
       u.nest?.fetchedAt,
       SIX_HOURLY_STALE_MS,
     ),

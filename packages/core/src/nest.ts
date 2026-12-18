@@ -11,8 +11,9 @@ import { SOLANA_CHAIN_ID } from './kamino';
  * - The catalogue (since 2026-12-18, second round): Nest deploys its vaults, accountants and
  *   tellers on Plume through one CreateX instance (NEST_CREATEX). Every run reads its
  *   ContractCreation logs and asks each contract what it is: an accountant answers getRate() and
- *   vault() (Veda) or share() (NestHubAccountant), a teller answers vault() and accountant(). An
- *   accountant counts only when its authority() is the vault's own (nestPickAccountants). Which
+ *   vault() (Veda) or share() (NestHubAccountant), a teller answers vault() and accountant(). A
+ *   contract counts only when its creation transaction was sent by one of Nest's deployer accounts
+ *   (nestTrusted) and, for an accountant, its authority() is the vault's own. Which
  *   of those vaults we list, and their slugs and display names, comes from our registry
  *   (NEST_VAULT_LISTING in @bearing/registry) or, for a vault the registry does not name, from Nest's
  *   public list; the token's name() otherwise.
@@ -566,12 +567,23 @@ export function nestWindowOnchain(
 /**
  * The CreateX instance Nest deploys through on Plume (deployCreate3; it emits ContractCreation for
  * each contract). Checked on explorer.plume.org on 2026-12-18: the creation transactions of the
- * 19 Plume vaults in Nest's public list, and of their accountants and tellers, all call it, sent by
- * Nest's deployer accounts. Its first ContractCreation is at block 7,901. CreateX can be called by
- * anyone, so a contract it created proves nothing by itself: nestPickAccountants checks authority.
+ * 19 Plume vaults in Nest's public list, and of their accountants and tellers, all call it. Its
+ * first ContractCreation is at block 7,901. CreateX can be called by anyone, and what a contract
+ * answers (authority(), share(), its last update) it states itself, so only contracts whose
+ * creation transaction was sent by one of NEST_DEPLOYERS count (nestTrusted).
  */
 export const NEST_CREATEX = '0x1077f8ea07ea34d9f23bc39256bf234665fb391f';
 export const NEST_CREATEX_FROM = 7_901;
+/**
+ * Accounts that sent the creation transactions of every vault, accountant and teller of the 19
+ * vaults in Nest's public list (read with eth_getTransactionByHash on 2026-12-18; 197 contracts).
+ * Five other accounts deployed only test and institutional vaults Nest does not list (inALPHA,
+ * inTBILL, nTest, nTEST2, cpLC, nMC, hnTEST, TEST, UITEST).
+ */
+export const NEST_DEPLOYERS: readonly string[] = [
+  '0xc28e1cdfb582953fef53f76c64426c2ac79c716e',
+  '0x04354e44ed31022716e77ec6320c04eda153010c',
+];
 /** Chains whose share supply and holdings we read: Plume, Ethereum and Monad. */
 export const NEST_READ_CHAINS = [PLUME_CHAIN_ID, 1, 143] as const;
 
@@ -614,6 +626,29 @@ export function nestClassify(probes: readonly NestProbe[]): Map<string, NestFoun
   return out;
 }
 
+/**
+ * The vaults whose share token was created by one of Nest's deployers, keeping only accountants and
+ * tellers created by one too. `sender` is the creation transaction's sender by contract address.
+ */
+export function nestTrusted(
+  found: ReadonlyMap<string, NestFound>,
+  sender: ReadonlyMap<string, string>,
+  deployers: readonly string[] = NEST_DEPLOYERS,
+): Map<string, NestFound> {
+  const nest = (a: string) => deployers.includes(sender.get(a) ?? '');
+  const out = new Map<string, NestFound>();
+  for (const [vault, f] of found) {
+    if (!nest(vault)) continue;
+    out.set(vault, {
+      vault,
+      veda: f.veda.filter(nest),
+      hub: f.hub.filter(nest),
+      tellers: f.tellers.filter((t) => nest(t.address)),
+    });
+  }
+  return out;
+}
+
 /** An accountant's authority and last update, as read. */
 export interface NestAccountantState {
   authority: string | null;
@@ -629,9 +664,10 @@ export interface NestPick {
 }
 
 /**
- * The accountant of a vault, its teller and the accountant that posts its share count. Only
- * accountants whose authority() is the vault's own (Veda's RolesAuthority, shared by the vault, its
- * accountants and tellers in every Nest vault checked) count. The accountant is the Veda one a teller
+ * The accountant of a vault, its teller and the accountant that posts its share count, among the
+ * candidates nestTrusted kept. Only accountants whose authority() is the vault's own (Veda's
+ * RolesAuthority, shared by the vault, its accountants and tellers in every Nest vault checked)
+ * count. The accountant is the Veda one a teller
  * names (deposits price at its rate), else the hub accountant updated last; the counter is the hub
  * accountant updated last. This reproduced the accountant Nest's API names for all 19 vaults on
  * Plume on 2026-12-18. Null when no accountant passes.

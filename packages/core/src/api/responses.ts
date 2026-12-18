@@ -373,7 +373,11 @@ export const NestVaultFacts = z
       }),
       'Reads on Plume by our indexer. Null when the accountant could not be read.',
     ),
-    fetchedAt: at('Time of the Nest API read.'),
+    fetchedAt: at('Time of our snapshot (the reads on chain).'),
+    apiFetchedAt: nullableOf(
+      iso,
+      'Time the fields only Nest’s API has were read (chains, depositAssets, holders, targetApy, navApy, compositionApy, composition, liquiditySchedule). Older than fetchedAt when the API did not answer and they were carried.',
+    ),
   })
   .meta({ id: 'NestVaultFacts' });
 

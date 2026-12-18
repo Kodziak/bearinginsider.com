@@ -12,6 +12,7 @@ import {
   nestApiFields,
   nestApyListSchema,
   nestClassify,
+  nestTrusted,
   nestHeldOnchain,
   nestHistorySchema,
   nestListSchema,
@@ -55,9 +56,11 @@ import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults'
  *
  * Plume (chain 98866), per run, at the finalized block:
  * - Catalogue: the ContractCreation logs of Nest's CreateX deployer since block 7,901 (about 23
- *   eth_getLogs calls in 5M-block chunks), then multicalls asking each created contract (about 740
- *   on 2026-12-18) whether it is an accountant or a teller, and the authority and last update of
- *   every candidate accountant (nestPickAccountants).
+ *   eth_getLogs calls in 5M-block chunks), then multicalls asking each created contract (737 on
+ *   2026-12-18, 4 calls each) whether it is an accountant or a teller. The sender of each
+ *   candidate's creation transaction (about 200 eth_getTransactionByHash calls on the first run,
+ *   then only for new contracts: the pipeline keeps them) must be one of NEST_DEPLOYERS; then the
+ *   authority and last update of every candidate accountant (nestPickAccountants).
  * - Every vault found: share token, accountant, teller and the hub accountant posting the share
  *   count, in multicalls of up to 300 calls; then the base assets' symbols.
  * - Listed vaults: their accountants' ExchangeRateUpdated events over the last ~123 days (about 8
@@ -70,9 +73,11 @@ import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults'
  *
  * API, per run: 4 list calls, then for each listed vault over the TVL floor one TVL-history call
  * (120 days) and, for a vault new to the snapshot, one price-history call: about 15 requests, paced
- * 1.5 s apart. The API is optional: on the first failed or limited request the run stops calling it
- * and carries the API-only fields from the previous snapshot (a vault the API does not list gets
- * none). When Plume cannot be read the run fails and the pipeline waits 30 minutes, doubling to 6
+ * 1.5 s apart. The API is optional: on the first failed, limited or malformed answer the run stops
+ * calling it; unless all four lists were read, the API-only fields are carried from the previous
+ * snapshot and `apiFetchedAt` keeps the time they were read. A listed vault we cannot read on
+ * Plume (nRE and nUSDai have a NestSpokeAccountant we do not decode) is shown from the API when
+ * over the floor. When Plume cannot be read the run fails and the pipeline waits 30 minutes, doubling to 6
  * hours on repeated failures.
  */
 const HOUR = 3_600_000;
@@ -133,6 +138,8 @@ export interface NestCollectOptions {
   prev?: NestSnapshot | null;
   /** Fallback USD prices by `chainId:address` (loadFallbackPrices). */
   prices?: Map<string, FallbackPrice>;
+  /** Creation-transaction senders by contract address, kept across runs. */
+  senders?: Map<string, string>;
   /** Our listing, by lowercase share address (default NEST_VAULT_LISTING). */
   listing?: Readonly<Record<string, NestListing>>;
   now?: number;
@@ -143,6 +150,7 @@ export class NestVaultsPipeline extends Pipeline {
   readonly intervalMs = 15 * 60_000;
   private blockedUntil = 0;
   private failures = 0;
+  private readonly senders = new Map<string, string>();
 
   constructor(
     deps: PipelineDeps,
@@ -168,6 +176,7 @@ export class NestVaultsPipeline extends Pipeline {
         counter,
         warn: (msg) => this.logger.warn({ pipeline: this.name }, msg),
         pools: this.pools,
+        senders: this.senders,
         prev,
         prices: await loadFallbackPrices(this.db),
       });
@@ -198,6 +207,13 @@ export class NestVaultsPipeline extends Pipeline {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A zod schema, as far as NestApi uses it. */
+type Parser<T> = {
+  safeParse(
+    x: unknown,
+  ): { success: true; data: T } | { success: false; error: { message: string } };
+};
+
 /** Nest's API, optional: after the first failure every later call returns null for the run. */
 class NestApi {
   ok = true;
@@ -206,7 +222,8 @@ class NestApi {
     private readonly warn: (m: string) => void,
   ) {}
 
-  async get(path: string): Promise<unknown> {
+  /** The parsed response, or null when the API failed, limited or answered another shape. */
+  async get<T>(path: string, schema: Parser<T>): Promise<T | null> {
     if (!this.ok) return null;
     try {
       if (this.counter.http > 0) await sleep(PACE_MS);
@@ -215,7 +232,12 @@ class NestApi {
       const res = await fetch(url, { headers: JSON_HEADERS, signal: AbortSignal.timeout(60_000) });
       const wait = upshiftWaitMs(res.headers);
       if (!res.ok) throw new UpshiftHttpError(`nest: ${url} -> ${res.status}`, wait);
-      return (await res.json()) as unknown;
+      const parsed = schema.safeParse(await res.json());
+      if (!parsed.success)
+        throw new Error(
+          `nest: ${url} answered another shape: ${parsed.error.message.slice(0, 200)}`,
+        );
+      return parsed.data;
     } catch (err) {
       this.ok = false;
       this.warn(`nest: API not read, its fields carried this run: ${String(err).slice(0, 300)}`);
@@ -232,6 +254,8 @@ type Call = {
   args?: readonly unknown[];
 };
 const ok = (r: Res | undefined): unknown => (r?.status === 'success' ? r.result : undefined);
+const byAddr = <T extends { vaultAddress: string }>(xs: T[]) =>
+  new Map(xs.map((x) => [x.vaultAddress.toLowerCase(), x]));
 const lower = (a: unknown) => (typeof a === 'string' ? a.toLowerCase() : null);
 
 /**
@@ -312,14 +336,18 @@ async function readLogs<E extends AbiEvent>(
 export async function discoverNestVaults(
   pool: ChainPool,
   block: bigint,
+  senders: Map<string, string> = new Map(),
 ): Promise<{ contracts: number; picks: Map<string, NestPick> }> {
-  const created = [
-    ...new Set(
-      (await readLogs(pool, [NEST_CREATEX], CREATED_EVENT, BigInt(NEST_CREATEX_FROM), block)).map(
-        (l) => lower(l.args.newContract)!,
-      ),
-    ),
-  ];
+  const txOf = new Map<string, `0x${string}`>();
+  for (const l of await readLogs(
+    pool,
+    [NEST_CREATEX],
+    CREATED_EVENT,
+    BigInt(NEST_CREATEX_FROM),
+    block,
+  ))
+    txOf.set(lower(l.args.newContract)!, l.transactionHash!);
+  const created = [...txOf.keys()];
   const fns = ['getRate', 'vault', 'share', 'accountant'] as const;
   const probed = await multicall(
     pool,
@@ -338,7 +366,21 @@ export async function discoverNestVaults(
       accountant: lower(ok(r[3])),
     };
   });
-  const found = nestClassify(probes);
+  // Who sent each candidate's creation transaction (cached across runs: it never changes).
+  const classified = nestClassify(probes);
+  const candidates = [...classified.values()].flatMap((f) => [
+    f.vault,
+    ...f.veda,
+    ...f.hub,
+    ...f.tellers.map((t) => t.address),
+  ]);
+  for (const a of candidates) {
+    const hash = txOf.get(a);
+    if (senders.has(a) || !hash) continue;
+    const tx = await pool.call('any', (c: PublicClient) => c.getTransaction({ hash }));
+    senders.set(a, tx.from.toLowerCase());
+  }
+  const found = nestTrusted(classified, senders);
   const vaults = [...found.values()];
   const accountants = vaults.flatMap((f) => [
     ...f.veda.map((a) => ({ a, hub: false })),
@@ -570,7 +612,7 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
 
   // Catalogue and figures on Plume.
   const head = BigInt(await plume.finalizedBlock());
-  const found = await discoverNestVaults(plume, head);
+  const found = await discoverNestVaults(plume, head, o.senders);
   const reads = await readNestVaults(
     plume,
     head,
@@ -581,25 +623,20 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
 
   // Nest's API: listing cross-check and the fields with no chain path.
   const api = new NestApi(counter, warn);
-  const listRaw = await api.get('/vaults');
-  const rows: NestVaultRaw[] = listRaw
-    ? nestListSchema.parse(listRaw).data.flatMap((r) => {
-        const p = nestVaultRawSchema.safeParse(r);
-        if (!p.success)
-          warn(`nest: vault row skipped: ${JSON.stringify(p.error.issues.slice(0, 2))}`);
-        return p.success ? [p.data] : [];
-      })
-    : [];
-  const apyRaw = await api.get('/vaults/apy');
-  const tvlRaw = await api.get('/vaults/tvl');
-  const scheduleRaw = await api.get('/vaults/liquidity-schedule');
+  const list = await api.get('/vaults', nestListSchema);
+  const rows: NestVaultRaw[] = (list?.data ?? []).flatMap((r) => {
+    const p = nestVaultRawSchema.safeParse(r);
+    if (!p.success) warn(`nest: vault row skipped: ${JSON.stringify(p.error.issues.slice(0, 2))}`);
+    return p.success ? [p.data] : [];
+  });
+  const apy = await api.get('/vaults/apy', nestApyListSchema);
+  const tvls = await api.get('/vaults/tvl', nestTvlListSchema);
+  const schedule = (await api.get('/vaults/liquidity-schedule', nestScheduleSchema)) ?? {};
+  // Every list read: the API's fields are fresh this run; else they are carried from `prev`.
   const apiOk = api.ok && rows.length > 0;
-  const byAddr = <T extends { vaultAddress: string }>(xs: T[]) =>
-    new Map(xs.map((x) => [x.vaultAddress.toLowerCase(), x]));
   const rowOf = byAddr(rows);
-  const apyOf = byAddr(apyRaw ? nestApyListSchema.parse(apyRaw).data : []);
-  const tvlOf = byAddr(tvlRaw ? nestTvlListSchema.parse(tvlRaw).data : []);
-  const schedule = scheduleRaw ? nestScheduleSchema.parse(scheduleRaw) : {};
+  const apyOf = byAddr(apy?.data ?? []);
+  const tvlOf = byAddr(tvls?.data ?? []);
   for (const r of rows) {
     const addr = r.vaultAddress.toLowerCase();
     if (reads.has(addr) && !listing[addr])
@@ -608,8 +645,8 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
 
   // Listed: found on Plume and named by our registry or Nest's list.
   const listed = [...reads.keys()].filter((a) => listing[a] || rowOf.has(a));
-  // Listed but not read on Plume (no accountant found, or one whose state we cannot decode): counted
-  // under the floor with the API's TVL, not shown.
+  // Listed but not read on Plume (no accountant found, or one we cannot decode, such as the
+  // NestSpokeAccountant of nRE and nUSDai): shown from Nest's API over the floor, as before.
   const unread = [
     ...new Set([
       ...Object.keys(listing),
@@ -620,6 +657,27 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
   ].filter((a) => !reads.has(a));
   const shares = listed;
   const prevOf = new Map((o.prev?.vaults ?? []).map((v) => [v.address, v]));
+  /** TVL history (fresh from the API when it lists the vault) and, for a vault new to the snapshot, the API's daily prices. */
+  const apiSeries = async (
+    slug: string,
+    fields: NestApiFields,
+    listedByApi: boolean,
+    prev: NestVault | undefined,
+  ) => {
+    let tvlHistory = fields.tvlHistory;
+    let apiPrices: [number, number][] | null = null;
+    if (!listedByApi) return { tvlHistory, apiPrices };
+    const t = await api.get(`/vaults/${slug}/tvl-history?startDate=${start}`, nestHistorySchema);
+    if (t) tvlHistory = nestSeries(t.data.history, 'tvl');
+    if (!prev?.history.length) {
+      const p = await api.get(
+        `/vaults/${slug}/price-history?startDate=${start}`,
+        nestHistorySchema,
+      );
+      if (p) apiPrices = nestSeries(p.data.history, 'price');
+    }
+    return { tvlHistory, apiPrices };
+  };
 
   // Supply and cross-holdings on Plume, Ethereum and Monad.
   const supplyBy = new Map<string, Record<number, bigint>>();
@@ -667,21 +725,28 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
   const fieldsOf = (addr: string): NestApiFields => {
     const raw = rowOf.get(addr);
     const prev = prevOf.get(addr);
-    if (raw)
-      return nestApiFields(raw, {
+    const fresh = (r: NestVaultRaw) =>
+      nestApiFields(r, {
         apy: apyOf.get(addr),
         tvl: tvlOf.get(addr),
         tvlHistory: prev?.tvlHistory ?? [],
-        schedule: schedule[raw.slug],
+        schedule: schedule[r.slug],
       });
-    if (!apiOk && prev) return apiPart(prev);
-    return NEST_NO_API_FIELDS;
+    if (apiOk && raw) return fresh(raw);
+    if (apiOk) return NEST_NO_API_FIELDS;
+    if (prev) return apiPart(prev);
+    return raw ? fresh(raw) : NEST_NO_API_FIELDS;
   };
   let below = { vaults: 0, tvlUsd: 0 };
+  const apiOnly: { addr: string; fields: NestApiFields }[] = [];
   for (const addr of unread) {
-    const usd = tvlOf.get(addr)?.tvl ?? rowOf.get(addr)?.tvl ?? 0;
+    const fields = fieldsOf(addr);
+    const usd = fields.tvlUsd ?? 0;
     warn(`nest: ${slugOf(addr)} (${addr}) is listed but not read on Plume ($${Math.round(usd)})`);
-    below = { vaults: below.vaults + 1, tvlUsd: below.tvlUsd + (Number.isFinite(usd) ? usd : 0) };
+    if (Number.isFinite(usd) && usd >= FLOOR_USD && (rowOf.has(addr) || prevOf.has(addr)))
+      apiOnly.push({ addr, fields });
+    else
+      below = { vaults: below.vaults + 1, tvlUsd: below.tvlUsd + (Number.isFinite(usd) ? usd : 0) };
   }
   const inScope: {
     addr: string;
@@ -735,17 +800,7 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
     const own = listing[addr];
     const prev = prevOf.get(addr);
     const slug = encodeURIComponent(slugOf(addr));
-    let tvlHistory = fields.tvlHistory;
-    if (raw && api.ok) {
-      const t = await api.get(`/vaults/${slug}/tvl-history?startDate=${start}`);
-      if (t) tvlHistory = nestSeries(nestHistorySchema.parse(t).data.history, 'tvl');
-    }
-    // Price history from the API only for a vault new to the snapshot (days before the window).
-    let apiPrices: [number, number][] | null = null;
-    if (!prev?.history.length && raw && api.ok) {
-      const p = await api.get(`/vaults/${slug}/price-history?startDate=${start}`);
-      if (p) apiPrices = nestSeries(nestHistorySchema.parse(p).data.history, 'price');
-    }
+    const { tvlHistory, apiPrices } = await apiSeries(slug, fields, !!(apiOk && raw), prev);
     const scale = 10 ** r.rateDecimals;
     const rateEvents: NestRateEvent[] = (events.get(pick.accountant) ?? [])
       .map((e) => ({ time: e.time, rate: Number(e.raw) / scale }))
@@ -780,6 +835,33 @@ export async function collectNestSnapshot(o: NestCollectOptions): Promise<NestSn
       history: mergeNestHistory(prev?.history ?? apiPrices ?? [], closes, keepFrom),
       historyOnchainFrom: closes[0]?.[0] ?? null,
       onchain,
+    });
+  }
+  // Listed vaults we could not read on Plume, over the floor: Nest's API figures, as before.
+  for (const { addr, fields } of apiOnly) {
+    const raw = rowOf.get(addr);
+    const prev = prevOf.get(addr);
+    const { tvlHistory, apiPrices } = await apiSeries(
+      encodeURIComponent(slugOf(addr)),
+      fields,
+      !!(apiOk && raw),
+      prev,
+    );
+    vaults.push({
+      slug: slugOf(addr),
+      name: listing[addr]?.name ?? raw?.name?.trim() ?? prev?.name ?? slugOf(addr),
+      symbol: listing[addr]?.symbol ?? raw?.symbol?.trim() ?? prev?.symbol ?? null,
+      address: addr,
+      accountant: raw?.accountantAddress?.toLowerCase() ?? prev?.accountant ?? null,
+      teller: raw?.tellerContractAddress?.toLowerCase() ?? prev?.teller ?? null,
+      vaultType: raw?.vaultType?.trim() || prev?.vaultType || null,
+      ...fields,
+      tvlSource: 'nest-api',
+      tvlHistory,
+      heldInNest: [],
+      history: prev?.history.length ? prev.history : (apiPrices ?? []),
+      historyOnchainFrom: null,
+      onchain: null,
     });
   }
   vaults.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));

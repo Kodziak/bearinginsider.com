@@ -678,9 +678,11 @@ export interface components {
             } | null;
             /**
              * Format: date-time
-             * @description Time of the Nest API read. ISO 8601 UTC.
+             * @description Time of our snapshot (the reads on chain). ISO 8601 UTC.
              */
             fetchedAt: string;
+            /** @description Time the fields only Nest’s API has were read (chains, depositAssets, holders, targetApy, navApy, compositionApy, composition, liquiditySchedule). Older than fetchedAt when the API did not answer and they were carried. */
+            apiFetchedAt: string | null;
         };
         /** @description What the chain and Sourcify say about one address at one block. A null field means the read failed or does not apply. */
         ContractFacts: {

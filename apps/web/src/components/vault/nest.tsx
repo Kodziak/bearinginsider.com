@@ -92,6 +92,17 @@ export function Column({
   );
 }
 
+/**
+ * When the fields only Nest's API has were read in an earlier run (the API failed since): said
+ * next to those fields. Null when they are from this snapshot.
+ */
+function apiAsOf(n: NestFacts): string | null {
+  if (!n.apiFetchedAt) return 'Nest’s API has not been read for this snapshot.';
+  return n.apiFetchedAt < n.fetchedAt
+    ? `From Nest’s API as of ${utcStamp(n.apiFetchedAt)}: it has not answered since.`
+    : null;
+}
+
 /** Held Nest vaults that have a page here, by slug. */
 function heldLinks(n: NestFacts, listed: Set<string>) {
   return n.heldInNest
@@ -150,6 +161,7 @@ export function NestExposureColumn({
       ) : null}
       <p className="mt-3 text-[13px] text-muted">
         Target composition as Nest’s API lists it, not current weights.
+        {apiAsOf(n) ? ` ${apiAsOf(n)}` : ''}
         {held.length
           ? ` Now held in other Nest vaults${n.heldSource === 'on-chain' ? ' (share balances on Plume, Ethereum and Monad, read on chain)' : ''}: ${held.map((h) => `${h.name} ${usd(h.usd)}`).join(', ')}.`
           : ''}
@@ -199,6 +211,7 @@ export function NestExitColumn({ n }: { n: NestFacts }) {
         {s.length
           ? 'Below: the redemptions Plume commits to fulfil by each date, cumulative, in USD, as Nest’s API states them.'
           : 'Nest’s API states no liquidity schedule for this vault.'}
+        {apiAsOf(n) ? ` ${apiAsOf(n)}` : ''}
       </p>
     </Column>
   );
@@ -296,6 +309,11 @@ export function NestFactsCard({ v, n }: { v: VaultSummary; n: NestFacts }) {
         ) : null}
       </dl>
       <p className="mt-3 text-[13px] text-muted">{tvlNote(n)}</p>
+      {apiAsOf(n) ? (
+        <p className="mt-3 text-[13px] text-muted">
+          Holders, target APY and Nest’s own APY figures: {apiAsOf(n)}
+        </p>
+      ) : null}
       <p className="mt-3 text-[13px] text-muted">
         Share token also on:{' '}
         {n.chains

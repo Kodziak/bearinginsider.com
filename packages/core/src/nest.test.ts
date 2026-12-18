@@ -6,6 +6,7 @@ import {
   nestClassify,
   nestHeldOnchain,
   nestPickAccountants,
+  nestTrusted,
   nestOnchainTvl,
   nestRateCloses,
   nestSeries,
@@ -91,6 +92,28 @@ describe('catalogue', () => {
     });
     expect(nestPickAccountants(found.get('v2')!, 'auth1', states)).toBeNull();
     expect(nestPickAccountants(found.get('v1')!, null, states)).toBeNull();
+  });
+
+  test('a contract not created by a Nest deployer is dropped, even when it claims the vault', () => {
+    const hostile = nestClassify([
+      ...probes,
+      { address: 'evil', rate: true, vault: null, share: 'v1', accountant: null },
+      { address: 'evil-vault', rate: false, vault: null, share: null, accountant: null },
+      { address: 'evil-acc', rate: true, vault: 'evil-vault', share: null, accountant: null },
+    ]);
+    const sender = new Map(
+      ['v1', 'v2', 'veda', 'veda-old', 'hub', 'hub-fake', 'teller', 'hub2'].map((a) => [a, 'dep']),
+    );
+    sender.set('evil', 'attacker');
+    sender.set('evil-vault', 'attacker');
+    sender.set('evil-acc', 'attacker');
+    const trusted = nestTrusted(hostile, sender, ['dep']);
+    expect([...trusted.keys()]).toEqual(['v1', 'v2']);
+    expect(trusted.get('v1')!.hub).toEqual(['hub', 'hub-fake']);
+    // 'evil' would win as the newest hub accountant with the vault's authority; it is gone.
+    const withEvil = new Map([...states, ['evil', { authority: 'auth1', lastUpdate: 10_000 }]]);
+    expect(nestPickAccountants(trusted.get('v1')!, 'auth1', withEvil)?.counter).toBe('hub');
+    expect(nestPickAccountants(hostile.get('v1')!, 'auth1', withEvil)?.counter).toBe('evil');
   });
 
   test('holdings valued at the held vault rate, dust and unknown shares left out', () => {
