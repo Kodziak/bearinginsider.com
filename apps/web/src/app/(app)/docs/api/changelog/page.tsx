@@ -33,6 +33,20 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            A new provider, Blockhouse
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            <Mono>provider</Mono> has a new value, <Mono>blockhouse</Mono>: the Bedrock credit vault
+            and its Royco Senior and Junior tranches on Ethereum, read on-chain. The tranches&apos;
+            TVL is inside Bedrock&apos;s and counted once. Clients should accept provider values
+            they do not know. No field was added or removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Kamino read on Solana
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

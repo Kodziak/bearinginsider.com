@@ -15,6 +15,7 @@ export type Provider =
   | 'ember'
   | 'pareto'
   | 'concrete'
+  | 'blockhouse'
   | 'sky'
   | 'ethena'
   | 'spark'

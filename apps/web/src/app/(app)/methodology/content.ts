@@ -48,6 +48,8 @@ import {
   EMBER_CATEGORY_SOURCE,
   EMBER_STRATEGY_CATEGORY,
   PARETO_CATEGORY_SOURCE,
+  BLOCKHOUSE_CATEGORY,
+  BLOCKHOUSE_CATEGORY_SOURCE,
   EMBER_VAULT_CATEGORY,
   WILDCAT_CATEGORY,
   WILDCAT_CATEGORY_SOURCE,
@@ -188,6 +190,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   {
     provider: 'pareto',
     from: 'tranchePrice of the AA token on the vault contract, read on-chain at the last block of each UTC day; none while the price has not changed for 30 days (it steps when an epoch settles). The stated rate, getApr, is shown apart and is before the performance fee',
+  },
+  {
+    provider: 'blockhouse',
+    from: 'tranchePrice of the Bedrock vault’s share token, and convertToAssets (USDC NAV per token) of each Royco tranche, read on-chain at the last block of each UTC day since the contracts were deployed; none while the price has not changed for 30 days (it steps when a cycle settles). Blockhouse’s stated APYs are not used',
   },
   {
     provider: 'wildcat',
@@ -454,6 +460,17 @@ export const CATEGORY_RULES: CategoryRule[] = [
     ],
   },
   {
+    provider: 'blockhouse',
+    how: `The Bedrock vault lends to one credit facility through a Pareto vault, and the Senior and Junior tranches hold its shares, so all three are ${cat(BLOCKHOUSE_CATEGORY.category)}. The vault list is the contracts on Blockhouse’s vault page; the tranches hold only Bedrock shares, so totals count the Bedrock vault and leave the tranches out.`,
+    mappings: [`${BLOCKHOUSE_CATEGORY.stated} → ${cat(BLOCKHOUSE_CATEGORY.category)}`],
+    sources: [
+      {
+        href: BLOCKHOUSE_CATEGORY_SOURCE,
+        label: 'Blockhouse strategies page, checked 18 Dec 2026',
+      },
+    ],
+  },
+  {
     provider: 'wildcat',
     how: `Every Wildcat market is ${cat(WILDCAT_CATEGORY.category)}: Wildcat’s docs describe the protocol as undercollateralised, fixed-rate credit markets.`,
     mappings: [`${WILDCAT_CATEGORY.stated} → ${cat(WILDCAT_CATEGORY.category)}`],
@@ -594,7 +611,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Share price fall',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step; Blockhouse’s Bedrock vault and its Senior and Junior tranches follow the same rule. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
       },
       {
         title: 'APY drop (Accountable)',

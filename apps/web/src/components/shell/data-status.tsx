@@ -114,6 +114,7 @@ export async function DataStatus() {
     ...timed('Pareto vaults, on-chain', u.pareto?.fetchedAt, API_STALE_MS),
     ...timed('Wildcat markets, on-chain', u.wildcat?.fetchedAt, API_STALE_MS),
     ...timed('Concrete vaults, on-chain', u.concrete?.fetchedAt, API_STALE_MS),
+    ...timed('Blockhouse vault, on-chain', u.blockhouse?.fetchedAt, API_STALE_MS),
     ...timed('Savings tokens, on-chain', u.onchain?.fetchedAt, API_STALE_MS),
     ...timed('Atoma', u.atoma?.fetchedAt, API_STALE_MS),
     ...partly(timed(aaveLabel, u.aave?.fetchedAt, API_STALE_MS), aaveFailed, 'pools'),

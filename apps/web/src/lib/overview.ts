@@ -566,6 +566,7 @@ const STACK: {
   { key: 'ember', label: 'Ember' },
   { key: 'pareto', label: 'Pareto' },
   { key: 'concrete', label: 'Concrete' },
+  { key: 'blockhouse', label: 'Blockhouse' },
   { key: 'sky', label: 'Sky' },
   { key: 'ethena', label: 'Ethena' },
   { key: 'spark', label: 'Spark' },

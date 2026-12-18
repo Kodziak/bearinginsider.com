@@ -2000,6 +2000,60 @@ export const PROVIDER_AUDITS: Partial<Record<Provider, ProviderAudits>> = {
       },
     ],
   },
+  blockhouse: {
+    note: 'Blockhouse publishes no contract of its own: its vault runs on a Pareto credit vault and a Royco Day market. Listed here are the Royco Day reports on Royco’s Security and Audits page (docs.royco.org), with the date each file was added to the royco-day repository, and the newest Pareto credit vault report (all Pareto reports are on the Pareto page). The Bedrock vault runs a newer Pareto implementation (0xbebf…3422) than the one behind Pareto’s listed vaults, and Pareto’s index does not say which revision each report covers. Blockhouse’s site and docs (docs.blockhouse.app, checked 2026-12-18) name no audit.',
+    checkedAt: '2026-12-18',
+    reports: [
+      {
+        scope: 'Royco Day protocol contracts',
+        auditor: 'Tomer Ganor',
+        date: '2026-08-10',
+        reportUrl: 'https://github.com/roycoprotocol/royco-day/blob/main/audit/Tomer-Royco-Day.pdf',
+        listedAt: 'https://docs.royco.org/security-and-audits',
+      },
+      {
+        scope: 'Royco Day protocol contracts',
+        auditor: 'Certora',
+        date: '2026-08-09',
+        reportUrl:
+          'https://github.com/roycoprotocol/royco-day/blob/main/audit/Certora-Royco-Day.pdf',
+        listedAt: 'https://docs.royco.org/security-and-audits',
+      },
+      {
+        scope: 'Royco Day protocol contracts',
+        auditor: 'Hexens',
+        date: '2026-08-06',
+        reportUrl:
+          'https://github.com/roycoprotocol/royco-day/blob/main/audit/Hexens-Royco-Day.pdf',
+        listedAt: 'https://docs.royco.org/security-and-audits',
+      },
+      {
+        scope: 'Royco Day protocol contracts (Cyfrin Solace)',
+        auditor: 'Cyfrin',
+        date: '2026-08-15',
+        reportUrl:
+          'https://github.com/roycoprotocol/royco-day/blob/main/audit/Cyfrin-Solace-Royco-Day.md',
+        listedAt: 'https://docs.royco.org/security-and-audits',
+        kind: 'automated-scan',
+      },
+      {
+        scope: 'Royco Day protocol contracts (Olympix BugPOCer)',
+        auditor: 'Olympix',
+        date: '2026-07-21',
+        reportUrl:
+          'https://github.com/roycoprotocol/royco-day/blob/main/audit/Olympix-Royco-Day.pdf',
+        listedAt: 'https://docs.royco.org/security-and-audits',
+        kind: 'automated-scan',
+      },
+      {
+        scope: 'Pareto credit vaults, default management',
+        auditor: 'Sherlock (0x52)',
+        date: '2026-09-04',
+        reportUrl: 'https://drive.google.com/file/d/1lOnEgk9CKCFZ-GXictLkcj4yC4vO7hb5/view',
+        listedAt: 'https://docs.pareto.credit/developers/security/audits/',
+      },
+    ],
+  },
   concrete: {
     note: 'Contracts of the Earn V2 vaults and the earlier Earn V1, as listed on Concrete’s audits page (docs.concrete.xyz/Audits/). Each report link was opened on 2026-12-16 and answered with a PDF; titles, dates and auditors are the page’s. The page gives no date for 8 further reports (Earn V1 Halborn and Zellic among them); they are left out. The reports cover the vault framework, not each strategy a curator connects, and the page does not say which revision of the code each covers. Earn V1 reports are included because V1 contracts are the older product, but no V1 vault is listed here.',
     checkedAt: '2026-12-16',

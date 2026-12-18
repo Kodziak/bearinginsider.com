@@ -812,3 +812,15 @@ export function concreteCategory(): ProductCategory {
     note: 'The vault contract states no strategy: the curator connects the strategies the vault allocates to, and Concrete’s app describes them (not read here)',
   };
 }
+
+/**
+ * Blockhouse's credit vault: the Bedrock vault is a Pareto credit vault that lends to one facility,
+ * and the Royco Senior and Junior tranches hold its shares, so all three are private credit.
+ * Blockhouse's strategies page calls it a "Securitized credit facility" (checked 2026-12-18).
+ */
+export const BLOCKHOUSE_CATEGORY: ProductCategory = {
+  category: 'private-credit',
+  stated: 'Securitized credit facility',
+  note: 'Blockhouse’s strategies page: the vault lends USDC to one credit facility through a Pareto vault; the Senior and Junior tranches hold that vault’s shares',
+};
+export const BLOCKHOUSE_CATEGORY_SOURCE = 'https://crypto.blockhouse.app/strategies';

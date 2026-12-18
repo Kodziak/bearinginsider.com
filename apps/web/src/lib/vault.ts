@@ -152,6 +152,7 @@ async function loadVaultDetail(slug: string, seriesOnly = false): Promise<VaultD
   if (summary.pareto) return paretoDetail(summary, summary.pareto, universe.now);
   if (summary.wildcat) return wildcatDetail(summary, summary.wildcat, universe.now);
   if (summary.concrete) return concreteDetail(summary, summary.concrete, universe.now);
+  if (summary.royco) return roycoDetail(summary, summary.royco, universe.now);
   if (summary.onchain) return onchainDetail(summary, summary.onchain, universe.now);
 
   const isMidas = summary.provider === 'midas';
@@ -975,6 +976,45 @@ function paretoDetail(
  * A Concrete vault: the snapshot carries the share price (convertToAssets) at the last block of each
  * UTC day plus the head read. Stable has no archive node, so its days start at our first run.
  */
+/** A Royco tranche of Blockhouse's vault: NAV per tranche token at the last block of each UTC day. */
+function roycoDetail(
+  summary: VaultSummary,
+  r: NonNullable<VaultSummary['royco']>,
+  now: number,
+): VaultDetail {
+  const priceSeries = r.history.map(([day, v]) => ({ day, v }));
+  const head = Date.parse(r.blockAt);
+  if (r.sharePrice !== null && Number.isFinite(head) && head > (priceSeries.at(-1)?.day ?? 0))
+    priceSeries.push({ day: head, v: r.sharePrice });
+  return {
+    summary,
+    product: null,
+    priceSeries,
+    priceSampling: [],
+    dailyFrom: priceSeries[0]?.day ?? null,
+    assetSeries: [],
+    priceUnavailable:
+      priceSeries.length >= 2
+        ? null
+        : 'Fewer than two days of this tranche’s NAV per share have been read.',
+    droppedPoints: 0,
+    priceLabel: 'NAV per share',
+    priceSource:
+      'tranche contract, convertToAssets (USDC NAV per tranche token), last block of each UTC day since the market was deployed',
+    change30d: change30d(priceSeries, now),
+    now,
+    flows: [],
+    holders: null,
+    supply: null,
+    withdrawals: null,
+    liveSince: null,
+    contracts: [],
+    config: [],
+    feedUpdates: [],
+    midasFees: null,
+  };
+}
+
 function concreteDetail(
   summary: VaultSummary,
   c: NonNullable<VaultSummary['concrete']>,

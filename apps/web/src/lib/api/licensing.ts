@@ -42,6 +42,7 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   ember: 'ember-api',
   pareto: 'on-chain',
   concrete: 'on-chain',
+  blockhouse: 'on-chain',
   // Read from public contracts by our indexer (pipeline onchain-vaults).
   sky: 'on-chain',
   ethena: 'on-chain',

@@ -300,6 +300,22 @@ export interface TermsInput {
       mode: 'open' | 'credential' | null;
     };
   };
+  /**
+   * Blockhouse's Royco tranches: pause flags, request settings and the Bedrock vault's cycle, which
+   * a redemption (paid in Bedrock shares) still has to pass.
+   */
+  royco?: {
+    paused: boolean | null;
+    requests: { enabled: boolean; redemptionDelaySec: number } | null;
+    market: {
+      paused: boolean | null;
+      entryPointPaused: boolean | null;
+      /** The market's oracle refuses Bedrock's price as older than its limit. */
+      priceStale?: boolean | null;
+    } | null;
+    /** The Bedrock vault's epoch plus its buffer, in seconds; null when unread. */
+    bedrockCycleSec: number | null;
+  };
   /** Concrete: access, pause and queue state read from the vault contract (see concreteAccess). */
   concrete?: {
     access: {
@@ -399,6 +415,16 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
         };
     }
     return unknown;
+  }
+  if (v.royco) {
+    const r = v.royco;
+    if (!r.requests || r.bedrockCycleSec === null) return unknown;
+    const hours = Math.round(r.requests.redemptionDelaySec / 3_600);
+    const days = Math.round((r.bedrockCycleSec / DAY_S) * 10) / 10;
+    return {
+      exit: cooldownTerm(r.requests.redemptionDelaySec + r.bedrockCycleSec),
+      exitBasis: `Royco EntryPoint: a redemption request executes after ${hours} hours and pays Bedrock vault shares, which leave that vault by a request between cycles, paid once the next ${days}-day cycle has settled`,
+    };
   }
   if (v.pareto) {
     const p = v.pareto;
@@ -530,6 +556,24 @@ function accessOf(v: TermsInput): Pick<Terms, 'access' | 'accessBasis'> {
           accessBasis:
             'Upshift API: requires_kyc is false, which says no KYC check, not that every address can deposit',
         };
+  if (v.royco)
+    return {
+      access: 'kyc',
+      accessBasis:
+        'Blockhouse docs: Pareto requires a Keyring identity check before a deposit, and a tranche is entered with Bedrock vault shares; not offered to US persons. The tranche contract itself is not read for a wallet check',
+    };
+  if (v.pareto && v.provider === 'blockhouse')
+    return v.pareto.wallet.keyring !== null
+      ? {
+          access: 'kyc',
+          accessBasis:
+            'Vault contract: deposits and withdrawal requests check the wallet against a Keyring credential policy (isWalletAllowed); Blockhouse’s docs add that the vault is not offered to US persons',
+        }
+      : {
+          access: 'unknown',
+          accessBasis:
+            'Vault contract: no wallet checker is set; Blockhouse’s docs still describe a Keyring check and no US persons',
+        };
   if (v.pareto)
     return v.pareto.wallet.keyring !== null
       ? {
@@ -622,6 +666,31 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
   if (v.lagoon?.paused) return { status: 'paused', statusBasis: 'Lagoon API: the vault is paused' };
   if (v.lagoon?.state && /^closed$/i.test(v.lagoon.state))
     return { status: 'closed', statusBasis: 'Lagoon API: vault state is closed' };
+  if (v.royco) {
+    const r = v.royco;
+    if (r.paused === true || r.market?.paused === true || r.market?.entryPointPaused === true)
+      return {
+        status: 'paused',
+        statusBasis: 'Royco contracts: the tranche, the market or the EntryPoint is paused',
+      };
+    if (r.market?.priceStale === true)
+      return {
+        status: 'closed',
+        statusBasis:
+          'Royco market: its oracle refuses the Bedrock share price as older than its limit, so the market’s accounting reverts until the Bedrock cycle settles',
+      };
+    if (r.requests === null || r.paused === null) return { status: 'unknown', statusBasis: null };
+    if (!r.requests.enabled)
+      return {
+        status: 'closed',
+        statusBasis: 'Royco EntryPoint: requests are off for this tranche',
+      };
+    return {
+      status: 'open',
+      statusBasis:
+        'Royco EntryPoint: deposit requests are on; the market takes deposits only while junior coverage stays above its minimum',
+    };
+  }
   if (v.pareto) {
     const p = v.pareto;
     if (p.defaulted === true)

@@ -307,6 +307,17 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
         DAILY_NAV_DROPS,
       ],
     },
+    blockhouse: {
+      sources: ['onchain-snapshot'],
+      tracks: [
+        'Bedrock vault: borrower default flag, fees, deposit limit, early exit and mid-cycle deposit switches, wallet check contract',
+        'Senior and Junior: pause flags of the tranche, the Royco market and its EntryPoint',
+        'market state, requests on or off, deposit and redemption delays',
+        'minimum junior coverage',
+        'the market oracle refusing a Bedrock price older than its limit, and accepting one again',
+        DAILY_NAV_DROPS,
+      ],
+    },
     sky: { sources: ['onchain-snapshot'], tracks: ['Sky Savings Rate', DAILY_DROPS] },
     ethena: { sources: ['onchain-snapshot'], tracks: ['cooldown', DAILY_DROPS] },
     spark: { sources: ['onchain-snapshot'], tracks: ['Spark vault rate', DAILY_DROPS] },

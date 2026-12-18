@@ -24,6 +24,12 @@ import {
 } from './wildcat';
 import { CONCRETE_VAULTS_SOURCE, concreteSnapshotSchema, type ConcreteVault } from './concrete';
 import {
+  BLOCKHOUSE_VAULTS_SOURCE,
+  blockhouseSnapshotSchema,
+  type RoycoMarket,
+  type RoycoTranche,
+} from './blockhouse';
+import {
   buildEvent,
   dailySharePriceDrops,
   normalAddress,
@@ -103,6 +109,7 @@ export const SNAPSHOT_DIFF_SOURCES = [
   WILDCAT_MARKETS_SOURCE,
   CURVANCE_MARKETS_SOURCE,
   CONCRETE_VAULTS_SOURCE,
+  BLOCKHOUSE_VAULTS_SOURCE,
 ] as const;
 export type SnapshotDiffSource = (typeof SNAPSHOT_DIFF_SOURCES)[number];
 
@@ -891,6 +898,78 @@ export function diffConcreteVault(pair: SnapshotPair<ConcreteVault>): ProductEve
   return out;
 }
 
+/**
+ * A Royco tranche of Blockhouse's vault, with the market it is part of: pause flags (tranche,
+ * market, EntryPoint), the market state, requests on or off, the request delays, the minimum
+ * junior coverage and daily NAV drops. Coverage itself moves with every deposit: not an event.
+ */
+export function diffRoycoTranche(
+  pair: SnapshotPair<RoycoTranche & { market: RoycoMarket | null }>,
+): ProductEventDraft[] {
+  const { prev, cur } = pair;
+  const target = {
+    slug: cur.slug,
+    chainId: cur.chainId,
+    address: cur.address,
+    source: 'onchain-snapshot',
+  } as const;
+  const { out, emit } = collector(pair, target);
+  const paused = (key: string, a: boolean | null | undefined, b: boolean | null | undefined) => {
+    if (typeof a === 'boolean' && typeof b === 'boolean' && a !== b)
+      emit('state-change', key, {
+        from: a ? 'paused' : 'not paused',
+        to: b ? 'paused' : 'not paused',
+      });
+  };
+  paused('paused', prev.paused, cur.paused);
+  paused('market-paused', prev.market?.paused, cur.market?.paused);
+  paused('entrypoint-paused', prev.market?.entryPointPaused, cur.market?.entryPointPaused);
+  const stale = (v: boolean | null | undefined) =>
+    v === true ? 'refused as stale' : v === false ? 'accepted' : null;
+  const [fromStale, toStale] = [stale(prev.market?.priceStale), stale(cur.market?.priceStale)];
+  if (fromStale && toStale && fromStale !== toStale)
+    emit('state-change', 'oracle-price', { from: fromStale, to: toStale });
+  const text = (setting: string, label: string, from: string | null, to: string | null) => {
+    if (bothSet(from, to) && from !== to)
+      emit('setting-change', setting, { setting, label, from, to });
+  };
+  const num = (v: number | null | undefined) => (v == null ? null : String(v));
+  text('market-state', 'Market state', num(prev.market?.state), num(cur.market?.state));
+  text(
+    'requests',
+    'Deposit and redemption requests',
+    prev.requests ? yesNo(prev.requests.enabled) : null,
+    cur.requests ? yesNo(cur.requests.enabled) : null,
+  );
+  text(
+    'redemption-delay',
+    'Redemption delay (seconds)',
+    num(prev.requests?.redemptionDelaySec),
+    num(cur.requests?.redemptionDelaySec),
+  );
+  text(
+    'deposit-delay',
+    'Deposit delay (seconds)',
+    num(prev.requests?.depositDelaySec),
+    num(cur.requests?.depositDelaySec),
+  );
+  text(
+    'min-coverage',
+    'Minimum junior coverage',
+    num(prev.market?.minCoverage),
+    num(cur.market?.minCoverage),
+  );
+  const since = pair.at.getTime() - DAILY_HISTORY_MS;
+  out.push(
+    ...dailySharePriceDrops(
+      cur.history.filter(([t]) => t >= since),
+      target,
+      NAV_DROP_MIN,
+    ),
+  );
+  return out;
+}
+
 export function diffOnchainProduct(pair: SnapshotPair<OnchainReading>): ProductEventDraft[] {
   const { prev, cur } = pair;
   const target = {
@@ -1116,6 +1195,22 @@ export function diffSnapshots(
     for (const m of b.data.markets) {
       const was = before.get(`${m.chainId}:${m.address}`);
       if (was) out.push(...diffWildcatMarket(pairs(was, m)));
+    }
+  } else if (source === BLOCKHOUSE_VAULTS_SOURCE) {
+    const a = blockhouseSnapshotSchema.safeParse(prev.payload);
+    const b = blockhouseSnapshotSchema.safeParse(cur.payload);
+    if (!a.success || !b.success) return null;
+    // The Bedrock vault is a Pareto vault: the Pareto diff, under its own slug.
+    if (a.data.base && b.data.base) out.push(...diffParetoVault(pairs(a.data.base, b.data.base)));
+    const before = byKey(a.data.tranches, (t) => t.key);
+    for (const t of b.data.tranches) {
+      const was = before.get(t.key);
+      if (was)
+        out.push(
+          ...diffRoycoTranche(
+            pairs({ ...was, market: a.data.market }, { ...t, market: b.data.market }),
+          ),
+        );
     }
   } else if (source === CONCRETE_VAULTS_SOURCE) {
     const a = concreteSnapshotSchema.safeParse(prev.payload);

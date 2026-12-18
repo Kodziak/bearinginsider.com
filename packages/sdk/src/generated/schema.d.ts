@@ -366,7 +366,7 @@ export interface components {
              * @description Provider that issues or runs the product.
              * @enum {string}
              */
-            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
             /** @description Curator or manager. Midas is its own issuer. */
             curator: string | null;
             /**
@@ -886,7 +886,7 @@ export interface components {
              * @description Provider that issues or runs the product.
              * @enum {string}
              */
-            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+            provider: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
             /** @description Curator or manager. Midas is its own issuer. */
             curator: string | null;
             /**
@@ -2178,7 +2178,7 @@ export interface components {
                 url: string;
             }[];
             /** @description Providers the incident is listed under. */
-            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance")[];
+            providers: ("midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance")[];
             /** @description Tracked products the sources name. */
             productSlugs: string[];
             morphoVaults: {
@@ -2203,7 +2203,7 @@ export interface components {
              * @description Provider id.
              * @enum {string}
              */
-            id: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+            id: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
             /** @description Name. */
             name: string;
             /** @description What the provider does. */
@@ -2529,7 +2529,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Category. */
                 category?: "tbill" | "fixed-income" | "private-credit" | "basis" | "lending" | "strategy" | "leveraged-yield" | "other";
                 /** @description Chain id, for example 1 Ethereum, 8453 Base, 42161 Arbitrum, 143 Monad, 57073 Ink. */
@@ -2814,7 +2814,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Vault slug. */
                 slug?: string;
                 /** @description Category. */
@@ -2857,7 +2857,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Provider. */
-                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
+                provider?: "midas" | "accountable" | "morpho" | "avant" | "atoma" | "lagoon" | "euler" | "kamino" | "upshift" | "nest" | "ember" | "pareto" | "concrete" | "blockhouse" | "sky" | "ethena" | "spark" | "maple" | "fluid" | "circle" | "centrifuge" | "tydro" | "wildcat" | "curvance";
                 /** @description Vault slug named by the incident. */
                 slug?: string;
                 /** @description Page size, 1 to 500. Default 50. */

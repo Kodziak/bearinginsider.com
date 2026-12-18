@@ -37,6 +37,7 @@ export const PROVIDER_IDS = [
   'ember',
   'pareto',
   'concrete',
+  'blockhouse',
   'sky',
   'ethena',
   'spark',

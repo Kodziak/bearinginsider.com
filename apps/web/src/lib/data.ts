@@ -36,6 +36,9 @@ import {
   paretoPriceMoved,
   paretoSnapshotSchema,
   CONCRETE_VAULTS_SOURCE,
+  BLOCKHOUSE_VAULTS_SOURCE,
+  blockhouseSnapshotSchema,
+  blockhousePriceMoved,
   concretePriceMoved,
   concreteSnapshotSchema,
   ONCHAIN_VAULTS_SOURCE,
@@ -87,6 +90,9 @@ import {
   type ParetoSnapshot,
   type ParetoVault,
   type ConcreteSnapshot,
+  type BlockhouseSnapshot,
+  type RoycoTranche,
+  type RoycoMarket,
   type ConcreteVault,
   type NestSnapshot,
   type NestVault,
@@ -107,6 +113,7 @@ import {
   paretoCategory,
   WILDCAT_CATEGORY,
   concreteCategory,
+  BLOCKHOUSE_CATEGORY,
   nestCategory,
   uniqueCurators,
   curatorById,
@@ -239,6 +246,11 @@ export interface VaultSummary {
   wildcat?: WildcatFacts;
   /** Concrete vaults only: contract reads at one block plus the daily share price. */
   concrete?: ConcreteFacts;
+  /**
+   * Blockhouse's Senior and Junior tranches only: the Royco tranche and its market, read at one
+   * block. (Blockhouse's Bedrock vault is a Pareto vault and carries `pareto`.)
+   */
+  royco?: RoycoFacts;
   /** Savings tokens read on-chain by the onchain-vaults pipeline only. */
   onchain?: OnchainFacts;
   /**
@@ -337,6 +349,13 @@ export type ParetoFacts = ParetoVault & { fetchedAt: string };
 export type WildcatFacts = WildcatMarket & { fetchedAt: string };
 
 export type ConcreteFacts = ConcreteVault & { fetchedAt: string };
+
+export type RoycoFacts = RoycoTranche & {
+  market: RoycoMarket | null;
+  /** The Bedrock vault's epoch plus buffer in seconds: what a redemption still waits for. */
+  bedrockCycleSec: number | null;
+  fetchedAt: string;
+};
 
 /** A savings token read on-chain (Sky, Ethena, Spark, Maple, Fluid, Circle, Centrifuge). */
 export type OnchainFacts = OnchainReading & {
@@ -500,6 +519,8 @@ export interface Universe {
   wildcat: { snapshot: WildcatSnapshot; fetchedAt: string } | null;
   /** Latest concrete:vaults snapshot, null when there is none (provider then hidden). */
   concrete: { snapshot: ConcreteSnapshot; fetchedAt: string } | null;
+  /** Latest blockhouse:vaults snapshot, null when there is none (provider then hidden). */
+  blockhouse: { snapshot: BlockhouseSnapshot; fetchedAt: string } | null;
   /** Latest onchain:vaults snapshot, null when there is none (its providers are then hidden). */
   onchain: { snapshot: OnchainSnapshot; fetchedAt: string } | null;
   updatedAt: string;
@@ -1189,7 +1210,12 @@ const PARETO_BASE =
  * which it did not move says when it was last set, not what the vault earned: that window has no
  * figure (the rule Ember uses). The head read is the newest point of the series.
  */
-export function paretoSummary(v: ParetoVault, fetchedAt: string): VaultSummary {
+export function paretoSummary(
+  v: ParetoVault,
+  fetchedAt: string,
+  /** Blockhouse's Bedrock vault is a Pareto vault listed under Blockhouse. */
+  provider: 'pareto' | 'blockhouse' = 'pareto',
+): VaultSummary {
   const head = Date.parse(v.blockAt);
   const last = v.history.at(-1)?.[0] ?? 0;
   const series: [number, number][] =
@@ -1216,10 +1242,13 @@ export function paretoSummary(v: ParetoVault, fetchedAt: string): VaultSummary {
   const netApy = windows.d30;
   return {
     slug: v.slug,
-    provider: 'pareto',
+    provider,
     name: v.name,
     curator: v.curator,
-    category: paretoCategory(v.vertical).category,
+    category:
+      provider === 'blockhouse'
+        ? BLOCKHOUSE_CATEGORY.category
+        : paretoCategory(v.vertical).category,
     chains: [v.chainId],
     denomination: denominationOfAsset(v.asset.symbol),
     tvlUsd: v.tvlUsd,
@@ -1367,6 +1396,83 @@ export function concreteSummary(v: ConcreteVault, fetchedAt: string): VaultSumma
   };
 }
 
+const ROYCO_BASE =
+  'Base is the realised 30-day change of the tranche’s NAV per share in USDC (convertToAssets), read on-chain once a day, annualised and compounded by us. It follows the Bedrock vault’s share price after the market’s split between Senior and Junior. Blockhouse’s stated APYs are not used.';
+
+/**
+ * A Royco tranche of Blockhouse's vault. It holds Bedrock shares and nothing else, so its whole TVL
+ * is marked as held in a listed product: totals count the Bedrock vault only. The price follows
+ * the Bedrock price, which steps when a cycle settles: Pareto's no-step rule applies.
+ */
+export function roycoSummary(
+  t: RoycoTranche,
+  market: RoycoMarket | null,
+  bedrockCycleSec: number | null,
+  fetchedAt: string,
+): VaultSummary {
+  const head = Date.parse(t.blockAt);
+  const last = t.history.at(-1)?.[0] ?? 0;
+  const series: [number, number][] =
+    t.sharePrice !== null && Number.isFinite(head) && head > last
+      ? [...t.history, [head, t.sharePrice]]
+      : t.history;
+  const points = series.map(([at, nav]) => ({ t: at, nav }));
+  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
+  const all = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
+  const moved = (days: number) => blockhousePriceMoved(series, days);
+  const windows: ApyWindows = {
+    d1: moved(1) && blockhousePriceMoved(series.slice(0, -1), 1) ? all.d1 : null,
+    d7: moved(7) ? all.d7 : null,
+    d30: moved(30) ? all.d30 : null,
+    ...(all.spans
+      ? {
+          spans: {
+            d7: moved(7) ? all.spans.d7 : null,
+            d30: moved(30) ? all.spans.d30 : null,
+          },
+        }
+      : {}),
+  };
+  const netApy = windows.d30;
+  return {
+    slug: t.slug,
+    provider: 'blockhouse',
+    name: t.name,
+    curator: 'Royco',
+    category: BLOCKHOUSE_CATEGORY.category,
+    chains: [t.chainId],
+    denomination: 'USD',
+    tvlUsd: t.tvlUsd,
+    netApy,
+    apySource: netApy === null ? null : 'share-price-30d',
+    apyWindows: windows,
+    ...(netApy === null && points.length > 1 && !moved(30)
+      ? { apyMissing: 'price-unchanged' as const }
+      : {}),
+    yield:
+      netApy === null
+        ? null
+        : {
+            base: netApy,
+            incentives: [],
+            total: netApy,
+            incentivesTracked: false,
+            basis: ROYCO_BASE,
+            source: 'share-price-30d',
+          },
+    capacityUsed: null,
+    ...(t.tvlUsd === null
+      ? { tvlGap: t.navUsdc === null ? ('no-nav' as const) : ('no-price' as const) }
+      : {}),
+    ...(t.tvlUsd !== null && t.tvlUsd > 0 ? { tvlHeldInListedUsd: t.tvlUsd } : {}),
+    spark: points.slice(-30).map((x) => x.nav),
+    netFlows30dUsd: null,
+    coverage: { progress: 1, complete: true },
+    dataSource: 'on-chain',
+    royco: { ...t, market, bedrockCycleSec, fetchedAt },
+  };
+}
+
 const ONCHAIN_BASE =
   'Base is the realised 30-day change of the share price, read on-chain once a day, annualised and compounded by us. Fees taken in the price are already deducted.';
 
@@ -1445,6 +1551,7 @@ export const recordOnly = (v: VaultSummary) =>
     v.pareto ||
     v.wildcat ||
     v.concrete ||
+    v.royco ||
     v.euler ||
     v.lagoon ||
     v.upshift ||
@@ -1967,6 +2074,7 @@ function summaryAsOf(
     v.pareto ??
     v.wildcat ??
     v.concrete ??
+    v.royco ??
     v.kamino ??
     v.lagoon ??
     v.euler ??
@@ -2220,6 +2328,7 @@ async function loadUniverse(): Promise<Universe> {
     paretoSnap,
     wildcatSnap,
     concreteSnap,
+    blockhouseSnap,
     onchainSnap,
     atomaNav,
     atomaFlows,
@@ -2266,6 +2375,7 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(PARETO_VAULTS_SOURCE, paretoSnapshotSchema, 'PARETO_VAULTS_FIXTURE'),
     loadSnapshot(WILDCAT_MARKETS_SOURCE, wildcatSnapshotSchema, 'WILDCAT_MARKETS_FIXTURE'),
     loadSnapshot(CONCRETE_VAULTS_SOURCE, concreteSnapshotSchema, 'CONCRETE_VAULTS_FIXTURE'),
+    loadSnapshot(BLOCKHOUSE_VAULTS_SOURCE, blockhouseSnapshotSchema, 'BLOCKHOUSE_VAULTS_FIXTURE'),
     loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
@@ -2627,6 +2737,30 @@ async function loadUniverse(): Promise<Universe> {
     });
   }
 
+  // Blockhouse: the Bedrock vault (a Pareto vault) and the two Royco tranches over its shares.
+  if (blockhouseSnap?.snapshot.base) {
+    const b = blockhouseSnap.snapshot.base;
+    vaults.push(paretoSummary(b, blockhouseSnap.fetchedAt, 'blockhouse'));
+    navSeriesOf.set(b.slug, {
+      points: b.history.map(([t, nav]) => ({ t, v: nav })),
+      fromLaunch: false,
+    });
+  }
+  const bedrockEpoch = blockhouseSnap?.snapshot.base?.epoch;
+  const bedrockCycleSec =
+    bedrockEpoch?.durationSec != null
+      ? bedrockEpoch.durationSec + (bedrockEpoch.bufferSec ?? 0)
+      : null;
+  for (const t of blockhouseSnap?.snapshot.tranches ?? []) {
+    vaults.push(
+      roycoSummary(t, blockhouseSnap!.snapshot.market, bedrockCycleSec, blockhouseSnap!.fetchedAt),
+    );
+    navSeriesOf.set(t.slug, {
+      points: t.history.map(([at, nav]) => ({ t: at, v: nav })),
+      fromLaunch: false,
+    });
+  }
+
   for (const r of onchainSnap?.snapshot.products ?? []) {
     const p = onchainProduct(r.key);
     // A failed read leaves no supply or price: nothing to show.
@@ -2696,6 +2830,7 @@ async function loadUniverse(): Promise<Universe> {
     pareto: paretoSnap,
     wildcat: wildcatSnap,
     concrete: concreteSnap,
+    blockhouse: blockhouseSnap,
     onchain: onchainSnap,
     updatedAt: new Date(now).toISOString(),
     now,
