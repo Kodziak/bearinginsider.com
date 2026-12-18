@@ -8,7 +8,15 @@ import {
 import { sources } from '@bearing/db';
 import { PRODUCTS, type Product } from '@bearing/registry';
 import { sql } from 'drizzle-orm';
-import { getUniverse, loadKaminoHistory, morphoSeries, type VaultSummary } from './data';
+import {
+  emberOnchainSeries,
+  emberUsesOnchain,
+  getUniverse,
+  loadKaminoHistory,
+  morphoSeries,
+  upshiftSeries,
+  type VaultSummary,
+} from './data';
 import { getAave } from './aave';
 import { getDb } from './db';
 import { getMorpho } from './morpho';
@@ -767,29 +775,38 @@ async function kaminoDetail(
 }
 
 /**
- * An Upshift vault comes from an hourly API snapshot only. The list carries no share-price series
- * (its per-vault history sits in a deprecated 14 MB array or on a per-vault route), so there is no
- * chart and no contract sync: the live figures are in the facts card, addresses linked to the
- * chain's explorer.
+ * An Upshift vault comes from an hourly snapshot: Upshift's API list, plus contract reads for EVM
+ * vaults on chains we read, which carry the share price at the last block of each UTC day. The
+ * API list carries no share-price series, so a vault we do not read on-chain has no chart. No
+ * contract sync: the live figures are in the facts card, addresses linked to the chain's explorer.
  */
 function upshiftDetail(
   summary: VaultSummary,
   u: NonNullable<VaultSummary['upshift']>,
   now: number,
 ): VaultDetail {
+  const priceSeries = upshiftSeries(u).map(([day, v]) => ({ day, v }));
+  const symbol = u.onchain?.asset.symbol ?? 'asset';
   return {
     summary,
     product: null,
-    priceSeries: [],
+    priceSeries,
     priceSampling: [],
-    dailyFrom: null,
+    dailyFrom: priceSeries[0]?.day ?? null,
     assetSeries: [],
     priceUnavailable:
-      'Upshift’s API list gives no share-price history, and BearingInsider has not stored one for this vault.',
+      priceSeries.length >= 2
+        ? null
+        : u.onchain
+          ? 'The vault’s daily share price is still being read on-chain.'
+          : 'Upshift’s API list gives no share-price history, and BearingInsider does not read this vault’s chain.',
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Upshift API',
-    change30d: null,
+    priceSource:
+      priceSeries.length >= 2
+        ? `Vault contract, read on-chain at the last block of each UTC day (${symbol} per share)`
+        : 'Upshift API',
+    change30d: priceSeries.length >= 2 ? change30d(priceSeries, now) : null,
     now,
     flows: [],
     holders: null,
@@ -896,7 +913,8 @@ function emberDetail(
   e: NonNullable<VaultSummary['ember']>,
   now: number,
 ): VaultDetail {
-  const priceSeries = e.history.map(([day, v]) => ({ day, v }));
+  const onchain = emberUsesOnchain(e);
+  const priceSeries = (onchain ? emberOnchainSeries(e) : e.history).map(([day, v]) => ({ day, v }));
   return {
     summary,
     product: null,
@@ -910,7 +928,9 @@ function emberDetail(
         : 'Ember’s API gave fewer than two days of this vault’s share price.',
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: `Ember API, daily share price (${e.deposit.symbol} per share), last 120 days`,
+    priceSource: onchain
+      ? `Vault contract rate, read on-chain at the last block of each UTC day (${e.deposit.symbol} per share)`
+      : `Ember API, daily share price (${e.deposit.symbol} per share), last 120 days`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

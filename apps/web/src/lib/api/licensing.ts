@@ -84,6 +84,8 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
 
 /** TVL in USD is an amount times a USD price. Morpho prices its assets from its API snapshot. */
 function tvlSources(v: VaultSummary): SourceKey[] {
+  // Upshift and Ember: on-chain per vault where we read its contracts, the API elsewhere.
+  if (v.fieldSources) return v.fieldSources.tvl;
   if (v.provider === 'morpho')
     return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
@@ -101,11 +103,12 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
   // Deposit and Withdraw events by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
-  return PROVIDER_SOURCE[v.provider];
+  return v.fieldSources?.price ?? PROVIDER_SOURCE[v.provider];
 }
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
-const capacitySource = (v: VaultSummary): SourceKey => PROVIDER_SOURCE[v.provider];
+const capacitySource = (v: VaultSummary): SourceKey =>
+  v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider];
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {
@@ -122,7 +125,10 @@ export function rowRules(v: VaultSummary): FieldRule[] {
     { path: 'totalApy', sources: [...apy, inc] },
     { path: 'incentives', sources: [inc], blank: [] },
     { path: 'apyWindows', sources: apy },
-    { path: 'tvlHeldInListedUsd', sources: tvlSources(v) },
+    {
+      path: 'tvlHeldInListedUsd',
+      sources: v.fieldSources?.held ? [v.fieldSources.held] : tvlSources(v),
+    },
     { path: 'belowHigh', sources: [priceSourceKey(v)] },
     { path: 'apyOutlier', sources: [...apy, priceSourceKey(v)] },
   ];

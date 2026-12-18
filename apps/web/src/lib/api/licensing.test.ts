@@ -82,6 +82,54 @@ describe('gateSummary', () => {
     expect(upshift.tvlUsd).toBe(1_000_000); // the website's data is untouched
   });
 
+  test('an Upshift or Ember row read on-chain is public field by field', () => {
+    const chain = {
+      ...upshift,
+      apySource: 'share-price-30d',
+      dataSource: 'on-chain',
+      capacityUsed: null,
+      yield: { ...base.yield!, incentives: [] },
+      fieldSources: { tvl: ['on-chain'], price: 'on-chain' },
+    } as VaultSummary;
+    const g = gateSummary(chain);
+    expect(g.tvlUsd).toBe(1_000_000);
+    expect(g.netApy).toBe(0.05);
+    // The rewards Upshift lists (and so the total) stay the API's.
+    expect(tagsOf(g).withheld.toSorted()).toEqual(['incentivesRate', 'totalApy']);
+    // TVL priced by CoinGecko is withheld; the APY from the share price stays.
+    const cg = gateSummary({
+      ...chain,
+      fieldSources: { tvl: ['on-chain', 'coingecko'], price: 'on-chain' },
+    } as VaultSummary);
+    expect(cg.tvlUsd).toBeNull();
+    expect(cg.netApy).toBe(0.05);
+    // On-chain APY with the API's TVL (an asset with no USD price): only the TVL is withheld.
+    const mixed = gateSummary({
+      ...chain,
+      fieldSources: { tvl: ['upshift-api'], price: 'on-chain' },
+    } as VaultSummary);
+    expect(mixed.tvlUsd).toBeNull();
+    expect(mixed.netApy).toBe(0.05);
+    // Ember: what the capital report says is held in other Ember vaults stays Ember's.
+    const ember = vaultRow(
+      gateSummary({
+        ...chain,
+        provider: 'ember',
+        tvlHeldInListedUsd: 1000,
+        fieldSources: {
+          tvl: ['on-chain'],
+          price: 'on-chain',
+          capacity: 'on-chain',
+          held: 'ember-api',
+        },
+      } as VaultSummary),
+    );
+    expect(ember.tvlUsd).toBe(1_000_000);
+    expect(ember.tvlHeldInListedUsd).toBeNull();
+    expect(ember.withheld).toContain('tvlHeldInListedUsd');
+    expect(ember.withheld).not.toContain('tvlUsd');
+  });
+
   test('flipping the source restores the figures', () => {
     const g = gateSummary(upshift, withPolicy({ 'upshift-api': true }));
     expect(g.tvlUsd).toBe(1_000_000);
