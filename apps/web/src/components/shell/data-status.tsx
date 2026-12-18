@@ -121,7 +121,7 @@ export async function DataStatus() {
       API_STALE_MS,
     ),
     // Contracts on Ethereum, Monad and Base; the list, names, rewards and the vaults on other
-    // chains are Upshift's API .
+    // chains are Upshift's API.
     ...timed(
       'Upshift vaults, on-chain (list, rewards, other chains: Upshift API)',
       u.upshift?.fetchedAt,
