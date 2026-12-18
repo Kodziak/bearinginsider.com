@@ -235,7 +235,21 @@ export interface TermsInput {
    * Upshift: the API's requires_kyc flag, and which chain family the vault is on. Only vaults with
    * status active are in the snapshot.
    */
-  upshift?: { requiresKyc: boolean | null; kind?: string; address?: string; chainId?: number };
+  upshift?: {
+    requiresKyc: boolean | null;
+    kind?: string;
+    address?: string;
+    chainId?: number;
+    /** Contract reads, on EVM vaults on chains we read (upshift-onchain.ts). */
+    onchain?: {
+      block: number;
+      lagSeconds: number | null;
+      depositsPaused: boolean | null;
+      withdrawalsPaused: boolean | null;
+      depositCap: number | null;
+      totalAssets: number | null;
+    } | null;
+  };
   /** Kamino Earn: the balance the vault holds uninvested, and the reserves it lends to. */
   kamino?: {
     availableUsd: number | null;
@@ -256,7 +270,7 @@ export interface TermsInput {
     isPrivate: boolean;
     kycRequired: boolean;
     deprecated: boolean;
-    chains: { status: string | null }[];
+    chains: { status: string | null; onchain?: { depositsPaused: boolean | null } | null }[];
     instant: { fee: number; holdback: number } | null;
   };
   /** Pareto: epoch state and switches read from the vault contract. */
@@ -393,6 +407,21 @@ function exitOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'exit' | 'exitBas
         exitBasis:
           "Upshift's app states 24 hours for the Stellar vault; its docs say Stellar vaults redeem instantly, up to the vault's local balance (checked 2026-12-15)",
       };
+    const o = v.upshift.onchain;
+    if (o?.withdrawalsPaused === true)
+      return {
+        exit: 'unknown',
+        exitBasis: `Vault contract: withdrawalsPaused() is true (block ${o.block})`,
+      };
+    // A lag of 0 on a lending pool does not say a redemption is paid at once: left unknown.
+    if (o && o.lagSeconds !== null && o.lagSeconds > 0) {
+      const exit = cooldownTerm(o.lagSeconds);
+      const days = Number((o.lagSeconds / DAY_S).toFixed(2));
+      return {
+        exit,
+        exitBasis: `Vault contract: lagDuration() is ${days} ${days === 1 ? 'day' : 'days'} before a redemption can be claimed (read on-chain, block ${o.block}); Upshift processes claimable redemptions daily (Upshift docs)`,
+      };
+    }
     const lag = v.upshift.address ? UPSHIFT_REVIEWED_LAG[v.upshift.address.toLowerCase()] : null;
     if (lag?.days !== undefined) {
       const exit = daysTerm(lag.days);
@@ -741,9 +770,15 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
           };
   }
   if (v.ember) {
-    const states = v.ember.chains.map((c) => c.status?.toLowerCase() ?? null);
+    // A chain whose contract has deposits paused is paused, whatever the API's status says.
+    const states = v.ember.chains.map((c) =>
+      c.onchain?.depositsPaused === true ? 'paused' : (c.status?.toLowerCase() ?? null),
+    );
     if (states.length > 0 && states.every((s) => s === 'paused'))
-      return { status: 'paused', statusBasis: 'Ember API: the vault is paused on every chain' };
+      return {
+        status: 'paused',
+        statusBasis: 'Ember API and vault contracts: the vault is paused on every chain',
+      };
     if (v.ember.deprecated)
       return {
         status: 'closed',
@@ -782,6 +817,29 @@ function statusOf(v: TermsInput, ctx: TermsContext): Pick<Terms, 'status' | 'sta
       statusBasis:
         'Spark docs: the Vault V2 contract has no pause; its maxDeposit is unlimited (contract)',
     };
+  if (v.upshift?.onchain) {
+    const o = v.upshift.onchain;
+    if (o.depositsPaused === true)
+      return {
+        status: 'paused',
+        statusBasis: `Vault contract: depositsPaused() is true (block ${o.block})`,
+      };
+    if (
+      o.depositCap !== null &&
+      o.depositCap > 0 &&
+      o.totalAssets !== null &&
+      o.totalAssets >= o.depositCap * CAPPED_AT
+    )
+      return {
+        status: 'capped',
+        statusBasis: 'Vault contract: total assets are 99% or more of depositCap()',
+      };
+    if (o.depositsPaused === false)
+      return {
+        status: 'open',
+        statusBasis: `Vault contract: deposits are not paused${o.depositCap !== null ? ', below depositCap()' : ''}; Upshift API: status is active`,
+      };
+  }
   if (v.upshift)
     return {
       status: 'open',

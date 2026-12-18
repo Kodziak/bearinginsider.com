@@ -623,7 +623,14 @@ function Fees({ c }: { c: Col }) {
                         ['Management', v.ember.managementFee],
                         ['Redemption', v.ember.redemptionFee],
                       ]
-                    : [];
+                    : v.upshift?.onchain?.fees
+                      ? [
+                          ['Management', v.upshift.onchain.fees.management],
+                          ['Performance', v.upshift.onchain.fees.performance],
+                          ['Withdrawal', v.upshift.onchain.fees.withdrawal],
+                          ['Instant redemption', v.upshift.onchain.fees.instantRedemption],
+                        ]
+                      : [];
   const shown = parts.filter(([, x]) => x !== null) as [string, number][];
   const instant = c.detail?.config.find((x) => x.event === 'SetInstantFee');
   if (shown.length === 0 && !instant && v.onchain?.product.fees)
@@ -673,7 +680,7 @@ function Fees({ c }: { c: Col }) {
                   ? v.kamino.chain
                     ? 'Vault account on Solana'
                     : 'Kamino API'
-                  : v.pareto || v.concrete
+                  : v.pareto || v.concrete || v.upshift
                     ? 'Vault contract'
                     : v.ember
                       ? 'Ember API'

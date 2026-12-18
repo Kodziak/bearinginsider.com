@@ -30,6 +30,10 @@ import {
   wildcatSlug,
   wildcatSnapshotSchema,
   emberPriceMoved,
+  emberCapUsed,
+  onchainSeriesCovers,
+  upshiftOnchainUsable,
+  upshiftTidyPrice,
   emberSnapshotSchema,
   emberVaultSlug,
   PARETO_VAULTS_SOURCE,
@@ -125,6 +129,7 @@ import {
 import { sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { connection } from 'next/server';
+import type { SourceKey } from '@bearing/core/api';
 import { oldest } from './as-of';
 import { getDb } from './db';
 import { TVL_FLOOR_USD } from './floor';
@@ -275,11 +280,28 @@ export interface VaultSummary {
   /** Every curator credited for the product, normalised via the curator registry. curator is the first. */
   curators?: string[];
   /**
+   * Per-figure sources where a provider's rows mix contract reads and API figures (Upshift and
+   * Ember: on-chain for EVM vaults on chains we read, the API elsewhere or until the on-chain
+   * series covers the window). The licence rules use these before the provider's default.
+   */
+  fieldSources?: FieldSources;
+  /**
    * Time of the read behind tvlUsd and netApy: the provider snapshot's fetch time, or for
    * on-chain products the oldest indexer head among its chains. Morpho: the older of the on-chain
    * read and the snapshot's USD prices (priceAsOf). Absent when unknown.
    */
   asOf?: string;
+}
+
+export interface FieldSources {
+  /** Every source behind tvlUsd: the amount and its USD price. */
+  tvl: SourceKey[];
+  /** Source of the daily share-price series (price block, returns, sparkline). */
+  price: SourceKey;
+  /** Source of capacityUsed. */
+  capacity?: SourceKey;
+  /** Source of tvlHeldInListedUsd (Ember: the capital report). */
+  held?: SourceKey;
 }
 
 export interface ApyWindows {
@@ -1013,7 +1035,12 @@ function upshiftBase(v: UpshiftVault): string {
   return `Base is Upshift’s realised APY over ${v.netApyWindowDays} days (${form}), from the vault’s share price as its API states it. The API does not say whether fees are deducted.${stated}`;
 }
 
-function upshiftYield(v: UpshiftVault, base: number, fetchedAt: string): VaultYield {
+function upshiftYield(
+  v: UpshiftVault,
+  base: number,
+  fetchedAt: string,
+  onchain: { days: 7 | 30 } | null = null,
+): VaultYield {
   const now = Date.parse(fetchedAt);
   const incentives: VaultIncentive[] = [];
   if (v.campaignTopUpApy !== null)
@@ -1044,13 +1071,84 @@ function upshiftYield(v: UpshiftVault, base: number, fetchedAt: string): VaultYi
     incentives,
     total: base,
     incentivesTracked: true,
-    basis: `${upshiftBase(v)} Incentives Upshift lists are shown apart and not added.`,
-    source: 'upshift-api',
+    basis: `${onchain ? upshiftOnchainBase(v, onchain.days) : upshiftBase(v)} Incentives Upshift lists are shown apart and not added.`,
+    source: onchain ? (onchain.days === 7 ? 'share-price-7d' : 'share-price-30d') : 'upshift-api',
   };
 }
 
-/** Upshift vault from the snapshot. Net APY is its realised APY over the default window. */
+function upshiftOnchainBase(v: UpshiftVault, days: 7 | 30): string {
+  const getter =
+    v.onchain?.family === 'lending-pool' ? 'convertToAssets' : 'total assets over share supply';
+  const stated = v.netApyWindowStated
+    ? `Upshift’s default window for this vault is ${days} days.`
+    : 'Upshift states no default window for this vault, so this is the 30-day figure.';
+  return `Base is the realised ${days}-day change of the vault’s share price (${getter}), read on-chain once a day, annualised and compounded by us. Fees the vault has charged are already out of the share price; a withdrawal fee is not. ${stated}`;
+}
+
+/** USD price of an on-chain read came from CoinGecko (a source that may not be passed on). */
+const viaCoingecko = (u: { source: string } | null | undefined) =>
+  /coingecko/i.test(u?.source ?? '');
+
+/**
+ * Share price read on-chain at the last block of each UTC day: what windows, chart and returns
+ * use. The head read is left out: most vaults post their NAV once a day, so a window ending at the
+ * head adds hours with no step and reads low through the day. It is the share-price fact.
+ */
+export function upshiftSeries(u: UpshiftVault): [number, number][] {
+  return (u.onchain?.history ?? []).map(([t, p]) => [t, upshiftTidyPrice(p)]);
+}
+
+/** Windows from an on-chain series in which a window the price did not move has no figure. */
+function movedWindows(series: [number, number][], fetchedAt: string): ApyWindows {
+  const points = series.map(([t, nav]) => ({ t, nav }));
+  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
+  const all = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
+  const moved = (days: number) => emberPriceMoved(series, days);
+  return {
+    d1: moved(1) && emberPriceMoved(series.slice(0, -1), 1) ? all.d1 : null,
+    d7: moved(7) ? all.d7 : null,
+    d30: moved(30) ? all.d30 : null,
+    ...(all.spans
+      ? {
+          spans: {
+            d7: moved(7) ? all.spans.d7 : null,
+            d30: moved(30) ? all.spans.d30 : null,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Upshift vault from the snapshot. An EVM vault on a chain we read carries contract reads: its TVL
+ * is total assets times the asset's USD price, and once the stored on-chain series covers
+ * Upshift's default window (7 or 30 days, 30 when none is stated) its net APY is that window of the
+ * share price read on-chain. Until then, and for every other vault, the API's figures stand.
+ */
 export function upshiftSummary(v: UpshiftVault, fetchedAt: string): VaultSummary {
+  const o = upshiftOnchainUsable(v.onchain) ? v.onchain : null;
+  const days: 7 | 30 = v.defaultHorizonDays === 7 ? 7 : 30;
+  const series = o ? upshiftSeries(v) : [];
+  const head = o ? Date.parse(o.blockAt) : NaN;
+  const chainApy = o !== null && onchainSeriesCovers(o, days, head);
+  const windows = chainApy ? movedWindows(series, fetchedAt) : null;
+  const netApy = windows ? (days === 7 ? windows.d7 : windows.d30) : v.netApy;
+  const chainTvl = o?.tvlUsd ?? null;
+  const tvlUsd = chainTvl ?? v.tvlUsd;
+  const tvl: SourceKey[] =
+    chainTvl !== null
+      ? viaCoingecko(o?.assetUsd)
+        ? ['on-chain', 'coingecko']
+        : ['on-chain']
+      : ['upshift-api'];
+  const apySource: ApySource | null =
+    netApy === null
+      ? null
+      : windows
+        ? days === 7
+          ? 'share-price-7d'
+          : 'share-price-30d'
+        : 'upshift-api';
   return {
     slug: upshiftVaultSlug(v.chainId, v.address),
     provider: 'upshift',
@@ -1059,16 +1157,21 @@ export function upshiftSummary(v: UpshiftVault, fetchedAt: string): VaultSummary
     category: upshiftCategory(v.publicType).category,
     chains: [v.chainId],
     denomination: upshiftDenomination(v),
-    tvlUsd: v.tvlUsd,
-    netApy: v.netApy,
-    apySource: v.netApy === null ? null : 'upshift-api',
-    yield: v.netApy === null ? null : upshiftYield(v, v.netApy, fetchedAt),
+    tvlUsd,
+    netApy,
+    apySource,
+    ...(windows ? { apyWindows: windows } : {}),
+    yield: netApy === null ? null : upshiftYield(v, netApy, fetchedAt, windows ? { days } : null),
     capacityUsed: null,
-    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
-    spark: [],
+    ...(tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: series.slice(-30).map(([, p]) => p),
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: 'upshift-api',
+    dataSource:
+      chainTvl !== null && tvl.length === 1 && (windows || netApy === null)
+        ? 'on-chain'
+        : 'upshift-api',
+    fieldSources: { tvl, price: series.length > 1 ? 'on-chain' : 'upshift-api' },
     upshift: { ...v, fetchedAt },
   };
 }
@@ -1129,32 +1232,35 @@ export function nestSummary(v: NestVault, fetchedAt: string, listed: Set<string>
 
 const EMBER_BASE =
   'Base is the realised 30-day change of the daily share price in the deposit coin that Ember’s API reports, annualised and compounded by us, after fees taken in the share price. Ember’s target APY and its reported APY (before the performance fee) are not used.';
+const EMBER_ONCHAIN_BASE =
+  'Base is the realised 30-day change of the vault’s share price in the deposit coin, read on-chain once a day from the rate its manager sets (one share is 1e18 / rate), annualised and compounded by us, after fees taken in the share price. Ember’s target APY and its reported APY (before the performance fee) are not used.';
 
 /**
- * Ember vault from the snapshot. Net APY is our 30-day APY from its daily share price. Managers
- * reprice daily to quarterly: a window in which the price did not move says when it was last set,
- * not what the vault earned, so that window has no figure.
+ * The vault's share price read on-chain at the last block of each UTC day. As in upshiftSeries the
+ * head read is left out: a price set after 00:00 would end the window mid-day and read high.
+ */
+export function emberOnchainSeries(e: EmberVault): [number, number][] {
+  return e.onchain?.history ?? [];
+}
+
+/** True when the vault's APY and price series are its on-chain ones (they cover 30 days). */
+export function emberUsesOnchain(e: EmberVault): boolean {
+  const series = emberOnchainSeries(e);
+  return series.length > 1 && onchainSeriesCovers(e.onchain, 30, series.at(-1)![0]);
+}
+
+/**
+ * Ember vault from the snapshot. Net APY is our 30-day APY from its daily share price: read
+ * on-chain when the vault has an EVM chain we read and 30 days of it are stored, else the series
+ * Ember's API reports. Managers reprice daily to quarterly: a window in which the price did not
+ * move says when it was last set, not what the vault earned, so that window has no figure.
+ * TVL is the sum of contract reads when every chain the vault lives on is one we read, else Ember's.
  * `listed`: receipt symbols of the vaults in the snapshot, to count cross-holdings once.
  */
 export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<string>): VaultSummary {
-  const points = v.history.map(([t, nav]) => ({ t, nav }));
-  const fresh = (points.at(-1)?.t ?? 0) > Date.parse(fetchedAt) - NEST_STALE_MS;
-  const all = fresh ? seriesWindows(points) : { d1: null, d7: null, d30: null };
-  const moved = (days: number) => emberPriceMoved(v.history, days);
-  const windows: ApyWindows = {
-    // Most vaults are priced twice a week: the last step then covers three or four days, not one.
-    d1: moved(1) && emberPriceMoved(v.history.slice(0, -1), 1) ? all.d1 : null,
-    d7: moved(7) ? all.d7 : null,
-    d30: moved(30) ? all.d30 : null,
-    ...(all.spans
-      ? {
-          spans: {
-            d7: moved(7) ? all.spans.d7 : null,
-            d30: moved(30) ? all.spans.d30 : null,
-          },
-        }
-      : {}),
-  };
+  const onchain = emberUsesOnchain(v);
+  const history = onchain ? emberOnchainSeries(v) : v.history;
+  const windows: ApyWindows = movedWindows(history, fetchedAt);
   const netApy = windows.d30;
   // A null symbol is an amount the capital report puts in Ember without naming the vault.
   const held = v.heldInEmber
@@ -1163,21 +1269,40 @@ export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<strin
   // A chain the vault was closed on and emptied is not a place it lives.
   const chains = v.chains.filter((c) => c.status === 'active' || c.tvlUsd > 0);
   const open = chains.filter((c) => c.status === 'active');
-  const cap = open.reduce((s, c) => s + (c.cap ?? Number.NaN), 0);
-  const used = open.reduce((s, c) => s + (c.totalAssets ?? Number.NaN), 0);
+  const lives = chains.length ? chains : v.chains;
+  const chainTvl = lives.every((c) => c.onchain?.tvlUsd != null)
+    ? lives.reduce((s, c) => s + c.onchain!.tvlUsd!, 0)
+    : null;
+  const tvlUsd = chainTvl ?? v.tvlUsd;
+  const tvl: SourceKey[] =
+    chainTvl !== null
+      ? lives.some((c) => viaCoingecko(c.onchain?.assetUsd))
+        ? ['on-chain', 'coingecko']
+        : ['on-chain']
+      : ['ember-api'];
+  const chainCap =
+    open.length > 0 &&
+    open.every((c) => c.onchain?.cap != null && emberCapUsed(c.onchain) !== null);
+  const cap = chainCap
+    ? open.reduce((s, c) => s + c.onchain!.cap!, 0)
+    : open.reduce((s, c) => s + (c.cap ?? Number.NaN), 0);
+  const used = chainCap
+    ? open.reduce((s, c) => s + emberCapUsed(c.onchain!)!, 0)
+    : open.reduce((s, c) => s + (c.totalAssets ?? Number.NaN), 0);
+  const apySource: ApySource = onchain ? 'share-price-30d' : 'ember-api';
   return {
     slug: emberVaultSlug(v.symbol),
     provider: 'ember',
     name: v.name,
     curator: v.managers[0] ?? null,
     category: emberCategory(v.symbol, v.strategy).category,
-    chains: (chains.length ? chains : v.chains).map((c) => c.chainId),
+    chains: lives.map((c) => c.chainId),
     denomination: denominationOfAsset(v.deposit.symbol),
-    tvlUsd: v.tvlUsd,
+    tvlUsd,
     netApy,
-    apySource: netApy === null ? null : 'ember-api',
+    apySource: netApy === null ? null : apySource,
     apyWindows: windows,
-    ...(netApy === null && points.length > 1 && !moved(30)
+    ...(netApy === null && history.length > 1 && !emberPriceMoved(history, 30)
       ? { apyMissing: 'price-unchanged' as const }
       : {}),
     yield:
@@ -1188,16 +1313,22 @@ export function emberSummary(v: EmberVault, fetchedAt: string, listed: Set<strin
             incentives: [],
             total: netApy,
             incentivesTracked: false,
-            basis: EMBER_BASE,
-            source: 'ember-api',
+            basis: onchain ? EMBER_ONCHAIN_BASE : EMBER_BASE,
+            source: apySource,
           },
     capacityUsed: cap > 0 && Number.isFinite(used) ? used / cap : null,
-    ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
-    ...(held > 0 ? { tvlHeldInListedUsd: Math.min(held, v.tvlUsd ?? held) } : {}),
-    spark: v.history.slice(-30).map(([, p]) => p),
+    ...(tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    ...(held > 0 ? { tvlHeldInListedUsd: Math.min(held, tvlUsd ?? held) } : {}),
+    spark: history.slice(-30).map(([, p]) => p),
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: 'ember-api',
+    dataSource: chainTvl !== null && tvl.length === 1 && onchain ? 'on-chain' : 'ember-api',
+    fieldSources: {
+      tvl,
+      price: onchain ? 'on-chain' : 'ember-api',
+      capacity: chainCap ? 'on-chain' : 'ember-api',
+      held: 'ember-api',
+    },
     ember: { ...v, fetchedAt },
   };
 }
@@ -2686,7 +2817,14 @@ async function loadUniverse(): Promise<Universe> {
   }
 
   for (const u of upshiftSnap?.snapshot.vaults ?? []) {
-    vaults.push(upshiftSummary(u, upshiftSnap!.fetchedAt));
+    const v = upshiftSummary(u, upshiftSnap!.fetchedAt);
+    vaults.push(v);
+    const series = upshiftSeries(u);
+    if (series.length > 1)
+      navSeriesOf.set(v.slug, {
+        points: series.map(([t, nav]) => ({ t, v: nav })),
+        fromLaunch: false,
+      });
   }
 
   const nestListed = new Set((nestSnap?.snapshot.vaults ?? []).map((n) => n.slug));
@@ -2705,7 +2843,10 @@ async function loadUniverse(): Promise<Universe> {
     const v = emberSummary(e, emberSnap!.fetchedAt, emberListed);
     vaults.push(v);
     navSeriesOf.set(v.slug, {
-      points: e.history.map(([t, nav]) => ({ t, v: nav })),
+      points: (emberUsesOnchain(e) ? emberOnchainSeries(e) : e.history).map(([t, nav]) => ({
+        t,
+        v: nav,
+      })),
       fromLaunch: false,
     });
   }
@@ -2780,10 +2921,15 @@ async function loadUniverse(): Promise<Universe> {
     loadAccountableSharePrices(vaults),
   ]);
   const sharePrices = new Map([...dailyPrices, ...accountablePrices]);
-  for (const [slug, points] of sharePrices) navSeriesOf.set(slug, { points, fromLaunch: false });
+  // A series the provider's own snapshot carries (Upshift's on-chain reads) stays: its netApy is
+  // measured on it, and the returns card must use the same one.
+  for (const [slug, points] of sharePrices)
+    if (!navSeriesOf.has(slug)) navSeriesOf.set(slug, { points, fromLaunch: false });
 
   for (const v of vaults) {
-    const series = sharePrices.get(v.slug);
+    // Upshift: the on-chain series in its snapshot when there is one (vault_tvl_daily otherwise).
+    const series =
+      (v.upshift ? navSeriesOf.get(v.slug)?.points : undefined) ?? sharePrices.get(v.slug);
     if (series && v.spark.length === 0)
       v.spark = series
         .filter((p) => p.t > now - 31 * DAY)

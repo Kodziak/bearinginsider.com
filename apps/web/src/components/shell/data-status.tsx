@@ -107,10 +107,10 @@ export async function DataStatus() {
       u.kamino?.fetchedAt,
       API_STALE_MS,
     ),
-    ...timed('Upshift API', u.upshift?.fetchedAt, API_STALE_MS),
+    ...timed('Upshift API and contracts', u.upshift?.fetchedAt, API_STALE_MS),
     // Nest: share price, fees and hub TVL read on Plume; catalogue and holdings from Nest's API.
     ...timed('Nest vaults, Plume and API', u.nest?.fetchedAt, SIX_HOURLY_STALE_MS),
-    ...timed('Ember API', u.ember?.fetchedAt, SIX_HOURLY_STALE_MS),
+    ...timed('Ember API and contracts', u.ember?.fetchedAt, SIX_HOURLY_STALE_MS),
     ...timed('Pareto vaults, on-chain', u.pareto?.fetchedAt, API_STALE_MS),
     ...timed('Wildcat markets, on-chain', u.wildcat?.fetchedAt, API_STALE_MS),
     ...timed('Concrete vaults, on-chain', u.concrete?.fetchedAt, API_STALE_MS),

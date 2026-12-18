@@ -7,13 +7,19 @@ import { Column, Fact } from '@/components/vault/nest';
 import { MetricLabel } from '@/components/metric-label';
 import { RollNumber } from '@/components/roll-number';
 import { Card, CardHeader, ChainMark, Marked } from '@/components/ui';
-import type { EmberFacts, VaultSummary } from '@/lib/data';
-import { chainLabel, date, pct, usd } from '@/lib/format';
+import {
+  emberOnchainSeries,
+  emberUsesOnchain,
+  type EmberFacts,
+  type VaultSummary,
+} from '@/lib/data';
+import { chainLabel, date, pct, usd, utcStamp } from '@/lib/format';
 
 /**
- * Ember sections of the vault page. Facts, no verdicts. Every value comes from
- * Ember's public Vaults API; the APY is ours, computed from the daily share price the same API
- * gives. Ember's target APY is shown as a target, never as a yield.
+ * Ember sections of the vault page. Facts, no verdicts. Values come from Ember's public Vaults
+ * API, except where a vault lives on an EVM chain we read: there the share price series, TVL per
+ * chain, cap and pause flags are contract reads (`e.onchain`, `chains[].onchain`). The APY is ours,
+ * from the daily share price. Ember's target APY is shown as a target, never as a yield.
  */
 
 const link = (href: string, text: ReactNode) => (
@@ -174,10 +180,29 @@ export function EmberExitColumn({ e }: { e: EmberFacts }) {
   );
 }
 
+const pausedText = (d: boolean | null, w: boolean | null) =>
+  d && w
+    ? 'deposits and withdrawals paused'
+    : d
+      ? 'deposits paused'
+      : w
+        ? 'withdrawals paused'
+        : null;
+
 export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
   const base = v.netApy;
-  const last = e.history.at(-1);
-  const moved = emberLastMove(e.history);
+  const chainSeries = emberUsesOnchain(e);
+  const history = chainSeries ? emberOnchainSeries(e) : e.history;
+  const main = chainSeries
+    ? e.chains.find((c) => c.chainId === e.onchain!.chainId && c.address === e.onchain!.address)
+        ?.onchain
+    : null;
+  // The head read when the series is on-chain (the series itself stops at the last 00:00 UTC).
+  const last: [number, number] | undefined =
+    main?.sharePrice != null ? [Date.parse(main.blockAt), main.sharePrice] : history.at(-1);
+  const moved = emberLastMove(history);
+  const chainTvl = v.fieldSources?.tvl.includes('on-chain') ?? false;
+  const read = e.chains.filter((c) => c.onchain);
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <div className="text-[15px] font-medium text-accent">
@@ -191,10 +216,10 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
       </div>
       <p className="mt-2 text-[14px] text-muted">
         {base !== null
-          ? `Change of the daily share price in ${e.deposit.symbol} over 30 days, annualised and compounded by us.`
+          ? `Change of the daily share price in ${e.deposit.symbol} over 30 days, ${chainSeries ? `read on-chain on ${chainLabel(e.onchain!.chainId)} once a day, ` : ''}annualised and compounded by us.`
           : v.apyMissing === 'price-unchanged'
-            ? `No APY: the share price has not changed in the last 30 days${moved ? `, the last change was on ${day(moved)}` : ` nor in the ${e.history.length} days we hold`}.`
-            : 'No APY: Ember’s API gave no share price near 30 days back, or the newest is over 3 days old.'}
+            ? `No APY: the share price has not changed in the last 30 days${moved ? `, the last change was on ${day(moved)}` : ` nor in the ${history.length} days we hold`}.`
+            : `No APY: ${chainSeries ? 'the share price read on-chain' : 'Ember’s API'} gave no share price near 30 days back, or the newest is over 3 days old.`}
       </p>
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
         <Fact label={<MetricLabel id="tvl" />} value={usd(v.tvlUsd)} />
@@ -217,27 +242,46 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
 
       <h3 className="mt-6 text-[14px] font-medium">Where it is deployed</h3>
       <ul className="mt-2 text-[14px]">
-        {e.chains.map((c) => (
-          <li key={c.chainId} className="border-t border-rule py-3">
-            <div className="flex items-baseline justify-between gap-4">
-              <Marked mark={<ChainMark chainId={c.chainId} name={chainLabel(c.chainId)} />}>
-                {chainLabel(c.chainId)}
-                {c.status && c.status !== 'active' ? `, ${c.status}` : ''}
-              </Marked>
-              <span className="shrink-0 font-mono">{usd(c.tvlUsd)}</span>
-            </div>
-            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px] text-muted">
-              <AddressRef chainId={c.chainId} address={c.address} />
-              {c.cap !== null && c.totalAssets !== null ? (
-                <span>
-                  {amount(c.totalAssets)} of {amount(c.cap)} {e.deposit.symbol} cap
-                </span>
-              ) : null}
-            </div>
-          </li>
-        ))}
+        {e.chains.map((c) => {
+          const o = c.onchain ?? null;
+          // The rows add up to the headline: contract reads when the TVL is theirs, else Ember's.
+          const ours = chainTvl && o !== null;
+          const total = ours ? o.totalAssets : c.totalAssets;
+          const cap = ours ? o.cap : c.cap;
+          const halted = o ? pausedText(o.depositsPaused, o.withdrawalsPaused) : null;
+          return (
+            <li key={c.chainId} className="border-t border-rule py-3">
+              <div className="flex items-baseline justify-between gap-4">
+                <Marked mark={<ChainMark chainId={c.chainId} name={chainLabel(c.chainId)} />}>
+                  {chainLabel(c.chainId)}
+                  {c.status && c.status !== 'active' ? `, ${c.status} in Ember’s API` : ''}
+                  {halted ? `, ${halted} in the contract` : ''}
+                </Marked>
+                <span className="shrink-0 font-mono">{usd(ours ? o.tvlUsd : c.tvlUsd)}</span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px] text-muted">
+                <AddressRef chainId={c.chainId} address={c.address} />
+                {cap !== null && total !== null ? (
+                  <span>
+                    {amount(total)} of {amount(cap)} {e.deposit.symbol} cap
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-1 text-[12px] text-faint">
+                {o === null
+                  ? 'Ember’s API; we do not read this chain'
+                  : ours
+                    ? `Read on-chain at block ${o.block}, ${utcStamp(o.blockAt)}`
+                    : `Ember’s API at ${utcStamp(e.fetchedAt)}. Contract at block ${o.block}, ${utcStamp(o.blockAt)}: ${o.totalAssets === null ? 'no total' : `${amount(o.totalAssets)} ${e.deposit.symbol}`}${o.cap === null ? '' : ` of ${amount(o.cap)} cap`}`}
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <p className="mt-4 text-[12px] text-muted">
+        {read.length
+          ? `${chainSeries ? 'Share price and APY are read on-chain. ' : 'The share price and APY are Ember’s API series until 30 days are read on-chain. '}${chainTvl ? 'The TVL is the sum of the contracts’ total assets times the coin’s USD price. ' : 'The TVL is Ember’s figure: the vault also lives on a chain we do not read, or its coin has no USD price. '}Depositors, fees, the withdrawal period, the target and the proof of capital are Ember’s API figures. `
+          : 'Every figure is from Ember’s API: the vault lives on chains we do not read. '}
         The target is Ember’s own figure and not a measurement.
       </p>
     </Card>

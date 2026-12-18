@@ -33,6 +33,21 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Upshift and Ember read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            On Upshift and Ember rows for vaults on Ethereum and Monad, <Mono>tvlUsd</Mono>,{' '}
+            <Mono>netApy</Mono>, <Mono>apyWindows</Mono>, price history and returns, and
+            Ember&apos;s <Mono>capacityUsed</Mono> are served when they were read on-chain.{' '}
+            <Mono>sources</Mono> tags each one; the rest stays <Mono>upshift-api</Mono> or{' '}
+            <Mono>ember-api</Mono> and withheld. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             A new provider, Blockhouse
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

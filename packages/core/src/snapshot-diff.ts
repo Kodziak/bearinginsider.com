@@ -527,6 +527,60 @@ export function diffUpshiftVault(pair: SnapshotPair<UpshiftVault>): ProductEvent
       unit: 'seconds',
     });
   flag(emit, 'kyc-required', 'KYC requirement', prev.requiresKyc, cur.requiresKyc);
+  // Contract reads (EVM vaults on chains we read): compared only when both runs read the vault.
+  const a = prev.onchain;
+  const b = cur.onchain;
+  if (a && b) {
+    const target = {
+      slug: upshiftVaultSlug(cur.chainId, cur.address),
+      chainId: cur.chainId,
+      address: cur.address,
+      source: 'onchain-snapshot',
+    } as const;
+    const chain = collector(pair, target);
+    flag(chain.emit, 'deposits-paused', 'Deposits paused', a.depositsPaused, b.depositsPaused);
+    flag(
+      chain.emit,
+      'withdrawals-paused',
+      'Withdrawals paused',
+      a.withdrawalsPaused,
+      b.withdrawalsPaused,
+    );
+    if (bothSet(a.lagSeconds, b.lagSeconds) && a.lagSeconds !== b.lagSeconds)
+      chain.emit('setting-change', 'withdrawal-lag', {
+        setting: 'withdrawal-lag',
+        label: 'Withdrawal period (lagDuration)',
+        from: a.lagSeconds,
+        to: b.lagSeconds,
+        unit: 'seconds',
+      });
+    if (a.fees && b.fees) {
+      if (bothSet(a.fees.management, b.fees.management))
+        fee(chain.emit, 'management', a.fees.management, b.fees.management);
+      if (bothSet(a.fees.performance, b.fees.performance))
+        fee(chain.emit, 'performance', a.fees.performance, b.fees.performance);
+      if (bothSet(a.fees.withdrawal, b.fees.withdrawal))
+        fee(chain.emit, 'withdrawal', a.fees.withdrawal, b.fees.withdrawal);
+    }
+    if (bothSet(a.depositCap, b.depositCap) && !sameAmount(a.depositCap, b.depositCap))
+      chain.emit('limit-change', 'deposit-cap', {
+        limit: 'deposit-cap',
+        from: a.depositCap,
+        to: b.depositCap,
+        assetSymbol: b.asset.symbol ?? '',
+      });
+    out.push(...chain.out);
+    // The daily share price, as for Nest and Ember: the NAV threshold, as most of these vaults
+    // carry an operator-reported valuation.
+    const since = pair.at.getTime() - DAILY_HISTORY_MS;
+    out.push(
+      ...dailySharePriceDrops(
+        b.history.filter(([t]) => t >= since),
+        target,
+        NAV_DROP_MIN,
+      ),
+    );
+  }
   return out;
 }
 
@@ -651,6 +705,31 @@ export function diffEmberVault(pair: SnapshotPair<EmberVault>): ProductEventDraf
     if (!was) continue;
     const on = chain(c.chainId);
     text(`status-${c.chainId}`, `State on ${on}`, was.status, c.status);
+    if (was.onchain && c.onchain) {
+      // The contract's own pause flags, as read on-chain.
+      const read = collector(pair, {
+        ...target,
+        chainId: c.chainId,
+        address: c.address,
+        subject: on,
+        source: 'onchain-snapshot',
+      });
+      flag(
+        read.emit,
+        `deposits-paused-${c.chainId}`,
+        `Deposits paused on ${on}`,
+        was.onchain.depositsPaused,
+        c.onchain.depositsPaused,
+      );
+      flag(
+        read.emit,
+        `withdrawals-paused-${c.chainId}`,
+        `Withdrawals paused on ${on}`,
+        was.onchain.withdrawalsPaused,
+        c.onchain.withdrawalsPaused,
+      );
+      out.push(...read.out);
+    }
     if (bothSet(was.cap, c.cap) && !sameAmount(was.cap, c.cap)) {
       // The cap belongs to one chain's contract: the event names the chain and carries its address.
       const cap = collector(pair, {

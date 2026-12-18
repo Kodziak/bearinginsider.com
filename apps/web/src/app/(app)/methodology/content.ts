@@ -168,7 +168,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'upshift',
-    from: 'convertToAssets of one share, read on-chain at 00:00 UTC each day; a vault has a 30-day APY only once 30 days of these readings are stored',
+    from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum and Monad (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure',
   },
   { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
   {
@@ -185,7 +185,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'ember',
-    from: 'the daily share price Ember’s API reports, in the deposit coin; none while the price has not changed for 30 days',
+    from: 'the vault’s share price in the deposit coin, read on-chain at the last block of each UTC day from the rate its manager sets (one share is 1e18 ÷ rate), on Ethereum or Monad where the vault is deployed there, 120 days back; a vault only on Sui, Base or Pharos uses the daily share price Ember’s API reports. None while the price has not changed for 30 days',
   },
   {
     provider: 'pareto',
@@ -246,7 +246,7 @@ function apySection(): Section {
       },
       {
         title: 'Products without one',
-        body: 'A product with no series like this has no 30-day APY: Avant, whose figure is a 7-day window, Upshift vaults until 30 days of readings are stored, and any product that is too young or whose price has stopped updating. They keep their provider’s figure and are left out of rankings and medians.',
+        body: 'A product with no series like this has no 30-day APY: Avant, whose figure is a 7-day window, Upshift vaults on chains we do not read, and any product that is too young or whose price has stopped updating. They keep their provider’s figure and are left out of rankings and medians.',
       },
       {
         title: 'What uses it',
@@ -611,7 +611,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Share price fall',
-        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest and Ember vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step; Blockhouse’s Bedrock vault and its Senior and Junior tranches follow the same rule. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
+        body: `A daily share price more than ${ratioPct(SHARE_PRICE_DROP_MIN)} below the day before is detected. This is how bad debt or a realised loss shows in a vault. It applies to Morpho and Concrete vaults and to the savings tokens whose contracts state a price (Sky, Ethena, Spark, Maple, Fluid), over 90 days of daily history, recorded once per product and day, and to Kamino vaults between two snapshots. Nest, Ember and Upshift vaults, Circle USYC and the Centrifuge funds hold assets marked to market, so their price also falls on ordinary days: for them a daily fall must be more than ${NAV_DROP_INCIDENT_PCT}%. Pareto vaults use that same threshold. A Pareto vault’s price is set when an epoch settles, so a fall shows at that step; Blockhouse’s Bedrock vault and its Senior and Junior tranches follow the same rule. The borrower default flag and fee changes are recorded as their own events; the vault being paused while an epoch runs is not an event.`,
       },
       {
         title: 'APY drop (Accountable)',
@@ -619,7 +619,7 @@ function eventsSection(): Section {
       },
       {
         title: 'Pauses',
-        body: 'A pause seen by comparing two snapshots (an Accountable, Lagoon or Atoma vault, a Tydro reserve) is detected. A pause in a Midas contract’s on-chain logs is a change, because Midas pauses single functions as routine operations. Unpausing, and a Tydro reserve being frozen or unfrozen, are changes.',
+        body: 'A pause seen by comparing two snapshots (an Accountable, Lagoon or Atoma vault, a Tydro reserve, deposits or withdrawals paused in an Upshift or Ember vault contract) is detected. A pause in a Midas contract’s on-chain logs is a change, because Midas pauses single functions as routine operations. Unpausing, and a Tydro reserve being frozen or unfrozen, are changes.',
       },
       {
         title: 'Markets added and removed (Morpho)',

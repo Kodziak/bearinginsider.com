@@ -60,6 +60,10 @@ export function apySourceKey(v: VaultSummary): SourceKey {
   // A Morpho row refreshed by the on-chain overlay has APY windows computed from share prices
   // read on-chain (APY_METHOD); every other Morpho row carries the API's averages.
   if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
+  // Upshift and Ember: windows measured on the on-chain series, also when none has a figure (a
+  // paused vault whose price has not moved).
+  if (v.apySource === null && v.fieldSources?.price === 'on-chain' && v.apyWindows)
+    return 'on-chain';
   switch (v.apySource) {
     case 'nav-30d':
     case 'morpho-onchain':
@@ -103,6 +107,8 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
 
 /** TVL in USD is an amount times a USD price. Morpho prices its assets from its API snapshot. */
 function tvlSources(v: VaultSummary): SourceKey[] {
+  // Upshift and Ember: on-chain per vault where we read its contracts, the API elsewhere.
+  if (v.fieldSources) return v.fieldSources.tvl;
   if (v.provider === 'morpho')
     return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
   // Euler: amounts read on-chain times the vault oracle's price (on-chain), or our fallback price
@@ -137,7 +143,7 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
   // Kamino's daily series holds Kamino API points until they age out (from 2026-12-18 on, our reads).
   if (v.kamino && (!v.kamino.series || v.kamino.series.apiUntil)) return 'kamino-api';
-  return PROVIDER_SOURCE[v.provider];
+  return v.fieldSources?.price ?? PROVIDER_SOURCE[v.provider];
 }
 
 /** 'on-chain' when every stored daily price of a Nest vault was read on Plume, else 'nest-api'. */
@@ -146,7 +152,7 @@ export const nestPriceSource = (n: Parameters<typeof nestHistoryOnchain>[0]): So
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
 const capacitySource = (v: VaultSummary): SourceKey =>
-  v.provider === 'euler' ? eulerKey(v) : PROVIDER_SOURCE[v.provider];
+  v.provider === 'euler' ? eulerKey(v) : (v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider]);
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {
@@ -163,7 +169,10 @@ export function rowRules(v: VaultSummary): FieldRule[] {
     { path: 'totalApy', sources: [...apy, inc] },
     { path: 'incentives', sources: [inc], blank: [] },
     { path: 'apyWindows', sources: apy },
-    { path: 'tvlHeldInListedUsd', sources: tvlSources(v) },
+    {
+      path: 'tvlHeldInListedUsd',
+      sources: v.fieldSources?.held ? [v.fieldSources.held] : tvlSources(v),
+    },
     { path: 'belowHigh', sources: [priceSourceKey(v)] },
     { path: 'apyOutlier', sources: [...apy, priceSourceKey(v)] },
   ];
