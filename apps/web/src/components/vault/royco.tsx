@@ -61,6 +61,25 @@ function staleNote(r: RoycoFacts): string | null {
     : `The market’s oracle refuses a Bedrock price older than ${limit}. Bedrock’s price changes only when a cycle settles, so in a longer cycle the tranche has no readable NAV until it does.`;
 }
 
+const DAY = 86_400_000;
+const day = (t: number) =>
+  new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/**
+ * The run of recorded gap days that covers 30 days back, if any: the days the tranche's NAV reads
+ * reverted (the oracle refused Bedrock's price as too old then).
+ */
+function unreadSpan(r: RoycoFacts): string | null {
+  const gaps = new Set(r.historyGaps ?? []);
+  const target = Date.parse(r.fetchedAt) - 30 * DAY;
+  const near = [...gaps].find((g) => Math.abs(g - target) <= 3 * DAY);
+  if (near === undefined) return null;
+  let from = near;
+  let to = near;
+  while (gaps.has(from - DAY)) from -= DAY;
+  while (gaps.has(to + DAY)) to += DAY;
+  return `No APY: the tranche’s NAV could not be read 30 days back. Its reads reverted from ${day(from - DAY)} to ${day(to - DAY)}, while Bedrock’s price was older than the market oracle’s limit.`;
+}
+
 const side = (kind: 'senior' | 'junior') => (kind === 'junior' ? 'Junior' : 'Senior');
 
 export function RoycoExposureColumn({ r }: { r: RoycoFacts }) {
@@ -165,7 +184,8 @@ export function RoycoFactsCard({ v, r }: { v: VaultSummary; r: RoycoFacts }) {
           ? 'Change of the NAV per tranche token in USDC over 30 days, annualised and compounded by us.'
           : v.apyMissing === 'price-unchanged'
             ? `No APY: the NAV per share has not changed in the last 30 days, we hold ${r.history.length} days of it. It moves when a Bedrock cycle settles.`
-            : 'No APY: no price was read near 30 days back, or the newest is over 3 days old.'}
+            : (unreadSpan(r) ??
+              'No APY: no price was read near 30 days back, or the newest is over 3 days old.')}
       </p>
       {r.market?.priceStale ? <p className="mt-2 text-[14px] text-stale">{staleNote(r)}</p> : null}
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
