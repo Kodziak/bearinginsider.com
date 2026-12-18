@@ -34,6 +34,27 @@ const EVENTS = {
 
 const lower = (s: string) => s.toLowerCase();
 
+/**
+ * Where a chain's scan continues: the stored state or the seed, whichever reached further (a row
+ * written before the seed shipped starts lower and is a subset of it, both scanning from the
+ * deploy block), else the block before the deploy block.
+ */
+export function scanStart(
+  stored: MorphoDiscoveryChain | undefined,
+  seed: MorphoDiscoveryChain | undefined,
+  from: number,
+): MorphoDiscoveryChain {
+  if (seed && (!stored || seed.scannedTo > stored.scannedTo))
+    return stored
+      ? {
+          ...seed,
+          markets: { ...stored.markets, ...seed.markets },
+          vaults: { ...stored.vaults, ...seed.vaults },
+        }
+      : seed;
+  return stored ?? { scannedTo: from - 1, head: from, markets: {}, vaults: {} };
+}
+
 /** Fold decoded logs into a chain's discovery state. Pure; later logs win. */
 export function foldLogs(prev: MorphoDiscoveryChain, logs: Log[]): MorphoDiscoveryChain {
   const out: MorphoDiscoveryChain = {
@@ -91,6 +112,7 @@ export class MorphoDiscoveryPipeline extends Pipeline {
   constructor(
     deps: PipelineDeps,
     private readonly pools: Map<number, RpcPool>,
+    private readonly seeds: Readonly<Record<number, MorphoDiscoveryChain>> = MORPHO_DISCOVERY_SEED,
   ) {
     super(deps);
   }
@@ -133,13 +155,7 @@ export class MorphoDiscoveryPipeline extends Pipeline {
       const chainId = Number(id);
       const pool = this.pools.get(chainId);
       if (!pool) continue;
-      const start: MorphoDiscoveryChain = chains[id] ??
-        MORPHO_DISCOVERY_SEED[chainId] ?? {
-          scannedTo: contracts.from - 1,
-          head: contracts.from,
-          markets: {},
-          vaults: {},
-        };
+      const start = scanStart(chains[id], this.seeds[chainId], contracts.from);
       try {
         const head = Number(await pool.call('any', (c) => c.getBlockNumber(), { maxAttempts: 4 }));
         const addresses = [

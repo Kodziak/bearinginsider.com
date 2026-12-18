@@ -4,8 +4,11 @@ import {
   borrowToTarget,
   discoveryComplete,
   listedMarketIds,
+  morphoDiscoveryChainSchema,
   type MorphoDiscoveryChain,
 } from './morpho-discovery';
+import { MORPHO_DISCOVERY_SEED } from './morpho-discovery-seed';
+import { MORPHO_SEED_MARKETS } from './morpho';
 import { MORPHO_LISTED_VAULTS } from './morpho-vaults-listed';
 
 const Z = '0x0000000000000000000000000000000000000000';
@@ -51,5 +54,30 @@ describe('MORPHO_CONTRACTS and MORPHO_LISTED_VAULTS', () => {
     expect(MORPHO_LISTED_VAULTS.length).toBe(204);
     const keys = new Set(MORPHO_LISTED_VAULTS.map((v) => `${v.chainId}:${v.address}`));
     expect(keys.size).toBe(MORPHO_LISTED_VAULTS.length);
+  });
+});
+
+describe('MORPHO_DISCOVERY_SEED', () => {
+  test('Monad: a real partial scan from the deploy block, not complete, so its markets stay carried', () => {
+    const seed = morphoDiscoveryChainSchema.parse(MORPHO_DISCOVERY_SEED[143]);
+    const from = MORPHO_CONTRACTS[143]!.from;
+    expect(seed.scannedTo).toBeGreaterThan(from);
+    expect(seed.head).toBeGreaterThanOrEqual(seed.scannedTo);
+    expect(seed.head).not.toBe(seed.scannedTo + 1);
+    expect(discoveryComplete(seed, 100_000)).toBe(false);
+    for (const [, , , , , block] of Object.values(seed.markets)) {
+      expect(block).toBeGreaterThanOrEqual(from);
+      expect(block).toBeLessThanOrEqual(seed.scannedTo);
+    }
+    for (const [version, , , block] of Object.values(seed.vaults)) {
+      expect(['v1', 'v2']).toContain(version);
+      expect(block).toBeLessThanOrEqual(seed.scannedTo);
+    }
+    // Listed vaults and reviewed markets created before the cursor are all in it.
+    for (const v of MORPHO_LISTED_VAULTS.filter((x) => x.chainId === 143))
+      if (seed.vaults[v.address.toLowerCase()])
+        expect(seed.vaults[v.address.toLowerCase()]![0]).toBe(v.version);
+    for (const m of MORPHO_SEED_MARKETS.filter((x) => x.chainId === 143))
+      expect(seed.markets[m.marketId.toLowerCase()]).toBeDefined();
   });
 });
