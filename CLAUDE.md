@@ -13,7 +13,7 @@
 
 ## Content rules
 
-- No source, as-of, block or freshness lines next to figures, and no stale warnings in the page: read time and source state live only in the data-status widget in the bottom corner. Where each figure comes from is on the methodology page and in a detail page's "Verify the data" section. The site audit fails on status text in a page (`status-text`).
+- No source, as-of, block or freshness lines next to figures, and no stale warnings in the page. Where each figure comes from is on the methodology page and in a detail page's "Verify the data" section. The site audit fails on status text in a page (`status-text`).
 - No detail page is a dead end: vaults, markets, equities, stocks and providers link to related vaults, markets, providers or addresses. Contract addresses link to `/address/<addr>`.
 - Pages don't explain how their figures are sourced or defined: that is on `/methodology`, and the page links to its section in one line (`components/method-link.tsx`). The site audit fails on a definitions block (`definitions-block`).
 - One value per metric per page: the headline, the sentence and the stat derive from the same number.
@@ -23,7 +23,7 @@
 ## Data sources
 
 - On-chain first: every figure that can be read on-chain is read on-chain (state, share price, totals, caps, fees, USD prices from Chainlink or the market's own oracle). A provider API stays only where there is no chain path (off-chain NAV, catalogs, rewards, SOFR and T-bills, chains we have no RPC for), and the pipeline says which fields still come from it.
-- Moving a figure from an API to the chain: run both side by side and compare first, backfill history with archive reads before the source flips, then update `LICENCE` and the FieldRules, contract tests, the API changelog, methodology and its version, and the data-status label in the same change.
+- Moving a figure from an API to the chain: run both side by side and compare first, backfill history with archive reads before the source flips, then update `LICENCE` and the FieldRules, contract tests, the API changelog, methodology and its version in the same change.
 
 ## Adding a provider
 

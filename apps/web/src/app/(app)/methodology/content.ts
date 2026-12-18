@@ -128,7 +128,7 @@ const PRINCIPLES: Entry[] = [
   },
   {
     title: 'Sources here, read times in one place',
-    body: 'This page says where each figure comes from and how it is computed; product pages link here instead of repeating it. When each source was last read is shown in the data status in the corner of every page, and a source that is late is marked there. A figure built from several inputs is as old as its oldest input.',
+    body: 'This page says where each figure comes from and how it is computed; product pages link here instead of repeating it. A figure built from several inputs is as old as its oldest input.',
   },
   {
     title: 'No interpolation',

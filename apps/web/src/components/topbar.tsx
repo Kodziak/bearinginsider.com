@@ -1,7 +1,6 @@
 import { Suspense } from 'react';
 import { CommandPalette, SearchIconButton, SearchTrigger } from './command-palette';
 import { MobileMenu } from './mobile-menu';
-import { DataStatus, DataStatusFallback } from './shell/data-status';
 import { Logo } from './shell/logo';
 
 /**
@@ -13,13 +12,7 @@ export function Topbar() {
     <header className="sticky top-0 z-30 bg-chrome">
       <div className="flex h-14 items-center gap-3 px-4 sm:px-6 lg:h-16 lg:px-8">
         <Suspense fallback={<div className="size-11 xl:hidden" />}>
-          <MobileMenu
-            status={
-              <Suspense fallback={<DataStatusFallback />}>
-                <DataStatus />
-              </Suspense>
-            }
-          />
+          <MobileMenu />
         </Suspense>
         <div className="xl:hidden">
           <Logo />

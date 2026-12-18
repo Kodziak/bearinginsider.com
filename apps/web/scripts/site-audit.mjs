@@ -73,7 +73,7 @@ const CONFIG = {
     /[-−]0(?:\.0+)?(?:%| pp\b)|\bNaN\b|\bundefined\b|\[object Object\]|Infinity|null%/g,
   rawApiPath: /\/v0\/|\/v1\/blue/g,
   rawApiPathExempt: ['/docs/api'], // the API docs show paths on purpose
-  // Read times and source state live in the data-status widget only (sidebar excluded from the text).
+  // Read times and source state are not page text (each figure's source line says what it needs).
   statusText:
     /\bas of [^.]{0,40}\d\d:\d\d UTC\b|\bread \d{4}-\d\d-\d\d \d\d:\d\d|\bread at block\b|\bnot refreshed since\b|\bless than an hour ago\b|\boldest input\b/i,
   statusTextExempt: ['/methodology', '/docs'], // prefixes: pages that explain sources on purpose
@@ -234,8 +234,7 @@ function contentHtml(raw) {
     parts.push(balanced(html, mi, 'main'));
     for (const m of html.matchAll(/<div hidden(?:="")? id="S:[^"]*"[^>]*>/g)) {
       const seg = balanced(html, m.index, 'div');
-      // Layout segments: the sidebar and menu sheet (<nav aria-label="Main">), the data-status widget
-      // and dialogs. Match them by name: a page header with a breadcrumb <nav> can stream as a small
+      // Layout segments: the sidebar and menu sheet (<nav aria-label="Main">) and dialogs. Match them by name: a page header with a breadcrumb <nav> can stream as a small
       // segment of its own (seen on prod 2026-12-08) and must stay.
       // Only small segments: a large one is page content that happens to stream with the widget.
       // A segment with a dialog is layout only when little text sits outside its dialogs: page
