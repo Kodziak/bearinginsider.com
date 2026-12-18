@@ -1594,6 +1594,32 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
               label={<MetricLabel id="total-return" />}
               value={a.totalReturn !== undefined ? pct(a.totalReturn) : '—'}
             />
+            {a.onchain ? (
+              <>
+                <Fact label="Total value" value={`${num(a.onchain.tvlAsset)} ${a.assetSymbol}`} />
+                <Fact
+                  label="Queued for redemption"
+                  value={
+                    a.onchain.queuedShares === null ? '—' : `${num(a.onchain.queuedShares)} shares`
+                  }
+                />
+                <Fact
+                  label="Cash in the vault"
+                  value={
+                    a.onchain.idleAssets === null ? (
+                      '—'
+                    ) : (
+                      <>
+                        {num(a.onchain.idleAssets)} {a.assetSymbol}
+                        <span className="block font-sans text-[12px] text-faint">
+                          Held by the share contract, not lent out
+                        </span>
+                      </>
+                    )
+                  }
+                />
+              </>
+            ) : null}
           </>
         ) : null}
         {latest && v.provider === 'midas' ? (
@@ -1605,7 +1631,13 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
         />
         <Fact
           label={v.provider === 'midas' ? 'NAV source' : 'Data source'}
-          value={v.provider === 'midas' ? 'Midas custom feed' : 'Accountable API'}
+          value={
+            v.provider === 'midas'
+              ? 'Midas custom feed'
+              : a?.onchain
+                ? 'Share contract and Accountable API'
+                : 'Accountable API'
+          }
         />
         {extra?.label ? (
           <Fact
@@ -1647,6 +1679,16 @@ function FactsCard({ d, extra }: { d: VaultDetail; extra: AccountableExtra | nul
           />
         ) : null}
       </dl>
+      {a?.onchain ? (
+        <p className="mt-4 text-[12px] text-muted">
+          Share price, total value, queued shares and cash are read from the share contract at block{' '}
+          {a.onchain.blockNumber.toLocaleString('en-US')} (
+          {ago(new Date(a.onchain.blockTime * 1000))}). USD value uses{' '}
+          {a.onchain.priceSource ?? 'Accountable’s own USD figure: we have no price for this asset'}
+          . Capacity, fees, total return, terms and incentives are Accountable’s API values (
+          {ago(new Date(a.fetchedAt))}).
+        </p>
+      ) : null}
     </Card>
   );
 }

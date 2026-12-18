@@ -94,6 +94,8 @@ export async function DataStatus() {
     .toSorted(([a], [b]) => Number(a) - Number(b))
     .flatMap(([chainId, h]) => timed(`${chainLabel(Number(chainId))} head`, h.at, HEAD_STALE_MS));
   const apis: SourceRow[] = [
+    // Share-contract reads, hourly; the vault list, capacity, fees and terms are Accountable's API.
+    ...timed('Accountable vaults, on-chain', u.accountableOnchainAt, API_STALE_MS),
     ...timed('Accountable API', u.accountableFetchedAt, API_STALE_MS, 'note'),
     // The time of the Morpho snapshot. If the payload says it was read on-chain, only the time is shown.
     ...timed('Morpho', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),

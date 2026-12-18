@@ -27,7 +27,9 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   avant: 'on-chain',
   atoma: 'on-chain',
   tydro: 'on-chain',
-  accountable: 'accountable-api',
+  // Supply and share price read from the share contracts (pipeline accountable-vaults); the vault
+  // list, capacity, fees, terms and incentives stay Accountable's API (see the helpers below).
+  accountable: 'on-chain',
   morpho: 'morpho-api',
   // Figures read from the vault contracts (pipeline lagoon-vaults); the vault list, curator names
   // and incentives stay Lagoon's API (see the helpers below).
@@ -84,6 +86,9 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
   // Lagoon's native yields, airdrops and incentives come from its API only. A vault that lists
   // none has nothing of that source in its total.
   if (v.provider === 'lagoon') return v.yield?.incentives.length ? 'lagoon-api' : apySourceKey(v);
+  // Accountable's points and token rewards come from its API.
+  if (v.provider === 'accountable')
+    return v.yield?.incentives.length ? 'accountable-api' : apySourceKey(v);
   return PROVIDER_SOURCE[v.provider];
 }
 
@@ -104,6 +109,15 @@ function tvlSources(v: VaultSummary): SourceKey[] {
       ? ['on-chain', 'coingecko']
       : ['on-chain'];
   }
+  // Accountable: supply times share price read on-chain, times our price of the asset; without our
+  // price (or without contract reads) the USD figure is Accountable's.
+  if (v.provider === 'accountable') {
+    const oc = v.accountable?.onchain;
+    if (!oc || oc.priceSource === null) return ['accountable-api'];
+    return coingeckoPriced({ assetUsd: { source: oc.priceSource } })
+      ? ['on-chain', 'coingecko']
+      : ['on-chain'];
+  }
   return [PROVIDER_SOURCE[v.provider]];
 }
 
@@ -113,8 +127,7 @@ export const coingeckoPriced = (r: { assetUsd: { source: string } | null }) =>
 
 /** Source of the daily price or NAV series behind history, returns and the price block. */
 export function priceSourceKey(v: VaultSummary): SourceKey {
-  // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
-  // Deposit and Withdraw events by our indexer.
+  // Accountable's share-price series is read daily from the share contracts by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
   // Lagoon's daily share price is read from the vault contract (vault_tvl_daily).
   if (v.provider === 'lagoon') return v.lagoon?.onchain ? 'on-chain' : 'lagoon-api';
@@ -122,7 +135,9 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
 }
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
-const capacitySource = (v: VaultSummary): SourceKey => PROVIDER_SOURCE[v.provider];
+const capacitySource = (v: VaultSummary): SourceKey =>
+  // Accountable's capacity is a figure of its API.
+  v.provider === 'accountable' ? 'accountable-api' : PROVIDER_SOURCE[v.provider];
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {

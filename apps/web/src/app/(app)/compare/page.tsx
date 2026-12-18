@@ -432,6 +432,17 @@ function buildRows(cols: Col[]): { label: string; cells: ReactNode[] }[] {
     ),
     row('APY, 7 days', (c) => {
       const v = c.v;
+      const accOc = v.accountable?.onchain;
+      if (accOc && accOc.apy7d !== null && accOc.window7dDays !== null)
+        return (
+          <>
+            <Val>{pct(accOc.apy7d)}</Val>
+            <Sub>
+              Share-price change over {Math.round(accOc.window7dDays)} days, read on-chain,
+              annualised
+            </Sub>
+          </>
+        );
       const x = v.accountable?.apy7d ?? v.lagoon?.apr7d ?? null;
       const own = c.returns?.apy7 ?? null;
       if (x === null && own)

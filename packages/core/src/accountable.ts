@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { lagoonSpan, lagoonWindowStart, type LagoonDailyPrice } from './lagoon';
 
 /**
  * Accountable public API (GET https://yield.accountable.capital/api/loan).
@@ -177,5 +178,108 @@ export function yieldBreakdown(item: {
     total,
     basis:
       'Incentives are listed, but net APY is NAV-derived or manager-set here and does not reproduce as base plus incentives, so the split cannot be proven.',
+  };
+}
+
+/**
+ * Snapshot `accountable:vaults`: every listed Accountable vault read from its share contract (an
+ * ERC-7540 vault whose `strategy()` is the loan) at a finalized block. Discovery stays the API
+ * list (source `accountable`): Accountable's factories are not verified and which loans are public
+ * (`visible`, `private_items`) is only in the API.
+ *
+ * - `sharePrice`: convertToAssets(10^decimals) in asset units, the same call evm-state stores daily
+ *   in state_samples, so both ends of a window are one function.
+ * - `tvlAsset`: totalSupply x sharePrice. The share contract's own totalAssets() is only the cash it
+ *   holds (`idleAssets`); the rest sits with the loan or strategy.
+ * - Windows start from the newest 00:00 UTC sample at least 7 or 30 days old (or the first day with
+ *   shares for a younger vault); APY is compounded over the real window, none below seven days.
+ * - USD: the asset's price from our price feeds (Chainlink first). Without one, the API's
+ *   tvl_in_usd stays, tagged `accountable-api` (`priceSource` null, `tvlUsd` null here).
+ */
+export const ACCOUNTABLE_VAULTS_SOURCE = 'accountable:vaults';
+
+const dailyPointSchema = z.object({ day: z.string(), sharePrice: z.number() });
+
+export const accountableOnchainSchema = z.object({
+  id: z.number(),
+  chainId: z.number(),
+  shares: z.string(),
+  blockNumber: z.number(),
+  blockTime: z.number(),
+  decimals: z.number(),
+  asset: z.object({ address: z.string(), symbol: z.string().nullable(), decimals: z.number() }),
+  /** Whole shares. */
+  totalSupply: z.number(),
+  /** Asset per share. */
+  sharePrice: z.number(),
+  tvlAsset: z.number(),
+  idleAssets: z.number().nullable(),
+  reservedLiquidity: z.number().nullable(),
+  /** Shares waiting in the redemption queue. */
+  queuedShares: z.number().nullable(),
+  priceUsd: z.number().nullable(),
+  priceSource: z.string().nullable(),
+  tvlUsd: z.number().nullable(),
+  from7d: dailyPointSchema.nullable(),
+  from30d: dailyPointSchema.nullable(),
+  return7d: z.number().nullable(),
+  return30d: z.number().nullable(),
+  window7dDays: z.number().nullable(),
+  window30dDays: z.number().nullable(),
+  apy7d: z.number().nullable(),
+  apy30d: z.number().nullable(),
+});
+export type AccountableOnchain = z.infer<typeof accountableOnchainSchema>;
+
+export const accountableVaultsSnapshotSchema = z.object({
+  /** Time of the contract reads. */
+  fetchedAt: z.string(),
+  /** Time of the API list the vaults came from. */
+  apiFetchedAt: z.string(),
+  chains: z.array(
+    z.object({ chainId: z.number(), blockNumber: z.number(), blockTime: z.number() }),
+  ),
+  items: z.array(accountableOnchainSchema),
+});
+export type AccountableVaultsSnapshot = z.infer<typeof accountableVaultsSnapshotSchema>;
+
+/** The figures of one vault from its contract reads and its daily share prices. */
+export function accountableOnchain(input: {
+  id: number;
+  chainId: number;
+  shares: string;
+  blockNumber: number;
+  blockTime: number;
+  decimals: number;
+  asset: { address: string; symbol: string | null; decimals: number };
+  totalSupply: number;
+  sharePrice: number;
+  idleAssets: number | null;
+  reservedLiquidity: number | null;
+  queuedShares: number | null;
+  price: { usd: number; source: string } | null;
+  /** 00:00 UTC share prices on days the vault had shares, any order. */
+  history: readonly LagoonDailyPrice[];
+}): AccountableOnchain {
+  const { history, price, ...rest } = input;
+  const from7d = lagoonWindowStart(history, input.blockTime, 7);
+  const from30d = lagoonWindowStart(history, input.blockTime, 30, true);
+  const w7 = lagoonSpan(input.sharePrice, from7d, input.blockTime, true);
+  const w30 = lagoonSpan(input.sharePrice, from30d, input.blockTime, true);
+  const tvlAsset = input.totalSupply * input.sharePrice;
+  return {
+    ...rest,
+    tvlAsset,
+    priceUsd: price?.usd ?? null,
+    priceSource: price?.source ?? null,
+    tvlUsd: price ? tvlAsset * price.usd : null,
+    from7d,
+    from30d,
+    return7d: w7.ret,
+    return30d: w30.ret,
+    window7dDays: w7.days,
+    window30dDays: w30.days,
+    apy7d: w7.apy,
+    apy30d: w30.apy,
   };
 }

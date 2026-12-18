@@ -159,7 +159,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'midas', from: 'the NAV Midas posts on-chain in its price feeds' },
   { provider: 'morpho', from: 'the vault share price we read on-chain' },
   { provider: 'atoma', from: 'the vault share price we read on-chain' },
-  { provider: 'accountable', from: 'the share token’s convertToAssets, read on-chain every hour' },
+  {
+    provider: 'accountable',
+    from: 'convertToAssets of one share on the share contract, read every hour, against our daily on-chain reading about 30 days earlier (from the first day with shares for a younger vault). TVL is the share supply times that price; the vault list, capacity, performance fee, terms and incentives are Accountable’s API, and a vault with fewer than seven days of our readings keeps Accountable’s net APY',
+  },
   {
     provider: 'euler',
     from: 'convertToAssets of one share, read on-chain at 00:00 UTC each day',

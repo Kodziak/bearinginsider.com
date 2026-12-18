@@ -1,6 +1,9 @@
 import 'server-only';
 import { CHAINS } from '@bearing/chains';
 import {
+  ACCOUNTABLE_VAULTS_SOURCE,
+  accountableVaultsSnapshotSchema,
+  type AccountableOnchain,
   afterLastRebase,
   apy as trailingApy,
   type Apy,
@@ -441,6 +444,8 @@ export interface AccountableFacts {
   depositClosesAt: string | null;
   verificationLevel: string | null;
   fetchedAt: string;
+  /** The share contract's reads (accountable:vaults), null when there are none. */
+  onchain?: (AccountableOnchain & { fetchedAt: string }) | null;
 }
 
 export interface Universe {
@@ -467,6 +472,8 @@ export interface Universe {
   prices: Record<string, number>;
   heads: Record<number, { finalized: number; at: string }>;
   accountableFetchedAt: string | null;
+  /** Time of the Accountable share-contract reads (accountable:vaults), null when there are none. */
+  accountableOnchainAt: string | null;
   /** Time of the Morpho vaults snapshot, null when there is none. */
   morphoFetchedAt: string | null;
   /** Latest aave:markets snapshot (Tydro reserves and Avant products), null when there is none. */
@@ -1960,6 +1967,8 @@ function summaryAsOf(
   /** Time of the Chainlink USD prices that value non-USD Midas products. */
   usdPriceAt?: string | null,
 ): string | null {
+  // Accountable read on-chain: the time of the contract reads, not of the API list.
+  if (v.accountable?.onchain) return isoOrNull(v.accountable.onchain.fetchedAt);
   const facts =
     v.nest ??
     v.ember ??
@@ -2165,6 +2174,11 @@ function netApyMethodOf(v: VaultSummary, now: number): NetApyMethod | undefined 
   if (v.apySource === 'share-price-7d') return 'window-7d';
   if (v.morpho && v.apyWindows?.d30 === null) return 'window-7d';
   if (v.lagoon && (v.lagoon.window30dDays ?? 30) < HOUSE_MIN_DAYS) return 'short-window';
+  if (
+    v.apySource === 'share-price-30d' &&
+    (v.accountable?.onchain?.window30dDays ?? 30) < HOUSE_MIN_DAYS
+  )
+    return 'short-window';
   return 'reported';
 }
 
@@ -2214,6 +2228,7 @@ async function loadUniverse(): Promise<Universe> {
     wildcatSnap,
     concreteSnap,
     onchainSnap,
+    accountableSnap,
     atomaNav,
     atomaFlows,
   ] = await Promise.all([
@@ -2260,6 +2275,11 @@ async function loadUniverse(): Promise<Universe> {
     loadSnapshot(WILDCAT_MARKETS_SOURCE, wildcatSnapshotSchema, 'WILDCAT_MARKETS_FIXTURE'),
     loadSnapshot(CONCRETE_VAULTS_SOURCE, concreteSnapshotSchema, 'CONCRETE_VAULTS_FIXTURE'),
     loadSnapshot(ONCHAIN_VAULTS_SOURCE, onchainSnapshotSchema, 'ONCHAIN_VAULTS_FIXTURE'),
+    loadSnapshot(
+      ACCOUNTABLE_VAULTS_SOURCE,
+      accountableVaultsSnapshotSchema,
+      'ACCOUNTABLE_VAULTS_FIXTURE',
+    ),
     // Atoma NAV per share as posted on-chain (TotalAssetsUpdated, 1e12 = 1 USDC), last per day.
     rows<{ address: string; day: Date; nav: string }>(sql`
         select address, date_trunc('day', block_time) as day,
@@ -2451,6 +2471,22 @@ async function loadUniverse(): Promise<Universe> {
   for (const l of loans.filter((x) => (V0_CHAINS as readonly number[]).includes(x.chain_id))) {
     const product = PRODUCTS.find((p) => p.slug === `accountable-${l.id}`);
     const tvlAsset = l.tvl;
+    const oc =
+      accountableSnap?.snapshot.items.find((x) => x.id === l.id && x.chainId === l.chain_id) ??
+      null;
+    if (oc) {
+      vaults.push(
+        accountableOnchainSummary(
+          l,
+          oc,
+          product,
+          product ? coverageOf(product) : { progress: 0, complete: false },
+          snapshot!.fetched_at,
+          accountableSnap!.fetchedAt,
+        ),
+      );
+      continue;
+    }
     vaults.push({
       slug: `accountable-${l.id}`,
       provider: 'accountable',
@@ -2472,25 +2508,7 @@ async function loadUniverse(): Promise<Universe> {
       netFlows30dUsd: null,
       coverage: product ? coverageOf(product) : { progress: 0, complete: false },
       dataSource: 'accountable-api',
-      accountable: {
-        id: l.id,
-        implementation: l.loan_implementation,
-        assetSymbol: l.asset_symbol,
-        assetDecimals: l.asset_decimals,
-        apy7d: l.apy_7d === null ? null : l.apy_7d / 100,
-        apy30d: l.apy_30d === null ? null : l.apy_30d / 100,
-        performanceFee: l.performance_fee === null ? null : l.performance_fee / 1_000_000,
-        totalReturn: l.total_return_all === null ? null : l.total_return_all / 100,
-        capacity: l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals,
-        tvlAsset: tvlAsset === null ? null : tvlAsset / 10 ** l.asset_decimals,
-        permissionLevel: l.permissionLevel,
-        canDeposit: l.can_deposit,
-        isPaused: l.is_paused,
-        maturesAt: l.matures_at,
-        depositClosesAt: l.deposit_closes_at,
-        verificationLevel: l.verification_level,
-        fetchedAt: new Date(snapshot!.fetched_at).toISOString(),
-      },
+      accountable: accountableFacts(l, snapshot!.fetched_at, null),
     });
   }
 
@@ -2677,6 +2695,7 @@ async function loadUniverse(): Promise<Universe> {
     prices,
     heads,
     accountableFetchedAt: snapshot ? new Date(snapshot.fetched_at).toISOString() : null,
+    accountableOnchainAt: accountableSnap?.fetchedAt ?? null,
     morphoFetchedAt: morphoSnap?.fetchedAt ?? null,
     aave: aaveSnap,
     atoma: atomaSnap,
@@ -2746,16 +2765,137 @@ function applyMerklToTokens(
         apy: t.apr,
         unit: 'apr',
         inTotal: false,
-        note: 'Merkl reward APR, not in Accountable net APY',
+        note: v.accountable?.onchain
+          ? 'Merkl reward APR, paid outside the share price, not added'
+          : 'Merkl reward APR, not in Accountable net APY',
         url: match.rewards.url,
       }));
     v.yield = {
       ...v.yield,
       incentives: [...v.yield.incentives, ...extra],
-      basis: `${v.yield.basis} Merkl lists a campaign on this vault; Accountable already reports its rewards, so Merkl is not added a second time.`,
+      basis: v.accountable?.onchain
+        ? `${v.yield.basis} Merkl lists a campaign on this vault; its rewards are listed with Accountable’s.`
+        : `${v.yield.basis} Merkl lists a campaign on this vault; Accountable already reports its rewards, so Merkl is not added a second time.`,
       merkl: match.rewards,
     };
   }
+}
+
+/** Accountable's facts of one loan; `tvlAsset` from the share contract when it was read. */
+function accountableFacts(
+  l: AccountableLoan,
+  fetchedAt: Date,
+  onchain: AccountableFacts['onchain'],
+): AccountableFacts {
+  return {
+    id: l.id,
+    implementation: l.loan_implementation,
+    assetSymbol: l.asset_symbol,
+    assetDecimals: l.asset_decimals,
+    apy7d: l.apy_7d === null ? null : l.apy_7d / 100,
+    apy30d: l.apy_30d === null ? null : l.apy_30d / 100,
+    performanceFee: l.performance_fee === null ? null : l.performance_fee / 1_000_000,
+    totalReturn: l.total_return_all === null ? null : l.total_return_all / 100,
+    capacity: l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals,
+    tvlAsset: onchain ? onchain.tvlAsset : l.tvl === null ? null : l.tvl / 10 ** l.asset_decimals,
+    permissionLevel: l.permissionLevel,
+    canDeposit: l.can_deposit,
+    isPaused: l.is_paused,
+    maturesAt: l.matures_at,
+    depositClosesAt: l.deposit_closes_at,
+    verificationLevel: l.verification_level,
+    fetchedAt: new Date(fetchedAt).toISOString(),
+    onchain,
+  };
+}
+
+const ACCOUNTABLE_ONCHAIN_BASE =
+  'Base is the change of the vault’s share price over about 30 days, read from the share contract (convertToAssets) against our daily on-chain reading, compounded to a year over the real window, after the vault’s fees.';
+
+/**
+ * Yield of an Accountable vault read on-chain: the realised share-price change. Points and token
+ * rewards Accountable lists are paid outside the share price: listed, never added, so the total
+ * is the headline.
+ */
+function accountableOnchainYield(l: AccountableLoan, oc: AccountableOnchain, base: number) {
+  const days = oc.window30dDays;
+  const young = days !== null && days < 29.5;
+  const incentives: VaultIncentive[] = yieldBreakdown(l).incentives.map((i) => ({
+    ...i,
+    inTotal: false,
+    note: `${i.note ?? (i.form === 'points' ? 'Points programme' : 'Token reward')}. Paid outside the share price, not added`,
+  }));
+  return {
+    base,
+    incentives,
+    total: base,
+    incentivesTracked: true,
+    basis: `${ACCOUNTABLE_ONCHAIN_BASE}${young ? ` The vault is younger than 30 days, so the window starts at its first daily reading, ${Math.round(days)} days ago.` : ''} Incentives Accountable lists are paid outside the share price, so they are shown apart and not added.`,
+    source: 'share-price-30d' as const,
+  } satisfies VaultYield;
+}
+
+/**
+ * Accountable vault with its share contract read (accountable:vaults). TVL is supply times share
+ * price at our USD price of the asset; without one, the API's USD figure stays. Net APY is the
+ * realised 30-day share-price change; without a window of at least seven days (a new vault, or
+ * none of our daily readings yet) Accountable's net APY stays, with its own source.
+ */
+function accountableOnchainSummary(
+  l: AccountableLoan,
+  oc: AccountableOnchain,
+  product: (typeof PRODUCTS)[number] | undefined,
+  coverage: Coverage,
+  apiFetchedAt: Date,
+  fetchedAt: string,
+): VaultSummary {
+  const realised = oc.apy30d !== null && Number.isFinite(oc.apy30d) ? oc.apy30d : null;
+  const apiNet = l.net_apy === null ? null : l.net_apy / 100;
+  const tvlUsd = oc.tvlUsd ?? num(l.tvl_in_usd);
+  const capacity = l.capacity === null ? null : l.capacity / 10 ** l.asset_decimals;
+  const toT = oc.blockTime * 1000;
+  const span = (apy: number | null, ret: number | null, d: number | null): Apy | null =>
+    apy === null || ret === null || d === null
+      ? null
+      : { apy, cumulative: ret, actualDays: d, fromT: toT - d * DAY, toT };
+  return {
+    slug: `accountable-${l.id}`,
+    provider: 'accountable',
+    name: l.loan_name.trim(),
+    curator: l.company_name,
+    category: product?.category ?? accountableFallbackCategory(l),
+    chains: [l.chain_id],
+    denomination: denominationOfAsset(l.asset_symbol),
+    tvlUsd,
+    netApy: realised ?? apiNet,
+    apySource: realised !== null ? 'share-price-30d' : 'accountable-api',
+    ...(realised !== null
+      ? {
+          apyWindows: {
+            d1: null,
+            d7: oc.apy7d,
+            d30: realised,
+            spans: {
+              d7: span(oc.apy7d, oc.return7d, oc.window7dDays),
+              d30: span(realised, oc.return30d, oc.window30dDays),
+            },
+          },
+        }
+      : {}),
+    yield:
+      realised !== null
+        ? accountableOnchainYield(l, oc, realised)
+        : apiNet === null
+          ? null
+          : { ...yieldBreakdown(l), incentivesTracked: true, source: 'accountable-api' },
+    capacityUsed: capacity ? oc.tvlAsset / capacity : null,
+    ...(tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    spark: [],
+    netFlows30dUsd: null,
+    coverage,
+    dataSource: 'on-chain',
+    accountable: accountableFacts(l, apiFetchedAt, { ...oc, fetchedAt }),
+  };
 }
 
 interface AccountableLoan {

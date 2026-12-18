@@ -81,7 +81,7 @@ export function yieldSection(): Section {
     entries: [
       {
         title: 'The benchmark',
-        body: 'The 13-week Treasury bill, coupon-equivalent yield, converted to an APY by assuming the bill is rolled at the same rate. Vault yields are as reported: Accountable net APY, for Morpho the realized 30-day APY after fees, and for Midas the 30-day NAV change annualised.',
+        body: 'The 13-week Treasury bill, coupon-equivalent yield, converted to an APY by assuming the bill is rolled at the same rate. Vault yields are realised: for Accountable and Morpho the 30-day share-price change after fees, and for Midas the 30-day NAV change annualised.',
       },
       {
         title: 'Base yield, incentives and points',
@@ -93,7 +93,7 @@ export function yieldSection(): Section {
       },
       {
         title: 'Midas and Accountable incentives',
-        body: 'Midas products show an incentive only where Merkl has a campaign on the token; other Midas programmes are not tracked, so the rest are classed on base yield alone. Accountable already reports its Merkl rewards and says whether net APY counts them, so Merkl is not added to Accountable a second time.',
+        body: 'Midas products show an incentive only where Merkl has a campaign on the token; other Midas programmes are not tracked, so the rest are classed on base yield alone. Accountable’s points and token rewards, Merkl’s included, are paid outside the share price: they are listed as Accountable reports them and not added to the realised APY.',
       },
       {
         title: 'Products not compared',
