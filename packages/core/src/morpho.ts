@@ -372,11 +372,7 @@ export function morphoFallbackPrices(
     out.set(key, { price: c.usd, at: isoOf(c.at), source: `CoinGecko ${symbol}/USD` });
   }
   // On-chain DEX pools replace CoinGecko for tokens without a Chainlink feed.
-  const dexKeys = new Set<string>();
-  for (const [key, p] of tokenDexFallback(dex)) {
-    out.set(key, p);
-    dexKeys.add(key);
-  }
+  for (const [key, p] of tokenDexFallback(dex)) out.set(key, p);
   for (const [key, { feed, symbol }] of Object.entries(MORPHO_REFERENCE_PRICED)) {
     const r = ref(feed);
     if (!r) continue;
@@ -399,9 +395,9 @@ export function morphoFallbackPrices(
   ]);
   for (const [key, p] of cl) {
     const have = out.get(key);
-    // Chainlink outranks a DEX pool unless its round is older than a feed's longest heartbeat.
-    const slack = dexKeys.has(key) ? CHAINLINK_FRESH_MS : 0;
-    if (!have || Date.parse(p.at) + slack >= Date.parse(have.at)) out.set(key, p);
+    // Chainlink outranks a DEX pool or CoinGecko unless it is older than a feed's longest
+    // heartbeat: a CoinGecko price a few minutes newer must not take the token back off-chain.
+    if (!have || Date.parse(p.at) + CHAINLINK_FRESH_MS >= Date.parse(have.at)) out.set(key, p);
   }
   return out;
 }

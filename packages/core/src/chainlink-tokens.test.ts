@@ -71,6 +71,12 @@ describe('chainlink token prices', () => {
     expect(f.get(USDC)?.source).toBe('Chainlink USDC/USD on Ethereum');
     expect(f.get(USDC)?.price).toBe(0.9998);
   });
+
+  test('a CoinGecko price minutes newer than a fresh Chainlink read does not take its place', () => {
+    const spot = { coins: { 'usd-coin': { usd: 0.99, at: Date.parse('2026-12-18T14:35:00Z') } } };
+    const f = morphoFallbackPrices(null, null, spot, snap);
+    expect(f.get(USDC)?.source).toBe('Chainlink USDC/USD on Ethereum');
+  });
 });
 
 describe('oracle-priced collateral', () => {
