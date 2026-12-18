@@ -1,7 +1,14 @@
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { emberAppUrl, emberExitDays, emberLastMove, emberVaultSlug } from '@bearing/core';
+import {
+  SUI_CHAIN_ID,
+  emberAppUrl,
+  emberExitDays,
+  emberLastMove,
+  emberOnchainFee,
+  emberVaultSlug,
+} from '@bearing/core';
 import { AddressRef } from '@/components/vault/address-ref';
 import { Column, Fact } from '@/components/vault/nest';
 import { MetricLabel } from '@/components/metric-label';
@@ -17,8 +24,9 @@ import { chainLabel, date, pct, usd, utcStamp } from '@/lib/format';
 
 /**
  * Ember sections of the vault page. Facts, no verdicts. Values come from Ember's public Vaults
- * API, except where a vault lives on an EVM chain we read: there the share price series, TVL per
- * chain, cap and pause flags are contract reads (`e.onchain`, `chains[].onchain`). The APY is ours,
+ * API, except where a vault lives on a chain we read (Ethereum, Monad, Base, Sui): there the share
+ * price series (EVM), TVL per chain, cap, pause flags and the management and redemption fees are
+ * contract or vault-object reads (`e.onchain`, `chains[].onchain`). The APY is ours,
  * from the daily share price. Ember's target APY is shown as a target, never as a yield.
  */
 
@@ -39,6 +47,25 @@ const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 const fee = (r: number | null) => (r === null ? '—' : r === 0 ? 'None' : pct(r));
 const amount = (n: number) =>
   n.toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 0 : 2 });
+
+/**
+ * Management and redemption fees: read from the contracts (EVM) and vault objects (Sui) when every
+ * chain the vault is open on was read and they agree, else Ember's API figure.
+ */
+function fees(e: EmberFacts) {
+  const management = emberOnchainFee(e.chains, (c) => c.managementFee);
+  const redemption = emberOnchainFee(e.chains, (c) => c.redemptionFee);
+  return {
+    management: management ?? e.managementFee,
+    managementOnchain: management !== null,
+    redemption: redemption ?? e.redemptionFee,
+    redemptionOnchain: redemption !== null,
+  };
+}
+
+/** Where a read was taken: a block on an EVM chain, a checkpoint on Sui. */
+const readAt = (chainId: number, n: number) =>
+  `${chainId === SUI_CHAIN_ID ? 'checkpoint' : 'block'} ${n}`;
 
 /** Shares of other vaults, largest first, with the page of each vault that has one here. */
 function held(e: EmberFacts, listed: Map<string, string>) {
@@ -124,6 +151,7 @@ export function EmberExposureColumn({
 
 export function EmberExitColumn({ e }: { e: EmberFacts }) {
   const n = emberExitDays(e);
+  const f = fees(e);
   const stated = e.withdrawalText ?? (e.withdrawalDays === null ? null : days(e.withdrawalDays));
   return (
     <Column
@@ -154,7 +182,7 @@ export function EmberExitColumn({ e }: { e: EmberFacts }) {
           value: stated ?? '—',
           tone: stated === null ? 'faint' : undefined,
         },
-        { label: 'Redemption fee', value: fee(e.redemptionFee) },
+        { label: 'Redemption fee', value: fee(f.redemption) },
         ...(e.instant
           ? [
               { label: 'Instant exit fee', value: fee(e.instant.fee) },
@@ -175,6 +203,9 @@ export function EmberExitColumn({ e }: { e: EmberFacts }) {
           : ''}
         {n !== null && n > 31 ? ' That is longer than a month.' : ''}
         {e.withdrawalAllowlist ? ' Ember’s API marks withdrawals as restricted.' : ''}
+        {f.redemptionOnchain
+          ? ' The redemption fee is read from the vault on each chain.'
+          : ' The redemption fee is Ember’s API figure.'}
       </p>
     </Column>
   );
@@ -203,6 +234,8 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
   const moved = emberLastMove(history);
   const chainTvl = v.fieldSources?.tvl.includes('on-chain') ?? false;
   const read = e.chains.filter((c) => c.onchain);
+  const f = fees(e);
+  const allowList = e.chains.some((c) => c.status === 'active' && c.onchain?.depositAllowList);
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <div className="text-[15px] font-medium text-accent">
@@ -232,11 +265,19 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
         <Fact label="Price updates" value={e.priceUpdates ?? '—'} />
         <Fact label="Target APY (Ember)" value={e.targetApy === null ? '—' : pct(e.targetApy)} />
         <Fact label="Performance fee" value={fee(e.performanceFee)} />
-        <Fact label="Management fee" value={fee(e.managementFee)} />
+        <Fact label="Management fee" value={fee(f.management)} />
         <Fact label="Created" value={e.createdAt ? date(e.createdAt) : '—'} />
         <Fact
           label="Access"
-          value={e.kycRequired ? 'KYC required' : e.isPrivate ? 'Private' : 'Not stated'}
+          value={
+            e.kycRequired
+              ? 'KYC required'
+              : e.isPrivate
+                ? 'Private'
+                : allowList
+                  ? 'Deposit allow-list'
+                  : 'Not stated'
+          }
         />
       </dl>
 
@@ -271,8 +312,8 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
                 {o === null
                   ? 'Ember’s API; we do not read this chain'
                   : ours
-                    ? `Read on-chain at block ${o.block}, ${utcStamp(o.blockAt)}`
-                    : `Ember’s API at ${utcStamp(e.fetchedAt)}. Contract at block ${o.block}, ${utcStamp(o.blockAt)}: ${o.totalAssets === null ? 'no total' : `${amount(o.totalAssets)} ${e.deposit.symbol}`}${o.cap === null ? '' : ` of ${amount(o.cap)} cap`}`}
+                    ? `Read on-chain at ${readAt(c.chainId, o.block)}, ${utcStamp(o.blockAt)}`
+                    : `Ember’s API at ${utcStamp(e.fetchedAt)}. ${c.chainId === SUI_CHAIN_ID ? 'Vault object' : 'Contract'} at ${readAt(c.chainId, o.block)}, ${utcStamp(o.blockAt)}: ${o.totalAssets === null ? 'no total' : `${amount(o.totalAssets)} ${e.deposit.symbol}`}${o.cap === null ? '' : ` of ${amount(o.cap)} cap`}`}
               </div>
             </li>
           );
@@ -280,7 +321,7 @@ export function EmberFactsCard({ v, e }: { v: VaultSummary; e: EmberFacts }) {
       </ul>
       <p className="mt-4 text-[12px] text-muted">
         {read.length
-          ? `${chainSeries ? 'Share price and APY are read on-chain. ' : 'The share price and APY are Ember’s API series until 30 days are read on-chain. '}${chainTvl ? 'The TVL is the sum of the contracts’ total assets times the coin’s USD price. ' : 'The TVL is Ember’s figure: the vault also lives on a chain we do not read, or its coin has no USD price. '}Depositors, fees, the withdrawal period, the target and the proof of capital are Ember’s API figures. `
+          ? `${chainSeries ? 'Share price and APY are read on-chain. ' : read.some((c) => c.chainId !== SUI_CHAIN_ID) ? 'The share price and APY are Ember’s API series until 30 days are read on-chain. ' : 'The share price series and APY are Ember’s API figures: we read the Sui vault now, not its past prices. '}${chainTvl ? 'The TVL is the sum of the vaults’ total assets read on-chain times the coin’s USD price. ' : 'The TVL is Ember’s figure: the vault also lives on a chain we do not read, or its coin has no USD price. '}${f.managementOnchain ? 'The management fee is read on-chain. ' : ''}Depositors, the performance fee, the withdrawal period, the target and the proof of capital are Ember’s API figures. `
           : 'Every figure is from Ember’s API: the vault lives on chains we do not read. '}
         The target is Ember’s own figure and not a measurement.
       </p>

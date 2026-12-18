@@ -92,11 +92,13 @@ export default function ChangelogPage() {
             </time>
           </h2>
           <P>
-            On Upshift and Ember rows for vaults on Ethereum and Monad, <Mono>tvlUsd</Mono>,{' '}
-            <Mono>netApy</Mono>, <Mono>apyWindows</Mono>, price history and returns, and
-            Ember&apos;s <Mono>capacityUsed</Mono> are served when they were read on-chain.{' '}
-            <Mono>sources</Mono> tags each one; the rest stays <Mono>upshift-api</Mono> or{' '}
-            <Mono>ember-api</Mono> and withheld. Additive only.
+            On Upshift and Ember rows for vaults on Ethereum, Monad and Base (and Ember on Sui),{' '}
+            <Mono>tvlUsd</Mono>, <Mono>netApy</Mono>, <Mono>apyWindows</Mono>, price history and
+            returns, and Ember&apos;s <Mono>capacityUsed</Mono> are served when they were read
+            on-chain. <Mono>sources</Mono> tags each one; the rest stays <Mono>upshift-api</Mono> or{' '}
+            <Mono>ember-api</Mono> and withheld. Ember rows on Sui and Base, and Upshift rows on
+            Base, also take <Mono>tvlUsd</Mono> from chain reads where the coin has a Chainlink USD
+            price. Additive only.
           </P>
         </article>
         <article className="border-b border-rule py-8">
