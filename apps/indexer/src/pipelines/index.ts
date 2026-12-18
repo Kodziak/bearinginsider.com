@@ -97,7 +97,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new CompoundMarketsPipeline(deps),
     new AaveReserveHistoryPipeline(deps),
     new AtomaVaultsPipeline(deps),
-    new LagoonVaultsPipeline(deps),
+    new LagoonVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
     new EulerVaultsPipeline(deps),
     new KaminoVaultsPipeline(deps),
     new UpshiftVaultsPipeline(deps),

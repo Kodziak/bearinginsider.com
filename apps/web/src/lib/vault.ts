@@ -1,4 +1,5 @@
 import 'server-only';
+import { getVaultPriceHistory } from './vault-price-history';
 import {
   dropNavOutliers,
   MORPHO_VAULT_HISTORY_SOURCE,
@@ -584,17 +585,22 @@ async function morphoDetail(
 }
 
 /**
- * A Lagoon vault has no indexed contract history: everything comes from the hourly snapshot of
- * Lagoon's app API. The price series is the share price Lagoon reported, one point per day from
- * the stored snapshots, so it starts when we started storing (not at the vault's inception).
- * No holders, flows or backfill status, so those fields are empty and the page hides them.
+ * A Lagoon vault: figures are contract reads (the hourly lagoon:vaults snapshot, `onchain`), the
+ * price series is the share price read on-chain once a day (vault_tvl_daily, pipeline
+ * vault-tvl-history) plus the snapshot's read, so it starts at the vault's deployment (back to a
+ * year). A snapshot row without contract reads falls back to the share price stored from Lagoon's
+ * API. No holders, flows or backfill status, so those fields are empty and the page hides them.
  */
 async function lagoonDetail(
   summary: VaultSummary,
   l: NonNullable<VaultSummary['lagoon']>,
   now: number,
 ): Promise<VaultDetail> {
-  const history = await rows<{ day: Date; v: string | null }>(sql`
+  const daily = await getVaultPriceHistory(l.chainId, l.address).catch(() => []);
+  const onchain = daily.length > 0;
+  const history = onchain
+    ? daily.map((p) => ({ day: new Date(p.day), v: String(p.price) }))
+    : await rows<{ day: Date; v: string | null }>(sql`
     select s.day, e->>'sharePrice' as v
     from (
       select distinct on (date_trunc('day', fetched_at)) date_trunc('day', fetched_at) as day, payload
@@ -623,18 +629,27 @@ async function lagoonDetail(
       priceSeries.length >= 2
         ? null
         : l.sharePrice === null
-          ? 'Lagoon’s API gave no share price for this vault.'
-          : `BearingInsider has stored Lagoon’s share price only since ${first ? new Date(first.day).toISOString().slice(0, 10) : 'today'}, and Lagoon’s API has no price history. The chart appears once there are two days.`,
+          ? 'The vault contract gave no share price at this snapshot.'
+          : `BearingInsider has read this vault’s share price only since ${first ? new Date(first.day).toISOString().slice(0, 10) : 'today'}. The chart appears once there are two days.`,
     droppedPoints: 0,
     priceLabel: 'Share price',
-    priceSource: 'Lagoon API (pricePerShare), one stored snapshot per day',
+    priceSource: onchain
+      ? 'Vault contract (convertToAssets of one share), read on-chain at 00:00 UTC each day'
+      : 'Lagoon API (pricePerShare), one stored snapshot per day',
     change30d: change30d(priceSeries, now),
     now,
     flows: [],
     holders: null,
     supply: null,
     withdrawals: null,
-    liveSince: l.inceptionAt === null ? null : new Date(l.inceptionAt * 1000).toISOString(),
+    // The first on-chain daily reading is the deployment day unless the series starts at the
+    // backfill limit (365 days); then, and for rows without reads, Lagoon's stated inception.
+    liveSince:
+      onchain && daily[0]!.day > now - 360 * DAY
+        ? new Date(daily[0]!.day).toISOString()
+        : l.inceptionAt === null
+          ? null
+          : new Date(l.inceptionAt * 1000).toISOString(),
     contracts: [
       {
         chainId: l.chainId,

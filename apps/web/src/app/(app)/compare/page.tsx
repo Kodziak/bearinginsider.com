@@ -649,7 +649,9 @@ function Fees({ c }: { c: Col }) {
         {v.morpho
           ? 'Morpho API'
           : v.lagoon
-            ? 'Lagoon API'
+            ? v.lagoon.onchain
+              ? 'Vault contract'
+              : 'Lagoon API'
             : v.euler
               ? 'Euler API'
               : v.accountable

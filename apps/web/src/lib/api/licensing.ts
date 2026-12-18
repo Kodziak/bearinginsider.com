@@ -29,7 +29,9 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   tydro: 'on-chain',
   accountable: 'accountable-api',
   morpho: 'morpho-api',
-  lagoon: 'lagoon-api',
+  // Figures read from the vault contracts (pipeline lagoon-vaults); the vault list, curator names
+  // and incentives stay Lagoon's API (see the helpers below).
+  lagoon: 'on-chain',
   euler: 'euler-api',
   kamino: 'kamino-api',
   upshift: 'upshift-api',
@@ -79,6 +81,9 @@ export function apySourceKey(v: VaultSummary): SourceKey {
 export function incentiveSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'midas' || v.provider === 'avant' || v.provider === 'morpho') return 'merkl';
   if (v.provider === 'atoma') return 'atoma-api';
+  // Lagoon's native yields, airdrops and incentives come from its API only. A vault that lists
+  // none has nothing of that source in its total.
+  if (v.provider === 'lagoon') return v.yield?.incentives.length ? 'lagoon-api' : apySourceKey(v);
   return PROVIDER_SOURCE[v.provider];
 }
 
@@ -89,6 +94,16 @@ function tvlSources(v: VaultSummary): SourceKey[] {
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
+  // Lagoon: total assets read on-chain times the asset's price, whose source the row names; a row
+  // without contract reads, or priced by Lagoon's own figure, is Lagoon's API.
+  if (v.provider === 'lagoon') {
+    const oc = v.lagoon?.onchain;
+    if (!oc) return ['lagoon-api'];
+    if (oc.priceSource === 'Lagoon API') return ['on-chain', 'lagoon-api'];
+    return coingeckoPriced({ assetUsd: { source: oc.priceSource ?? '' } })
+      ? ['on-chain', 'coingecko']
+      : ['on-chain'];
+  }
   return [PROVIDER_SOURCE[v.provider]];
 }
 
@@ -101,6 +116,8 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
   // Deposit and Withdraw events by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
+  // Lagoon's daily share price is read from the vault contract (vault_tvl_daily).
+  if (v.provider === 'lagoon') return v.lagoon?.onchain ? 'on-chain' : 'lagoon-api';
   return PROVIDER_SOURCE[v.provider];
 }
 

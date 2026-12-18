@@ -81,6 +81,64 @@ describe('Lagoon', () => {
     expect(e!.title).toBe('Performance fee changed from 0% to 15%');
   });
 
+  const onchain = (v: Json) => ({
+    blockNumber: 1,
+    blockTime: 1,
+    name: v.name,
+    symbol: v.symbol,
+    decimals: 18,
+    asset: { address: v.asset.address, symbol: v.asset.symbol, decimals: v.asset.decimals },
+    totalAssets: 1,
+    totalSupply: 1,
+    sharePrice: 1,
+    highWaterMark: 1,
+    fees: { ...v.fees },
+    pendingDeposits: 0,
+    pendingRedemptions: 0,
+    lastValuationAt: 1,
+    owner: '0x1111111111111111111111111111111111111111',
+    safe: null,
+    valuationManager: null,
+    whitelistManager: null,
+    feeReceiver: null,
+    feeRegistry: null,
+    silo: null,
+    state: 'Open',
+    paused: false,
+    whitelist: false,
+    asyncOnly: null,
+    version: 'v0.5.0',
+    priceUsd: 1,
+    priceSource: 'test',
+    priceAt: null,
+    from7d: null,
+    from30d: null,
+    window7dDays: null,
+    apy7d: null,
+  });
+
+  test('contract reads on both sides: on-chain source; the switch from API rows is not a change', () => {
+    const before = clone(fixture.lagoon) as Json;
+    before.vaults[0].onchain = onchain(before.vaults[0]);
+    const out = run('lagoon:vaults', before, (p) => {
+      p.vaults[0].fees.performance = 0.15;
+      p.vaults[0].onchain.owner = '0x2222222222222222222222222222222222222222';
+      p.vaults[0].curators = [{ id: 'other', name: 'Other', url: null }];
+    })!;
+    const by = Object.fromEntries(out.map((e) => [e.kind, e.source]));
+    expect(by).toEqual({
+      'curator-change': 'lagoon-api',
+      'fee-change': 'onchain-snapshot',
+      'control-change': 'onchain-snapshot',
+    });
+    // API row before, contract reads after: fees that differ by source are not reported.
+    const switched = run('lagoon:vaults', fixture.lagoon, (p) => {
+      p.vaults[0].onchain = onchain(p.vaults[0]);
+      p.vaults[0].fees.protocol = 0.1234;
+    })!;
+    expect(switched).toEqual([]);
+  });
+
   test('fee, state, pause, whitelist, version, async-only, curators', () => {
     const out = run('lagoon:vaults', fixture.lagoon, (p) => {
       const v = p.vaults[0];

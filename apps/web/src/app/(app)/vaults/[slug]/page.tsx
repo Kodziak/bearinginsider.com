@@ -1878,7 +1878,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
   const at = v.atoma;
   const lg = v.lagoon;
   const atomaSrc = at ? `Vault contract` : '';
-  const lagoonSrc = lg ? 'Lagoon API' : '';
+  const lagoonSrc = lg ? (lg.onchain ? 'Vault contract' : 'Lagoon API') : '';
   const eu = v.euler;
   const eulerSrc = eu ? 'Euler API' : '';
   const rows: { label: string; value: string | null; source: string }[] = at
@@ -1942,7 +1942,7 @@ function PathwayCard({ d }: { d: VaultDetail }) {
           {
             label: 'Average settlement time, observed',
             value: lg.settlementSec === null ? null : duration(lg.settlementSec),
-            source: lagoonSrc,
+            source: 'Lagoon API',
           },
           {
             label: 'Entry and exit fee',
@@ -2167,7 +2167,9 @@ function ContractsCard({ d }: { d: VaultDetail }) {
                 : d.summary.atoma
                   ? 'On-chain (Arbitrum), registry'
                   : d.summary.lagoon
-                    ? 'Lagoon API'
+                    ? d.summary.lagoon.onchain
+                      ? 'Lagoon API vault list, on-chain'
+                      : 'Lagoon API'
                     : d.summary.euler
                       ? 'Euler API'
                       : d.summary.wildcat
@@ -2613,7 +2615,7 @@ function LagoonExposureColumn({
       question="What am I exposed to?"
       answer={l.strategyCategory?.label ?? 'Strategy not given'}
       chip={
-        l.detailOk
+        l.detailOk || l.onchain
           ? { text: 'Curator-run vault', tone: 'muted' }
           : { text: 'List data only', tone: 'stale' }
       }
@@ -2632,7 +2634,9 @@ function LagoonExposureColumn({
       <p className="text-[13px] text-muted">
         {l.detailOk
           ? (l.description ?? 'The curator gave no description.')
-          : 'Lagoon’s per-vault call failed at this snapshot, so only list data (TVL, curator, category) is shown.'}
+          : l.onchain
+            ? 'Lagoon’s API gave no description for this vault at this snapshot (it is only asked for vaults above the listing floor).'
+            : 'Lagoon’s per-vault call failed at this snapshot, so only list data (TVL, curator, category) is shown.'}
       </p>
     </Column>
   );
@@ -2790,6 +2794,22 @@ function AtomaFactsCard({ d, a }: { d: VaultDetail; a: NonNullable<VaultSummary[
 function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary['lagoon']> }) {
   const v = d.summary;
   const change = d.change30d;
+  const oc = l.onchain ?? null;
+  const addressFact = (label: string, a: string | null | undefined, note: string) => (
+    <Fact
+      label={label}
+      value={
+        a ? (
+          <>
+            <AddressRef chainId={l.chainId} address={a} />
+            <span className="block font-sans text-[12px] text-faint">{note}</span>
+          </>
+        ) : (
+          '—'
+        )
+      }
+    />
+  );
   return (
     <Card className="p-4 sm:p-5 lg:p-7">
       <div className="text-[15px] font-medium text-accent">
@@ -2813,19 +2833,22 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
       </div>
       <p className="mt-2 text-[14px] text-muted">
         {v.netApy === null ? (
-          l.detailOk ? (
+          l.detailOk || oc ? (
             <>
               No APY:{' '}
               {l.disableAnnualization
                 ? 'the curator turned annualisation off in Lagoon'
-                : 'the performance window is under 7 days'}
+                : oc && l.return30d === null
+                  ? 'no valuation was settled in the last 30 days, so the share price did not move'
+                  : 'the window is under 7 days'}
             </>
           ) : (
             'No APY: Lagoon’s per-vault call failed at this snapshot'
           )
         ) : (
           <>
-            <MetricLabel id="net-apy" /> {pct(v.netApy)} · Lagoon’s 30-day performance rate
+            <MetricLabel id="net-apy" /> {pct(v.netApy)} ·{' '}
+            {oc ? '30-day share-price change, read on-chain' : 'Lagoon’s 30-day performance rate'}
             {l.window30dDays !== null && l.window30dDays < 29.5
               ? ` over ${Math.round(l.window30dDays)} days`
               : ''}
@@ -2857,12 +2880,73 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
         />
         <Fact
           label="Lagoon protocol fee"
-          value={l.fees.protocol === null ? '—' : pct(l.fees.protocol)}
+          value={
+            l.fees.protocol === null ? (
+              '—'
+            ) : (
+              <>
+                {pct(l.fees.protocol)}
+                <span className="block font-sans text-[12px] text-faint">
+                  Lagoon’s share of the curator’s fees
+                </span>
+              </>
+            )
+          }
         />
         <Fact
           label="Live since"
           value={d.liveSince ? date(d.liveSince, { day: undefined }) : '—'}
         />
+        {oc ? (
+          <>
+            <Fact
+              label="Pending deposits"
+              value={
+                oc.pendingDeposits === null ? (
+                  '—'
+                ) : (
+                  <>
+                    {num(oc.pendingDeposits, 2)} {l.asset.symbol}
+                    <span className="block font-sans text-[12px] text-faint">
+                      Waiting for the next settlement
+                    </span>
+                  </>
+                )
+              }
+            />
+            <Fact
+              label="Pending redemptions"
+              value={
+                oc.pendingRedemptions === null ? (
+                  '—'
+                ) : (
+                  <>
+                    {num(oc.pendingRedemptions, 2)} shares
+                    <span className="block font-sans text-[12px] text-faint">
+                      Waiting for the next settlement
+                    </span>
+                  </>
+                )
+              }
+            />
+            <Fact
+              label="Last settled valuation"
+              value={
+                oc.lastValuationAt === null ? (
+                  '—'
+                ) : (
+                  <>
+                    {date(new Date(oc.lastValuationAt * 1000).toISOString())}
+                    <span className="block font-sans text-[12px] text-faint">
+                      {ago(new Date(oc.lastValuationAt * 1000))}, when fees were last taken
+                    </span>
+                  </>
+                )
+              }
+            />
+            <Fact label="Total shares" value={`${num(oc.totalSupply, 2)} ${l.symbol}`} />
+          </>
+        ) : null}
         <Fact
           label="Linear APR, 30d"
           value={
@@ -2891,7 +2975,9 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
             <>
               {l.returnSinceInception === null ? '—' : pct(l.returnSinceInception)}
               <span className="block font-sans text-[12px] text-faint">
-                Share-price change, Lagoon’s figure
+                {oc
+                  ? 'Share price against the first share at 1.0'
+                  : 'Share-price change, Lagoon’s figure'}
               </span>
             </>
           }
@@ -2920,14 +3006,34 @@ function LagoonFactsCard({ d, l }: { d: VaultDetail; l: NonNullable<VaultSummary
           }
         />
         <Fact label="Contract" value={<AddressRef chainId={l.chainId} address={l.address} />} />
+        {oc ? (
+          <>
+            {addressFact('Safe', oc.safe, 'Holds the assets, settles requests')}
+            {addressFact('Valuation manager', oc.valuationManager, 'Proposes the total assets')}
+            {addressFact('Owner', oc.owner, 'Can change roles and fees')}
+            {addressFact('Pending silo', oc.silo, 'Holds requests until settlement')}
+          </>
+        ) : null}
         <Fact label="Data source" value={sourceLink(l.appUrl, 'Lagoon app')} />
       </dl>
       <p className="mt-4 text-[12px] text-muted">
-        Share price, fees and performance are Lagoon’s API values for this vault; BearingInsider
-        does not read the vault contract.{' '}
-        {l.detailOk
-          ? null
-          : 'The per-vault call failed at this snapshot, so those fields are empty.'}
+        {oc ? (
+          <>
+            Share price, total assets, fees, high-water mark, pending requests and roles are read
+            from the vault contract at block {oc.blockNumber.toLocaleString('en-US')} (
+            {ago(new Date(oc.blockTime * 1000))}). USD value uses {oc.priceSource ?? 'no price'}.
+            Curator, category, description, incentives, Lagoon’s own APRs and the observed
+            settlement time are Lagoon’s API values.
+          </>
+        ) : (
+          <>
+            Share price, fees and performance are Lagoon’s API values for this vault: the contract
+            read failed at this snapshot.{' '}
+            {l.detailOk
+              ? null
+              : 'The per-vault call failed at this snapshot, so those fields are empty.'}
+          </>
+        )}
       </p>
     </Card>
   );

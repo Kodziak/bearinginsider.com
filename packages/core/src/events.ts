@@ -176,12 +176,13 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     lagoon: {
-      sources: ['lagoon-api'],
+      sources: ['onchain-snapshot', 'lagoon-api'],
       tracks: [
         'management, performance, protocol, entry and exit fees',
         'vault state and pause',
         'whitelist',
         'async-only mode',
+        'owner',
         'curators',
         'contract version',
       ],

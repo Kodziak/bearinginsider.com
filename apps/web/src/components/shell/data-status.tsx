@@ -99,7 +99,13 @@ export async function DataStatus() {
     ...timed('Morpho', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
     // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
     ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
-    ...timed('Lagoon API', u.lagoon?.fetchedAt, API_STALE_MS),
+    // Contract reads, hourly; the vault list and curator names behind them are Lagoon's API.
+    ...timed('Lagoon vaults, on-chain', u.lagoon?.fetchedAt, API_STALE_MS),
+    ...timed(
+      'Lagoon API (vault list)',
+      u.lagoon?.snapshot.apiFetchedAt ?? u.lagoon?.fetchedAt,
+      API_STALE_MS,
+    ),
     ...timed('Euler API', u.euler?.fetchedAt, API_STALE_MS),
     ...timed('Kamino API', u.kamino?.fetchedAt, API_STALE_MS),
     ...timed('Upshift API', u.upshift?.fetchedAt, API_STALE_MS),

@@ -137,6 +137,31 @@ describe('gateSummary', () => {
     expect(m.withheld).toEqual([]);
   });
 
+  test('Lagoon with contract reads: figures public, its listed incentives and Lagoon-priced TVL withheld', () => {
+    const lagoon = (priceSource: string, incentives = base.yield!.incentives) =>
+      ({
+        ...base,
+        provider: 'lagoon',
+        apySource: 'share-price-30d',
+        dataSource: 'on-chain',
+        apyWindows: { d1: null, d7: 0.04, d30: 0.05 },
+        yield: { ...base.yield!, incentives },
+        lagoon: { onchain: { priceSource } },
+      }) as unknown as VaultSummary;
+    const chain = vaultRow(gateSummary(lagoon('Chainlink USDC/USD on Ethereum')));
+    expect(chain.netApy).toBe(0.05);
+    expect(chain.tvlUsd).toBe(1_000_000);
+    expect(chain.apyWindows?.d30).toBe(0.05);
+    expect(chain.incentives).toEqual([]);
+    expect(chain.withheld).toEqual(expect.arrayContaining(['incentives', 'totalApy']));
+    expect(chain.withheld).not.toContain('netApy');
+    // No incentives listed: the total is the on-chain base, nothing withheld.
+    const none = vaultRow(gateSummary(lagoon('Chainlink USDC/USD on Ethereum', [])));
+    expect(none.withheld).toEqual([]);
+    expect(gateSummary(lagoon('Lagoon API')).tvlUsd).toBeNull();
+    expect(gateSummary(lagoon('CoinGecko USDT0/USD')).tvlUsd).toBeNull();
+  });
+
   test('gating is idempotent', () => {
     const g = gateSummary(upshift);
     expect(gateSummary(g)).toBe(g);

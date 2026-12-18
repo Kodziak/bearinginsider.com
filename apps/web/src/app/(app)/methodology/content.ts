@@ -168,7 +168,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
     provider: 'upshift',
     from: 'convertToAssets of one share, read on-chain at 00:00 UTC each day; a vault has a 30-day APY only once 30 days of these readings are stored',
   },
-  { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
+  {
+    provider: 'lagoon',
+    from: 'convertToAssets of one share on the vault contract, read every hour, against our daily on-chain reading about 30 days earlier; none when no valuation was settled in the window or the curator turned annualisation off in Lagoon. Fees, pending requests, the high-water mark and the roles are read from the contract too; the vault list, curator names, category and incentives are Lagoon’s API',
+  },
   { provider: 'kamino', from: 'the tokens one share redeems for, from Kamino’s daily history' },
   { provider: 'nest', from: 'the daily share price Nest’s API reports' },
   {

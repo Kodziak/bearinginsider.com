@@ -220,7 +220,7 @@ export interface VaultSummary {
   earn?: EarnFacts;
   /** Atoma vaults on Arbitrum only: on-chain reads at one block plus Atoma's API cross-check. */
   atoma?: AtomaFacts;
-  /** Lagoon vaults only: the snapshot entry from Lagoon's app API. */
+  /** Lagoon vaults only: the snapshot entry (contract reads in `onchain`, list fields from Lagoon's API). */
   lagoon?: LagoonFacts;
   /** Euler v2 lending vaults only: the snapshot entry from Euler's Data API. */
   euler?: EulerFacts;
@@ -284,8 +284,10 @@ export interface ApyWindows {
 /**
  * How netApy is measured.
  * - 'morpho-onchain': realized 30-day share-price APY of a Morpho vault, read on-chain by our indexer.
- * - 'share-price-30d': realized 30-day change of an on-chain share price, compounded (Atoma).
- * - 'lagoon-api': Lagoon's 30-day share-price performance rate, compounded by us.
+ * - 'share-price-30d': realized 30-day change of an on-chain share price, compounded (Atoma, Lagoon,
+ *   Accountable).
+ * - 'lagoon-api': Lagoon's 30-day share-price performance rate, compounded by us (rows whose
+ *   contract read failed).
  * - 'euler-api': the supply rate an Euler vault pays now, from its interest rate model.
  * - 'upshift-api': Upshift's realised APY over its default window (7 or 30 days), as the API states it.
  * - 'nest-api': realised 30-day APY from the daily share price Nest's API reports, compounded by us.
@@ -891,12 +893,19 @@ function lagoonDenomination(v: LagoonVault): Denomination {
 
 const LAGOON_BASE =
   'Base is Lagoon’s 30-day share-price performance rate, compounded to a year over its real window, after the vault’s fees.';
+const LAGOON_ONCHAIN_BASE =
+  'Base is the change of the vault’s share price over about 30 days, read from the vault contract (convertToAssets) against our daily on-chain reading, compounded to a year over the real window, after the vault’s fees.';
 
 function lagoonYield(v: LagoonVault, base: number): VaultYield {
   const young = v.window30dDays !== null && v.window30dDays < 29.5;
-  const basis = young
-    ? `${LAGOON_BASE} The vault is younger than 30 days, so the window is the ${Math.round(v.window30dDays!)} days Lagoon measures over.`
-    : LAGOON_BASE;
+  const onchain = !!v.onchain;
+  const basis = onchain
+    ? young
+      ? `${LAGOON_ONCHAIN_BASE} The vault is younger than 30 days, so the window starts at its first daily reading, ${Math.round(v.window30dDays!)} days ago.`
+      : LAGOON_ONCHAIN_BASE
+    : young
+      ? `${LAGOON_BASE} The vault is younger than 30 days, so the window is the ${Math.round(v.window30dDays!)} days Lagoon measures over.`
+      : LAGOON_BASE;
   const incentives: VaultIncentive[] = v.extras.map((e) => {
     // Native yield of the deposit asset (for example rETH staking) is not in the share price but
     // is earned by holders, and Lagoon counts it in its net APR: added. Airdrops and incentives are
@@ -928,14 +937,30 @@ function lagoonYield(v: LagoonVault, base: number): VaultYield {
     basis: added
       ? `${basis} Total adds the deposit asset’s native yield as Lagoon states it, a simple sum of an APY and an APR.`
       : `${basis} Incentives Lagoon lists are shown apart and not added.`,
-    source: 'lagoon-api',
+    source: onchain ? 'share-price-30d' : 'lagoon-api',
   };
 }
 
-/** Lagoon vault from the snapshot. Net APY is the compounded 30-day performance rate. */
+/** A Lagoon window read on-chain, as the returns card shows it: the two share prices behind it. */
+function lagoonSpan(
+  apy: number | null,
+  ret: number | null,
+  days: number | null,
+  oc: NonNullable<LagoonVault['onchain']>,
+): Apy | null {
+  if (apy === null || ret === null || days === null || !Number.isFinite(apy)) return null;
+  const toT = oc.blockTime * 1000;
+  return { apy, cumulative: ret, actualDays: days, fromT: toT - days * DAY, toT };
+}
+
+/**
+ * Lagoon vault from the snapshot. Net APY is the 30-day share-price change compounded: read from
+ * the vault contract when the snapshot has its reads (`onchain`), else Lagoon's performance rate.
+ */
 function lagoonSummary(v: LagoonVault, fetchedAt: string): VaultSummary {
   const netApy = v.apy30d !== null && Number.isFinite(v.apy30d) ? v.apy30d : null;
   const curator = v.curators[0]?.name ?? null;
+  const oc = v.onchain ?? null;
   return {
     slug: lagoonVaultSlug(v.chainId, v.address),
     provider: 'lagoon',
@@ -946,15 +971,29 @@ function lagoonSummary(v: LagoonVault, fetchedAt: string): VaultSummary {
     denomination: lagoonDenomination(v),
     tvlUsd: v.tvlUsd,
     netApy,
-    apySource: netApy === null ? null : 'lagoon-api',
-    ...(netApy === null ? {} : { apyWindows: { d1: null, d7: lagoonApy7d(v), d30: netApy } }),
+    apySource: netApy === null ? null : oc ? 'share-price-30d' : 'lagoon-api',
+    ...(netApy === null
+      ? {}
+      : oc
+        ? {
+            apyWindows: {
+              d1: null,
+              d7: oc.apy7d,
+              d30: netApy,
+              spans: {
+                d7: lagoonSpan(oc.apy7d, v.return7d, oc.window7dDays, oc),
+                d30: lagoonSpan(netApy, v.return30d, v.window30dDays, oc),
+              },
+            },
+          }
+        : { apyWindows: { d1: null, d7: lagoonApy7d(v), d30: netApy } }),
     yield: netApy === null ? null : lagoonYield(v, netApy),
     capacityUsed: null,
     ...(v.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
     spark: [],
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    dataSource: 'lagoon-api',
+    dataSource: oc ? 'on-chain' : 'lagoon-api',
     lagoon: { ...v, fetchedAt },
   };
 }
@@ -2125,8 +2164,7 @@ function netApyMethodOf(v: VaultSummary, now: number): NetApyMethod | undefined 
   if (v.apySource === 'euler-api' || v.apySource === 'wildcat-onchain') return 'spot';
   if (v.apySource === 'share-price-7d') return 'window-7d';
   if (v.morpho && v.apyWindows?.d30 === null) return 'window-7d';
-  if (v.apySource === 'lagoon-api' && (v.lagoon?.window30dDays ?? 30) < HOUSE_MIN_DAYS)
-    return 'short-window';
+  if (v.lagoon && (v.lagoon.window30dDays ?? 30) < HOUSE_MIN_DAYS) return 'short-window';
   return 'reported';
 }
 
