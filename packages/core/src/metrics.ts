@@ -29,6 +29,7 @@ export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
     version: '1.19.0',
     date: '2026-12-18',
     changes: [
+      'Ember’s vault list on Ethereum, Monad and Base is read on-chain from VaultCreated logs, keeping a vault when an Ember account created it or it runs Ember’s vault code; on Monad, Ember’s API list is used until our scan reaches the chain head. Names and managers come from our registry, else the contract’s name(). Ember’s API still says whether a vault is live and gives the performance fee, withdrawal period, target APY and depositor count.',
       'Lagoon and Accountable vault lists come from factory creation logs; a Lagoon vault is listed once it is in our registry, which also gives its curator and category. Lagoon deposit caps, and Accountable capacity, fees, permission level, maturity, deposit deadline and withdrawal period, are read from the contracts. A value going from unknown to known, or back, is not recorded as a change.',
       'Nest vaults that Nest’s public list does not include but that Nest’s deployers created on Plume are listed from the chain under the same rules (TVL floor, posted share count, holdings in other Nest vaults counted once). For them, holders, targets and the liquidity schedule are not stated.',
       'Ember: total assets, cap, pauses, management and redemption fees are read from the vault contracts and, on Sui, from the vault objects; Base is read for Upshift and Ember. Vault lists, performance fees, withdrawal periods and the share-price history of Sui-only vaults remain the providers’ API.',
