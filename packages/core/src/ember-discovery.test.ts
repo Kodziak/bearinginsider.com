@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { EmberVault } from './ember';
-import { emberCatalogue, emberVaultCheck, type EmberDiscoverySnapshot } from './ember-discovery';
+import {
+  emberCatalogue,
+  emberDiscoveryComplete,
+  emberVaultCheck,
+  type EmberDiscoverySnapshot,
+} from './ember-discovery';
 
 const DEPLOYER = '0xeed5bd26ad1608b13577bdc5d1f6912a5d40a3ac';
 const IMPL_ETH = '0xd0ac2cd802604702df874bc45aee88e8884b896d';
@@ -105,5 +110,20 @@ describe('emberCatalogue', () => {
     expect(out.notInApi).toEqual([
       { chainId: 1, address: '0xee', symbol: 'eNEW', name: 'Ember New' },
     ]);
+  });
+});
+
+describe('emberDiscoveryComplete', () => {
+  test('done only when the scan reached its head, never for a start placeholder', () => {
+    const state = (scannedTo: number, head: number) => ({
+      scannedTo,
+      head,
+      vaults: {},
+      rejected: {},
+    });
+    expect(emberDiscoveryComplete(state(100, 100))).toBe(true);
+    expect(emberDiscoveryComplete(state(99, 100))).toBe(false);
+    expect(emberDiscoveryComplete(state(9, 10))).toBe(false);
+    expect(emberDiscoveryComplete(undefined)).toBe(false);
   });
 });

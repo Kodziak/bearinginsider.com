@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { EmberVault } from './ember';
+import { discoveryDone } from './vault-discovery';
 
 /**
  * Ember's EVM vaults from chain logs (source EMBER_DISCOVERY_SOURCE, written by the indexer pipeline
@@ -106,9 +107,12 @@ export function emberVaultCheck(chainId: number, l: EmberCreatedLog): string | n
   return 'not deployed by an Ember account and not an EmberVault implementation';
 }
 
-/** A chain's scan reached its head: its list can replace the API's. */
+/**
+ * A chain's scan reached its head: its list can replace the API's. The rule of discoveryDone
+ * (vault-discovery.ts) with no slack: a start placeholder (head = scannedTo + 1) never counts.
+ */
 export const emberDiscoveryComplete = (c: EmberDiscoveryChain | undefined): boolean =>
-  !!c && c.scannedTo >= c.head;
+  discoveryDone(c && { scannedTo: c.scannedTo, head: c.head, vaults: {} });
 
 /** What our registry (@bearing/registry EMBER_VAULTS) says about one deployment. */
 export interface EmberListingRef {

@@ -87,9 +87,10 @@ export class EmberDiscoveryPipeline extends Pipeline {
     );
   }
 
-  /** Continue every chain's scan. A chain that fails keeps what it had, marked incomplete. Touches no database. */
+  /** Continue every chain's scan. A chain that fails keeps what it had. Touches no database. */
   async collect(prev: EmberDiscoverySnapshot | null): Promise<EmberDiscoverySnapshot> {
     const chains: EmberDiscoverySnapshot['chains'] = { ...prev?.chains };
+    let failed = false;
     for (const [id, conf] of Object.entries(EMBER_DISCOVERY_CHAINS)) {
       const chainId = Number(id);
       const pool = this.pools.get(chainId);
@@ -110,11 +111,22 @@ export class EmberDiscoveryPipeline extends Pipeline {
         chains[id] = { ...(await this.fold(pool, start, logs)), scannedTo, head };
       } catch (err) {
         this.logger.warn({ chainId, err: String(err).slice(0, 200) }, 'ember discovery failed');
-        // Not scanned up to now: incomplete, so the API's list stands for this chain meanwhile.
-        chains[id] = { ...start, head: Math.max(start.head, start.scannedTo + 1) };
+        // A chain that never scanned keeps no state (see emberDiscoveryComplete); one that did keeps
+        // its last state, and the snapshot keeps the previous time (below).
+        failed = true;
+        if (start.head !== start.scannedTo + 1) chains[id] = start;
+        else delete chains[id];
       }
     }
-    return emberDiscoverySnapshotSchema.parse({ fetchedAt: new Date().toISOString(), chains });
+    // `fetchedAt` is when every complete chain was last scanned up to its head: when one failed
+    // this run, the previous time stands (ember-vaults keeps API vaults created after it).
+    const fetchedAt =
+      failed && prev
+        ? prev.fetchedAt
+        : failed
+          ? EMBER_DISCOVERY_SEED.fetchedAt
+          : new Date().toISOString();
+    return emberDiscoverySnapshotSchema.parse({ fetchedAt, chains });
   }
 
   /** Check each new emitter and add it to the accepted or rejected list. */
@@ -228,7 +240,8 @@ export class EmberDiscoveryPipeline extends Pipeline {
           if (cursor > from) break;
           throw err;
         }
-        if (isTimeout(err) && size > 100 && ++throttled <= 20) {
+        // Timed out, or every endpoint left has already refused or timed out at this span.
+        if ((isTimeout(err) || /\bskip: /.test(String(err))) && size > 100 && ++throttled <= 20) {
           const next = widest();
           size = next < size ? next : Math.max(100, Math.floor(size / 2));
           continue;
