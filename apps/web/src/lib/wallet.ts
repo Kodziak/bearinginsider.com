@@ -911,7 +911,12 @@ export async function getWallet(
           ...common,
           balance: shares,
           usd,
-          usdNote: usd === null ? 'No USD price for USDC' : null,
+          usdNote:
+            usd !== null
+              ? null
+              : r.navUsdc === null
+                ? 'The tranche’s NAV could not be read: the market’s oracle refuses Bedrock’s price as too old'
+                : 'No USD price for USDC',
           valueBasis:
             'Tokens read now ÷ the tranche supply read at the last snapshot × the tranche’s NAV in USD (USDC at the Chainlink price)',
           valueAsOf: usd === null ? null : oldest(at, r.blockAt),

@@ -1441,7 +1441,9 @@ export function roycoSummary(
             source: 'share-price-30d',
           },
     capacityUsed: null,
-    ...(t.tvlUsd === null ? { tvlGap: 'no-price' as const } : {}),
+    ...(t.tvlUsd === null
+      ? { tvlGap: t.navUsdc === null ? ('no-nav' as const) : ('no-price' as const) }
+      : {}),
     ...(t.tvlUsd !== null && t.tvlUsd > 0 ? { tvlHeldInListedUsd: t.tvlUsd } : {}),
     spark: points.slice(-30).map((x) => x.nav),
     netFlows30dUsd: null,
