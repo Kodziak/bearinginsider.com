@@ -36,6 +36,17 @@ function Fact({ label, value }: { label: ReactNode; value: ReactNode }) {
   );
 }
 
+/** Kamino's API did not answer on the last run: its figures are the earlier answer, dated. */
+const carriedAt = (k: KaminoFacts) => (k.api?.carried && k.api.at ? date(k.api.at) : null);
+const carriedNote = (k: KaminoFacts) => {
+  const at = carriedAt(k);
+  return at ? `, as of ${at} (its last answer)` : '';
+};
+const holders = (k: KaminoFacts) => {
+  const at = carriedAt(k);
+  return k.holders === null ? '—' : at ? `${num(k.holders)} as of ${at}` : num(k.holders);
+};
+
 type Row = { label: string; value: ReactNode; tone?: 'faint' | 'stale' };
 const ROW_TONE = { faint: 'text-faint', stale: 'text-stale' };
 
@@ -158,7 +169,7 @@ export function KaminoExitColumn({ k }: { k: KaminoFacts }) {
               ? 'stale'
               : undefined,
         },
-        { label: 'Holders', value: k.holders === null ? '—' : num(k.holders) },
+        { label: 'Holders', value: holders(k), tone: k.api?.carried ? 'stale' : undefined },
         {
           label: 'Performance fee',
           value: k.performanceFee === null ? '—' : pct(k.performanceFee, 1),
@@ -229,7 +240,7 @@ export function KaminoFactsCard({ v, k }: { v: VaultSummary; k: KaminoFacts }) {
       </p>
       <dl className="mt-6 grid grid-cols-2 border-t border-rule">
         <Fact label={<MetricLabel id="tvl" />} value={usd(v.tvlUsd)} />
-        <Fact label="Holders" value={k.holders === null ? '—' : num(k.holders)} />
+        <Fact label="Holders" value={holders(k)} />
         <Fact label="Deposit token" value={k.asset.symbol} />
         <Fact label="Tokens per share" value={k.tokensPerShare?.toFixed(6) ?? '—'} />
         <Fact
@@ -269,8 +280,8 @@ export function KaminoFactsCard({ v, k }: { v: VaultSummary; k: KaminoFacts }) {
         ))}
       </dl>
       <p className="mt-4 text-[12px] text-muted">
-        Values are Kamino’s API figures for this vault. Its 30-day figure can include farm rewards,
-        so it can differ from the realised growth above.{' '}
+        Values are Kamino’s API figures for this vault{carriedNote(k)}. Its 30-day figure can
+        include farm rewards, so it can differ from the realised growth above.{' '}
         {k.chain
           ? 'TVL, tokens per share, fees and interest earned are read from the vault account on Solana; holders come from Kamino’s API.'
           : 'BearingInsider does not read the vault on-chain.'}{' '}
