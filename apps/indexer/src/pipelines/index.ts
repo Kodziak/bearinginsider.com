@@ -100,10 +100,10 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new LagoonVaultsPipeline(deps),
     new EulerVaultsPipeline(deps),
     new KaminoVaultsPipeline(deps),
-    new UpshiftVaultsPipeline(deps),
+    new UpshiftVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
     new UpshiftHistoryPipeline(deps),
     new NestVaultsPipeline(deps),
-    new EmberVaultsPipeline(deps),
+    new EmberVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
     new ParetoVaultsPipeline(deps, rpcPool(1, deps.logger)),
     new WildcatMarketsPipeline(
       deps,
