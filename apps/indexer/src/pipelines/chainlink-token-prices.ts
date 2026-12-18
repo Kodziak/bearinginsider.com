@@ -26,6 +26,10 @@ const REGISTRY_ABI = parseAbi([
   'function description(address base, address quote) view returns (string)',
 ]);
 
+/** The registry's revert when it lists no feed for the pair. */
+const NOT_FOUND = /Feed not found/;
+const USDC = '1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 type Quote = keyof typeof CHAINLINK_DENOM;
 
@@ -76,24 +80,38 @@ export class ChainlinkTokenPricesPipeline extends Pipeline {
     const readAt = new Date().toISOString();
     const addr = (k: string) => k.slice(2) as Hex;
 
-    // Find a feed per token: USD, else ETH, else BTC. Plus ETH/USD and BTC/USD for conversions.
+    // Find a feed per token: USD, else ETH, else BTC. Only the registry's own "Feed not found"
+    // revert means there is no feed; any other failure is the node's, so the call is tried again
+    // and the run stops rather than store a partial answer.
     const feedOf = new Map<string, { feed: string; quote: Quote }>();
     let pending = [...keys];
     for (const quote of ['USD', 'ETH', 'BTC'] as const) {
       if (!pending.length) break;
-      const res = await this.multicall(
-        pending.map((k) => this.registry('getFeed', [addr(k), CHAINLINK_DENOM[quote]])),
-        block,
-      );
-      pending = pending.filter((k, i) => {
-        const r = res[i]!;
-        if (r.status === 'success' && typeof r.result === 'string' && !/^0x0+$/.test(r.result)) {
-          feedOf.set(k, { feed: r.result, quote });
-          return false;
-        }
-        return true;
-      });
+      let ask = pending;
+      const none: string[] = [];
+      for (let attempt = 0; attempt < 3 && ask.length; attempt++) {
+        const res = await this.multicall(
+          ask.map((k) => this.registry('getFeed', [addr(k), CHAINLINK_DENOM[quote]])),
+          block,
+        );
+        ask = ask.filter((k, i) => {
+          const r = res[i]!;
+          if (r.status === 'success' && typeof r.result === 'string' && !/^0x0+$/.test(r.result)) {
+            feedOf.set(k, { feed: r.result, quote });
+            return false;
+          }
+          if (r.status === 'failure' && NOT_FOUND.test(String(r.error))) {
+            none.push(k);
+            return false;
+          }
+          return true;
+        });
+      }
+      if (ask.length)
+        throw new Error(`chainlink registry: ${ask.length} getFeed calls failed for ${quote}`);
+      pending = none;
     }
+    if (!feedOf.has(USDC)) throw new Error('chainlink registry: no USDC/USD feed found');
     // Every (base, quote) pair to read: each token's own, plus ETH/USD and BTC/USD to convert.
     const pairs = new Map<string, { base: Hex; quote: Quote; feed: string }>();
     for (const [k, f] of feedOf)
