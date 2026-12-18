@@ -7,12 +7,12 @@ import { guardQuery, internalId } from '@/lib/api/guards';
 import { metaFor } from '@/lib/api/licensing';
 import {
   licenseMarket,
+  licenseMorphoMarket,
   rawAavePoolReserve,
   rawAaveReserve,
   rawCometMarket,
   rawCurvanceMarket,
   rawEulerMarket,
-  rawMorphoMarket,
 } from '@/lib/api/markets';
 import { handle, notFound, ok, options } from '@/lib/api/http';
 
@@ -38,7 +38,7 @@ export function GET(req: Request, ctx: RouteContext<'/api/v1/markets/[id]'>) {
     ]);
     const m = morpho?.markets.find((x) => x.id.toLowerCase() === key);
     if (m) {
-      const l = licenseMarket(rawMorphoMarket(m));
+      const l = licenseMorphoMarket(m);
       return ok(l.dto, {
         ...metaFor([{ sources: l.dto.sources, gated: l.gated }]),
         source: 'Morpho market snapshot and on-chain market parameters',

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import {
+  CHAINLINK_ETHEREUM_EQUIVALENT,
+  chainlinkTokenFallback,
+  type ChainlinkTokenSnapshot,
+} from './chainlink-tokens';
+import {
   PEG_ASSETS,
   SPOT_ONLY_ASSETS,
   spotSymbolOf,
@@ -312,7 +317,7 @@ export const MORPHO_REFERENCE_PRICED: Readonly<
 };
 
 export const MORPHO_FALLBACK_PRICE_NOTE =
-  'While the Morpho Read API is unavailable, stablecoin prices come from CoinGecko (the spot price, read about every 30 minutes, else the peg series; by contract address) and WETH, WBTC and cbBTC from Chainlink ETH/USD and BTC/USD on Ethereum (the BTC reference price, not the wrapped token’s own market). Other tokens keep the last Read API price, dated as such.';
+  'While the Morpho Read API is unavailable, USD prices are read on-chain where Chainlink has a feed for the token (the Feed Registry on Ethereum, by token address; a token quoted in ETH or BTC is converted with ETH/USD or BTC/USD), and WETH, WBTC and cbBTC fall back to Chainlink ETH/USD and BTC/USD. A collateral token takes its market’s own oracle price times the loan token’s USD price. Stablecoins without a feed take CoinGecko’s spot price, else its peg series. Other tokens keep the last Read API price, dated as such.';
 
 /** The `chainlink` api_snapshots payload (reference-prices pipeline). */
 export type ChainlinkReference = Partial<Record<string, { usd: number; updatedAt: string }>>;
@@ -328,6 +333,9 @@ export function morphoFallbackPrices(
   pegs: PegSnapshot | null,
   chainlink: ChainlinkReference | null,
   spot: SpotSnapshot | null = null,
+  tokens: ChainlinkTokenSnapshot | null = null,
+  /** Further token keys to price from `tokens` (e.g. every token of a snapshot). */
+  keys: Iterable<string> = [],
 ): Map<string, FallbackPrice> {
   const out = new Map<string, FallbackPrice>();
   const ref = (k: string) => {
@@ -370,6 +378,18 @@ export function morphoFallbackPrices(
           ? `Chainlink ETH/USD (${symbol} is ETH one for one)`
           : `Chainlink BTC/USD (BTC reference price, not ${symbol}'s own market)`,
     });
+  }
+  // Chainlink feeds by token address win over everything above: read on-chain, dated by the read.
+  const cl = chainlinkTokenFallback(tokens, [
+    ...Object.keys(PEG_ASSETS),
+    ...Object.keys(SPOT_ONLY_ASSETS),
+    ...Object.keys(MORPHO_REFERENCE_PRICED),
+    ...Object.keys(CHAINLINK_ETHEREUM_EQUIVALENT),
+    ...keys,
+  ]);
+  for (const [key, p] of cl) {
+    const have = out.get(key);
+    if (!have || Date.parse(p.at) >= Date.parse(have.at)) out.set(key, p);
   }
   return out;
 }
@@ -444,18 +464,107 @@ export function applyFallbackPrices(
       out[key] = t;
     }
   }
+  return { tokens: out, ...morphoPriceAsOf(out, markets, baseAt), refreshed };
+}
+
+type PricedMarket = {
+  config: { chain_id: number; loan_token: string; collateral_token: string };
+  state?: { total_supply_assets?: string | number | null } | null;
+};
+
+/**
+ * priceAsOf: the oldest price any market with supply uses; loanPriceAsOf: the oldest such
+ * loan-token price. A market with nothing supplied has no USD amount for its prices to date.
+ */
+export function morphoPriceAsOf(
+  tokens: SnapshotTokens,
+  markets: readonly PricedMarket[],
+  baseAt: string,
+): { priceAsOf: string; loanPriceAsOf: string } {
   const oldest = (keys: string[]) => {
     let min: string | null = null;
     for (const k of keys) {
-      const at = morphoPriceAt(out[k], baseAt);
+      const at = morphoPriceAt(tokens[k], baseAt);
       if (at !== null && (min === null || Date.parse(at) < Date.parse(min))) min = at;
     }
     return min ?? baseAt;
   };
   const key = (c: number, a: string) => `${c}:${a.toLowerCase()}`;
-  // A market with nothing supplied has no USD amount for its prices to date, so it is left out.
   const priced = markets.filter((m) => !isEmptyMarket(m.state));
   const loans = priced.map((m) => key(m.config.chain_id, m.config.loan_token));
   const all = [...loans, ...priced.map((m) => key(m.config.chain_id, m.config.collateral_token))];
-  return { tokens: out, priceAsOf: oldest(all), loanPriceAsOf: oldest(loans), refreshed };
+  return { priceAsOf: oldest(all), loanPriceAsOf: oldest(loans) };
+}
+
+/**
+ * Price collateral tokens from their markets' own oracles. A Morpho oracle's price() is one unit of
+ * collateral in loan-token units, scaled by 1e(36 + loan decimals - collateral decimals); times the
+ * loan token's USD price it is the collateral's USD price as that market values it (which can
+ * differ from where the token trades). A collateral in several markets takes the oracle of the
+ * one with the most supplied. The price is dated by the older of the loan price and the read, and
+ * replaces only an older price. Pure.
+ */
+export function applyOraclePrices(
+  tokens: SnapshotTokens,
+  markets: readonly (PricedMarket & { config: { market_id: string } })[],
+  oracle: ReadonlyMap<string, bigint>,
+  readAt: string,
+  baseAt: string,
+): { tokens: SnapshotTokens; refreshed: number } {
+  const key = (c: number, a: string) => `${c}:${a.toLowerCase()}`;
+  const best = new Map<string, { usd: number; at: string; source: string; weight: number }>();
+  for (const m of markets) {
+    if (isEmptyMarket(m.state)) continue;
+    const p = oracle.get(key(m.config.chain_id, m.config.market_id));
+    if (!p || p <= 0n) continue;
+    const loanKey = key(m.config.chain_id, m.config.loan_token);
+    const collKey = key(m.config.chain_id, m.config.collateral_token);
+    const loan = tokens[loanKey];
+    const coll = tokens[collKey];
+    const loanUsd = loan?.price?.price;
+    const loanDec = loan?.meta?.decimals;
+    const collDec = coll?.meta?.decimals;
+    const loanAt = morphoPriceAt(loan, baseAt);
+    if (typeof loanUsd !== 'number' || !(loanUsd > 0) || loanAt === null) continue;
+    if (typeof loanDec !== 'number' || typeof collDec !== 'number') continue;
+    const inLoan = Number(p) / 10 ** (36 + loanDec - collDec);
+    if (!Number.isFinite(inLoan) || inLoan <= 0) continue;
+    const supply = Number(m.state?.total_supply_assets ?? 0) / 10 ** loanDec;
+    const weight = supply * loanUsd;
+    const have = best.get(collKey);
+    if (have && have.weight >= weight) continue;
+    const at = Date.parse(loanAt) < Date.parse(readAt) ? loanAt : readAt;
+    const sym = (t: typeof loan) => t?.meta?.symbol ?? 'token';
+    const loanSource = loan?.priceSource ?? 'its USD price';
+    best.set(collKey, {
+      usd: inLoan * loanUsd,
+      at,
+      source: `Morpho market oracle (${sym(coll)} in ${sym(loan)}) × ${loanSource}`,
+      weight,
+    });
+  }
+  const out: SnapshotTokens = { ...tokens };
+  let refreshed = 0;
+  for (const [k, b] of best) {
+    const t = out[k];
+    if (!t) continue;
+    const at = morphoPriceAt(t, baseAt);
+    if (at !== null && Date.parse(at) >= Date.parse(b.at)) continue;
+    const [chainId, address] = k.split(':');
+    out[k] = {
+      ...t,
+      price: {
+        ...t.price,
+        address: t.price?.address ?? t.meta?.address ?? address!,
+        chain_id: Number(chainId),
+        price: b.usd,
+        timestamp: String(Math.floor(Date.parse(b.at) / 1000)),
+        provider: 'morpho-oracle',
+      },
+      priceSource: b.source,
+      priceAt: b.at,
+    };
+    refreshed++;
+  }
+  return { tokens: out, refreshed };
 }

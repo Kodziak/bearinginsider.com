@@ -33,6 +33,24 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Morpho market figures read on-chain are public
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Morpho market rows are now licensed figure by figure. When the totals, fee and rates
+            were read from Morpho Blue (every row while Morpho&apos;s API is unavailable), the token
+            amounts, utilization, APYs, fee and block are tagged <Mono>on-chain</Mono> and returned
+            instead of being withheld. USD amounts also carry the loan token&apos;s price source:
+            Chainlink is <Mono>on-chain</Mono>, a CoinGecko price is <Mono>coingecko</Mono> and
+            stays withheld. A collateral price is its market&apos;s oracle times the loan price.{' '}
+            <Mono>createdAt</Mono> still comes from Morpho&apos;s API. No field was added or
+            removed.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Every lending market in /markets
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

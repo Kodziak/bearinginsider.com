@@ -2,13 +2,15 @@ import {
   MORPHO_BLUE_ADDRESS,
   MORPHO_SEED_MARKETS,
   applyFallbackPrices,
+  applyOraclePrices,
+  morphoPriceAsOf,
   morphoSnapshotSchema,
   type FallbackPrice,
   type MorphoSnapshot,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
 import { desc, eq, sql } from 'drizzle-orm';
-import type { Abi, ContractFunctionParameters } from 'viem';
+import { parseAbi, type Abi, type ContractFunctionParameters } from 'viem';
 import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
 import {
@@ -28,6 +30,7 @@ const API_FRESH_MS = 65 * 60_000;
 const MIN_REFRESHED = 0.8;
 const RETRY_PAUSE_MS = 45_000;
 const ZERO = /^0x0+$/;
+const ORACLE_ABI = parseAbi(['function price() view returns (uint256)']);
 
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 type Market = MorphoSnapshot['markets'][number];
@@ -154,12 +157,26 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
 
     const b = base as MorphoSnapshot & { baseFetchedAt?: string };
     const baseFetchedAt = b.baseFetchedAt ?? base.fetchedAt;
-    const priced = applyFallbackPrices(
+    const fallback = applyFallbackPrices(
       { ...base.tokens, ...seeded.tokens },
       all,
       opts.prices ?? new Map(),
       baseFetchedAt,
     );
+    // Collateral at each market's own oracle price, times the loan token's USD price.
+    const oracle = await this.readOracles(all);
+    const withOracle = applyOraclePrices(
+      fallback.tokens,
+      all,
+      oracle,
+      new Date(nowMs).toISOString(),
+      baseFetchedAt,
+    );
+    const priced = {
+      tokens: withOracle.tokens,
+      refreshed: fallback.refreshed,
+      ...morphoPriceAsOf(withOracle.tokens, all, baseFetchedAt),
+    };
     return morphoSnapshotSchema.parse({
       ...base,
       fetchedAt: new Date(nowMs).toISOString(),
@@ -175,6 +192,7 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
         kept: base.markets.length - refreshed,
         seeded: added.length,
         pricesRefreshed: priced.refreshed,
+        oraclePriced: withOracle.refreshed,
       },
     });
   }
@@ -295,6 +313,43 @@ export class MorphoMarketsOnchainPipeline extends Pipeline {
       }
     }
     return { markets, tokens };
+  }
+
+  /** price() of every market oracle with something supplied, by `${chainId}:${marketId}`. */
+  private async readOracles(markets: readonly Market[]): Promise<Map<string, bigint>> {
+    const out = new Map<string, bigint>();
+    const byChain = Map.groupBy(
+      markets.filter(
+        (m) =>
+          !ZERO.test(m.config.oracle_address) &&
+          this.pools.has(m.config.chain_id) &&
+          m.state.total_supply_assets !== '0',
+      ),
+      (m) => m.config.chain_id,
+    );
+    for (const [chainId, list] of byChain) {
+      try {
+        const res = await this.multicall(
+          chainId,
+          list.map(
+            (m) =>
+              ({
+                address: m.config.oracle_address,
+                abi: ORACLE_ABI as Abi,
+                functionName: 'price',
+              }) as ContractFunctionParameters,
+          ),
+        );
+        list.forEach((m, i) => {
+          const r = res[i];
+          if (r?.status === 'success' && typeof r.result === 'bigint')
+            out.set(`${chainId}:${m.config.market_id.toLowerCase()}`, r.result);
+        });
+      } catch (err) {
+        this.logger.warn({ chainId, err: String(err).slice(0, 200) }, 'oracle read failed');
+      }
+    }
+    return out;
   }
 
   private async multicall(

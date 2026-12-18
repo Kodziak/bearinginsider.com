@@ -9,12 +9,16 @@ const { toCompoundData } = await import('@/lib/compound');
 const { toCurvanceData } = await import('@/lib/curvance');
 const {
   licenseMarket,
+  morphoPriceSourceKey,
+  morphoRules,
   rawAavePoolReserve,
   rawAaveReserve,
   rawCometMarket,
   rawCurvanceMarket,
   rawEulerMarket,
 } = await import('./markets');
+
+type MorphoMarket = import('@/lib/morpho').MorphoMarket;
 
 const addr = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 const NOW = '2026-12-18T10:00:00.000Z';
@@ -271,5 +275,46 @@ describe('market rows of every platform', () => {
       expect(l.dto.withheld).toEqual([]);
       expect(l.dto.sources.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('Morpho licence by source', () => {
+  test('price sources map to licence sources', () => {
+    expect(morphoPriceSourceKey('Chainlink USDC/USD on Ethereum')).toBe('on-chain');
+    expect(morphoPriceSourceKey('CoinGecko RLUSD/USD')).toBe('coingecko');
+    expect(morphoPriceSourceKey('Morpho Read API (defillama)')).toBe('morpho-api');
+    expect(morphoPriceSourceKey(null)).toBe('morpho-api');
+    expect(
+      morphoPriceSourceKey(
+        'Morpho market oracle (wstETH in USDC) × Chainlink USDC/USD on Ethereum',
+      ),
+    ).toBe('on-chain');
+    expect(
+      morphoPriceSourceKey('Morpho market oracle (mTBILL in RLUSD) × CoinGecko RLUSD/USD'),
+    ).toBe('coingecko');
+  });
+
+  test('an on-chain row with Chainlink prices withholds only createdAt', () => {
+    const rules = morphoRules({
+      onchain: true,
+      loan: { priceSource: 'Chainlink USDC/USD on Ethereum' },
+      collateral: {
+        priceSource: 'Morpho market oracle (x in USDC) × Chainlink USDC/USD on Ethereum',
+      },
+    } as MorphoMarket);
+    const gated = rules.filter((r) => r.sources.some((s) => s !== 'on-chain')).map((r) => r.path);
+    expect(gated).toEqual(['createdAt']);
+  });
+
+  test('a CoinGecko loan price withholds the USD amounts, not the token amounts', () => {
+    const rules = morphoRules({
+      onchain: true,
+      loan: { priceSource: 'CoinGecko AUSD/USD' },
+      collateral: { priceSource: null },
+    } as MorphoMarket);
+    const of = (p: string) => rules.find((r) => r.path === p)!.sources;
+    expect(of('supplyAssets')).toEqual(['on-chain']);
+    expect(of('supplyUsd')).toEqual(['on-chain', 'coingecko']);
+    expect(of('collateral.priceUsd')).toEqual(['morpho-api']);
   });
 });

@@ -33,32 +33,60 @@ const epoch = (n: number | null | undefined) =>
   n === null || n === undefined ? null : toIso(n > 1e12 ? n : n * 1000);
 
 /**
- * Morpho market figures come from the Read API snapshot. The market parameters (LLTV, oracle, IRM)
- * are the immutable on-chain parameters of the market id, so they stay.
+ * Where a Morpho token's USD price came from, as a licence source: Chainlink and a market oracle
+ * priced in a Chainlink loan price are on-chain; CoinGecko and the Read API are gated.
  */
-const MORPHO_RULES: FieldRule[] = [
-  ...[
-    'createdAt',
-    'fee',
-    'supplyAssets',
-    'borrowAssets',
-    'supplyUsd',
-    'borrowUsd',
-    'liquidityUsd',
-    'utilization',
-    'supplyApy',
-    'borrowApy',
-    'borrowApyAtTarget',
-    'indexedBlock',
-    'lastAccrualAt',
-    'loan.priceUsd',
-    'collateral.priceUsd',
-  ].map((path): FieldRule => ({ path, sources: ['morpho-api'] })),
-  ...['lltv', 'oracle', 'irm', 'irmKind'].map((path): FieldRule => ({
+export function morphoPriceSourceKey(priceSource: string | null | undefined): SourceKey {
+  const s = priceSource ?? '';
+  if (s.startsWith('Chainlink')) return 'on-chain';
+  if (s.startsWith('Morpho market oracle')) {
+    const loan = s.slice(s.indexOf('×') + 1).trim();
+    return morphoPriceSourceKey(loan);
+  }
+  if (s.startsWith('CoinGecko')) return 'coingecko';
+  return 'morpho-api';
+}
+
+/**
+ * Morpho market rules per row. The market parameters (LLTV, oracle, IRM) are the immutable
+ * on-chain parameters of the market id. Totals, fee, rates and the block are on-chain on an
+ * on-chain overlay row, else from the Read API. USD amounts also carry the loan token's price
+ * source; the collateral price its own. createdAt comes from the Read API's market list.
+ */
+export function morphoRules(m: MorphoMarket): FieldRule[] {
+  const state: SourceKey = m.onchain ? 'on-chain' : 'morpho-api';
+  const loanPrice = morphoPriceSourceKey(m.loan.priceSource);
+  const collPrice = morphoPriceSourceKey(m.collateral.priceSource);
+  const rule = (path: string, sources: SourceKey[]): FieldRule => ({
     path,
-    sources: ['on-chain'],
-  })),
-];
+    sources: [...new Set(sources)],
+  });
+  return [
+    rule('createdAt', ['morpho-api']),
+    ...[
+      'fee',
+      'supplyAssets',
+      'borrowAssets',
+      'utilization',
+      'supplyApy',
+      'borrowApy',
+      'borrowApyAtTarget',
+      'indexedBlock',
+      'lastAccrualAt',
+    ].map((p) => rule(p, [state])),
+    ...['supplyUsd', 'borrowUsd', 'liquidityUsd'].map((p) => rule(p, [state, loanPrice])),
+    rule('loan.priceUsd', [loanPrice]),
+    rule('collateral.priceUsd', [collPrice]),
+    ...['lltv', 'oracle', 'irm', 'irmKind'].map((p) => rule(p, ['on-chain'])),
+  ];
+}
+
+/** The rules of a Read API row: every figure from the API. */
+const MORPHO_RULES: FieldRule[] = morphoRules({
+  onchain: false,
+  loan: { priceSource: null },
+  collateral: { priceSource: null },
+} as MorphoMarket);
 
 const TYDRO_RULES: FieldRule[] = [
   ...[
@@ -159,14 +187,26 @@ export interface LicensedMarket {
 }
 
 /** Withheld and sources of a market row, ready for the meta of the response. */
-export function licenseMarket(m: MarketDto, policy: LicencePolicy = LICENCE): LicensedMarket {
-  const r = applyLicence(m, RULES[m.protocol], policy);
+export function licenseMarket(
+  m: MarketDto,
+  policy: LicencePolicy = LICENCE,
+  rules: FieldRule[] = RULES[m.protocol],
+): LicensedMarket {
+  const r = applyLicence(m, rules, policy);
   const dto = { ...r.row, withheld: r.withheld, sources: r.sources as SourceTag[] } as MarketDto;
   return { dto, sources: r.sources.map((s) => s.source), gated: r.gated };
 }
 
+/** A Morpho market, licensed by where each of its figures came from. */
+export function licenseMorphoMarket(
+  m: MorphoMarket,
+  policy: LicencePolicy = LICENCE,
+): LicensedMarket {
+  return licenseMarket(rawMorphoMarket(m), policy, morphoRules(m));
+}
+
 export function morphoMarketDto(m: MorphoMarket, policy: LicencePolicy = LICENCE): MorphoMarketDto {
-  return licenseMarket(rawMorphoMarket(m), policy).dto as MorphoMarketDto;
+  return licenseMorphoMarket(m, policy).dto as MorphoMarketDto;
 }
 
 export function rawMorphoMarket(m: MorphoMarket): MorphoMarketDto {
@@ -449,7 +489,7 @@ export async function loadMarkets(policy: LicencePolicy = LICENCE) {
   const tydro = pools.filter((p) => p.platform === 'tydro');
   const others = pools.filter((p) => p.platform !== 'tydro');
   const licensed = [
-    ...(morpho?.markets ?? []).map((m) => licenseMarket(rawMorphoMarket(m), policy)),
+    ...(morpho?.markets ?? []).map((m) => licenseMorphoMarket(m, policy)),
     ...tydro.flatMap((p) => p.reserves).map((r) => licenseMarket(rawAaveReserve(r), policy)),
     ...others.flatMap((p) => p.reserves).map((r) => licenseMarket(rawAavePoolReserve(r), policy)),
     ...(compound?.markets ?? []).map((m) => licenseMarket(rawCometMarket(m), policy)),
@@ -486,4 +526,4 @@ export async function loadMarkets(policy: LicencePolicy = LICENCE) {
 
 /** Source line for meta.source of the markets responses. */
 export const MARKETS_SOURCE =
-  'Morpho Read API and on-chain market parameters; on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler Data API; on-chain Curvance reads; Merkl incentives';
+  'Morpho Blue read on-chain (market list and createdAt from the Morpho Read API; USD prices from Chainlink and market oracles, else CoinGecko); on-chain Aave v3 reads (Tydro on Ink, Aave on Ethereum, SparkLend); on-chain Compound v3 reads; Euler Data API; on-chain Curvance reads; Merkl incentives';

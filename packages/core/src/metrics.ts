@@ -14,7 +14,7 @@ import { NAV_HIGH_MIN_BELOW, NAV_HIGH_WINDOW_DAYS } from './nav-high';
 /** A ratio as a short percent for definitions: 0.01 -> "1%", 0.0025 -> "0.25%". */
 const pctText = (ratio: number) => `${Number((ratio * 100).toFixed(4))}%`;
 
-export const METHODOLOGY_VERSION = '1.17.0';
+export const METHODOLOGY_VERSION = '1.18.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -25,6 +25,13 @@ export interface ChangelogEntry {
 
 /** Newest first. */
 export const METHODOLOGY_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.18.0',
+    date: '2026-12-18',
+    changes: [
+      'Lending-market USD prices are read on-chain where Chainlink has a feed for the token, found through Chainlink’s Feed Registry on Ethereum by token address (a token quoted in ETH or BTC is converted with ETH/USD or BTC/USD). A feed pushes a new price when it moves past its threshold or at least every 24 hours, so a price is dated by our read while its round is under 25 hours old, and by the round after that. A collateral token is priced by its market’s own oracle times the loan token’s price, which is how the market values it and can differ from where the token trades. Stablecoins with no feed take CoinGecko’s spot price, read every 30 minutes. Markets with nothing supplied no longer count toward the age of the prices.',
+    ],
+  },
   {
     version: '1.17.0',
     date: '2026-12-16',

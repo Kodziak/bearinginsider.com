@@ -15,6 +15,7 @@ import type { Pipeline, PipelineDeps } from './base';
 import { BenchmarksPipeline } from './benchmarks';
 import { CoingeckoPegsPipeline } from './coingecko-pegs';
 import { CoingeckoSpotPipeline } from './coingecko-spot';
+import { ChainlinkTokenPricesPipeline } from './chainlink-token-prices';
 import { ContractFactsPipeline } from './contract-facts';
 import { DerivePipeline } from './derive';
 import { DerivedFactsPipeline } from './derived-facts';
@@ -136,6 +137,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new CoingeckoPegsPipeline(deps),
     new CoingeckoSpotPipeline(deps),
     new ReferencePricesPipeline(deps, rpcPool(1, deps.logger)),
+    new ChainlinkTokenPricesPipeline(deps, rpcPool(1, deps.logger)),
     new ContractFactsPipeline(
       deps,
       CHAIN_IDS.map((id) => rpcPool(id, deps.logger)),

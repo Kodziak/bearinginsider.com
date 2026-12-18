@@ -102,6 +102,8 @@ export interface MorphoMarket {
    * borrowToTarget: how much more would have to be borrowed to reach the 90% target utilization.
    */
   exitLiquidity: { reallocatable: number | null; borrowToTarget: number | null } | null;
+  /** True when the totals, fee and rates were read on-chain (an on-chain overlay row). */
+  onchain?: boolean;
 }
 
 export interface MorphoData {
@@ -287,6 +289,7 @@ async function load(): Promise<MorphoData | null> {
       leverage: leveragedYield(lltv, collateral, loan, borrowApy),
       small: usdOf(supplyAssets) !== null && usdOf(supplyAssets)! < MARKET_FLOOR_USD,
       exitLiquidity: exitLiquidityOf(m.liquidity, scale),
+      onchain: snap.origin === 'onchain',
     };
   });
   markets.sort((a, b) => (b.supplyUsd ?? -1) - (a.supplyUsd ?? -1));
