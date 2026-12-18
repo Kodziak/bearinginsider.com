@@ -26,6 +26,8 @@ const APY_SOURCE: Record<string, string> = {
   'share-price-30d': 'annualised 30-day share price change',
   'lagoon-api': 'Lagoon 30-day share-price rate, compounded',
   'euler-api': 'supply rate now, from the interest rate model',
+  'kamino-api': 'Kamino’s own 30-day APY less the rewards it states',
+  'kamino-share-price': 'annualised 30-day tokens-per-share growth',
   'upshift-api': 'Upshift realised APY over its default window',
   'nest-api': 'Realised 30d APY from Nest’s daily share price',
   'ember-api': 'Realised 30d APY from Ember’s daily share price',

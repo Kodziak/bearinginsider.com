@@ -31,7 +31,9 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   morpho: 'morpho-api',
   lagoon: 'lagoon-api',
   euler: 'euler-api',
-  kamino: 'kamino-api',
+  // Vault state, AUM, fees and prices read from Solana since 2026-12-18; holders and rewards stay
+  // Kamino API (incentiveSourceKey, the kamino rules below).
+  kamino: 'on-chain',
   upshift: 'upshift-api',
   nest: 'nest-api',
   ember: 'ember-api',
@@ -60,6 +62,9 @@ export function apySourceKey(v: VaultSummary): SourceKey {
     case 'share-price-7d':
     case 'share-price-30d':
       return 'on-chain';
+    // Our chain reads at both ends of the window, else a window that starts on a stored API point.
+    case 'kamino-share-price':
+      return v.kamino?.realised?.onchain ? 'on-chain' : 'kamino-api';
     case 'accountable-api':
     case 'morpho-api':
     case 'lagoon-api':
@@ -79,6 +84,7 @@ export function apySourceKey(v: VaultSummary): SourceKey {
 export function incentiveSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'midas' || v.provider === 'avant' || v.provider === 'morpho') return 'merkl';
   if (v.provider === 'atoma') return 'atoma-api';
+  if (v.provider === 'kamino') return 'kamino-api';
   return PROVIDER_SOURCE[v.provider];
 }
 
@@ -89,6 +95,8 @@ function tvlSources(v: VaultSummary): SourceKey[] {
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
+  // A Kamino snapshot from before the chain reads carries the API's TVL.
+  if (v.kamino && !v.kamino.chain) return ['kamino-api'];
   return [PROVIDER_SOURCE[v.provider]];
 }
 
@@ -101,6 +109,8 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
   // Deposit and Withdraw events by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
+  // Kamino's daily series holds Kamino API points until they age out (from 2026-12-18 on, our reads).
+  if (v.kamino && (!v.kamino.series || v.kamino.series.apiUntil)) return 'kamino-api';
   return PROVIDER_SOURCE[v.provider];
 }
 

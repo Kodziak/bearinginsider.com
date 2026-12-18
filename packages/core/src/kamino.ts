@@ -1,18 +1,37 @@
 import { z } from 'zod';
+import {
+  capTokens,
+  KVAULT_PROGRAM,
+  reserveFacts,
+  reserveRates,
+  type KlendReserve,
+  type KvaultHoldings,
+  type KvaultState,
+  type MintPrice,
+} from './kamino-chain';
 
 /**
  * Kamino (Solana). Written by the indexer pipeline `kamino-vaults` into api_snapshots (sources
  * KAMINO_VAULTS_SOURCE and KAMINO_HISTORY_SOURCE), read by the web universe.
  *
- * Source: Kamino's public API (api.kamino.finance, no key). The vault list carries each Earn vault's
- * on-chain state (deposit token, fees, admin, the reserves it may lend into); /kvaults/{address}/metrics
- * carries APY windows, TVL parts, holders and the share price; /kvaults/{address}/metrics/history
- * carries daily points (TVL, tokens per share, allocation per reserve); the reserve metrics of each
- * Kamino Lend market name the reserves a vault lends into.
+ * Sources, per field (since 2026-12-18; see kamino-chain.ts for the layouts and arithmetic):
+ * - On-chain (Solana, kvault and klend program accounts): which vaults exist, name, deposit token
+ *   and decimals, shares mint and supply, admin, allocation admin, fees, creation time, deposit cap,
+ *   AUM (held plus lent, each reserve's cTokens at its exchange rate), pending fees, tokens per
+ *   share, interest earned to date, allocation per reserve with its target weight and cap, the
+ *   reserve's market name, token, total supply, utilization, max LTV, and supply and borrow APY from
+ *   its rate curve (TrueApr reserves). USD: the oracle price klend stored on a reserve of the same
+ *   token (KAMINO_PRICE_LABEL), dated by that reserve's price time.
+ * - Kamino API (api.kamino.finance, no key): holders, the farm / incentive / reserve-reward APYs,
+ *   Kamino's own APY windows (`apy`), the reward APY per reserve, and the daily history of a vault
+ *   on its first appearance (90 days). Holders would need a token-account scan of the shares mint,
+ *   which public RPCs refuse; rewards live in Kamino's farm program and off-chain reward lists.
+ * - Daily tokens per share: our own chain read, first of each UTC day, appended to the series. The
+ *   days stored before (and a new vault's first 90 days) are Kamino API points, kept so no APY that
+ *   was shown disappears: public Solana RPCs serve no account state from the past, so there is no
+ *   practical archive backfill. Each point says which it is (`src`).
  *
- * Units in the API: every number is a decimal string. APYs are ratios (0.0642 is 6.42%), fees are
- * basis points, token amounts in the vault list are integers in base units, metrics amounts are
- * already decimal-adjusted.
+ * Units: APYs are ratios (0.0642 is 6.42%), fees ratios of 1, token amounts whole tokens.
  *
  * Solana is not an EVM chain: it gets the pseudo chain id SOLANA_CHAIN_ID (501, Solana's SLIP-44
  * coin type; none of the chains we index uses it) so the same `chains: number[]` fields work.
@@ -23,14 +42,14 @@ export const KAMINO_VAULTS_SOURCE = 'kamino:vaults';
 export const KAMINO_HISTORY_SOURCE = 'kamino:vault-history';
 export const KAMINO_API = 'https://api.kamino.finance';
 export const SOLANA_CHAIN_ID = 501;
+/** Day the pipeline moved to chain reads: stored points before it are Kamino API points. */
+export const KAMINO_ONCHAIN_SINCE = '2026-12-18';
+export const KAMINO_PRICE_LABEL =
+  'Oracle price stored on the Kamino Lend reserve of the same token that refreshed it last';
 
-export const kaminoListUrl = `${KAMINO_API}/kvaults/vaults`;
 export const kaminoMetricsUrl = (address: string) => `${KAMINO_API}/kvaults/${address}/metrics`;
 export const kaminoHistoryUrl = (address: string, start: string, end: string) =>
   `${KAMINO_API}/kvaults/${address}/metrics/history?start=${start}&end=${end}`;
-export const kaminoMarketsUrl = `${KAMINO_API}/v2/kamino-market`;
-export const kaminoReservesUrl = (market: string) =>
-  `${KAMINO_API}/kamino-market/${market}/reserves/metrics?env=mainnet-beta`;
 /** kamino.com/earn/<address> is where app.kamino.finance/earn/<address> redirects to (checked 2026-12-06). */
 export const kaminoAppUrl = (address: string) => `https://kamino.com/earn/${address}`;
 export const kaminoVaultSlug = (address: string) => `kamino-${address.toLowerCase()}`;
@@ -55,23 +74,6 @@ export const kaminoUsdSymbol = (mint: string) => KAMINO_USD_MINTS[mint] ?? null;
 
 /** Kamino sends numbers as decimal strings; accept both. */
 const dec = z.union([z.string(), z.number()]).nullish();
-
-export const kaminoListItemSchema = z.looseObject({
-  address: z.string(),
-  state: z.looseObject({
-    name: z.string().nullish(),
-    tokenMint: z.string(),
-    tokenMintDecimals: z.number(),
-    sharesMint: z.string().nullish(),
-    performanceFeeBps: z.number().nullish(),
-    managementFeeBps: z.number().nullish(),
-    vaultAdminAuthority: z.string().nullish(),
-    allocationAdmin: z.string().nullish(),
-    creationTimestamp: z.number().nullish(),
-    vaultAllocationStrategy: z.array(z.looseObject({ reserve: z.string() })).nullish(),
-  }),
-});
-export type KaminoListItem = z.infer<typeof kaminoListItemSchema>;
 
 export const kaminoMetricsSchema = z.looseObject({
   apy: dec,
@@ -117,42 +119,66 @@ export const kaminoHistoryPointSchema = z.looseObject({
 });
 export type KaminoHistoryPoint = z.infer<typeof kaminoHistoryPointSchema>;
 
-export const kaminoMarketSchema = z.looseObject({
-  name: z.string(),
-  lendingMarket: z.string(),
-});
-export type KaminoMarket = z.infer<typeof kaminoMarketSchema>;
-
-export const kaminoReserveSchema = z.looseObject({
-  reserve: z.string(),
-  liquidityToken: z.string().nullish(),
-  liquidityTokenMint: z.string().nullish(),
-  maxLtv: dec,
-  borrowApy: dec,
-  supplyApy: dec,
-  totalSupplyUsd: dec,
-  totalBorrowUsd: dec,
-});
-export type KaminoReserve = z.infer<typeof kaminoReserveSchema>;
-
 // --- snapshot ------------------------------------------------------------------------------
 
 export const kaminoAllocationSchema = z.object({
   reserve: z.string(),
-  /** Kamino Lend market name ("Main Market"); null when the reserve is not in the markets we read. */
+  /** Kamino Lend market name as its account states it ("Main Market"); null when blank or unread. */
   market: z.string().nullable(),
+  /** The market account (on-chain snapshots only). */
+  marketAddress: z.string().nullable().optional(),
   token: z.string().nullable(),
-  /** Share of the vault's assets in this reserve, ratio. */
+  /** Share of the vault's assets (held plus lent) in this reserve, ratio. */
   ratio: z.number(),
+  /** Whole deposit tokens the vault holds in the reserve (on-chain snapshots only). */
+  tokens: z.number().optional(),
+  /**
+   * Target weight the allocation admin set, as a share of all weights including the vault's
+   * unallocated weight (on-chain snapshots only).
+   */
+  weight: z.number().optional(),
+  /** Most the vault may hold in the reserve, whole tokens; null = no cap (on-chain snapshots only). */
+  capTokens: z.number().nullable().optional(),
   supplyApy: z.number().nullable(),
-  /** Reserve-level reward APY, ratio. */
+  /** Reserve-level reward APY, ratio (Kamino API). */
   rewardsApy: z.number().nullable(),
   borrowApy: z.number().nullable(),
   totalSupplyUsd: z.number().nullable(),
   utilization: z.number().nullable(),
   maxLtv: z.number().nullable(),
+  /** Where supplyApy and borrowApy come from: the reserve's rate curve, or Kamino's API. */
+  ratesFrom: z.enum(['chain', 'api']).optional(),
 });
 export type KaminoAllocation = z.infer<typeof kaminoAllocationSchema>;
+
+export const kaminoChainSchema = z.object({
+  /** Slot of the vault accounts read. */
+  slot: z.number(),
+  /** Block time of that slot. */
+  readAt: z.string(),
+  /** Whole deposit tokens. */
+  tokenAvailable: z.number(),
+  invested: z.number(),
+  /** tokenAvailable + invested (fees not yet charged included), the vault's "tokens". */
+  aum: z.number(),
+  pendingFees: z.number(),
+  /** Shares the program counts (it prices shares with these). */
+  sharesIssued: z.number(),
+  /** Supply of the shares mint; the program keeps a few shares unminted. Null when unread. */
+  sharesSupply: z.number().nullable(),
+  /** Interest earned since launch as of the vault's last fee charge, whole tokens. */
+  cumulativeInterest: z.number(),
+  /** Most the vault accepts in all, whole tokens; null = no cap. */
+  depositCap: z.number().nullable(),
+  /** Target weight and cap of the part kept unallocated in the vault. */
+  unallocated: z.object({ weight: z.number(), capTokens: z.number().nullable() }),
+  price: z.object({ usd: z.number(), reserve: z.string(), asOf: z.string() }).nullable(),
+  /** Oldest last refresh of a reserve the vault lends into (interest after it is estimated). */
+  reservesAsOf: z.string().nullable(),
+  /** Kamino farm of the vault's shares, if any. */
+  farm: z.string().nullable(),
+});
+export type KaminoChain = z.infer<typeof kaminoChainSchema>;
 
 export const kaminoVaultSchema = z.object({
   address: z.string(),
@@ -165,8 +191,9 @@ export const kaminoVaultSchema = z.object({
   investedUsd: z.number().nullable(),
   /** Held by the vault and not lent: withdrawable at once. */
   availableUsd: z.number().nullable(),
+  /** Kamino API. */
   holders: z.number().nullable(),
-  /** Ratios (0.0642). */
+  /** Kamino's own APY windows (Kamino API), ratios (0.0642). */
   apy: z.object({
     now: z.number().nullable(),
     d1: z.number().nullable(),
@@ -177,9 +204,21 @@ export const kaminoVaultSchema = z.object({
     d180: z.number().nullable(),
     d365: z.number().nullable(),
   }),
-  /** Realised: tokens-per-share growth over the stored daily history, annualised and compounded. */
-  realised: z.object({ apy: z.number(), days: z.number() }).nullable(),
-  /** Spot incentive APYs, ratios. */
+  /**
+   * Realised: tokens-per-share growth over the stored daily history, annualised and compounded.
+   * `onchain`: both ends of the window are our chain reads. `d1`/`d7`: the same over the last 1
+   * and 7 days, null without a point exactly that many days before the newest.
+   */
+  realised: z
+    .object({
+      apy: z.number(),
+      days: z.number(),
+      onchain: z.boolean().optional(),
+      d1: z.number().nullable().optional(),
+      d7: z.number().nullable().optional(),
+    })
+    .nullable(),
+  /** Spot incentive APYs, ratios (Kamino API). */
   incentives: z.object({
     incentives: z.number(),
     farm: z.number(),
@@ -194,9 +233,21 @@ export const kaminoVaultSchema = z.object({
   /** Daily tokens per share, last 30 days, oldest first. */
   spark: z.array(z.number()),
   createdAt: z.string().nullable(),
+  /** As-of of the allocation split: the chain read, or (API snapshots) the last daily point. */
   allocationsAt: z.string().nullable(),
   appUrl: z.string(),
   detailUrl: z.string(),
+  /** The chain read behind the figures above (absent on snapshots from before 2026-12-18). */
+  chain: kaminoChainSchema.optional(),
+  /**
+   * When holders, incentives and Kamino's APY windows were read from the API. `carried`: this
+   * run's call failed and the previous snapshot's values were kept; `at` null: never read.
+   */
+  api: z.object({ at: z.string().nullable(), carried: z.boolean() }).optional(),
+  /** First stored day read on-chain and last stored day from Kamino's API, in the daily series. */
+  series: z
+    .object({ chainFrom: z.string().nullable(), apiUntil: z.string().nullable() })
+    .optional(),
 });
 export type KaminoVault = z.infer<typeof kaminoVaultSchema>;
 
@@ -204,17 +255,23 @@ export const kaminoSnapshotSchema = z.object({
   fetchedAt: z.string(),
   floorUsd: z.number(),
   vaults: z.array(kaminoVaultSchema),
-  /** Vaults Kamino lists that are not listed here, with the reason. */
+  /** Vaults that are not listed here, with the reason. */
   excluded: z.object({
     nonUsd: z.object({ vaults: z.number(), mints: z.record(z.string(), z.number()) }),
     belowFloor: z.object({ vaults: z.number(), tvlUsd: z.number() }),
     unpriced: z.number(),
-    /** Metrics call failed: vault left out of this snapshot. */
+    /** Holdings not computable (a reserve read failed): vault left out of this snapshot. */
     failed: z.number(),
   }),
+  /** Vault accounts found (on-chain), or vaults in Kamino's list (API snapshots). */
   listed: z.number(),
   marketsOk: z.boolean(),
   historyOk: z.boolean(),
+  /** How the snapshot was read (on-chain snapshots only). */
+  source: z.string().optional(),
+  slot: z.number().optional(),
+  /** Every API call for holders and incentives worked. */
+  apiOk: z.boolean().optional(),
 });
 export type KaminoSnapshot = z.infer<typeof kaminoSnapshotSchema>;
 
@@ -223,6 +280,8 @@ export const kaminoDailyPointSchema = z.object({
   day: z.string(),
   tokensPerShare: z.number(),
   tvlUsd: z.number().nullable(),
+  /** 'chain': our read; 'api' or absent: as Kamino's API reported it. */
+  src: z.enum(['chain', 'api']).optional(),
 });
 export type KaminoDailyPoint = z.infer<typeof kaminoDailyPointSchema>;
 
@@ -244,13 +303,6 @@ export const kaminoNum = (v: string | number | null | undefined) => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Vault TVL in USD: lent plus held. */
-export function kaminoTvlUsd(m: Pick<KaminoMetrics, 'tokensInvestedUsd' | 'tokensAvailableUsd'>) {
-  const a = kaminoNum(m.tokensInvestedUsd);
-  const b = kaminoNum(m.tokensAvailableUsd);
-  return a === null && b === null ? null : (a ?? 0) + (b ?? 0);
-}
-
 /** One point per UTC day (the first of the day), oldest first. Hourly and daily responses both work. */
 export function kaminoDailyPoints(points: KaminoHistoryPoint[]): KaminoDailyPoint[] {
   const byDay = new Map<string, KaminoDailyPoint>();
@@ -258,10 +310,13 @@ export function kaminoDailyPoints(points: KaminoHistoryPoint[]): KaminoDailyPoin
     const day = p.timestamp.slice(0, 10);
     const tps = kaminoNum(p.tokensPerShare);
     if (tps === null || tps <= 0 || byDay.has(day)) continue;
-    byDay.set(day, { day, tokensPerShare: tps, tvlUsd: kaminoNum(p.tvl) });
+    byDay.set(day, { day, tokensPerShare: tps, tvlUsd: kaminoNum(p.tvl), src: 'api' });
   }
   return [...byDay.values()];
 }
+
+const trim = (days: KaminoDailyPoint[]) =>
+  days.toSorted((a, b) => a.day.localeCompare(b.day)).slice(-(KAMINO_HISTORY_DAYS + 30));
 
 /** Merge fresh daily points over stored ones (fresh wins) and keep the last KAMINO_HISTORY_DAYS + 30. */
 export function kaminoMergeDaily(
@@ -270,9 +325,19 @@ export function kaminoMergeDaily(
 ): KaminoDailyPoint[] {
   const m = new Map(prev.map((p) => [p.day, p]));
   for (const p of fresh) m.set(p.day, p);
-  return [...m.values()]
-    .toSorted((a, b) => a.day.localeCompare(b.day))
-    .slice(-(KAMINO_HISTORY_DAYS + 30));
+  return trim([...m.values()]);
+}
+
+/**
+ * Add the chain read as the point of its UTC day, unless that day is stored already: the first read
+ * of a day stands, and a stored API day is never overwritten.
+ */
+export function kaminoAppendDaily(
+  prev: KaminoDailyPoint[],
+  point: Omit<KaminoDailyPoint, 'src'>,
+): KaminoDailyPoint[] {
+  if (!(point.tokensPerShare > 0) || prev.some((p) => p.day === point.day)) return prev;
+  return trim([...prev, { ...point, src: 'chain' }]);
 }
 
 /** First day to request: the day before the newest stored one, or a full window when none. */
@@ -280,6 +345,17 @@ export function kaminoHistoryStart(prev: KaminoDailyPoint[] | undefined, now: nu
   const last = prev?.at(-1)?.day;
   const from = last ? Date.parse(last) - 3 * DAY_MS : now - KAMINO_HISTORY_DAYS * DAY_MS;
   return new Date(from).toISOString().slice(0, 10);
+}
+
+/** Growth from the point exactly `n` days before the newest, annualised; null without one. */
+function exactWindow(days: KaminoDailyPoint[], n: number): number | null {
+  const last = days.at(-1);
+  if (!last) return null;
+  const want = new Date(Date.parse(last.day) - n * DAY_MS).toISOString().slice(0, 10);
+  const first = days.find((d) => d.day === want);
+  if (!first || !(first.tokensPerShare > 0)) return null;
+  const apy = (last.tokensPerShare / first.tokensPerShare) ** (365 / n) - 1;
+  return Number.isFinite(apy) ? apy : null;
 }
 
 /**
@@ -296,100 +372,198 @@ export function kaminoRealisedApy(days: KaminoDailyPoint[], windowDays = 30) {
   const span = (Date.parse(last.day) - Date.parse(first.day)) / DAY_MS;
   if (span < 7 || first.tokensPerShare <= 0) return null;
   const apy = (last.tokensPerShare / first.tokensPerShare) ** (365 / span) - 1;
-  return Number.isFinite(apy) ? { apy, days: span } : null;
+  if (!Number.isFinite(apy)) return null;
+  return {
+    apy,
+    days: span,
+    onchain: first.src === 'chain' && last.src === 'chain',
+    d1: exactWindow(days, 1),
+    d7: exactWindow(days, 7),
+  };
 }
 
-export interface KaminoReserveInfo {
-  market: string;
-  reserve: KaminoReserve;
+/** First chain day and last API day of a stored series. */
+export function kaminoSeriesSources(days: KaminoDailyPoint[]) {
+  return {
+    chainFrom: days.find((d) => d.src === 'chain')?.day ?? null,
+    apiUntil: days.findLast((d) => d.src !== 'chain')?.day ?? null,
+  };
 }
 
-export interface KaminoExtras {
-  reserves?: Map<string, KaminoReserveInfo>;
-  /** Stored daily points of this vault, oldest first. */
-  days?: KaminoDailyPoint[];
-  /** Reserve rows of the newest history point. */
+const bps = (v: number) => v / 10_000;
+
+/** The chain reads of one vault, as the pipeline gathered them. */
+export interface KaminoChainRead {
+  state: KvaultState;
+  holdings: KvaultHoldings;
+  reserves: ReadonlyMap<string, KlendReserve>;
+  /** Market address to its name (null when blank or unread). */
+  marketNames: ReadonlyMap<string, string | null>;
+  price: MintPrice | null;
+  sharesSupply: bigint | null;
+  slot: number;
+  /** Unix seconds of the slot. */
+  readAt: number;
+}
+
+/** What this run got from Kamino's API for the vault. */
+export interface KaminoApiRead {
+  metrics: KaminoMetrics | null;
+  /** Fetch time of `metrics`. */
+  at: string;
+  /** Reserve rows (reward APY per reserve) of the vault's newest daily point. */
   reserveRows?: KaminoHistoryPoint['reserves'];
-  latestPointAt?: string | null;
 }
 
-/** Allocations at the newest history point, largest first; rows under 0.01% are dropped. */
-export function kaminoAllocations(
-  rows: KaminoHistoryPoint['reserves'],
-  reserves: Map<string, KaminoReserveInfo> | undefined,
+const iso = (unix: number) => new Date(unix * 1000).toISOString();
+
+/** Allocations from the chain, largest first; rows under 0.01% are dropped. */
+export function kaminoChainAllocations(
+  c: KaminoChainRead,
+  reserveRows: KaminoHistoryPoint['reserves'] | undefined,
 ): KaminoAllocation[] {
-  return (rows ?? [])
-    .map((r) => {
-      const info = reserves?.get(r.pubkey);
-      const supply = kaminoNum(info?.reserve.totalSupplyUsd);
-      const borrow = kaminoNum(info?.reserve.totalBorrowUsd);
+  const { state, holdings, reserves, marketNames, price } = c;
+  const weights =
+    state.allocations.reduce((a, x) => a + Number(x.weight), 0) + Number(state.unallocatedWeight);
+  const rows = new Map((reserveRows ?? []).map((r) => [r.pubkey, r]));
+  return state.allocations
+    .map((a, i): KaminoAllocation => {
+      const r = reserves.get(a.reserve);
+      const tokens = holdings.perReserve[i]?.tokens ?? 0;
+      const facts = r ? reserveFacts(r) : null;
+      const rates = r ? reserveRates(r) : null;
+      const api = rows.get(a.reserve);
       return {
-        reserve: r.pubkey,
-        market: info?.market ?? null,
-        token: info?.reserve.liquidityToken ?? null,
-        ratio: kaminoNum(r.allocationRatio) ?? 0,
-        supplyApy: kaminoNum(r.supplyApy),
-        rewardsApy: kaminoNum(r.rewardsApy),
-        borrowApy: kaminoNum(info?.reserve.borrowApy),
-        totalSupplyUsd: supply,
-        utilization: supply && borrow !== null ? borrow / supply : null,
-        maxLtv: kaminoNum(info?.reserve.maxLtv),
+        reserve: a.reserve,
+        market: r ? (marketNames.get(r.lendingMarket) ?? null) : null,
+        marketAddress: r?.lendingMarket ?? null,
+        token: r?.symbol || kaminoUsdSymbol(state.tokenMint),
+        ratio: holdings.aum > 0 ? tokens / holdings.aum : 0,
+        tokens,
+        weight: weights > 0 ? Number(a.weight) / weights : 0,
+        capTokens: capTokens(a.tokenCap, state.tokenDecimals),
+        supplyApy: rates ? rates.supplyApy : kaminoNum(api?.supplyApy),
+        rewardsApy: kaminoNum(api?.rewardsApy),
+        borrowApy: rates?.borrowApy ?? null,
+        totalSupplyUsd: facts && price ? facts.totalSupply * price.usd : null,
+        utilization: facts?.utilization ?? null,
+        maxLtv: r ? r.loanToValuePct / 100 : null,
+        ratesFrom: rates ? 'chain' : 'api',
       };
     })
     .filter((a) => a.ratio >= 0.0001)
     .toSorted((a, b) => b.ratio - a.ratio);
 }
 
-const bps = (v: number | null | undefined) => (v === null || v === undefined ? null : v / 10_000);
+const apyWindows = (m: KaminoMetrics): KaminoVault['apy'] => ({
+  now: kaminoNum(m.apy),
+  d1: kaminoNum(m.apy24h),
+  d7: kaminoNum(m.apy7d),
+  d14: kaminoNum(m.apy14d),
+  d30: kaminoNum(m.apy30d),
+  d90: kaminoNum(m.apy90d),
+  d180: kaminoNum(m.apy180d),
+  d365: kaminoNum(m.apy365d),
+});
+const NO_APY: KaminoVault['apy'] = {
+  now: null,
+  d1: null,
+  d7: null,
+  d14: null,
+  d30: null,
+  d90: null,
+  d180: null,
+  d365: null,
+};
 
-/** One list entry plus its metrics (and history, reserves) to a snapshot row. */
+/**
+ * One vault row: figures from the chain read, holders / rewards / Kamino's APY windows from the
+ * API. When this run's API call failed, those come from `prev` (the vault's row in the previous
+ * snapshot) and `api.carried` says so; with no previous row they are unknown (`api.at` null).
+ */
 export function toKaminoVault(
-  item: KaminoListItem,
-  m: KaminoMetrics,
-  x: KaminoExtras = {},
+  c: KaminoChainRead,
+  api: KaminoApiRead,
+  days: KaminoDailyPoint[],
+  prev?: { vault: KaminoVault; fetchedAt: string },
 ): KaminoVault {
-  const s = item.state;
-  const days = x.days ?? [];
+  const { state: s, holdings: h, price } = c;
+  const usd = (tokens: number) => (price ? tokens * price.usd : null);
+  const m = api.metrics;
+  const apiPart = m
+    ? {
+        holders: m.numberOfHolders ?? null,
+        apy: apyWindows(m),
+        incentives: {
+          incentives: Math.max(0, kaminoNum(m.apyIncentives) ?? 0),
+          farm: Math.max(0, kaminoNum(m.apyFarmRewards) ?? 0),
+          reserves: Math.max(0, kaminoNum(m.apyReservesIncentives) ?? 0),
+        },
+        api: { at: api.at, carried: false },
+      }
+    : {
+        holders: prev?.vault.holders ?? null,
+        apy: prev?.vault.apy ?? NO_APY,
+        incentives: prev?.vault.incentives ?? { incentives: 0, farm: 0, reserves: 0 },
+        // A row from an API-era snapshot was read at that snapshot's fetch time.
+        api: { at: prev ? (prev.vault.api?.at ?? prev.fetchedAt) : null, carried: true },
+      };
+  const allocationsAt = iso(c.readAt);
   return {
-    address: item.address,
-    name: s.name?.trim() || `Kamino vault ${item.address.slice(0, 4)}`,
+    address: s.address,
+    name: s.name || `Kamino vault ${s.address.slice(0, 4)}`,
     asset: {
       mint: s.tokenMint,
       symbol: kaminoUsdSymbol(s.tokenMint) ?? s.tokenMint.slice(0, 4),
-      decimals: s.tokenMintDecimals,
+      decimals: s.tokenDecimals,
     },
-    sharesMint: s.sharesMint ?? null,
-    admin: s.vaultAdminAuthority ?? null,
-    allocationAdmin: s.allocationAdmin ?? null,
-    tvlUsd: kaminoTvlUsd(m),
-    investedUsd: kaminoNum(m.tokensInvestedUsd),
-    availableUsd: kaminoNum(m.tokensAvailableUsd),
-    holders: m.numberOfHolders ?? null,
-    apy: {
-      now: kaminoNum(m.apy),
-      d1: kaminoNum(m.apy24h),
-      d7: kaminoNum(m.apy7d),
-      d14: kaminoNum(m.apy14d),
-      d30: kaminoNum(m.apy30d),
-      d90: kaminoNum(m.apy90d),
-      d180: kaminoNum(m.apy180d),
-      d365: kaminoNum(m.apy365d),
-    },
+    sharesMint: s.sharesMint,
+    admin: s.admin,
+    allocationAdmin: s.allocationAdmin,
+    tvlUsd: usd(h.aum),
+    investedUsd: usd(h.invested),
+    availableUsd: usd(h.available),
+    holders: apiPart.holders,
+    apy: apiPart.apy,
     realised: kaminoRealisedApy(days),
-    incentives: {
-      incentives: Math.max(0, kaminoNum(m.apyIncentives) ?? 0),
-      farm: Math.max(0, kaminoNum(m.apyFarmRewards) ?? 0),
-      reserves: Math.max(0, kaminoNum(m.apyReservesIncentives) ?? 0),
-    },
-    tokensPerShare: kaminoNum(m.tokensPerShare),
+    incentives: apiPart.incentives,
+    tokensPerShare: h.tokensPerShare,
     performanceFee: bps(s.performanceFeeBps),
     managementFee: bps(s.managementFeeBps),
-    cumulativeInterestUsd: kaminoNum(m.cumulativeInterestEarnedUsd),
-    allocations: kaminoAllocations(x.reserveRows, x.reserves),
+    cumulativeInterestUsd: usd(
+      Number(s.cumulativeEarnedInterestSf) / 2 ** 60 / 10 ** s.tokenDecimals,
+    ),
+    allocations: kaminoChainAllocations(c, api.reserveRows),
     spark: days.slice(-30).map((d) => d.tokensPerShare),
-    createdAt: s.creationTimestamp ? new Date(s.creationTimestamp * 1000).toISOString() : null,
-    allocationsAt: x.latestPointAt ?? null,
-    appUrl: kaminoAppUrl(item.address),
-    detailUrl: kaminoMetricsUrl(item.address),
+    createdAt: s.creationTs ? iso(s.creationTs) : null,
+    allocationsAt,
+    appUrl: kaminoAppUrl(s.address),
+    detailUrl: kaminoMetricsUrl(s.address),
+    chain: {
+      slot: c.slot,
+      readAt: allocationsAt,
+      tokenAvailable: h.available,
+      invested: h.invested,
+      aum: h.aum,
+      pendingFees: h.pendingFees,
+      sharesIssued: Number(s.sharesIssued) / 10 ** s.sharesDecimals,
+      sharesSupply:
+        c.sharesSupply === null ? null : Number(c.sharesSupply) / 10 ** s.sharesDecimals,
+      cumulativeInterest: Number(s.cumulativeEarnedInterestSf) / 2 ** 60 / 10 ** s.tokenDecimals,
+      depositCap: s.depositCap === 0n ? null : Number(s.depositCap) / 10 ** s.tokenDecimals,
+      unallocated: {
+        weight: Number(s.unallocatedWeight),
+        capTokens: capTokens(s.unallocatedTokensCap, s.tokenDecimals),
+      },
+      price: price ? { usd: price.usd, reserve: price.reserve, asOf: iso(price.asOf) } : null,
+      reservesAsOf: h.oldestReserveTs === null ? null : iso(h.oldestReserveTs),
+      farm: s.farm,
+    },
+    api: apiPart.api,
+    series: kaminoSeriesSources(days),
   };
 }
+
+/** The snapshot's `source` line. */
+export const kaminoSourceLine = (rpc: string) =>
+  `On-chain: Kamino kvault program ${KVAULT_PROGRAM} (VaultState accounts) and the Kamino Lend reserves and markets they lend into, via ${rpc}. Kamino API (${KAMINO_API}): holders, reward APYs, Kamino's own APY windows, reward APY per reserve.`;

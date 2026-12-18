@@ -59,7 +59,8 @@ const APY_SOURCE: Record<ApySource, string> = {
   'share-price-30d': 'annualised 30-day share-price change',
   'lagoon-api': 'Lagoon 30-day share-price rate, compounded',
   'euler-api': 'supply rate now, from the interest rate model',
-  'kamino-api': 'Kamino 30-day tokens-per-share growth, annualised',
+  'kamino-api': 'Kamino’s own 30-day APY less the rewards it states',
+  'kamino-share-price': '30-day tokens-per-share growth, annualised, from daily reads of the vault',
   'upshift-api': 'Upshift realised APY over its default window (7 or 30 days)',
   'nest-api': 'Realised 30d APY from Nest’s daily share price on Plume',
   'ember-api': 'Realised 30d APY from Ember’s daily share price',
@@ -655,7 +656,9 @@ function Fees({ c }: { c: Col }) {
               : v.accountable
                 ? 'Accountable API'
                 : v.kamino
-                  ? 'Kamino API'
+                  ? v.kamino.chain
+                    ? 'Vault account on Solana'
+                    : 'Kamino API'
                   : v.pareto || v.concrete
                     ? 'Vault contract'
                     : v.ember

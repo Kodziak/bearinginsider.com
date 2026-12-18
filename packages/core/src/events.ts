@@ -229,7 +229,8 @@ export const PROVIDER_EVENT_COVERAGE: Record<string, { sources: EventSource[]; t
       ],
     },
     kamino: {
-      sources: ['kamino-api'],
+      // Chain reads since 2026-12-18; earlier changes came from Kamino API snapshots.
+      sources: ['onchain-snapshot', 'kamino-api'],
       tracks: [
         'performance and management fee',
         'vault admin and allocation admin',

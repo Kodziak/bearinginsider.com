@@ -125,8 +125,9 @@ export function KaminoExposureColumn({ k }: { k: KaminoFacts }) {
       ]}
     >
       <p className="text-[13px] text-muted">
-        The vault’s admin sets which Kamino Lend reserves it may lend into; the split below is the
-        allocation Kamino’s API reports at its last daily point.
+        {k.chain
+          ? 'The vault’s admin sets which Kamino Lend reserves it may lend into; the split below is read from the vault account on Solana, each reserve valued at its exchange rate.'
+          : 'The vault’s admin sets which Kamino Lend reserves it may lend into; the split below is the allocation Kamino’s API reports at its last daily point.'}
       </p>
     </Column>
   );
@@ -269,8 +270,11 @@ export function KaminoFactsCard({ v, k }: { v: VaultSummary; k: KaminoFacts }) {
       </dl>
       <p className="mt-4 text-[12px] text-muted">
         Values are Kamino’s API figures for this vault. Its 30-day figure can include farm rewards,
-        so it can differ from the realised growth above. BearingInsider does not read the vault
-        on-chain. {link(k.detailUrl, 'Kamino API response')}
+        so it can differ from the realised growth above.{' '}
+        {k.chain
+          ? 'TVL, tokens per share, fees and interest earned are read from the vault account on Solana; holders come from Kamino’s API.'
+          : 'BearingInsider does not read the vault on-chain.'}{' '}
+        {link(k.detailUrl, 'Kamino API response')}
       </p>
     </Card>
   );
@@ -285,7 +289,9 @@ export function KaminoAllocationsCard({ k }: { k: KaminoFacts }) {
       />
       {k.allocations.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">
-          Kamino’s API reported no allocation for this vault.
+          {k.chain
+            ? 'The vault account holds nothing in a reserve now.'
+            : 'Kamino’s API reported no allocation for this vault.'}
         </p>
       ) : (
         <table className="mt-4 w-full text-[14px]">
@@ -326,9 +332,11 @@ export function KaminoAllocationsCard({ k }: { k: KaminoFacts }) {
         </table>
       )}
       <p className="mt-4 text-[13px] text-muted">
-        Reserve rates and utilization are from Kamino’s reserve metrics; a share under 0.01% is left
-        out.
-        {k.marketsOk ? '' : ' The market list did not load, so some reserves are unnamed.'}
+        {k.chain
+          ? 'Shares, utilization, supply and market names are read from the vault, reserve and market accounts on Solana; supply APY from each reserve’s rate curve (Kamino’s API for a reserve that accrues per slot). Reward APYs are Kamino’s API figures.'
+          : 'Reserve rates and utilization are from Kamino’s reserve metrics.'}{' '}
+        A share under 0.01% is left out.
+        {k.marketsOk ? '' : ' The market names did not load, so some reserves are unnamed.'}
       </p>
     </Card>
   );

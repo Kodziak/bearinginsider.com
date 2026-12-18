@@ -160,3 +160,37 @@ describe('sample responses', () => {
     expect(j.meta.attribution[0]).toBe('Data: BearingInsider, https://bearinginsider.com');
   });
 });
+
+describe('kamino: chain reads are on-chain, holders and rewards stay Kamino API', () => {
+  const kamino = (k: Record<string, unknown>, apySource = 'kamino-share-price') =>
+    ({
+      ...base,
+      provider: 'kamino',
+      apySource,
+      dataSource: 'on-chain',
+      kamino: k,
+    }) as unknown as VaultSummary;
+  const chain = { slot: 1 };
+
+  test('TVL is on-chain once the snapshot carries the chain read; API before', () => {
+    expect(
+      tagsOf(gateSummary(kamino({ chain, series: { apiUntil: null } }))).sources,
+    ).toContainEqual(expect.objectContaining({ field: 'tvlUsd', source: 'on-chain' }));
+    expect(tagsOf(gateSummary(kamino({}))).sources).toContainEqual(
+      expect.objectContaining({ field: 'tvlUsd', source: 'kamino-api' }),
+    );
+  });
+
+  test('APY is on-chain only when both ends of the window are chain reads', () => {
+    expect(apySourceKey(kamino({ chain, realised: { onchain: true } }))).toBe('on-chain');
+    expect(apySourceKey(kamino({ chain, realised: { onchain: false } }))).toBe('kamino-api');
+    expect(apySourceKey(kamino({ chain }, 'kamino-api'))).toBe('kamino-api');
+  });
+
+  test('rewards are tagged Kamino API', () => {
+    const tags = tagsOf(gateSummary(kamino({ chain, realised: { onchain: true } })));
+    expect(tags.sources).toContainEqual(
+      expect.objectContaining({ field: 'incentives', source: 'kamino-api' }),
+    );
+  });
+});

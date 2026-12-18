@@ -722,10 +722,11 @@ async function eulerDetail(
 }
 
 /**
- * A Kamino vault comes from an hourly API snapshot plus a stored daily series (kamino:vault-history,
- * 90 days from first sight). The price series is tokens per share (deposit tokens one share
- * redeems for), one point a day. No contracts: Solana accounts are not EVM contracts and the
- * contract checks do not apply; the addresses are in the Kamino facts card.
+ * A Kamino vault comes from an hourly snapshot (vault and reserve accounts read on Solana, holders
+ * and rewards from Kamino's API) plus a stored daily series (kamino:vault-history). The price
+ * series is tokens per share (deposit tokens one share redeems for), one point a day: our chain
+ * read since 2026-12-18, Kamino's API points before. No contracts: Solana accounts are not EVM
+ * contracts and the contract checks do not apply; the addresses are in the Kamino facts card.
  */
 async function kaminoDetail(
   summary: VaultSummary,
@@ -751,7 +752,9 @@ async function kaminoDetail(
         : 'BearingInsider has stored fewer than two days of this vault’s share price. The chart appears once there are two.',
     droppedPoints: 0,
     priceLabel: 'Tokens per share',
-    priceSource: `Kamino API (${k.asset.symbol} one share redeems for), one point a day`,
+    priceSource: k.chain
+      ? `Vault account on Solana (${k.asset.symbol} one share redeems for), one point a day${k.series?.apiUntil ? `; days to ${k.series.apiUntil} as Kamino’s API reported them` : ''}`
+      : `Kamino API (${k.asset.symbol} one share redeems for), one point a day`,
     change30d: change30d(priceSeries, now),
     now,
     flows: [],
