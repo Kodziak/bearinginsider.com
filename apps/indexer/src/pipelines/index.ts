@@ -10,6 +10,7 @@ import { AaveReserveHistoryPipeline } from './aave-reserve-history';
 import { AccountableApiPipeline } from './accountable-api';
 import { AccountableLoansPipeline } from './accountable-loans';
 import { AccountableVaultsPipeline } from './accountable-vaults';
+import { AtomaHistoryPipeline } from './atoma-history';
 import { AtomaVaultsPipeline } from './atoma-vaults';
 import { AssetFlowsPipeline } from './asset-flows';
 import type { Pipeline, PipelineDeps } from './base';
@@ -109,6 +110,7 @@ export function createPipelines(deps: PipelineDeps): Pipeline[] {
     new CompoundMarketsPipeline(deps),
     new AaveReserveHistoryPipeline(deps),
     new AtomaVaultsPipeline(deps),
+    new AtomaHistoryPipeline(deps, rpcPool(42161, deps.logger)),
     new LagoonVaultsPipeline(deps, new Map(CHAIN_IDS.map((id) => [id, rpcPool(id, deps.logger)]))),
     new EulerVaultsPipeline(
       deps,

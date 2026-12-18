@@ -1,5 +1,6 @@
 import {
   ACCOUNTABLE_VAULTS_SOURCE,
+  ATOMA_DAILY_SOURCE,
   CHAINLINK_TOKENS_SOURCE,
   DAY_MS,
   MORPHO_API_HISTORY_SOURCE,
@@ -59,6 +60,8 @@ const LATEST_ONLY = [
   'derived:midas-deposits',
   'derived:nav-cadence',
   'derived:atoma-history',
+  // The whole daily series is restated in every row.
+  ATOMA_DAILY_SOURCE,
   'derived:accountable-loans',
   // History lives in state_samples; only the newest reads are shown.
   ACCOUNTABLE_VAULTS_SOURCE,

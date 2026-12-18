@@ -124,7 +124,11 @@ export async function DataStatus() {
     ...timed('Concrete vaults, on-chain', u.concrete?.fetchedAt, API_STALE_MS),
     ...timed('Blockhouse vault, on-chain', u.blockhouse?.fetchedAt, API_STALE_MS),
     ...timed('Savings tokens, on-chain', u.onchain?.fetchedAt, API_STALE_MS),
-    ...timed('Atoma', u.atoma?.fetchedAt, API_STALE_MS),
+    ...timed(
+      'Atoma vaults, on-chain (points, venues: Atoma API)',
+      u.atoma?.fetchedAt,
+      API_STALE_MS,
+    ),
     ...partly(timed(aaveLabel, u.aave?.fetchedAt, API_STALE_MS), aaveFailed, 'pools'),
     ...partly(
       timed('Compound v3, on-chain', compound?.snapshotAt, API_STALE_MS),

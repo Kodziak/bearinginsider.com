@@ -2,20 +2,25 @@ import { chainConfig } from '@bearing/chains';
 import { JSON_HEADERS } from '../http';
 import {
   ATOMA_CHAIN_ID,
+  ATOMA_DAILY_SOURCE,
   ATOMA_USDC,
   ATOMA_VAULTS,
   ATOMA_VAULTS_SOURCE,
   atomaHealthUrl,
+  atomaDailySnapshotSchema,
   atomaPerformanceUrl,
   atomaSnapshotSchema,
   atomaStatsUrl,
+  mergeAtomaPerformance,
   parseAtomaIssuer,
   sharePriceApy,
   unitsToNumber,
+  type AtomaDailySnapshot,
   type AtomaSnapshot,
   type AtomaVault,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
+import { desc, eq } from 'drizzle-orm';
 import {
   createPublicClient,
   fallback,
@@ -29,11 +34,13 @@ import { Pipeline } from './base';
 
 /**
  * Atoma vaults on Arbitrum, read on-chain at one block through multicall, plus the same views 7
- * and 30 days back on an archive endpoint for the share-price APY. Hourly. Atoma's own API
- * (stats, health) is a best-effort cross-check: a failure there leaves the issuer block null, a
- * failure on-chain throws.
+ * and 30 days back on an archive endpoint for the share-price APY. Hourly. Share price, TVL, caps,
+ * pause state, fees, epochs and the daily share-price series (source atoma:history, written by
+ * atoma-history) are on-chain. Atoma's own API supplies only what no contract holds: venue points
+ * and their daily return, venue balances and margin (health), the issuer-stated APR, idle funds
+ * and the depositor count. A failure there leaves the issuer block null, a failure on-chain throws.
  *
- * About 6 RPC requests (3 multicalls, block lookups) and 6 HTTP requests per run (stats, health and the daily performance series per vault).
+ * About 6 RPC requests (3 multicalls, block lookups) and 6 HTTP requests per run (stats, health and the daily points series per vault).
  */
 const HOUR = 3_600_000;
 const DAY_S = 86_400;
@@ -69,8 +76,19 @@ export class AtomaVaultsPipeline extends Pipeline {
   async poll(): Promise<void> {
     if ((await this.snapshotAgeMs(ATOMA_VAULTS_SOURCE)) < HOUR - 5 * 60_000) return;
     const counter: Counter = { rpc: 0, http: 0 };
-    const snapshot = await collectAtomaSnapshot(counter, (msg) =>
-      this.logger.warn({ pipeline: this.name }, msg),
+    const histRow = (
+      await this.db
+        .select({ payload: apiSnapshots.payload })
+        .from(apiSnapshots)
+        .where(eq(apiSnapshots.source, ATOMA_DAILY_SOURCE))
+        .orderBy(desc(apiSnapshots.fetchedAt))
+        .limit(1)
+    )[0]?.payload;
+    const history = histRow ? atomaDailySnapshotSchema.safeParse(histRow) : null;
+    const snapshot = await collectAtomaSnapshot(
+      counter,
+      (msg) => this.logger.warn({ pipeline: this.name }, msg),
+      history?.success ? history.data : null,
     );
     await this.db
       .insert(apiSnapshots)
@@ -149,11 +167,30 @@ async function getJson(url: string, counter: Counter): Promise<unknown> {
   return res.json();
 }
 
+/**
+ * Chart series with the share price, TVL and base return from the chain history and the points
+ * return from Atoma's API series. Without chain history the API series stays in the issuer block.
+ */
+function withChainSeries(
+  address: string,
+  issuer: AtomaVault['issuer'],
+  history: AtomaDailySnapshot | null,
+): Pick<AtomaVault, 'issuer' | 'performance' | 'firstDayOnChain'> {
+  const chain = history?.vaults.find((h) => h.address.toLowerCase() === address.toLowerCase());
+  if (!chain || chain.points.length < 2) return { issuer };
+  return {
+    issuer: issuer ? { ...issuer, performance: null } : null,
+    performance: mergeAtomaPerformance(chain.points, issuer?.performance),
+    firstDayOnChain: chain.points[0]!.t,
+  };
+}
+
 const ratioOrNull = (bps: unknown) => (typeof bps === 'bigint' ? Number(bps) / 10_000 : null);
 
 export async function collectAtomaSnapshot(
   counter: Counter,
   warn: (m: string) => void,
+  history: AtomaDailySnapshot | null = null,
 ): Promise<AtomaSnapshot> {
   const client = arbitrumClient(counter);
   const head = await client.getBlock({ blockTag: 'latest' });
@@ -280,7 +317,7 @@ export async function collectAtomaSnapshot(
       lastNavUpdateAt: typeof last === 'bigint' ? Number(last) : null,
       performanceFee: ratioOrNull(ok(9)),
       withdrawalFee: ratioOrNull(ok(10)),
-      issuer: issuers[i] ?? null,
+      ...withChainSeries(v.address, issuers[i] ?? null, history),
     };
   });
 
