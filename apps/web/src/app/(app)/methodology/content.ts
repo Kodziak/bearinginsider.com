@@ -171,7 +171,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'upshift',
-    from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum and Monad (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure',
+    from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum, Monad and Base (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure. Total assets, caps, pauses, the withdrawal lag and the fees are read from the contract too; the vault list, names, strategists, rewards and the KYC flag are Upshift’s API, because the vaults come from several deployer contracts and no one factory or registry lists them',
   },
   {
     provider: 'lagoon',
@@ -191,7 +191,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'ember',
-    from: 'the vault’s share price in the deposit coin, read on-chain at the last block of each UTC day from the rate its manager sets (one share is 1e18 ÷ rate), on Ethereum or Monad where the vault is deployed there, 120 days back; a vault only on Sui, Base or Pharos uses the daily share price Ember’s API reports. None while the price has not changed for 30 days',
+    from: 'the vault’s share price in the deposit coin, read on-chain at the last block of each UTC day from the rate its manager sets (one share is 1e18 ÷ rate), on Ethereum, Monad or Base where the vault is deployed there, 120 days back; a vault only on Sui or Pharos uses the daily share price Ember’s API reports. None while the price has not changed for 30 days. Total assets, the cap, pauses, the management fee and the redemption fee are read from the contracts and, on Sui, from the vault objects (supply ÷ rate, in 1e9 there) through Sui’s public GraphQL service; a Sui vault counts only when Ember’s package announced it (VaultCreatedEvent). The vault list, names, managers, the performance fee, the withdrawal period, the target and the proof of capital are Ember’s API: they have no getter',
   },
   {
     provider: 'pareto',

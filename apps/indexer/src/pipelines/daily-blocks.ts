@@ -1,4 +1,4 @@
-import { chainConfig } from '@bearing/chains';
+import { readChainConfig } from '@bearing/chains';
 import { blockAtOrBefore } from '@bearing/core';
 import type { PublicClient } from 'viem';
 import type { RpcPool } from '../rpc/pool';
@@ -17,7 +17,7 @@ export async function forEachDayBlock(
   fn: (day: number, block: number, blockMs: number) => Promise<void>,
   onError: (day: number, err: unknown) => void,
 ): Promise<void> {
-  const blockTimeSec = chainConfig(chainId).blockTimeSec;
+  const blockTimeSec = readChainConfig(chainId).blockTimeSec;
   const stamps = new Map<number, number>();
   const ts = async (n: number) => {
     const hit = stamps.get(n);

@@ -1,6 +1,7 @@
 import {
   EMBER_API,
   EMBER_VAULTS_SOURCE,
+  SUI_CHAIN_ID,
   emberInScope,
   emberPocSchema,
   emberPriceHistorySchema,
@@ -23,6 +24,7 @@ import { JSON_HEADERS } from '../http';
 import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
 import { readEmberOnchain } from './ember-onchain';
+import { readEmberSui } from './ember-sui';
 import { loadFallbackPrices } from './morpho-prices';
 import type { ImplementationCache } from './upshift-onchain';
 import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults';
@@ -37,13 +39,16 @@ import { UpshiftHttpError, upshiftWaitMs, type Counter } from './upshift-vaults'
  * request is never retried inside the run: the pipeline stays quiet for at least 30 minutes
  * (doubling to 6 hours on repeated failures, or the longer Retry-After the server gives).
  *
- * Then each vault's contract on every EVM chain we have an RPC pool for (Ethereum, Monad today) is
+ * Then each vault's contract on every EVM chain we have an RPC pool for (Ethereum, Monad, Base today) is
  * read (ember-onchain.ts): rate and share price, total assets, cap, pauses, the withdrawal
  * allow-list and the platform fee, and a daily share-price history from the vault's rate,
- * backfilled through archive RPCs on its largest chain we read and kept in the snapshot. Sui,
- * Pharos and Base have no RPC of ours: those chains and the vaults that live only there stay on the
- * API, as do the performance and redemption fees, withdrawal period, target APY, depositor count
- * and the capital report, which have no on-chain getter.
+ * backfilled through archive RPCs on its largest chain we read and kept in the snapshot, and the
+ * redemption fee and deposit allow-list from the vault's validator. Sui vault objects are read
+ * through Sui's public GraphQL service (ember-sui.ts): rate, supply, cap, pause, platform and
+ * redemption fees. Pharos has no RPC of ours and stays on the API, as do the vault list, names,
+ * managers, the performance fee, withdrawal period, target APY, depositor count, the capital report
+ * and the daily share price of a vault with no EVM chain we read, which have no getter we can use
+ * (the Sui price history would need every rate update event replayed: not done).
  */
 const HOUR = 3_600_000;
 const MIN_AGE_MS = 6 * HOUR - 10 * 60_000;
@@ -63,6 +68,8 @@ export class EmberVaultsPipeline extends Pipeline {
   constructor(
     deps: PipelineDeps,
     private readonly pools: ReadonlyMap<number, Pick<RpcPool, 'call'>> = new Map(),
+    /** Read the Sui vault objects through Sui's public GraphQL service. */
+    private readonly readSui = true,
   ) {
     super(deps);
   }
@@ -130,6 +137,22 @@ export class EmberVaultsPipeline extends Pipeline {
       now: opts.now,
       backfillDaysPerRun: opts.backfillDaysPerRun,
     });
+    // Sui vault objects, three GraphQL requests. On failure the previous Sui readings stay.
+    if (this.readSui) {
+      try {
+        const sui = await readEmberSui({ vaults: api.vaults, fallback });
+        for (const [k, c] of sui.chains) chains.set(k, c);
+        run.blocks[String(SUI_CHAIN_ID)] = sui.checkpoint;
+        run.sui = { created: sui.created, read: sui.chains.size };
+        run.errors.push(...sui.errors);
+      } catch (err) {
+        run.errors.push(`sui: read failed: ${String(err).slice(0, 200)}`);
+        for (const v of prev?.vaults ?? [])
+          for (const c of v.chains)
+            if (c.chainId === SUI_CHAIN_ID && c.onchain)
+              chains.set(`${c.chainId}:${c.address.toLowerCase()}`, c.onchain);
+      }
+    }
     if (run.errors.length)
       this.logger.warn({ pipeline: this.name, errors: run.errors.slice(0, 10) }, 'on-chain errors');
     return emberSnapshotSchema.parse({

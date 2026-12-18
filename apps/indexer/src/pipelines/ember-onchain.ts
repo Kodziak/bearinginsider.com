@@ -2,6 +2,7 @@ import {
   DAY_MS,
   EMBER_HISTORY_DAYS,
   EMBER_ONCHAIN_CHECKED_AT,
+  emberPriceKeys,
   emberPriceOfRate,
   historyCoveredFrom,
   toEmberChainOnchain,
@@ -38,6 +39,9 @@ const vaultAbi = parseAbi([
   'function rate() view returns (uint256 value, uint256 maxRateChangePerUpdate, uint256 rateUpdateInterval, uint256 lastUpdatedAt)',
   'function platformFee() view returns (uint256 accrued, uint256 lastChargedAt, uint256 platformFeePercentage)',
   'function pauseStatus() view returns (bool deposits, bool withdrawals, bool privilegedOperations)',
+  'function vaultValidator() view returns (address)',
+  'function withdrawalFee(address vault) view returns ((uint256 permanentFeePercentage, uint256 timeBasedFeePercentage, uint256 timeBasedFeeThreshold))',
+  'function depositAllowListCount(address vault) view returns (uint256)',
 ]);
 const GETTERS = [
   'asset',
@@ -50,6 +54,7 @@ const GETTERS = [
   'rate',
   'platformFee',
   'pauseStatus',
+  'vaultValidator',
 ] as const;
 
 const IMPLEMENTATION_SLOT =
@@ -57,7 +62,7 @@ const IMPLEMENTATION_SLOT =
 const KEEP_DAYS = EMBER_HISTORY_DAYS + 5;
 
 type Hex = `0x${string}`;
-type Call = { address: Hex; abi: typeof vaultAbi; functionName: string };
+type Call = { address: Hex; abi: typeof vaultAbi; functionName: string; args?: readonly unknown[] };
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 const ok = (r: Res | undefined) => (r?.status === 'success' ? r.result : undefined);
 
@@ -70,6 +75,19 @@ export interface EmberOnchainOptions {
   now?: number;
   backfillDaysPerRun?: number;
   implementations?: ImplementationCache;
+}
+
+/** viem gives a struct as an object; a tuple for the core reader. */
+function withdrawalFeeTuple(r: unknown): readonly [bigint, bigint, bigint] | undefined {
+  const w = r as
+    | {
+        permanentFeePercentage?: bigint;
+        timeBasedFeePercentage?: bigint;
+        timeBasedFeeThreshold?: bigint;
+      }
+    | undefined;
+  if (typeof w?.permanentFeePercentage !== 'bigint') return undefined;
+  return [w.permanentFeePercentage, w.timeBasedFeePercentage ?? 0n, w.timeBasedFeeThreshold ?? 0n];
 }
 
 const chainKey = (chainId: number, address: string) => `${chainId}:${address.toLowerCase()}`;
@@ -140,15 +158,45 @@ export async function readEmberOnchain(o: EmberOnchainOptions): Promise<{
         const a = ok(first.get(t.key)?.asset) as string | undefined;
         if (a) assets.set(a.toLowerCase(), a as Hex);
       }
+      // Deposit coin decimals, and the redemption fee and deposit allow-list the vault's
+      // validator keeps for it.
       const dec = await multicallAt(
         pool as RpcPool,
         pinned.number,
-        new Map(
-          [...assets].map(([k, a]) => [
-            k,
-            { decimals: { address: a, abi: vaultAbi, functionName: 'decimals' } satisfies Call },
-          ]),
-        ),
+        new Map<string, Record<string, Call>>([
+          ...[...assets].map(
+            ([k, a]) =>
+              [
+                k,
+                {
+                  decimals: { address: a, abi: vaultAbi, functionName: 'decimals' } satisfies Call,
+                },
+              ] as const,
+          ),
+          ...targets.flatMap((t) => {
+            const v = ok(first.get(t.key)?.vaultValidator) as Hex | undefined;
+            if (!v || /^0x0+$/.test(v)) return [];
+            return [
+              [
+                `validator:${t.key}`,
+                {
+                  fee: {
+                    address: v,
+                    abi: vaultAbi,
+                    functionName: 'withdrawalFee',
+                    args: [t.address],
+                  } satisfies Call,
+                  allow: {
+                    address: v,
+                    abi: vaultAbi,
+                    functionName: 'depositAllowListCount',
+                    args: [t.address],
+                  } satisfies Call,
+                },
+              ] as const,
+            ];
+          }),
+        ]),
       );
       for (const t of targets) {
         if (cache.get(t.key) && now - cache.get(t.key)!.at < DAY_MS) continue;
@@ -184,8 +232,13 @@ export async function readEmberOnchain(o: EmberOnchainOptions): Promise<{
           pause: ok(r.pauseStatus) as readonly [boolean, boolean, boolean] | undefined,
           withdrawAllowList: ok(r.enforcesWithdrawAllowList) as boolean | undefined,
           platformFeePercentage: fee?.[2],
+          withdrawalFee: withdrawalFeeTuple(ok(dec.get(`validator:${t.key}`)?.fee)),
+          depositAllowListCount: ok(dec.get(`validator:${t.key}`)?.allow) as bigint | undefined,
         };
-        const fb = asset ? o.fallback.get(`${chainId}:${asset}`) : undefined;
+        const fbKey = asset
+          ? emberPriceKeys(chainId, asset).find((k) => o.fallback.has(k))
+          : undefined;
+        const fb = fbKey ? o.fallback.get(fbKey) : undefined;
         const reading = toEmberChainOnchain(reads, {
           chainId,
           implementation: cache.get(t.key)?.implementation ?? null,

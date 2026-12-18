@@ -1,5 +1,5 @@
 import type { Chain } from 'viem';
-import { arbitrum, ink, mainnet, monad, plasma, plumeMainnet } from 'viem/chains';
+import { arbitrum, base, ink, mainnet, monad, plasma, plumeMainnet } from 'viem/chains';
 
 /**
  * One public endpoint and what it can do. Capabilities are measured, not assumed
@@ -94,6 +94,22 @@ export type ReadOnlyChain = Omit<ChainConfig, 'slug'> & { slug: string };
  * about every 0.4 s (0.41 to 0.44 s over 2026).
  */
 export const READ_ONLY_CHAINS: Record<number, ReadOnlyChain> = {
+  // Base (Upshift and Ember vaults), measured 2026-12-18: mainnet.base.org, Tenderly and drpc
+  // answer multicall3 at a block 100 days back; publicnode keeps about 30 days of state. No log
+  // scans use it.
+  8453: {
+    id: 8453,
+    slug: 'base',
+    name: 'Base',
+    viem: base,
+    blockTimeSec: 2,
+    rpc: [
+      { url: 'https://mainnet.base.org', maxLogRange: 0, archive: true },
+      { url: 'https://base.gateway.tenderly.co', maxLogRange: 0, archive: true },
+      { url: 'https://base.drpc.org', maxLogRange: 0, archive: true },
+      { url: 'https://base-rpc.publicnode.com', maxLogRange: 0, archive: false },
+    ],
+  },
   9745: {
     id: 9745,
     slug: 'plasma',
