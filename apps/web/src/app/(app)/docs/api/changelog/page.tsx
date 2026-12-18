@@ -107,8 +107,10 @@ export default function ChangelogPage() {
             Kamino rows read on Solana have <Mono>dataSource</Mono> <Mono>on-chain</Mono> and{' '}
             <Mono>tvlUsd</Mono> tagged <Mono>on-chain</Mono>. <Mono>apySource</Mono> has a new
             value, <Mono>kamino-share-price</Mono>, used once 30 days of our own reads exist; until
-            then the APY stays <Mono>kamino-api</Mono>. Holders and rewards stay{' '}
-            <Mono>kamino-api</Mono>. Additive only.
+            then the APY stays <Mono>kamino-api</Mono>. <Mono>incentives</Mono> and{' '}
+            <Mono>incentivesRate</Mono> are tagged <Mono>on-chain</Mono> when the farm reward APY is
+            our Solana read and Kamino states no vault incentive; otherwise <Mono>kamino-api</Mono>.
+            Additive only.
           </P>
         </article>
         <article className="border-b border-rule py-8">
