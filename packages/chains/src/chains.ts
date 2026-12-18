@@ -56,7 +56,8 @@ export const CHAINS = {
     viem: monad,
     blockTimeSec: 0.4,
     rpc: [
-      { url: 'https://rpc2.monad.xyz', maxLogRange: 5_000, archive: true },
+      // Advertised 5,000; refuses log ranges above about 2,000 (2026-12-18).
+      { url: 'https://rpc2.monad.xyz', maxLogRange: 2_000, archive: true },
       { url: 'https://rpc.monad.xyz', maxLogRange: 100, archive: true },
       { url: 'https://rpc-mainnet.monadinfra.com', maxLogRange: 100, archive: true },
     ],
