@@ -191,6 +191,18 @@ export async function readEmberSui(o: {
         assetUsd: p ? { price: p.price, source: p.source, at: p.at } : null,
       },
     );
+    // `paused` is the vault-wide flag. The package can also pause single operations through
+    // boolean dynamic fields (df_get_bool; none set on 2026-12-18) whose names we have no source
+    // for: while one is set, the pause state is not known.
+    const flags = (x.dynamicFields?.nodes ?? []).filter((n) => n.value?.json === true);
+    if (flags.length) {
+      reading.depositsPaused = null;
+      reading.withdrawalsPaused = null;
+      const names = flags.map((n) =>
+        typeof n.name.json === 'string' ? Buffer.from(n.name.json, 'base64').toString() : '?',
+      );
+      errors.push(`sui ${id}: operation flags set (${names.join(', ')}), pause state not read`);
+    }
     for (const e of reading.errors) errors.push(`sui ${id}: ${e}`);
     chains.set(`${SUI_CHAIN_ID}:${id}`, reading);
   }

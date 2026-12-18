@@ -27,7 +27,8 @@ import { z } from 'zod';
  * assets are supply / rate; `max_tvl` is the cap in the coin; `fee_percentage` the platform fee a
  * year and the `withdrawal_fee` dynamic field the permanent and time-based redemption fees, both
  * in 1e9 (PPLUS's 1,000,000 is the 0.1% Ember states; all ten vaults with the field match the API);
- * `paused` stops deposits and withdrawals.
+ * `paused` is the vault-wide pause, read as
+ * both deposits and withdrawals paused (single-operation flags: see ember-sui.ts).
  *
  * Discovery: EVM vaults stay on Ember's API. They are proxies deployed by an account, not by a
  * factory (creation transactions of PPLUS and eEARN on Ethereum, checked 2026-12-18), and the
