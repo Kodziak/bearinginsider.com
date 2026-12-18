@@ -55,7 +55,12 @@ export function launchDate(v: LaunchFacts, firstMint: number | null): LaunchDate
             ? tokenDeployment(v.royco.chainId, v.royco.address)
             : null;
   const stated: [number | null, string][] = [
-    [epoch(v.morpho?.createdAt), 'Vault created, per the Morpho API'],
+    [
+      epoch(v.morpho?.createdAt),
+      v.morpho?.roles
+        ? 'Vault created: block time of its factory creation event'
+        : 'Vault created, per the Morpho API',
+    ],
     [ms(v.euler?.createdAt), 'Vault created, per the Euler API'],
     [ms(v.kamino?.createdAt), 'Vault created, per the Kamino API'],
     // A calendar date with no zone; read as UTC midnight.

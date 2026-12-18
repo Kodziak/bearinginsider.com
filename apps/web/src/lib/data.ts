@@ -570,7 +570,8 @@ export function denominationOf(name: string): Denomination {
 
 /** Unit an Accountable vault earns its yield in, from the asset it is denominated in. */
 export function denominationOfAsset(symbol: string): Denomination {
-  const s = symbol.trim();
+  // USD₮0 as its contract names it (Morpho rows read on-chain), USDT0 elsewhere.
+  const s = symbol.trim().replaceAll('₮', 'T');
   if (/^(a?usd|usd[a-z0-9]*)$/i.test(s)) return 'USD';
   // Dollar stablecoins whose symbol does not start with USD. Yield-bearing or synthetic dollars
   // (sUSDe, apxUSD…) are left out on purpose: they are a strategy, not the unit.
@@ -2170,7 +2171,7 @@ function morphoSummary(
     spark: m.history.slice(-30).map(([, price]) => price),
     netFlows30dUsd: null,
     coverage: { progress: 1, complete: true },
-    // Amounts read on-chain while the API is unavailable (see morpho-vaults-onchain).
+    // Rows of the on-chain pipeline (see morpho-vaults-onchain).
     dataSource: m.onchainAt ? 'on-chain' : 'morpho-api',
     // The windows on the entry are the ones the headline uses, so every page reads one set.
     morpho: { ...withVaultShares(m), apy: { ...m.apy, ...morphoApyFields(m, windows) } },

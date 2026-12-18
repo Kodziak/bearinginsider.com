@@ -1,5 +1,6 @@
 import { MorphoRateLimited, morphoFetch } from '../morpho-http';
 import {
+  MORPHO_API_VAULTS_SOURCE,
   MORPHO_VAULTS_SOURCE,
   MORPHO_VAULT_HISTORY_SOURCE,
   MORPHO_VAULT_CHAINS,
@@ -10,6 +11,7 @@ import {
   capToNumber,
   historyPoints,
   matchCurator,
+  morphoApiCrosscheck,
   morphoApiApyAverageSchema,
   morphoApiCuratorsSchema,
   morphoApiMarketSchema,
@@ -36,7 +38,7 @@ import {
   type MorphoVaultsSnapshot,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { Pipeline } from './base';
 
 /**
@@ -71,27 +73,23 @@ interface TokenInfo {
   priceUsd: number | null;
 }
 
-/** Hourly snapshot of curated Morpho vaults (source morpho:vaults). */
+/**
+ * Hourly snapshot of curated Morpho vaults from the Read API. Optional cross-check
+ * (MORPHO_API_CROSSCHECK=1) written to MORPHO_API_VAULTS_SOURCE: the site reads the on-chain
+ * morpho:vaults rows of morpho-vaults-onchain.
+ */
 export class MorphoVaultsPipeline extends Pipeline {
   readonly name = 'morpho-vaults';
   readonly intervalMs = 60 * 60_000;
+  override readonly enabled = morphoApiCrosscheck();
 
   async poll(): Promise<void> {
-    // Rows written by the on-chain overlay must not count as fresh: the API wins whenever it works.
-    const [last] = await this.db
-      .select({ fetchedAt: apiSnapshots.fetchedAt })
-      .from(apiSnapshots)
-      .where(
-        sql`${apiSnapshots.source} = ${MORPHO_VAULTS_SOURCE} and coalesce(${apiSnapshots.payload}->>'origin', 'api') <> 'onchain'`,
-      )
-      .orderBy(desc(apiSnapshots.fetchedAt))
-      .limit(1);
-    if (last && Date.now() - last.fetchedAt.getTime() < FRESH_MS) return;
+    if ((await this.snapshotAgeMs(MORPHO_API_VAULTS_SOURCE)) < FRESH_MS) return;
 
     const snapshot = await this.collect();
     await this.db
       .insert(apiSnapshots)
-      .values({ source: MORPHO_VAULTS_SOURCE, status: 200, payload: snapshot });
+      .values({ source: MORPHO_API_VAULTS_SOURCE, status: 200, payload: snapshot });
     this.logger.info(
       { pipeline: this.name, vaults: snapshot.vaults.length, skipped: snapshot.skipped },
       'snapshot stored',
@@ -115,6 +113,8 @@ export class MorphoVaultsPipeline extends Pipeline {
 export class MorphoVaultHistoryPipeline extends Pipeline {
   readonly name = 'morpho-vault-history';
   readonly intervalMs = 60 * 60_000;
+  // Read API only (about 500 requests a day): runs with the cross-check, else the stored row stays.
+  override readonly enabled = morphoApiCrosscheck();
 
   async poll(): Promise<void> {
     if ((await this.snapshotAgeMs(MORPHO_VAULT_HISTORY_SOURCE)) < HISTORY_FRESH_MS) return;

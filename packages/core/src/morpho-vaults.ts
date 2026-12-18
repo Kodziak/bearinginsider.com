@@ -19,6 +19,13 @@ export const MORPHO_VAULTS_SOURCE = 'morpho:vaults';
 export const MORPHO_VAULT_CHAINS = [1, 42161, 143] as const;
 
 /**
+ * Last UTC day whose daily share price and total assets came from a Morpho Read API row (the last
+ * one, 4 Dec 2026 22:42 UTC); later days were read on-chain. A stored series that still reaches
+ * back to it is, in part, the Read API's data.
+ */
+export const MORPHO_READ_API_LAST_DAY = '2026-12-04';
+
+/**
  * Vaults read by selector although the list routes leave them out. GET /v0/vaults-v2 returns
  * listed vaults only (docs.morpho.org/api.md), so an unlisted V2 vault never reaches the curator
  * rule. Each entry is reviewed by hand and still has to pass that rule (a verified curator).
@@ -103,6 +110,20 @@ export const morphoVaultSchema = z.object({
   allocations: z.array(morphoVaultAllocationSchema),
   createdAt: z.number().nullable(),
   /**
+   * On-chain rows: role and fee-recipient addresses read from the vault (lowercase; null where the
+   * version has no such role or it is unset). curator is the address the curator name was mapped
+   * from (owner when curator() is the zero address).
+   */
+  roles: z
+    .object({
+      curator: z.string().nullable(),
+      owner: z.string().nullable(),
+      guardian: z.string().nullable(),
+      feeRecipient: z.string().nullable(),
+      managementFeeRecipient: z.string().nullable(),
+    })
+    .optional(),
+  /**
    * ISO time the on-chain overlay refreshed this vault's numbers (totalAssets, share price,
    * allocations, withdrawable, APY windows). Absent on API rows and on vaults the overlay could not
    * read (those keep the previous row's values).
@@ -120,7 +141,8 @@ export const morphoVaultsSnapshotSchema = z.object({
   /**
    * 'onchain' rows only. Metadata (names, curators, fees, asset price, timelock, createdAt) is
    * carried from the newest API snapshot taken at `baseFetchedAt`; amounts are read from the
-   * chain at `onchainAt` (ISO).
+   * chain at `onchainAt` (ISO). On rows with `metadataOnchain`, present only while an asset price
+   * or a vault entry without roles still comes from that API snapshot.
    */
   onchainAt: z.string().optional(),
   baseFetchedAt: z.string().optional(),
@@ -132,7 +154,20 @@ export const morphoVaultsSnapshotSchema = z.object({
   /** How the apy windows of an 'onchain' row were computed (they are never the API's averages). */
   apyMethod: z.string().optional(),
   /** Vaults read on-chain vs kept from the base snapshot because a read failed. */
-  onchain: z.object({ refreshed: z.number().int(), kept: z.number().int() }).optional(),
+  onchain: z
+    .object({
+      refreshed: z.number().int(),
+      kept: z.number().int(),
+      /** Listed vaults whose curator address is not in the registry (shown by address). */
+      unknownCurator: z.number().int().optional(),
+      /** Factory vaults with a registry curator address that are not listed (for review). */
+      unlisted: z.number().int().optional(),
+    })
+    .optional(),
+  /** 'onchain' rows: metadata (names, curators, fees, timelock, createdAt) is read on-chain too. */
+  metadataOnchain: z.boolean().optional(),
+  /** `${chainId}:${block}` -> unix seconds of vault creation blocks, kept so each is read once. */
+  blockTimes: z.record(z.string(), z.number()).optional(),
 });
 
 export type MorphoVault = z.infer<typeof morphoVaultSchema>;

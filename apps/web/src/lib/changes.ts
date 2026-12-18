@@ -358,7 +358,8 @@ async function build(u: Universe): Promise<Built> {
       if (pts.length)
         out.tvl.set(v.slug, {
           series: pts,
-          basis: 'Daily total assets from the Morpho API, at today’s asset price',
+          basis:
+            'Daily total assets (Morpho API until 4 Dec 2026, on-chain since), at today’s asset price',
         });
     } else if ((v.lagoon || v.euler) && v.tvlUsd !== null) {
       const f = v.lagoon ?? v.euler!;

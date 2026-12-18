@@ -559,11 +559,16 @@ function exitFacts(m: MorphoMarket): Fact[] {
     return `${fmtMoney(usdV, v, m.loan.symbol)} (${fmtAmount(v)} ${m.loan.symbol})`;
   };
   return [
-    {
-      k: 'Reallocatable liquidity',
-      v: amt(e?.reallocatable ?? null),
-      note: `What vault reallocations could move into this market for borrowers`,
-    },
+    // Rows listed on-chain do not compute reallocatable liquidity: the fact is left out, not dashed.
+    ...(m.listedOnchain && (e?.reallocatable ?? null) === null
+      ? []
+      : [
+          {
+            k: 'Reallocatable liquidity',
+            v: amt(e?.reallocatable ?? null),
+            note: `What vault reallocations could move into this market for borrowers`,
+          },
+        ]),
     {
       k: 'Borrow to reach target',
       v: amt(e?.borrowToTarget ?? null),

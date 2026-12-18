@@ -31,7 +31,8 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   // Supply and share price read from the share contracts (pipeline accountable-vaults); the vault
   // list, capacity, fees, terms and incentives stay Accountable's API (see the helpers below).
   accountable: 'on-chain',
-  morpho: 'morpho-api',
+  // Morpho vaults and markets are read on-chain (morpho-vaults-onchain, morpho-markets-onchain).
+  morpho: 'on-chain',
   // Figures read from the vault contracts (pipeline lagoon-vaults); the vault list, curator names
   // and incentives stay Lagoon's API (see the helpers below).
   lagoon: 'on-chain',
@@ -115,12 +116,30 @@ export function incentiveSourceKey(v: VaultSummary): SourceKey {
   return PROVIDER_SOURCE[v.provider];
 }
 
-/** TVL in USD is an amount times a USD price. Morpho prices its assets from its API snapshot. */
+/**
+ * Where a Morpho token's USD price came from: Chainlink feeds and DEX pools read by the indexer
+ * ("Uniswap v3 EURCV/USDC pool 0x… on Ethereum") are on-chain, a market oracle price takes the
+ * source of the loan price it is multiplied by, CoinGecko is CoinGecko, anything else (no stated
+ * source) is the last Read API price.
+ */
+export function morphoAssetPriceKey(priceSource: string | null | undefined): SourceKey {
+  const s = priceSource ?? '';
+  if (s.startsWith('Chainlink') || s.startsWith('Uniswap') || s.startsWith('Curve '))
+    return 'on-chain';
+  if (s.startsWith('Morpho market oracle'))
+    return morphoAssetPriceKey(s.slice(s.indexOf('×') + 1).trim());
+  if (s.startsWith('CoinGecko')) return 'coingecko';
+  return 'morpho-api';
+}
+
+/** TVL in USD is an amount times a USD price. */
 function tvlSources(v: VaultSummary): SourceKey[] {
   // Upshift and Ember: on-chain per vault where we read its contracts, the API elsewhere.
   if (v.fieldSources) return v.fieldSources.tvl;
   if (v.provider === 'morpho')
-    return v.morpho?.onchainAt ? ['on-chain', 'morpho-api'] : ['morpho-api'];
+    return v.morpho?.onchainAt
+      ? [...new Set<SourceKey>(['on-chain', morphoAssetPriceKey(v.morpho.asset?.priceSource)])]
+      : ['morpho-api'];
   // Euler: amounts read on-chain times the vault oracle's price (on-chain), or our fallback price
   // when the oracle gave none (Chainlink on-chain, else CoinGecko).
   if (v.provider === 'euler') {
@@ -173,6 +192,9 @@ export function priceSourceKey(v: VaultSummary): SourceKey {
   // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
   // Kamino's daily series holds Kamino API points until they age out (from 2026-12-18 on, our reads).
   if (v.kamino && (!v.kamino.series || v.kamino.series.apiUntil)) return 'kamino-api';
+  // Morpho: the daily share price is read on-chain on overlay rows (its older points came with the
+  // Read API rows the series started from).
+  if (v.provider === 'morpho') return v.morpho?.onchainAt ? 'on-chain' : 'morpho-api';
   return v.fieldSources?.price ?? PROVIDER_SOURCE[v.provider];
 }
 

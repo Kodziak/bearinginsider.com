@@ -33,6 +33,23 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Morpho read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Morpho markets are listed from Morpho Blue&apos;s CreateMarket logs; a market&apos;s{' '}
+            <Mono>createdAt</Mono> is that block&apos;s time and is tagged <Mono>on-chain</Mono>.
+            Vault names, curators, fees (a V2 management fee left unset reads 0), timelock (for V2,
+            the longest per-function timelock) and creation time are read from the contracts. A
+            vault&apos;s <Mono>tvlUsd</Mono> carries its asset&apos;s price source. Share-price and
+            TVL series stay withheld until their days before 5 December 2026 roll off. Additive
+            only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Lagoon and Accountable read on-chain
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

@@ -2250,9 +2250,11 @@ function ContractsCard({ d }: { d: VaultDetail }) {
           {d.summary.provider === 'midas'
             ? 'Midas contract address list, open-source repository'
             : d.summary.morpho
-              ? d.summary.morpho.onchainAt
-                ? 'On-chain, Morpho API metadata'
-                : 'Morpho API'
+              ? d.summary.morpho.roles
+                ? 'On-chain'
+                : d.summary.morpho.onchainAt
+                  ? 'On-chain, Morpho API metadata'
+                  : 'Morpho API'
               : d.summary.earn
                 ? 'On-chain (Ink)'
                 : d.summary.atoma
@@ -2324,11 +2326,16 @@ function ContractsCard({ d }: { d: VaultDetail }) {
 }
 
 /**
- * While the Morpho API is unavailable, amounts are read on-chain each hour and names, curators
- * and fees come from the last API snapshot: say which, so a reader can tell the two apart.
+ * Rows with `roles` are read wholly on-chain (curator name from our registry by address); older
+ * on-chain rows read amounts on-chain and carried names, curators and fees from the last API
+ * snapshot: say which, so a reader can tell them apart.
  */
-const morphoSourceNote = (m: { onchainAt?: string }) =>
-  m.onchainAt ? 'On-chain reads; names, curator and fees from the Morpho API' : 'Morpho API';
+const morphoSourceNote = (m: { onchainAt?: string; roles?: unknown }) =>
+  m.roles
+    ? 'On-chain reads; curator name from our registry by address'
+    : m.onchainAt
+      ? 'On-chain reads; names, curator and fees from the Morpho API'
+      : 'Morpho API';
 
 /** Market name in the allocation lists: collateral / loan, or Idle when there is no collateral. */
 const marketName = (a: {

@@ -112,9 +112,11 @@ export interface PositionRead {
   marketId: string;
   supply: bigint;
   liquidity: bigint;
-  /** V1 reads the cap on-chain; V2 caps are keyed by hashed ids, so they stay null (= use base). */
+  /** V1: config(id).cap; V2: absoluteCap of the adapter's market id. Null when the read failed. */
   cap: bigint | null;
   loanToken: string;
+  /** ERC-20 symbol of the loan token, null when the read failed. */
+  loanSymbol?: string | null;
   collateral: string | null;
   collateralSymbol: string | null;
 }
@@ -181,8 +183,8 @@ export const APY_METHOD =
   'Point-to-point share price change after fees, excluding rewards, annualised over the elapsed time, against the stored daily price nearest to each window start (null when none is close enough). Not the Morpho API averages.';
 
 /**
- * Overlay one vault's on-chain reads on its base (API) entry. Metadata, fees, timelock, the asset
- * price and createdAt stay as the base had them.
+ * Overlay one vault's on-chain amount reads on its base entry (metadata already read on-chain by
+ * the pipeline). The asset price and createdAt stay as the base has them.
  */
 export function applyOnchain(
   base: MorphoVault,
@@ -207,9 +209,11 @@ export function applyOnchain(
     const sameLoan = p.loanToken.toLowerCase() === base.asset.address.toLowerCase();
     return {
       marketId: p.marketId,
-      loanSymbol: prev ? prev.loanSymbol : sameLoan ? base.asset.symbol : null,
-      // Null means an idle market; an unknown symbol on a real collateral also stays null.
-      collateralSymbol: prev ? prev.collateralSymbol : p.collateral ? p.collateralSymbol : null,
+      loanSymbol: p.loanSymbol ?? (sameLoan ? base.asset.symbol : (prev?.loanSymbol ?? null)),
+      // Null means an idle market; an unread symbol on a real collateral falls back to the last one.
+      collateralSymbol: p.collateral
+        ? (p.collateralSymbol ?? prev?.collateralSymbol ?? null)
+        : null,
       supplyAssets: supplies[i]!,
       share: shares[i]!,
       supplyCap: p.cap !== null ? capToNumber(p.cap.toString(), dec) : (prev?.supplyCap ?? null),

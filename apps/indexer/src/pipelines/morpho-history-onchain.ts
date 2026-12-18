@@ -14,7 +14,7 @@ import { desc, eq } from 'drizzle-orm';
 import { parseAbi, type Abi, type ContractFunctionParameters } from 'viem';
 import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
-import { apiOriginMorpho, MORPHO_MARKETS_SOURCE } from './morpho-markets-onchain';
+import { MORPHO_MARKETS_SOURCE } from './morpho-markets-onchain';
 import {
   IRM_ABI,
   MORPHO_ABI,
@@ -26,7 +26,6 @@ import {
 export const MORPHO_HISTORY_SOURCE = 'morpho:history';
 const HOUR_S = 3_600;
 const WINDOW_S = 7 * 24 * HOUR_S;
-const API_FRESH_MS = 65 * 60_000;
 const RETRY_PAUSE_MS = 20_000;
 const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
 const MULTICALL3_ABI = parseAbi(['function getCurrentBlockTimestamp() view returns (uint256)']);
@@ -103,11 +102,11 @@ export function hoursToRead(after: number | null, nowS: number): number[] {
 }
 
 /**
- * Seven days of hourly market samples (utilization, borrow and supply APY) rebuilt from chain
- * state while the Morpho REST API is unavailable: Morpho Blue market(id) and the IRM's stored rate
- * at target, read at the block nearest each whole hour through archive RPCs. Same source and shape
- * as the API's history, so the web needs no second path. Each run appends the hours since the last
- * on-chain row; an API row is replaced whole, because its APYs are 24 h trailing averages.
+ * Seven days of hourly market samples (utilization, borrow and supply APY) read on-chain: Morpho
+ * Blue market(id) and the IRM's stored rate at target, at the block nearest each whole hour through
+ * archive RPCs, for every market of the newest 'morpho' row. Each run appends the hours since the
+ * last on-chain row; an older Read API row is replaced whole, because its APYs are 24 h trailing
+ * averages. The Read API pipeline, when it runs, writes its history to MORPHO_API_HISTORY_SOURCE.
  */
 export class MorphoHistoryOnchainPipeline extends Pipeline {
   readonly name = 'morpho-history-onchain';
@@ -121,13 +120,6 @@ export class MorphoHistoryOnchainPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    const [api] = await this.db
-      .select({ fetchedAt: apiSnapshots.fetchedAt })
-      .from(apiSnapshots)
-      .where(apiOriginMorpho)
-      .orderBy(desc(apiSnapshots.fetchedAt))
-      .limit(1);
-    if (api && Date.now() - api.fetchedAt.getTime() < API_FRESH_MS) return;
     if ((await this.snapshotAgeMs(MORPHO_HISTORY_SOURCE)) < this.intervalMs - 60_000) return;
 
     const latest = async (source: string) =>
@@ -217,7 +209,7 @@ export class MorphoHistoryOnchainPipeline extends Pipeline {
 
     const cutoff = nowS - WINDOW_S;
     return morphoHistorySnapshotSchema.parse({
-      source: 'morpho-read-api',
+      source: 'morpho-blue-onchain',
       origin: 'onchain',
       fetchedAt: new Date(nowMs).toISOString(),
       lookback: 'seven_days',

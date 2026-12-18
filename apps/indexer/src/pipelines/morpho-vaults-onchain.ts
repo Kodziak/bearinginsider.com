@@ -1,14 +1,22 @@
 import {
   MORPHO_BLUE_ADDRESS,
+  MORPHO_DISCOVERY_SOURCE,
+  MORPHO_LISTED_VAULTS,
+  MORPHO_SEED_VAULTS,
   MORPHO_VAULTS_SOURCE,
+  VAULT_V2_TIMELOCKED,
+  discoveryComplete,
+  morphoDiscoverySnapshotSchema,
   morphoVaultsSnapshotSchema,
   type FallbackPrice,
+  type MorphoDiscoverySnapshot,
   type MorphoVault,
   type MorphoVaultsSnapshot,
 } from '@bearing/core';
 import { apiSnapshots } from '@bearing/db';
-import { desc, eq, sql } from 'drizzle-orm';
-import type { Abi, ContractFunctionParameters } from 'viem';
+import { morphoCuratorByAddress } from '@bearing/registry';
+import { desc, eq } from 'drizzle-orm';
+import { parseAbi, toFunctionSelector, type Abi, type ContractFunctionParameters } from 'viem';
 import type { RpcPool } from '../rpc/pool';
 import { Pipeline, type PipelineDeps } from './base';
 import { loadFallbackPrices } from './morpho-prices';
@@ -30,12 +38,33 @@ import {
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const BATCH = 150;
-/** An API snapshot younger than this means the API pipeline works again: it wins, we stand down. */
-const API_FRESH_MS = 65 * 60_000;
-/** Below this share of vaults read, the overlay would mostly be the stale base: write nothing. */
+/** Below this share of vaults read, the row would mostly be carried values: write nothing. */
 const MIN_REFRESHED = 0.8;
 /** Pause before the second pass over chains whose read failed. */
 const RETRY_PAUSE_MS = 45_000;
+const V2_TIMELOCK_SELECTORS = VAULT_V2_TIMELOCKED.map((s) => toFunctionSelector(s));
+
+/** Vault metadata reads (MetaMorpho v1.1 and Vault V2). */
+const META_ABI = parseAbi([
+  'function name() view returns (string)',
+  'function symbol() view returns (string)',
+  'function asset() view returns (address)',
+  'function curator() view returns (address)',
+  'function owner() view returns (address)',
+  'function guardian() view returns (address)',
+  'function fee() view returns (uint96)',
+  'function feeRecipient() view returns (address)',
+  'function timelock() view returns (uint256)',
+  'function performanceFee() view returns (uint96)',
+  'function managementFee() view returns (uint96)',
+  'function performanceFeeRecipient() view returns (address)',
+  'function managementFeeRecipient() view returns (address)',
+  'function timelock(bytes4 selector) view returns (uint256)',
+  'function absoluteCap(bytes32 id) view returns (uint256)',
+]);
+const ADAPTER_IDS_ABI = parseAbi([
+  'function ids((address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams) view returns (bytes32[])',
+]);
 
 type Req = { key: string } & ContractFunctionParameters;
 type Res = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
@@ -49,13 +78,55 @@ interface Vault {
 
 const bigOf = (r: Res | undefined): bigint | null =>
   r?.status === 'success' && typeof r.result === 'bigint' ? r.result : null;
+const strOf = (r: Res | undefined): string | null =>
+  r?.status === 'success' && typeof r.result === 'string' ? r.result : null;
+const addrOf = (r: Res | undefined): string | null => strOf(r)?.toLowerCase() ?? null;
+const WAD = 1e18;
+
+/** One listed vault's metadata, read on-chain. */
+export interface VaultMeta {
+  name: string;
+  symbol: string;
+  asset: { address: string; symbol: string; decimals: number };
+  curatorAddress: string | null;
+  owner: string | null;
+  guardian: string | null;
+  performanceFee: number | null;
+  managementFee: number | null;
+  feeRecipient: string | null;
+  managementFeeRecipient: string | null;
+  timelockSeconds: number | null;
+}
 
 /**
- * Keeps morpho:vaults fresh from chain state while the Morpho REST API is unavailable (it blocked
- * our IP for 7 days on 2026-12-04). Newest row (API or a previous on-chain one) is the base for
- * names, curators, fees, asset price and history; every amount is read from MetaMorpho / Vault V2
- * and Morpho Blue through our own RPC pool. Same source as the API pipeline, so the web needs no
- * change. The API pipeline wins whenever it has written within the last hour.
+ * The listed vault's curator: the registry curator of its curator() address, or of owner() when
+ * curator() is the zero address; an address the registry does not know is shown as the address.
+ */
+export function curatorOf(
+  chainId: number,
+  meta: Pick<VaultMeta, 'curatorAddress' | 'owner'>,
+): { curator: MorphoVault['curator']; address: string | null; known: boolean } {
+  const c = meta.curatorAddress && meta.curatorAddress !== ZERO ? meta.curatorAddress : meta.owner;
+  const hit = c ? morphoCuratorByAddress(chainId, c) : null;
+  if (hit)
+    return { curator: { id: hit.id, name: hit.name, imageUrl: null }, address: c, known: true };
+  return {
+    curator: { id: c ?? 'unknown', name: c ?? 'Unknown', imageUrl: null },
+    address: c,
+    known: false,
+  };
+}
+
+/**
+ * morpho:vaults, read on-chain. The vault list is MORPHO_LISTED_VAULTS plus the reviewed
+ * MORPHO_SEED_VAULTS; name, symbol, asset and its metadata, curator / owner / guardian, fees and
+ * fee recipients, timelock (V2: the longest timelock of its curator functions) are vault and ERC-20
+ * reads; the curator name is the registry's for that address (morphoCuratorByAddress); createdAt
+ * is the block time of the factory's Create event (morpho:discovery); totals, share price,
+ * allocations with caps and withdrawable are MetaMorpho / Vault V2 and Morpho Blue reads. The
+ * previous row supplies the daily share-price and TVL series (which reach back into the Read API
+ * history), asset USD prices it dated (repriced from Chainlink or CoinGecko when newer), and block
+ * times already read.
  */
 export class MorphoVaultsOnchainPipeline extends Pipeline {
   readonly name = 'morpho-vaults-onchain';
@@ -69,27 +140,24 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
   }
 
   async poll(): Promise<void> {
-    // Only API-origin rows count: an on-chain row must not make the API pipeline skip its run.
-    const [api] = await this.db
-      .select({ fetchedAt: apiSnapshots.fetchedAt })
-      .from(apiSnapshots)
-      .where(
-        sql`${apiSnapshots.source} = ${MORPHO_VAULTS_SOURCE} and coalesce(${apiSnapshots.payload}->>'origin', 'api') <> 'onchain'`,
-      )
-      .orderBy(desc(apiSnapshots.fetchedAt))
-      .limit(1);
-    if (api && Date.now() - api.fetchedAt.getTime() < API_FRESH_MS) return;
-
-    const [latest] = await this.db
-      .select({ payload: apiSnapshots.payload })
-      .from(apiSnapshots)
-      .where(eq(apiSnapshots.source, MORPHO_VAULTS_SOURCE))
-      .orderBy(desc(apiSnapshots.fetchedAt))
-      .limit(1);
-    if (!latest) return; // nothing to carry metadata from; the API pipeline seeds the first row
-    const base = morphoVaultsSnapshotSchema.parse(latest.payload);
-
-    const snapshot = await this.collect(base, Date.now(), await loadFallbackPrices(this.db));
+    if ((await this.snapshotAgeMs(MORPHO_VAULTS_SOURCE)) < this.intervalMs - 60_000) return;
+    const latest = async (source: string) =>
+      (
+        await this.db
+          .select({ payload: apiSnapshots.payload })
+          .from(apiSnapshots)
+          .where(eq(apiSnapshots.source, source))
+          .orderBy(desc(apiSnapshots.fetchedAt))
+          .limit(1)
+      )[0]?.payload;
+    const prevRow = await latest(MORPHO_VAULTS_SOURCE);
+    const disc = await latest(MORPHO_DISCOVERY_SOURCE);
+    const snapshot = await this.collect(
+      prevRow ? morphoVaultsSnapshotSchema.parse(prevRow) : null,
+      disc ? morphoDiscoverySnapshotSchema.parse(disc) : null,
+      Date.now(),
+      await loadFallbackPrices(this.db),
+    );
     await this.db
       .insert(apiSnapshots)
       .values({ source: MORPHO_VAULTS_SOURCE, status: 200, payload: snapshot });
@@ -100,29 +168,130 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
   }
 
   /**
-   * Read every vault and overlay it on `base`. Asset USD prices are refreshed from `prices` where
-   * one is newer than the base's (see repriceAssets). Touches no database.
+   * Read every listed vault: metadata first, then amounts. A vault whose metadata cannot be read
+   * keeps its previous entry; one never seen before is left out. Touches no database.
    */
   async collect(
-    base: MorphoVaultsSnapshot,
+    prev: MorphoVaultsSnapshot | null,
+    discovery: MorphoDiscoverySnapshot | null,
     nowMs = Date.now(),
     prices: ReadonlyMap<string, FallbackPrice> = new Map(),
   ): Promise<MorphoVaultsSnapshot> {
-    const baseFetchedAt = base.baseFetchedAt ?? base.fetchedAt;
-    const repriced = repriceAssets(base.vaults, prices, baseFetchedAt);
+    const keyOf = (chainId: number, address: string) => `${chainId}:${address.toLowerCase()}`;
+    const prevByKey = new Map((prev?.vaults ?? []).map((v) => [keyOf(v.chainId, v.address), v]));
+    const blockTimes: Record<string, number> = { ...prev?.blockTimes };
+    const listed = [
+      ...new Map(
+        [...MORPHO_LISTED_VAULTS, ...MORPHO_SEED_VAULTS]
+          .filter((v) => MORPHO_BLUE_ADDRESS[v.chainId] && this.pools.has(v.chainId))
+          .map((v) => [keyOf(v.chainId, v.address), v]),
+      ).values(),
+    ];
+
+    // 1. Metadata, then the vault entries the amount reads start from.
+    const meta = new Map<string, VaultMeta>();
+    // Two passes, as for the amounts: a throttled batch leaves its vaults for the second.
+    for (let pass = 0; pass < 2; pass++) {
+      const missing = listed.filter((v) => !meta.has(keyOf(v.chainId, v.address)));
+      if (!missing.length) break;
+      if (pass > 0) await Bun.sleep(RETRY_PAUSE_MS);
+      for (const [chainId, list] of Map.groupBy(missing, (v) => v.chainId)) {
+        try {
+          for (const [k, m] of await this.readMeta(chainId, list)) meta.set(k, m);
+        } catch (err) {
+          this.logger.warn(
+            { chainId, pass, err: String(err).slice(0, 200) },
+            'vault metadata failed',
+          );
+        }
+      }
+    }
+    const noMeta = listed.filter((v) => !meta.has(keyOf(v.chainId, v.address)));
+    if (noMeta.length)
+      this.logger.warn(
+        { vaults: noMeta.map((v) => `${v.chainId}:${v.address}`).slice(0, 20), n: noMeta.length },
+        'vault metadata not read: previous entry carried, or vault left out',
+      );
+    // createdAt: block time of the factory's Create event for the vault.
+    const createdBlock = new Map<string, { chainId: number; block: number }>();
+    for (const v of listed) {
+      const d = discovery?.chains[String(v.chainId)]?.vaults[v.address.toLowerCase()];
+      if (d) createdBlock.set(keyOf(v.chainId, v.address), { chainId: v.chainId, block: d[3] });
+    }
+    await this.readBlockTimes([...createdBlock.values()], blockTimes);
+
+    let unknownCurator = 0;
+    let carried = 0;
+    const bases: MorphoVault[] = [];
+    for (const v of listed) {
+      const k = keyOf(v.chainId, v.address);
+      const m = meta.get(k);
+      const before = prevByKey.get(k);
+      if (!m) {
+        if (before) {
+          bases.push(before);
+          carried++;
+        }
+        continue;
+      }
+      const c = curatorOf(v.chainId, m);
+      if (!c.known) unknownCurator++;
+      const cb = createdBlock.get(k);
+      const t = cb ? blockTimes[`${cb.chainId}:${cb.block}`] : undefined;
+      const sameAsset = before?.asset.address.toLowerCase() === m.asset.address;
+      bases.push({
+        chainId: v.chainId,
+        address: v.address.toLowerCase(),
+        version: v.version,
+        name: m.name,
+        symbol: m.symbol,
+        asset: {
+          ...m.asset,
+          priceUsd: sameAsset ? before!.asset.priceUsd : null,
+          ...(sameAsset && before!.asset.priceSource
+            ? { priceSource: before!.asset.priceSource }
+            : {}),
+          ...(sameAsset && before!.asset.priceAt ? { priceAt: before!.asset.priceAt } : {}),
+        },
+        curator: c.curator,
+        totalAssets: before?.totalAssets ?? 0,
+        tvlUsd: before?.tvlUsd ?? null,
+        withdrawableAssets: before?.withdrawableAssets ?? null,
+        sharePrice: before?.sharePrice ?? null,
+        performanceFee: m.performanceFee,
+        managementFee: m.managementFee,
+        timelockSeconds: m.timelockSeconds,
+        apy: before?.apy ?? { d1: null, d7: null, d30: null, d90: null },
+        history: before?.history ?? [],
+        tvlHistory: before?.tvlHistory ?? [],
+        // Our previous on-chain allocations: market ids for adapters that do not list them, caps
+        // and symbols where a read fails.
+        allocations: before?.allocations ?? [],
+        createdAt: t !== undefined ? t * 1000 : (before?.createdAt ?? null),
+        roles: {
+          curator: c.address,
+          owner: m.owner,
+          guardian: m.guardian,
+          feeRecipient: m.feeRecipient,
+          managementFeeRecipient: m.managementFeeRecipient,
+        },
+      });
+    }
+
+    // 2. Amounts.
+    const baseFetchedAt = prev?.baseFetchedAt ?? prev?.fetchedAt ?? new Date(nowMs).toISOString();
+    const repriced = repriceAssets(bases, prices, baseFetchedAt);
     const byChain = new Map<number, Vault[]>();
     for (const b of repriced.vaults) {
-      if (!MORPHO_BLUE_ADDRESS[b.chainId] || !this.pools.has(b.chainId)) continue;
       const list = byChain.get(b.chainId) ?? [];
       list.push({
         base: b,
-        key: `${b.chainId}:${b.address.toLowerCase()}`,
+        key: keyOf(b.chainId, b.address),
         v2: b.version === 'v2',
         dec: b.asset.decimals,
       });
       byChain.set(b.chainId, list);
     }
-
     const reads = new Map<string, VaultRead>();
     // Two passes: public RPCs throttle in bursts (other pipelines share them, e.g. xstocks-supply),
     // so a chain that failed gets one more try after a pause before the run is judged.
@@ -139,35 +308,216 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
           ))
             reads.set(k, r);
         } catch (err) {
-          // A dead chain keeps its base values; the count below decides if the run is still useful.
           this.logger.warn({ chainId, pass, err: String(err).slice(0, 200) }, 'chain read failed');
         }
       }
     }
 
     let refreshed = 0;
-    const vaults = repriced.vaults.map((b) => {
-      const read = reads.get(`${b.chainId}:${b.address.toLowerCase()}`);
-      if (!read) return b;
-      refreshed++;
-      return applyOnchain(b, read, nowMs, { v2: b.version === 'v2' });
+    const vaults = repriced.vaults.flatMap((b) => {
+      const read = reads.get(keyOf(b.chainId, b.address));
+      if (read) {
+        refreshed++;
+        return [applyOnchain(b, read, nowMs, { v2: b.version === 'v2' })];
+      }
+      // Amounts not read: the previous entry's amounts with today's metadata, or nothing for a
+      // vault never read before (zero totals would read as an empty vault).
+      return prevByKey.has(keyOf(b.chainId, b.address)) ? [b] : [];
     });
-    if (refreshed < base.vaults.length * MIN_REFRESHED)
-      throw new Error(`morpho on-chain: only ${refreshed}/${base.vaults.length} vaults read`);
+    if (refreshed < listed.length * MIN_REFRESHED)
+      throw new Error(`morpho on-chain: only ${refreshed}/${listed.length} vaults read`);
 
+    // Factory vaults whose curator the registry knows but that are not listed: reported only.
+    const unlisted = await this.countUnlisted(
+      discovery,
+      new Set(listed.map((v) => keyOf(v.chainId, v.address))),
+    );
+
+    const apiPriced = vaults.some((v) => v.asset.priceUsd !== null && !v.asset.priceSource);
     const snapshot: MorphoVaultsSnapshot = {
       fetchedAt: new Date(nowMs).toISOString(),
       vaults,
-      skipped: base.skipped,
+      skipped: { unverifiedCurator: 0, failed: listed.length - vaults.length },
       origin: 'onchain',
       onchainAt: new Date(nowMs).toISOString(),
-      // Chain of custody: a base that is itself on-chain keeps the date of the API row it came from.
-      baseFetchedAt,
+      // Kept while an asset price the Read API dated, or a vault whose metadata could not be read
+      // (carried from a row without on-chain metadata), still comes from that row.
+      ...(apiPriced || carried > 0 ? { baseFetchedAt } : {}),
       priceAsOf: repriced.priceAsOf,
       apyMethod: APY_METHOD,
-      onchain: { refreshed, kept: base.vaults.length - refreshed },
+      metadataOnchain: true,
+      blockTimes,
+      onchain: {
+        refreshed,
+        kept: carried + (vaults.length - refreshed),
+        unknownCurator,
+        ...(unlisted === null ? {} : { unlisted }),
+      },
     };
     return morphoVaultsSnapshotSchema.parse(snapshot);
+  }
+
+  /** Name, symbol, asset (and its symbol and decimals), roles, fees and timelock of each vault. */
+  async readMeta(
+    chainId: number,
+    list: readonly { address: string; version: 'v1' | 'v2' }[],
+  ): Promise<Map<string, VaultMeta>> {
+    const fn = (address: string, functionName: string, args: unknown[] = []) =>
+      ({ address, abi: META_ABI as Abi, functionName, args }) as Omit<Req, 'key'>;
+    const V1 = [
+      'name',
+      'symbol',
+      'asset',
+      'curator',
+      'owner',
+      'guardian',
+      'fee',
+      'feeRecipient',
+      'timelock',
+    ];
+    const V2 = [
+      'name',
+      'symbol',
+      'asset',
+      'curator',
+      'owner',
+      'performanceFee',
+      'managementFee',
+      'performanceFeeRecipient',
+      'managementFeeRecipient',
+    ];
+    const items = list.flatMap((v) => [
+      ...(v.version === 'v1' ? V1 : V2).map((f) => ({ key: v.address, call: fn(v.address, f) })),
+      ...(v.version === 'v2'
+        ? V2_TIMELOCK_SELECTORS.map((sel) => ({
+            key: v.address,
+            call: fn(v.address, 'timelock', [sel]),
+          }))
+        : []),
+    ]);
+    const res = await this.multicall(
+      chainId,
+      items.map((i) => ({ key: i.key, ...i.call })) as Req[],
+    );
+    const by = new Map<string, Res[]>();
+    items.forEach((it, n) => (by.get(it.key) ?? by.set(it.key, []).get(it.key)!).push(res[n]!));
+    const assets = [...new Set(list.flatMap((v) => addrOf(by.get(v.address)![2]) ?? []))];
+    const ar = await this.multicall(
+      chainId,
+      assets.flatMap((a) => [
+        { key: a, address: a, abi: ERC20_ABI as Abi, functionName: 'symbol' },
+        { key: a, address: a, abi: ERC20_ABI as Abi, functionName: 'decimals' },
+      ]) as Req[],
+    );
+    const assetMeta = new Map(
+      assets.map((a, i) => [a, { symbol: strOf(ar[2 * i]), decimals: ar[2 * i + 1] }]),
+    );
+    const out = new Map<string, VaultMeta>();
+    for (const v of list) {
+      const r = by.get(v.address)!;
+      const [name, symbol, asset, curator, owner] = r;
+      const a = addrOf(asset);
+      const am = a ? assetMeta.get(a) : undefined;
+      if (strOf(name) === null || strOf(symbol) === null || !a || am?.symbol == null) continue;
+      if (am.decimals?.status !== 'success') continue;
+      const wad = (x: Res | undefined) => {
+        const b = bigOf(x);
+        return b === null ? null : Number(b) / WAD;
+      };
+      const common = {
+        name: strOf(name)!,
+        symbol: strOf(symbol)!,
+        asset: { address: a, symbol: am.symbol, decimals: Number(am.decimals.result) },
+        curatorAddress: addrOf(curator),
+        owner: addrOf(owner),
+      };
+      if (v.version === 'v1') {
+        const [, , , , , guardian, fee, feeRecipient, timelock] = r;
+        const tl = bigOf(timelock);
+        if (bigOf(fee) === null || tl === null) continue;
+        out.set(`${chainId}:${v.address.toLowerCase()}`, {
+          ...common,
+          guardian: addrOf(guardian),
+          performanceFee: wad(fee),
+          managementFee: null,
+          feeRecipient: addrOf(feeRecipient),
+          managementFeeRecipient: null,
+          timelockSeconds: Number(tl),
+        });
+      } else {
+        const [, , , , , pf, mf, pfr, mfr, ...tls] = r;
+        const locks = tls.map(bigOf);
+        if (bigOf(pf) === null || bigOf(mf) === null || locks.some((x) => x === null)) continue;
+        out.set(`${chainId}:${v.address.toLowerCase()}`, {
+          ...common,
+          guardian: null,
+          performanceFee: wad(pf),
+          // Per second, as Vault V2 stores it (and as the Read API gave it).
+          managementFee: wad(mf),
+          feeRecipient: addrOf(pfr),
+          managementFeeRecipient: addrOf(mfr),
+          timelockSeconds: Number(locks.reduce((x, y) => (y! > x! ? y : x), 0n)),
+        });
+      }
+    }
+    return out;
+  }
+
+  /** Timestamps of blocks not yet in `into` (`${chainId}:${block}` -> unix s). Failures stay absent. */
+  private async readBlockTimes(
+    blocks: { chainId: number; block: number }[],
+    into: Record<string, number>,
+  ): Promise<void> {
+    const need = [...new Set(blocks.map((b) => `${b.chainId}:${b.block}`))].filter(
+      (k) => into[k] === undefined,
+    );
+    for (const k of need) {
+      const [chainId, block] = k.split(':').map(Number) as [number, number];
+      const pool = this.pools.get(chainId);
+      if (!pool) continue;
+      try {
+        const b = await pool.call('any', (c) => c.getBlock({ blockNumber: BigInt(block) }), {
+          maxAttempts: 4,
+        });
+        into[k] = Number(b.timestamp);
+      } catch (err) {
+        this.logger.warn({ chainId, block, err: String(err).slice(0, 200) }, 'block time failed');
+      }
+    }
+  }
+
+  /**
+   * Factory vaults (morpho:discovery) not on the list whose curator, or owner when there is no
+   * curator, is a registry curator address. Null while any chain's scan is incomplete.
+   */
+  async countUnlisted(
+    discovery: MorphoDiscoverySnapshot | null,
+    listed: ReadonlySet<string>,
+  ): Promise<number | null> {
+    if (!discovery) return null;
+    let n = 0;
+    for (const [id, d] of Object.entries(discovery.chains)) {
+      const chainId = Number(id);
+      if (!this.pools.has(chainId)) continue;
+      if (!discoveryComplete(d, 100_000)) return null;
+      const cand = Object.keys(d.vaults).filter((a) => !listed.has(`${chainId}:${a}`));
+      if (!cand.length) continue;
+      const res = await this.multicall(
+        chainId,
+        cand.flatMap((a) => [
+          { key: a, address: a, abi: META_ABI as Abi, functionName: 'curator' },
+          { key: a, address: a, abi: META_ABI as Abi, functionName: 'owner' },
+        ]) as Req[],
+      );
+      cand.forEach((_, i) => {
+        if (
+          curatorOf(chainId, { curatorAddress: addrOf(res[2 * i]), owner: addrOf(res[2 * i + 1]) })
+            .known
+        )
+          n++;
+      });
+    }
+    return n;
   }
 
   private async multicall(chainId: number, reqs: Req[]): Promise<Res[]> {
@@ -412,9 +762,39 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
         ]),
       })),
     );
-    const baseSymbols = new Set(
-      vaults.flatMap((v) => v.base.allocations.map((x) => `${v.key}|${x.marketId.toLowerCase()}`)),
-    );
+    // V2 supply caps: the vault's absoluteCap of the market's id as its adapter hashes it (the
+    // last of the adapter's ids(marketParams), the "this/marketParams" id).
+    const capIdCalls: { key: string; call: Omit<Req, 'key'> }[] = [];
+    for (const v of vaults) {
+      if (!ok.has(v.key) || !v.v2) continue;
+      adapterOf.get(v.key)!.forEach((ad, i) => {
+        const adapter = detail.get(v.key)!.entries[i]!;
+        for (const id of ad.ids) {
+          const p = markets.get(id)?.params;
+          if (!p) continue;
+          capIdCalls.push({
+            key: `${v.key}|${adapter}|${id}`,
+            call: fn(adapter, ADAPTER_IDS_ABI as Abi, 'ids', [
+              { loanToken: p[0], collateralToken: p[1], oracle: p[2], irm: p[3], lltv: p[4] },
+            ]),
+          });
+        }
+      });
+    }
+    const capIds = await run(capIdCalls);
+    const capCalls: { key: string; call: Omit<Req, 'key'> }[] = [];
+    for (const c of capIdCalls) {
+      const r = capIds.get(c.key)?.[0];
+      const ids = r?.status === 'success' ? (r.result as readonly string[]) : [];
+      const [vkey, , id] = c.key.split('|') as [string, string, string];
+      const v = vaults.find((x) => x.key === vkey)!;
+      if (ids.length)
+        capCalls.push({
+          key: `${vkey}|${id}`,
+          call: fn(v.base.address, META_ABI as Abi, 'absoluteCap', [ids[ids.length - 1]]),
+        });
+    }
+    const v2caps = await run(capCalls);
     const accrued = new Map<string, MarketState>();
     for (const [id, { m }] of markets) {
       const rate = bigOf(rates.get(id)?.[0]);
@@ -423,14 +803,16 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
         continue;
       accrued.set(id, accrueMarket(m, rate, nowSec));
     }
+    // Loan and collateral symbols of every market a vault is in.
     const symbolFor = new Map<string, string | null>();
     const need = new Set<string>();
     for (const v of vaults)
       for (const h of holders.get(v.key) ?? [])
-        for (const id of h.ids) {
-          const coll = markets.get(id)?.params[1]?.toLowerCase();
-          if (coll && coll !== ZERO && !baseSymbols.has(`${v.key}|${id}`)) need.add(coll);
-        }
+        for (const id of h.ids)
+          for (const t of (markets.get(id)?.params ?? []).slice(0, 2)) {
+            const a = String(t).toLowerCase();
+            if (a !== ZERO) need.add(a);
+          }
     const sy = await run([...need].map((t) => ({ key: t, call: fn(t, ERC20_ABI, 'symbol') })));
     for (const t of need) {
       const r = sy.get(t)![0];
@@ -468,13 +850,20 @@ export class MorphoVaultsOnchainPipeline extends Pipeline {
         const mkt = accrued.get(id)!;
         const params = markets.get(id)!.params;
         const coll = params[1]!.toLowerCase();
-        const cfg = caps.get(`${v.key}|${id}`)?.[0];
+        const cfg = (v.v2 ? v2caps : caps).get(`${v.key}|${id}`)?.[0];
+        const cap =
+          cfg?.status !== 'success'
+            ? null
+            : v.v2
+              ? (cfg.result as bigint)
+              : (cfg.result as readonly [bigint])[0];
         positions.push({
           marketId: id,
           supply,
           liquidity: marketLiquidity(mkt),
-          cap: cfg?.status === 'success' ? (cfg.result as readonly [bigint])[0] : null,
+          cap,
           loanToken: params[0]!,
+          loanSymbol: symbolFor.get(params[0]!.toLowerCase()) ?? null,
           collateral: coll === ZERO ? null : coll,
           collateralSymbol: coll === ZERO ? null : (symbolFor.get(coll) ?? null),
         });

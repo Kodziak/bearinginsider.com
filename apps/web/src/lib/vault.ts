@@ -565,9 +565,10 @@ async function morphoDetail(
     priceUnavailable: null,
     droppedPoints: 0,
     priceLabel: 'Share price',
+    // Stored Read API points up to 4 Dec 2026; rows read on-chain since.
     priceSource: longer
-      ? 'Morpho Read API: one point a month since inception, one a week for the last year, one a day for the last 90 days'
-      : 'Morpho Read API, daily share price of the vault (last 90 days)',
+      ? 'Morpho Read API until 4 Dec 2026, on-chain since: one point a month since inception, one a week for the last year, one a day for the last 90 days'
+      : 'Morpho Read API until 4 Dec 2026, on-chain since: daily share price of the vault (last 90 days)',
     change30d: change30d(priceSeries, now),
     now,
     flows: [],

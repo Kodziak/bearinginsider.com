@@ -97,8 +97,8 @@ export async function DataStatus() {
     // Share-contract reads, hourly; the vault list, capacity, fees and terms are Accountable's API.
     ...timed('Accountable vaults, on-chain', u.accountableOnchainAt, API_STALE_MS),
     ...timed('Accountable API', u.accountableFetchedAt, API_STALE_MS, 'note'),
-    // The time of the Morpho snapshot. If the payload says it was read on-chain, only the time is shown.
-    ...timed('Morpho', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
+    // The time of the Morpho vaults snapshot, read on-chain (morpho-vaults-onchain).
+    ...timed('Morpho vaults, on-chain', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
     // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
     ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
     // Contract reads, hourly; the vault list and curator names behind them are Lagoon's API.
