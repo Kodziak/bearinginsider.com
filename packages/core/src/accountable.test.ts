@@ -1,5 +1,10 @@
-import { expect, test } from 'bun:test';
-import { percentToRatio, performanceFeeToRatio, yieldBreakdown } from './accountable';
+import { describe, expect, test } from 'bun:test';
+import {
+  accountableOnchain,
+  percentToRatio,
+  performanceFeeToRatio,
+  yieldBreakdown,
+} from './accountable';
 
 test('accountable units', () => {
   expect(performanceFeeToRatio(100_000)).toBe(0.1);
@@ -108,4 +113,61 @@ test('manager-set net APY that does not reproduce: base unknown (Hyperithm)', ()
 
 test('null net APY', () => {
   expect(yieldBreakdown({ net_apy: null }).total).toBeNull();
+});
+
+describe('accountableOnchain', () => {
+  const base = {
+    id: 1,
+    chainId: 143,
+    shares: '0xshares',
+    blockNumber: 100,
+    // 2026-12-18 12:00 UTC
+    blockTime: Date.parse('2026-12-18T12:00:00Z') / 1000,
+    decimals: 6,
+    asset: { address: '0xusdc', symbol: 'USDC', decimals: 6 },
+    totalSupply: 1_000_000,
+    sharePrice: 1.1,
+    idleAssets: 50_000,
+    reservedLiquidity: 0,
+    queuedShares: 0,
+  };
+  const history = [
+    { day: '2026-11-01', sharePrice: 1.0 },
+    { day: '2026-11-18', sharePrice: 1.09 },
+    { day: '2026-12-11', sharePrice: 1.098 },
+    { day: '2026-12-15', sharePrice: 1.099 },
+  ];
+
+  test('TVL is supply times share price, in asset and USD', () => {
+    const r = accountableOnchain({ ...base, price: { usd: 0.999, source: 'Chainlink' }, history });
+    expect(r.tvlAsset).toBeCloseTo(1_100_000);
+    expect(r.tvlUsd).toBeCloseTo(1_098_900);
+    expect(r.priceSource).toBe('Chainlink');
+  });
+
+  test('windows start at the newest daily price at least 7 and 30 days old', () => {
+    const r = accountableOnchain({ ...base, price: null, history });
+    expect(r.from7d?.day).toBe('2026-12-11');
+    expect(r.from30d?.day).toBe('2026-11-18');
+    expect(r.return30d).toBeCloseTo(1.1 / 1.09 - 1);
+    expect(r.window30dDays).toBeCloseTo(30.5);
+    expect(r.apy30d).toBeCloseTo((1.1 / 1.09) ** (365 / 30.5) - 1, 6);
+    expect(r.tvlUsd).toBeNull();
+  });
+
+  test('a vault younger than 30 days starts from its first day; under 7 days has no APY', () => {
+    const young = [
+      { day: '2026-12-08', sharePrice: 1.0 },
+      { day: '2026-12-15', sharePrice: 1.05 },
+    ];
+    const r = accountableOnchain({ ...base, price: null, history: young });
+    expect(r.from30d?.day).toBe('2026-12-08');
+    expect(r.window30dDays).toBeCloseTo(10.5);
+    expect(r.apy30d).not.toBeNull();
+    const r2 = accountableOnchain({ ...base, price: null, history: young.slice(1) });
+    expect(r2.from30d?.day).toBe('2026-12-15');
+    expect(r2.return30d).toBeCloseTo(1.1 / 1.05 - 1);
+    expect(r2.apy30d).toBeNull();
+    expect(r2.from7d).toBeNull();
+  });
 });

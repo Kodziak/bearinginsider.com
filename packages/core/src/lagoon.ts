@@ -5,12 +5,22 @@ import { z } from 'zod';
  * Written by the indexer pipeline `lagoon-vaults` into api_snapshots (source LAGOON_VAULTS_SOURCE),
  * read by the web universe.
  *
- * Source: Lagoon's public app API, the same one app.lagoon.finance renders from. The list
- * (`/api/vaults`) carries TVL, curator and category; the per-vault endpoint (`/api/vault`) adds
- * share price, fees and the period returns. Lagoon states returns two ways: a period performance
- * rate (share-price change over the last 7 or 30 days, in percent) and a linear APR derived from
- * it. We keep both and compound the 30-day performance rate ourselves, the same way share-price
- * APYs are computed for other providers.
+ * Two sources. Lagoon's app API (the one app.lagoon.finance renders from) is the vault list:
+ * which vaults Lagoon shows (isVisible), curator names, strategy category, description, the
+ * incentives and native yields it lists, its observed settlement time, share-class bundles and the
+ * curator's choice to turn annualisation off. Those fields have no chain path.
+ *
+ * Every figure is read from the vault contract at one block by the same pipeline (`onchain`):
+ * total assets and supply, share price, fees, high-water mark, pending deposits and redemptions,
+ * the last settled valuation, the role addresses, state, pause and whitelist. The 7- and 30-day
+ * returns are the change of that share price against the daily on-chain share price in
+ * vault_tvl_daily (pipeline vault-tvl-history), compounded to a year like every share-price APY.
+ * A vault whose chain read failed keeps the API's figures and `onchain: null`.
+ *
+ * Discovery stays Lagoon's list: vaults come from more than one factory (the documented
+ * OptinProxyFactory on Ethereum, an undocumented BeaconProxyFactory on Arbitrum, and older vaults
+ * with no version), so factory logs from the documented addresses do not cover the list, and they
+ * would also return vaults Lagoon does not show.
  */
 
 export const LAGOON_VAULTS_SOURCE = 'lagoon:vaults';
@@ -125,6 +135,80 @@ const extraOut = z.object({
   description: z.string().nullable(),
 });
 
+const addr = z.string().nullable();
+
+/** Contract reads of one vault at one block (pipeline lagoon-vaults). Amounts are decimal-adjusted. */
+const lagoonValuationPointSchema = z.object({
+  day: z.string(),
+  sharePrice: z.number(),
+  at: z.number().optional(),
+  block: z.number().optional(),
+});
+
+export const lagoonOnchainSchema = z.object({
+  blockNumber: z.number(),
+  /** Unix seconds of that block. */
+  blockTime: z.number(),
+  name: z.string().nullable(),
+  symbol: z.string().nullable(),
+  /** Share token decimals. */
+  decimals: z.number(),
+  asset: z.object({ address: z.string(), symbol: z.string().nullable(), decimals: z.number() }),
+  /** totalAssets(), asset units: the last valuation the curator settled. */
+  totalAssets: z.number(),
+  /** totalSupply(), shares. */
+  totalSupply: z.number(),
+  /** convertToAssets(10^decimals): assets per whole share. */
+  sharePrice: z.number().nullable(),
+  /** FeeManager storage: the share price above which the performance fee is charged. */
+  highWaterMark: z.number().nullable(),
+  /** feeRates(), ratios. Entry and exit exist from v0.6 only (null before). */
+  fees: z.object({
+    management: z.number().nullable(),
+    performance: z.number().nullable(),
+    entry: z.number().nullable(),
+    exit: z.number().nullable(),
+    /** FeeRegistry.protocolRate(vault): Lagoon's share of the curator's fees. */
+    protocol: z.number().nullable(),
+  }),
+  /** Assets waiting in the pending silo for the next deposit settlement. */
+  pendingDeposits: z.number().nullable(),
+  /** Shares waiting in the pending silo for the next redemption settlement. */
+  pendingRedemptions: z.number().nullable(),
+  /** Unix seconds of the last settled valuation (lastFeeTime, set when fees are taken at settlement). */
+  lastValuationAt: z.number().nullable(),
+  owner: addr,
+  safe: addr,
+  valuationManager: addr,
+  whitelistManager: addr,
+  feeReceiver: addr,
+  feeRegistry: addr,
+  silo: addr,
+  state: z.enum(['Open', 'Closing', 'Closed']).nullable(),
+  paused: z.boolean().nullable(),
+  whitelist: z.boolean().nullable(),
+  asyncOnly: z.boolean().nullable(),
+  version: z.string().nullable(),
+  /** USD price of the deposit asset used for tvlUsd, its source and time. */
+  priceUsd: z.number().nullable(),
+  priceSource: z.string().nullable(),
+  priceAt: z.string().nullable(),
+  /** The daily on-chain share price each window starts from (vault_tvl_daily), null when none. */
+  /**
+   * The valuation a window starts from: its time (`at`, lastFeeTime read at `block`), and the share
+   * price then, from the daily reading (`day`) at that block. The window ends at lastValuationAt.
+   */
+  from7d: lagoonValuationPointSchema.nullable(),
+  from30d: lagoonValuationPointSchema.nullable(),
+  window7dDays: z.number().nullable(),
+  apy7d: z.number().nullable(),
+  /** The 30-day window measured on-chain; null when under seven days (Lagoon's figure stays). */
+  window30dDays: z.number().nullable().optional(),
+  apy30d: z.number().nullable().optional(),
+  /** lastFeeTime read at past blocks, kept so the next run does not read them again. */
+  valuationReads: z.array(z.object({ block: z.number(), at: z.number() })).optional(),
+});
+
 export const lagoonVaultSchema = z.object({
   chainId: z.number(),
   address: z.string(),
@@ -184,8 +268,15 @@ export const lagoonVaultSchema = z.object({
   detailOk: z.boolean(),
   detailUrl: z.string(),
   appUrl: z.string(),
+  /**
+   * Contract reads; when set, tvlUsd, totalAssets, sharePrice, highWaterMark, the returns and
+   * apy30d, fees, state, paused, whitelist, asyncOnly and version above are these reads, not the
+   * API's. Absent on snapshots stored before the reads existed, null when the read failed.
+   */
+  onchain: lagoonOnchainSchema.nullable().optional(),
 });
 export type LagoonVault = z.infer<typeof lagoonVaultSchema>;
+export type LagoonOnchain = z.infer<typeof lagoonOnchainSchema>;
 
 export const lagoonSnapshotSchema = z.object({
   fetchedAt: z.string(),
@@ -193,6 +284,12 @@ export const lagoonSnapshotSchema = z.object({
   listed: z.number(),
   floorUsd: z.number(),
   vaults: z.array(lagoonVaultSchema),
+  /** Time of the API list and details the API-only fields come from (older when the API failed). */
+  apiFetchedAt: z.string().optional(),
+  /** Blocks the contract reads were taken at, per chain. */
+  chains: z
+    .array(z.object({ chainId: z.number(), blockNumber: z.number(), blockTime: z.number() }))
+    .optional(),
   /** What was left out because the chain is not indexed: per chain, count and TVL. */
   otherChains: z.array(
     z.object({ chainId: z.number(), name: z.string(), vaults: z.number(), tvlUsd: z.number() }),
@@ -337,5 +434,222 @@ export function toLagoonVault(
     detailOk: detail !== null,
     detailUrl: lagoonVaultUrl(chainId, item.address),
     appUrl: lagoonAppUrl(chainId, item.address),
+  };
+}
+
+// --- on-chain ------------------------------------------------------------------------------
+
+/**
+ * ERC-7201 storage of Lagoon v0.5 and v0.6 vaults, from the verified sources of the logic
+ * contracts (Sourcify: v0.5.0 0xe505…3dedf, v0.6.0 0x6c77…2249f on Ethereum; both versions share
+ * these layouts). The values below have no getter in either version, so they are read with
+ * eth_getStorageAt. Checked 2026-12-18 against getRolesStorage() on a v0.5 vault and against the
+ * API's high-water mark on a v0.6 vault.
+ */
+const ERC7540 = 0x5c74d456014b1c0eb4368d944667a568313858a3029a650ff0cb7b56f8b57a00n;
+const FEE_MANAGER = 0xa5292f7ccd85acc1b3080c01f5da9af7799f2c26826bd4d79081d6511780bd00n;
+const ROLES = 0x7c302ed2c673c3d6b4551cf74a01ee649f887e14fd20d13dbca1b6099534d900n;
+const VAULT = 0x0e6b3200a60a991c539f47dddaca04a18eb4bcf2b53906fb44751d827f001400n;
+/** hopper.storage.Whitelistable: v0.5 `bool isActivated`, v0.6 `AccessMode accessMode` (1 = whitelist). */
+const ACCESS = 0x083cc98ab296d1a1f01854b5f7a2f47df4425a56ba7b35f7faa3a336067e4800n;
+
+const slotHex = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}` as const;
+/** Storage slots read per vault, by field. */
+export const LAGOON_SLOTS = {
+  /** ERC7540Storage.pendingSilo (9th member; the uint40 counters share one slot). */
+  silo: slotHex(ERC7540 + 8n),
+  /** FeeManagerStorage.lastFeeTime. */
+  lastFeeTime: slotHex(FEE_MANAGER + 2n),
+  /** FeeManagerStorage.highWaterMark, assets per whole share in asset units. */
+  highWaterMark: slotHex(FEE_MANAGER + 3n),
+  whitelistManager: slotHex(ROLES),
+  feeReceiver: slotHex(ROLES + 1n),
+  feeRegistry: slotHex(ROLES + 3n),
+  valuationManager: slotHex(ROLES + 4n),
+  state: slotHex(VAULT),
+  access: slotHex(ACCESS + 1n),
+} as const;
+export type LagoonSlot = keyof typeof LAGOON_SLOTS;
+
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+/** A 32-byte storage word holding an address, lowercase; null for zero or unreadable. */
+export function slotAddress(word: string | null | undefined): string | null {
+  if (!word || !/^0x[0-9a-fA-F]{1,64}$/.test(word)) return null;
+  const a = `0x${word.slice(2).padStart(64, '0').slice(-40)}`.toLowerCase();
+  return a === ZERO_ADDRESS ? null : a;
+}
+export function slotUint(word: string | null | undefined): bigint | null {
+  if (!word || !/^0x[0-9a-fA-F]*$/.test(word)) return null;
+  return word === '0x' ? 0n : BigInt(word);
+}
+const STATES = ['Open', 'Closing', 'Closed'] as const;
+export function slotState(word: string | null | undefined): LagoonOnchain['state'] {
+  const v = slotUint(word);
+  return v === null ? null : (STATES[Number(v & 0xffn)] ?? null);
+}
+
+/** Raw integer to a decimal number in units of 10^decimals. */
+export function units(raw: bigint, decimals: number): number {
+  const base = 10n ** BigInt(decimals);
+  return Number(raw / base) + Number(raw % base) / Number(base);
+}
+
+/** One daily on-chain share price (vault_tvl_daily): day (YYYY-MM-DD, read at 00:00 UTC), asset units. */
+export interface LagoonDailyPrice {
+  day: string;
+  sharePrice: number;
+  /** Block of the reading. */
+  block?: number;
+}
+
+/** A valuation: its time (lastFeeTime) and the share price it set. */
+export interface LagoonValuation extends LagoonDailyPrice {
+  at: number;
+}
+
+const dayStart = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000;
+
+/**
+ * The daily reading a window ending at the valuation `endAt` starts from: the newest one at or
+ * before `endAt - days`. The valuation in effect then (lastFeeTime at its block) is at or before the
+ * cutoff, so the window is never shorter than `days` and a markdown inside it is never skipped. A
+ * vault younger than the window starts from its first reading.
+ */
+export function lagoonStartReading(
+  history: readonly LagoonDailyPrice[],
+  endAt: number,
+  days: number,
+): LagoonDailyPrice | null {
+  const cutoff = endAt - days * 86_400;
+  const rows = history
+    .filter((p) => p.sharePrice > 0 && p.block !== undefined && dayStart(p.day) <= endAt)
+    .toSorted((a, b) => (a.day < b.day ? -1 : 1));
+  return rows.filter((p) => dayStart(p.day) <= cutoff).at(-1) ?? rows[0] ?? null;
+}
+
+/**
+ * Return between two valuations and the return compounded over the days between them:
+ * (price at the latest valuation / price at the start valuation) ^ (365 / days) - 1. The share
+ * price only moves at a valuation, so the current price is the latest valuation's. No APY under
+ * MIN_WINDOW_DAYS or when the curator turned annualisation off in Lagoon.
+ */
+export function lagoonValuationSpan(
+  sharePrice: number | null,
+  from: { sharePrice: number; at?: number } | null,
+  endAt: number | null,
+  annualise: boolean,
+): { ret: number | null; days: number | null; apy: number | null } {
+  if (sharePrice === null || !(sharePrice > 0) || !from || from.at === undefined || endAt === null)
+    return { ret: null, days: null, apy: null };
+  const days = (endAt - from.at) / 86_400;
+  if (!(days > 0)) return { ret: null, days: null, apy: null };
+  const ret = sharePrice / from.sharePrice - 1;
+  const apy = annualise && days >= MIN_WINDOW_DAYS ? compoundPeriodReturn(ret, days) : null;
+  return { ret, days, apy };
+}
+
+/**
+ * The daily price a window of `days` starts from: the newest one at least `days` before `nowSec`.
+ * With `orFirst`, a vault younger than the window starts from its first daily price instead.
+ */
+export function lagoonWindowStart(
+  history: readonly LagoonDailyPrice[],
+  nowSec: number,
+  days: number,
+  orFirst = false,
+): LagoonDailyPrice | null {
+  const cutoff = nowSec - days * 86_400;
+  let best: LagoonDailyPrice | null = null;
+  for (const p of history) {
+    if (!(p.sharePrice > 0)) continue;
+    const t = Date.parse(`${p.day}T00:00:00Z`) / 1000;
+    if (t <= cutoff && (!best || p.day > best.day)) best = p;
+  }
+  if (best || !orFirst) return best;
+  return (
+    history.filter((p) => p.sharePrice > 0).toSorted((a, b) => (a.day < b.day ? -1 : 1))[0] ?? null
+  );
+}
+
+const dayAge = (day: string, nowSec: number) =>
+  (nowSec - Date.parse(`${day}T00:00:00Z`) / 1000) / 86_400;
+
+/**
+ * Return and window of the share price since `from`, and the return compounded to a year. No APY
+ * below MIN_WINDOW_DAYS or when the curator turned annualisation off in Lagoon. No return at all
+ * when no valuation was settled inside the window (`lastValuationAt` before its start): the share
+ * price only moves at settlement, so an unchanged price would read as a 0% return that nobody
+ * measured. Lagoon's own API leaves those windows empty too.
+ */
+export function lagoonSpan(
+  sharePrice: number | null,
+  from: LagoonDailyPrice | null,
+  nowSec: number,
+  annualise: boolean,
+  lastValuationAt: number | null = null,
+): { ret: number | null; days: number | null; apy: number | null } {
+  if (sharePrice === null || !(sharePrice > 0) || !from)
+    return { ret: null, days: null, apy: null };
+  if (lastValuationAt !== null && lastValuationAt < Date.parse(`${from.day}T00:00:00Z`) / 1000)
+    return { ret: null, days: null, apy: null };
+  const ret = sharePrice / from.sharePrice - 1;
+  const days = dayAge(from.day, nowSec);
+  const apy = annualise && days >= MIN_WINDOW_DAYS ? compoundPeriodReturn(ret, days) : null;
+  return { ret, days, apy };
+}
+
+/**
+ * A vault row with its contract reads laid over the API's figures. The API-only fields (curators,
+ * category, description, extras, Lagoon's own APRs, settlement time, bundle, inception) stay.
+ */
+export function withLagoonOnchain(v: LagoonVault, oc: LagoonOnchain | null): LagoonVault {
+  if (!oc) return { ...v, onchain: null };
+  const annualise = !v.disableAnnualization;
+  // Between valuations: the latest one (lastFeeTime now) and the one nearest 30 or 7 days earlier.
+  const w30 = lagoonValuationSpan(oc.sharePrice, oc.from30d, oc.lastValuationAt, annualise);
+  const w7 = lagoonValuationSpan(oc.sharePrice, oc.from7d, oc.lastValuationAt, annualise);
+  // Under seven days between the two valuations (or none read): Lagoon's own 30-day figure stays.
+  const own30 = w30.apy !== null;
+  return {
+    ...v,
+    // Name and symbol stay Lagoon's display names (several contracts carry an older or working
+    // name, e.g. "Sandbox"); the contract's own are in `onchain`.
+    asset: {
+      ...v.asset,
+      address: oc.asset.address,
+      symbol: oc.asset.symbol ?? v.asset.symbol,
+      decimals: oc.asset.decimals,
+      priceUsd: oc.priceUsd,
+    },
+    tvlUsd: oc.priceUsd === null ? null : oc.totalAssets * oc.priceUsd,
+    totalAssets: oc.totalAssets,
+    sharePrice: oc.sharePrice,
+    highWaterMark: oc.highWaterMark,
+    return7d: w7.ret,
+    return30d: own30 ? w30.ret : v.return30d,
+    // Lagoon vaults start at one asset per share (the ERC-4626 virtual offset), so the change
+    // since inception is the share price minus one.
+    returnSinceInception: oc.sharePrice === null ? null : oc.sharePrice - 1,
+    apy30d: own30 ? w30.apy : v.apy30d,
+    window30dDays: own30 ? w30.days : v.window30dDays,
+    fees: {
+      management: oc.fees.management,
+      performance: oc.fees.performance,
+      protocol: oc.fees.protocol,
+      entry: oc.fees.entry,
+      exit: oc.fees.exit,
+    },
+    state: oc.state,
+    paused: oc.paused,
+    whitelist: oc.whitelist,
+    asyncOnly: oc.asyncOnly,
+    version: oc.version,
+    onchain: {
+      ...oc,
+      window7dDays: w7.days,
+      apy7d: w7.apy,
+      window30dDays: own30 ? w30.days : null,
+      apy30d: own30 ? w30.apy : null,
+    },
   };
 }

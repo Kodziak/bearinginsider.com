@@ -94,12 +94,20 @@ export async function DataStatus() {
     .toSorted(([a], [b]) => Number(a) - Number(b))
     .flatMap(([chainId, h]) => timed(`${chainLabel(Number(chainId))} head`, h.at, HEAD_STALE_MS));
   const apis: SourceRow[] = [
+    // Share-contract reads, hourly; the vault list, capacity, fees and terms are Accountable's API.
+    ...timed('Accountable vaults, on-chain', u.accountableOnchainAt, API_STALE_MS),
     ...timed('Accountable API', u.accountableFetchedAt, API_STALE_MS, 'note'),
     // The time of the Morpho snapshot. If the payload says it was read on-chain, only the time is shown.
     ...timed('Morpho', u.morphoFetchedAt, MORPHO_STALE_MS, 'note'),
     // USD prices behind Morpho market totals; they stop moving when the price source is not answering.
     ...timed('Morpho USD prices', times.morphoPrices, MORPHO_STALE_MS),
-    ...timed('Lagoon API', u.lagoon?.fetchedAt, API_STALE_MS),
+    // Contract reads, hourly; the vault list and curator names behind them are Lagoon's API.
+    ...timed('Lagoon vaults, on-chain', u.lagoon?.fetchedAt, API_STALE_MS),
+    ...timed(
+      'Lagoon API (vault list)',
+      u.lagoon?.snapshot.apiFetchedAt ?? u.lagoon?.fetchedAt,
+      API_STALE_MS,
+    ),
     ...timed('Euler vaults, on-chain', u.euler?.fetchedAt, API_STALE_MS),
     // Vault and reserve accounts read on Solana; holders and rewards still from Kamino's API.
     ...timed(

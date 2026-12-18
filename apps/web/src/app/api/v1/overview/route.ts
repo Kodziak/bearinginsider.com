@@ -32,8 +32,10 @@ const group = (g: Group) => ({
 /** TVL history series by provider key, and the source behind each. */
 const HISTORY_SOURCE: Partial<Record<keyof TvlHistory, SourceKey>> = {
   morpho: PROVIDER_SOURCE.morpho,
-  accountable: PROVIDER_SOURCE.accountable,
-  lagoon: PROVIDER_SOURCE.lagoon,
+  // Amounts read on-chain, but past days are valued at the price each vault uses today, which can be
+  // CoinGecko's or the provider's own: the series stay under the provider's API terms.
+  accountable: 'accountable-api',
+  lagoon: 'lagoon-api',
   euler: PROVIDER_SOURCE.euler,
   kamino: PROVIDER_SOURCE.kamino,
   upshift: PROVIDER_SOURCE.upshift,

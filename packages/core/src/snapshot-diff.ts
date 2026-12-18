@@ -217,12 +217,12 @@ function risk(
 export function diffLagoonVault(pair: SnapshotPair<LagoonVault>): ProductEventDraft[] {
   const { prev, cur } = pair;
   const slug = lagoonVaultSlug(cur.chainId, cur.address);
-  const { out, emit } = collector(pair, {
-    slug,
-    chainId: cur.chainId,
-    address: cur.address,
-    source: 'lagoon-api',
-  });
+  const target = { slug, chainId: cur.chainId, address: cur.address };
+  // Curators come from Lagoon's list; every other field is a contract read once both snapshots
+  // have one (`onchain`), else the API's per-vault call.
+  const api = collector(pair, { ...target, source: 'lagoon-api' });
+  const chain = !!prev.onchain && !!cur.onchain;
+  const figures = chain ? collector(pair, { ...target, source: 'onchain-snapshot' }) : api;
 
   const ids = (v: LagoonVault) => v.curators.map((c) => c.id).toSorted();
   if (ids(prev).join(',') !== ids(cur).join(',')) {
@@ -230,11 +230,15 @@ export function diffLagoonVault(pair: SnapshotPair<LagoonVault>): ProductEventDr
       id: ids(v).join(',') || 'none',
       name: v.curators.map((c) => c.name).join(', ') || 'none',
     });
-    emit('curator-change', '', { from: side(prev), to: side(cur) });
+    api.emit('curator-change', '', { from: side(prev), to: side(cur) });
   }
 
-  // Everything below comes from the per-vault detail call, which can fail on its own.
-  if (!prev.detailOk || !cur.detailOk) return out;
+  // The first snapshot with contract reads after API-only ones switches source: values that differ
+  // only by source (Lagoon rounds fees, words its state) are not changes.
+  if (!!prev.onchain !== !!cur.onchain) return api.out;
+  // API-only rows: everything below comes from the per-vault detail call, which can fail on its own.
+  if (!chain && (!prev.detailOk || !cur.detailOk)) return api.out;
+  const { emit } = figures;
   fee(emit, 'management', prev.fees.management, cur.fees.management);
   fee(emit, 'performance', prev.fees.performance, cur.fees.performance);
   fee(emit, 'protocol', prev.fees.protocol, cur.fees.protocol);
@@ -260,7 +264,9 @@ export function diffLagoonVault(pair: SnapshotPair<LagoonVault>): ProductEventDr
       from: prev.version,
       to: cur.version,
     });
-  return out;
+  if (chain && bothSet(prev.onchain!.owner, cur.onchain!.owner))
+    control(emit, 'owner', cur.address, prev.onchain!.owner, cur.onchain!.owner);
+  return chain ? [...api.out, ...figures.out] : api.out;
 }
 
 /* ------------------------------------------------------------------------------------------ *

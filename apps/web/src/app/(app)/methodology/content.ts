@@ -161,7 +161,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   { provider: 'midas', from: 'the NAV Midas posts on-chain in its price feeds' },
   { provider: 'morpho', from: 'the vault share price we read on-chain' },
   { provider: 'atoma', from: 'the vault share price we read on-chain' },
-  { provider: 'accountable', from: 'the share token’s convertToAssets, read on-chain every hour' },
+  {
+    provider: 'accountable',
+    from: 'convertToAssets of one share on the share contract, read every hour, against our daily on-chain reading about 30 days earlier (from the first day with shares for a younger vault). TVL is the share supply times that price; the vault list, capacity, performance fee, terms and incentives are Accountable’s API, and a vault with fewer than seven days of our readings keeps Accountable’s net APY',
+  },
   {
     provider: 'euler',
     from: 'convertToAssets of one share, read on-chain at 00:00 UTC each day',
@@ -170,7 +173,10 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
     provider: 'upshift',
     from: 'the vault’s share price, read on-chain at the last block of each UTC day for vaults on Ethereum and Monad (total assets over share supply for a tokenized vault, convertToAssets of one share for a lending pool), 120 days back through archive nodes; none while the price has not changed over the window. Vaults on other chains keep Upshift’s figure',
   },
-  { provider: 'lagoon', from: 'Lagoon’s own 30-day share-price performance, compounded by us' },
+  {
+    provider: 'lagoon',
+    from: 'convertToAssets of one share on the vault contract at its latest valuation, against the price at the valuation at or before 30 days before it (valuation times are lastFeeTime, read on-chain), compounded over the days between the two, so the window is never shorter than 30 days (a younger vault starts at its first valuation) and a markdown inside it is never skipped; Lagoon’s own figure when the two valuations are under seven days apart, none when the curator turned annualisation off in Lagoon. Fees, pending requests, the high-water mark and the roles are read from the contract too; the vault list, curator names, category and incentives are Lagoon’s API',
+  },
   {
     provider: 'kamino',
     from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state',

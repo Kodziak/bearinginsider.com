@@ -138,6 +138,6 @@ export function ApyInfo({
 export const APY_METHOD_GENERAL = [
   'Net APY is what holders earned over the window, after fees, compounded to a year: (end ÷ start) ^ (365 ÷ days) − 1, from the share price or NAV each product reports. Rewards are shown apart.',
   'The headline window is 30 days. The 7d and 1d figures under it use the same readings over shorter windows, and show in amber when 30d and 7d differ by 3 pp or more: the 30 days then include days the last week did not, such as a short period of very high rates.',
-  'Euler vaults show the rate paid now; Accountable and Upshift show the figure their API reports.',
+  'Euler vaults show the rate paid now; Upshift, and an Accountable vault with under seven days of our readings, show the figure their API reports.',
   'Protocol apps usually show the rate paid right now, so the two can differ.',
 ];

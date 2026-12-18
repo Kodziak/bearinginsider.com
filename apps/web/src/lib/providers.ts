@@ -26,7 +26,8 @@ export const PROVIDERS: Record<
     about:
       'Verification network and marketplace for credit and yield vaults run by third-party curators. Vaults are ERC-4626 / ERC-7540 share tokens.',
     dataSources: [
-      'Vault list, TVL, APY, capacity: Accountable public API, snapshot every hour',
+      'Share price, supply, TVL and APY: share contracts, read every hour (own indexer)',
+      'Vault list, capacity, fees, terms and incentives: Accountable public API, snapshot every hour',
       'Deposits, withdrawals and holders: share-token events (own indexer)',
     ],
   },

@@ -7,9 +7,20 @@ import { guardQuery } from '@/lib/api/guards';
 import { handle, ok, options, page, parseQuery, round } from '@/lib/api/http';
 import { providersQuery } from '@/lib/api/schemas';
 import { gateUniverse, PROVIDER_SOURCE } from '@/lib/api/licensing';
-import { allPublic, licenceMeta } from '@bearing/core/api';
+import { allPublic, licenceMeta, type SourceKey } from '@bearing/core/api';
 
 export const OPTIONS = options;
+
+/**
+ * Source of a provider's totals. Lagoon and Accountable figures are read on-chain, but some of their
+ * products are valued with CoinGecko's or the provider's own price, so their sums stay under the
+ * provider's API terms, as before the move.
+ */
+const TOTALS_SOURCE: Record<keyof typeof PROVIDER_SOURCE, SourceKey> = {
+  ...PROVIDER_SOURCE,
+  accountable: 'accountable-api',
+  lagoon: 'lagoon-api',
+};
 
 export function GET(req: Request) {
   return handle(req, 'standard', async () => {
@@ -21,7 +32,7 @@ export function GET(req: Request) {
       const p = PROVIDERS[id];
       const s = providerStats(u, id);
       // A provider whose headline source is withheld has no totals, not zero ones.
-      const out = !allPublic([PROVIDER_SOURCE[id]]);
+      const out = !allPublic([TOTALS_SOURCE[id]]);
       const withheld = out ? ['listedProducts', 'tvlUsd', 'medianApy', 'curators.tvlUsd'] : [];
       const t = id === 'tydro' && aave ? tydroStats(aave) : null;
       return {
@@ -61,7 +72,7 @@ export function GET(req: Request) {
         'BearingInsider: aggregated from on-chain reads and the figures of sources that allow redistribution',
       ...licenceMeta(
         [],
-        list.flatMap((p) => (p.withheld.length ? [PROVIDER_SOURCE[p.id]] : [])),
+        list.flatMap((p) => (p.withheld.length ? [TOTALS_SOURCE[p.id]] : [])),
       ),
       asOf: u.updatedAt,
       anchor: 'providers',

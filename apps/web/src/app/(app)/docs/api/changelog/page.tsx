@@ -33,6 +33,25 @@ export default function ChangelogPage() {
       <DocsBody>
         <article className="border-b border-rule py-8">
           <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
+            Lagoon and Accountable read on-chain
+            <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
+              {dateLabel('2026-12-18')}
+            </time>
+          </h2>
+          <P>
+            Lagoon and Accountable rows read from the vault contracts have <Mono>dataSource</Mono>{' '}
+            <Mono>on-chain</Mono>. Their <Mono>tvlUsd</Mono>, price history and returns are tagged{' '}
+            <Mono>on-chain</Mono> and served, unless the asset is priced by CoinGecko or, for
+            Lagoon, by Lagoon&apos;s own figure. <Mono>netApy</Mono> and <Mono>apyWindows</Mono>{' '}
+            have <Mono>apySource</Mono> <Mono>share-price-30d</Mono> when the window was read
+            on-chain; a Lagoon vault with under 7 days between valuations keeps{' '}
+            <Mono>lagoon-api</Mono>. Incentives, Accountable&apos;s capacity and the provider totals
+            in <Mono>/providers</Mono> stay <Mono>lagoon-api</Mono> or <Mono>accountable-api</Mono>{' '}
+            and withheld. Additive only.
+          </P>
+        </article>
+        <article className="border-b border-rule py-8">
+          <h2 className="flex flex-wrap items-baseline gap-x-3 text-[21px] font-medium tracking-[-0.02em] text-ink sm:text-[24px]">
             Upshift and Ember read on-chain
             <time dateTime="2026-12-18" className="text-[15px] font-normal text-muted">
               {dateLabel('2026-12-18')}

@@ -10,6 +10,8 @@ const RULE =
 function measuredFrom(v: V): string {
   // A product with no APY right now is described by what it would be measured from.
   const source = v.apySource ?? (v.provider === 'midas' ? 'nav-30d' : null);
+  if (v.provider === 'lagoon' && source === 'share-price-30d')
+    return 'Change of the vault’s share price from the valuation at or before 30 days (7 for the 7d figure) before the latest valuation to that latest valuation, read on-chain, compounded over the days between the two. After fees. The price moves only when a valuation settles, so the window is never shorter than 30 days (a younger vault starts at its first valuation) and a markdown inside it is never skipped. Under seven days between the two valuations, Lagoon’s own figure is shown.';
   if (v.provider === 'nest' && source === 'share-price-30d')
     return 'Change of the share price the vault’s accountant on Plume sets, read on chain: the rate in effect at the end of each UTC day, from its rate updates, compounded by us. After fees taken in the price. Nest’s app shows navApy over a month-end window (sec30d), so its figure can differ.';
   if (v.provider === 'pareto' && source === 'share-price-30d')

@@ -1,4 +1,5 @@
 import {
+  ACCOUNTABLE_VAULTS_SOURCE,
   CHAINLINK_TOKENS_SOURCE,
   DAY_MS,
   MORPHO_MARKET_PARAMS_SOURCE,
@@ -54,6 +55,8 @@ const LATEST_ONLY = [
   'derived:nav-cadence',
   'derived:atoma-history',
   'derived:accountable-loans',
+  // History lives in state_samples; only the newest reads are shown.
+  ACCOUNTABLE_VAULTS_SOURCE,
   XSTOCKS_CATALOG_SOURCE,
   XSTOCKS_ACTIONS_SOURCE,
   XSTOCKS_FEEDS_SOURCE,

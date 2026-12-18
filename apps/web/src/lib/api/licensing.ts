@@ -28,9 +28,13 @@ export const PROVIDER_SOURCE: Record<Provider, SourceKey> = {
   avant: 'on-chain',
   atoma: 'on-chain',
   tydro: 'on-chain',
-  accountable: 'accountable-api',
+  // Supply and share price read from the share contracts (pipeline accountable-vaults); the vault
+  // list, capacity, fees, terms and incentives stay Accountable's API (see the helpers below).
+  accountable: 'on-chain',
   morpho: 'morpho-api',
-  lagoon: 'lagoon-api',
+  // Figures read from the vault contracts (pipeline lagoon-vaults); the vault list, curator names
+  // and incentives stay Lagoon's API (see the helpers below).
+  lagoon: 'on-chain',
   // Read from the vault contracts by our indexer since 2026-12-18; the catalog (labels, rewards,
   // intrinsic yield, creation time) stays on Euler's API, see eulerKey and incentiveSourceKey.
   euler: 'on-chain',
@@ -99,6 +103,12 @@ const eulerKey = (v: VaultSummary): SourceKey => (v.euler?.onchainAt ? 'on-chain
 export function incentiveSourceKey(v: VaultSummary): SourceKey {
   if (v.provider === 'midas' || v.provider === 'avant' || v.provider === 'morpho') return 'merkl';
   if (v.provider === 'atoma') return 'atoma-api';
+  // Lagoon's native yields, airdrops and incentives come from its API only. A vault that lists
+  // none has nothing of that source in its total.
+  if (v.provider === 'lagoon') return v.yield?.incentives.length ? 'lagoon-api' : apySourceKey(v);
+  // Accountable's points and token rewards come from its API.
+  if (v.provider === 'accountable')
+    return v.yield?.incentives.length ? 'accountable-api' : apySourceKey(v);
   // Euler's reward campaigns and the deposit asset's intrinsic yield come from its API.
   if (v.provider === 'euler') return 'euler-api';
   if (v.provider === 'kamino') return 'kamino-api';
@@ -122,6 +132,25 @@ function tvlSources(v: VaultSummary): SourceKey[] {
   // Savings tokens are priced by Chainlink, or by our stored CoinGecko fallback, which may not be
   // passed on.
   if (v.onchain && coingeckoPriced(v.onchain)) return ['on-chain', 'coingecko'];
+  // Lagoon: total assets read on-chain times the asset's price, whose source the row names; a row
+  // without contract reads, or priced by Lagoon's own figure, is Lagoon's API.
+  if (v.provider === 'lagoon') {
+    const oc = v.lagoon?.onchain;
+    if (!oc) return ['lagoon-api'];
+    if (oc.priceSource === 'Lagoon API') return ['on-chain', 'lagoon-api'];
+    return coingeckoPriced({ assetUsd: { source: oc.priceSource ?? '' } })
+      ? ['on-chain', 'coingecko']
+      : ['on-chain'];
+  }
+  // Accountable: supply times share price read on-chain, times our price of the asset; without our
+  // price (or without contract reads) the USD figure is Accountable's.
+  if (v.provider === 'accountable') {
+    const oc = v.accountable?.onchain;
+    if (!oc || oc.priceSource === null) return ['accountable-api'];
+    return coingeckoPriced({ assetUsd: { source: oc.priceSource } })
+      ? ['on-chain', 'coingecko']
+      : ['on-chain'];
+  }
   // Nest hub vaults: global shares × rate read on Plume, priced by Chainlink; others from the API.
   if (v.nest) return [v.nest.tvlSource === 'on-chain' ? 'on-chain' : 'nest-api'];
   // A Kamino snapshot from before the chain reads carries the API's TVL.
@@ -135,9 +164,10 @@ export const coingeckoPriced = (r: { assetUsd: { source: string } | null }) =>
 
 /** Source of the daily price or NAV series behind history, returns and the price block. */
 export function priceSourceKey(v: VaultSummary): SourceKey {
-  // Accountable's headline numbers are API figures, but its share-price series is rebuilt from
-  // Deposit and Withdraw events by our indexer.
+  // Accountable's share-price series is read daily from the share contracts by our indexer.
   if (v.provider === 'accountable') return 'on-chain';
+  // Lagoon's daily share price is read from the vault contract (vault_tvl_daily).
+  if (v.provider === 'lagoon') return v.lagoon?.onchain ? 'on-chain' : 'lagoon-api';
   // Nest: rebuilt from the accountant's rate updates on Plume, except days carried from the API.
   if (v.nest) return nestPriceSource(v.nest);
   // Euler's chart is convertToAssets read by our indexer once a day (vault_tvl_daily).
@@ -152,7 +182,11 @@ export const nestPriceSource = (n: Parameters<typeof nestHistoryOnchain>[0]): So
 
 /** Source of 30-day net flows and holders: our indexer, for the providers it reads. */
 const capacitySource = (v: VaultSummary): SourceKey =>
-  v.provider === 'euler' ? eulerKey(v) : (v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider]);
+  v.provider === 'accountable'
+    ? 'accountable-api'
+    : v.provider === 'euler'
+      ? eulerKey(v)
+      : (v.fieldSources?.capacity ?? PROVIDER_SOURCE[v.provider]);
 
 /** Rules for the headline fields of a vault row. Paths are the VaultRow field names. */
 export function rowRules(v: VaultSummary): FieldRule[] {

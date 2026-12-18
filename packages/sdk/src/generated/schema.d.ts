@@ -387,7 +387,7 @@ export interface components {
             tvlUsd: number | null;
             /** @description Why tvlUsd is null: backfill (history still being indexed, it will appear), no-nav (no NAV feed or update on record) or no-price (no USD price for the quote unit). Null when tvlUsd is known. */
             tvlGap: ("backfill" | "no-nav" | "no-price") | null;
-            /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: 30-day share-price change after fees, as reported by its API under seven days of our readings. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
             apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "kamino-share-price" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
@@ -907,7 +907,7 @@ export interface components {
             tvlUsd: number | null;
             /** @description Why tvlUsd is null: backfill (history still being indexed, it will appear), no-nav (no NAV feed or update on record) or no-price (no USD price for the quote unit). Null when tvlUsd is known. */
             tvlGap: ("backfill" | "no-nav" | "no-price") | null;
-            /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: as reported. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
+            /** @description Net APY. Midas: annualised 30-day NAV change. Accountable: 30-day share-price change after fees, as reported by its API under seven days of our readings. Morpho: realized 30-day APY after fees, without rewards. Other providers: see apySource. Fraction: 0.0642 is 6.42%. Null when unknown. */
             netApy: number | null;
             /** @description Where netApy comes from. Null when there is no APY. */
             apySource: ("nav-30d" | "accountable-api" | "morpho-api" | "morpho-onchain" | "share-price-7d" | "share-price-30d" | "lagoon-api" | "euler-api" | "euler-onchain" | "kamino-api" | "kamino-share-price" | "upshift-api" | "nest-api" | "ember-api" | "wildcat-onchain") | null;
