@@ -179,7 +179,7 @@ export const HOUSE_APY_INPUTS: { provider: Provider; from: string }[] = [
   },
   {
     provider: 'kamino',
-    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state',
+    from: 'the tokens one share redeems for, read from the vault and its Kamino Lend reserves on Solana at the first hourly read of each UTC day; days before the move to chain reads in December 2026 are the points Kamino’s API reported, kept because public Solana RPCs serve no past account state. Holders (owners of a non-zero share balance or of a stake in the vault’s farm, from the token accounts and the farm’s user accounts) and the farm reward APY (the farm account’s current reward rate a year, at the reward token’s price stored on a Kamino Lend reserve, over the value of the shares staked) are read on Solana too. Kamino’s own APY windows, the vault incentive APY and the reserve reward APYs stay Kamino’s API: the reserve rewards are paid off-chain, and the incentive farm is found through a list Kamino keeps',
   },
   {
     provider: 'nest',

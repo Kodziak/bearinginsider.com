@@ -9,6 +9,7 @@ import {
   type KvaultState,
   type MintPrice,
 } from './kamino-chain';
+import { KFARMS_PROGRAM, type FarmApy } from './kamino-farms';
 
 /**
  * Kamino (Solana). Written by the indexer pipeline `kamino-vaults` into api_snapshots (sources
@@ -22,10 +23,18 @@ import {
  *   reserve's market name, token, total supply, utilization, max LTV, and supply and borrow APY from
  *   its rate curve (TrueApr reserves). USD: the oracle price klend stored on a reserve of the same
  *   token, from the reserve that refreshed it last (mintPrices), dated by that reserve's price time.
- * - Kamino API (api.kamino.finance, no key): holders, the farm / incentive / reserve-reward APYs,
- *   Kamino's own APY windows (`apy`), the reward APY per reserve, and the daily history of a vault
- *   on its first appearance (90 days). Holders would need a token-account scan of the shares mint,
- *   which public RPCs refuse; rewards live in Kamino's farm program and off-chain reward lists.
+ * - On-chain too (Kamino farms and SPL token accounts; see kamino-farms.ts): holders (owners of a
+ *   non-zero shares balance plus owners staking in the vault's farm, from two getProgramAccounts
+ *   scans per vault), and the vault farm's reward APY (`incentives.farm`: the farm's current reward
+ *   rate, priced with a Kamino Lend reserve's stored oracle price, over the staked shares' value).
+ *   A vault whose scan or farm could not be read this run keeps its previous chain count
+ *   (`holdersRead.carried`), else takes Kamino's figure, tagged (`holdersRead.src`,
+ *   `farmRewards.src`).
+ * - Kamino API (api.kamino.finance, no key): Kamino's own APY windows (`apy`), the vault incentive
+ *   APY (`incentives.incentives`: a delegated farm Kamino finds through its own list, not linked
+ *   from the vault account), the reserve reward APYs (`incentives.reserves` and each allocation's
+ *   `rewardsApy`: paid off-chain; the reserves' collateral farms and reward drips hold no rate for
+ *   them), and the daily history of a vault on its first appearance (90 days).
  * - Daily tokens per share: our own chain read, first of each UTC day, appended to the series. The
  *   days stored before (and a new vault's first 90 days) are Kamino API points, kept so no APY that
  *   was shown disappears: public Solana RPCs serve no account state from the past, so there is no
@@ -191,7 +200,7 @@ export const kaminoVaultSchema = z.object({
   investedUsd: z.number().nullable(),
   /** Held by the vault and not lent: withdrawable at once. */
   availableUsd: z.number().nullable(),
-  /** Kamino API. */
+  /** Holders of the vault's shares (see holdersRead for how it was read). */
   holders: z.number().nullable(),
   /** Kamino's own APY windows (Kamino API), ratios (0.0642). */
   apy: z.object({
@@ -218,7 +227,10 @@ export const kaminoVaultSchema = z.object({
       d7: z.number().nullable().optional(),
     })
     .nullable(),
-  /** Spot incentive APYs, ratios (Kamino API). */
+  /**
+   * Spot incentive APYs, ratios: `farm` read on-chain (farmRewards says when it is Kamino's
+   * figure), `incentives` and `reserves` from Kamino's API.
+   */
   incentives: z.object({
     incentives: z.number(),
     farm: z.number(),
@@ -240,10 +252,50 @@ export const kaminoVaultSchema = z.object({
   /** The chain read behind the figures above (absent on snapshots from before 2026-12-18). */
   chain: kaminoChainSchema.optional(),
   /**
-   * When holders, incentives and Kamino's APY windows were read from the API. `carried`: this
-   * run's call failed and the previous snapshot's values were kept; `at` null: never read.
+   * When the API's fields (Kamino's APY windows, the vault and reserve incentive APYs; before
+   * 2026-12-18 evening also holders and the farm APY) were read. `carried`: this run's call failed
+   * and the previous snapshot's values were kept; `at` null: never read.
    */
   api: z.object({ at: z.string().nullable(), carried: z.boolean() }).optional(),
+  /**
+   * How `holders` was read: 'chain' our scan of the shares' token accounts and the farm's stakers,
+   * 'api' Kamino's figure. `carried`: this run's read failed and the earlier value (as of `at`) is
+   * kept. Absent on snapshots from before 2026-12-18 evening (holders were Kamino's then).
+   */
+  holdersRead: z
+    .object({ src: z.enum(['chain', 'api']), at: z.string().nullable(), carried: z.boolean() })
+    .optional(),
+  /**
+   * The vault farm's reward APY as read on-chain, null when the vault has no farm. `src` 'api':
+   * the chain figure could not be computed (`reason`) and incentives.farm is Kamino's. `api` is
+   * Kamino's own figure this run, kept for comparison.
+   */
+  farmRewards: z
+    .object({
+      farm: z.string(),
+      src: z.enum(['chain', 'api']),
+      at: z.string(),
+      reason: z.string().nullable(),
+      apy: z.number().nullable(),
+      /** Whole shares staked in the farm and their USD value. */
+      staked: z.number().nullable(),
+      stakedUsd: z.number().nullable(),
+      rewards: z.array(
+        z.object({
+          mint: z.string(),
+          /** Whole reward tokens a year at the farm's current rate (0: nothing left to issue). */
+          perYear: z.number(),
+          usd: z.number().nullable(),
+          /** Kamino Lend reserve whose stored oracle price `usd` is, and its time. */
+          priceReserve: z.string().nullable(),
+          priceAsOf: z.string().nullable(),
+          apy: z.number().nullable(),
+        }),
+      ),
+      api: z.number().nullable(),
+    })
+    .nullable()
+    .optional(),
   /** First stored day read on-chain and last stored day from Kamino's API, in the daily series. */
   series: z
     .object({ chainFrom: z.string().nullable(), apiUntil: z.string().nullable() })
@@ -417,6 +469,23 @@ export interface KaminoChainRead {
   slot: number;
   /** Unix seconds of the slot. */
   readAt: number;
+  /** Holders from this run's scan (kamino-farms countHolders); null when it failed or did not run. */
+  holders?: number | null;
+  /** The vault's farm as read this run; absent when the vault names no farm. */
+  farm?: KaminoFarmRead;
+}
+
+/**
+ * A vault farm read: 'missing' when the account the vault names does not exist or is not a farm
+ * (it issues nothing then), 'failed' when the read itself failed.
+ */
+export interface KaminoFarmRead {
+  address: string;
+  read: 'ok' | 'missing' | 'failed';
+  /** farmApy of the account, when read. */
+  apy: FarmApy | null;
+  /** Unix seconds of the read. */
+  at: number;
 }
 
 /** What this run got from Kamino's API for the vault. */
@@ -521,6 +590,8 @@ export function toKaminoVault(
         api: { at: prev ? (prev.vault.api?.at ?? prev.fetchedAt) : null, carried: true },
       };
   const allocationsAt = iso(c.readAt);
+  const holders = kaminoHolders(c, m, api.at, prev);
+  const farm = kaminoFarm(s.farm, c.farm, m, apiPart.incentives.farm, prev?.vault);
   return {
     address: s.address,
     name: s.name || `Kamino vault ${s.address.slice(0, 4)}`,
@@ -535,10 +606,10 @@ export function toKaminoVault(
     tvlUsd: usd(h.aum),
     investedUsd: usd(h.invested),
     availableUsd: usd(h.available),
-    holders: apiPart.holders,
+    holders: holders.count,
     apy: apiPart.apy,
     realised: kaminoRealisedApy(days),
-    incentives: apiPart.incentives,
+    incentives: { ...apiPart.incentives, farm: farm.apy },
     tokensPerShare: h.tokensPerShare,
     performanceFee: bps(s.performanceFeeBps),
     managementFee: bps(s.managementFeeBps),
@@ -572,10 +643,95 @@ export function toKaminoVault(
       farm: s.farm,
     },
     api: apiPart.api,
+    holdersRead: holders.read,
+    farmRewards: farm.facts,
     series: kaminoSeriesSources(days),
+  };
+}
+
+/**
+ * Holders: this run's chain count; else the previous chain count, carried with its time; else
+ * Kamino's figure (this run's, or carried with the API fields).
+ */
+function kaminoHolders(
+  c: KaminoChainRead,
+  m: KaminoMetrics | null,
+  apiAt: string,
+  prev?: { vault: KaminoVault; fetchedAt: string },
+): { count: number | null; read: NonNullable<KaminoVault['holdersRead']> } {
+  if (c.holders !== undefined && c.holders !== null)
+    return { count: c.holders, read: { src: 'chain', at: iso(c.readAt), carried: false } };
+  const p = prev?.vault;
+  if (p?.holdersRead?.src === 'chain' && p.holders !== null)
+    return { count: p.holders, read: { ...p.holdersRead, carried: true } };
+  if (m && m.numberOfHolders !== null && m.numberOfHolders !== undefined)
+    return { count: m.numberOfHolders, read: { src: 'api', at: apiAt, carried: false } };
+  return {
+    count: p?.holders ?? null,
+    read: { src: 'api', at: p ? (p.api?.at ?? prev!.fetchedAt) : null, carried: true },
+  };
+}
+
+/**
+ * Farm reward APY: computed from the farm account when it could be (a missing farm account issues
+ * nothing: 0); else Kamino's figure (`apiFarm`: this run's, or carried with the API fields),
+ * tagged with the reason.
+ */
+function kaminoFarm(
+  farmKey: string | null,
+  read: KaminoFarmRead | undefined,
+  m: KaminoMetrics | null,
+  apiFarm: number,
+  prev?: KaminoVault,
+): { apy: number; facts: KaminoVault['farmRewards'] } {
+  if (!farmKey) return { apy: 0, facts: null };
+  const api = m ? Math.max(0, kaminoNum(m.apyFarmRewards) ?? 0) : null;
+  const base = { farm: farmKey, api, at: iso(read?.at ?? 0) };
+  const empty = { staked: null, stakedUsd: null, rewards: [] };
+  if (read?.read === 'missing')
+    return {
+      apy: 0,
+      facts: { ...base, src: 'chain', reason: 'no farm account', apy: 0, ...empty },
+    };
+  const a = read?.apy;
+  if (read?.read === 'ok' && a?.ok && a.apy !== null)
+    return {
+      apy: a.apy,
+      facts: {
+        ...base,
+        src: 'chain',
+        reason: null,
+        apy: a.apy,
+        staked: a.staked,
+        stakedUsd: a.stakedUsd,
+        rewards: a.rewards.map((r) => ({
+          mint: r.mint,
+          perYear: r.perYear,
+          usd: r.usd,
+          priceReserve: r.priceReserve,
+          priceAsOf: r.priceAsOf === null ? null : iso(r.priceAsOf),
+          apy: r.apy,
+        })),
+      },
+    };
+  const reason = !read
+    ? 'farm not read'
+    : read.read === 'failed'
+      ? 'farm read failed'
+      : a && !a.ok
+        ? `farm ${a.unsupported}, not computed`
+        : 'a reward token has no on-chain price';
+  // Kamino's figure this run; when the API did not answer either, the previous row's figure.
+  if (api !== null)
+    return { apy: api, facts: { ...base, src: 'api', reason, apy: null, ...empty } };
+  const p = prev?.farmRewards;
+  if (p) return { apy: apiFarm, facts: { ...p, reason: `${reason}; earlier figure kept` } };
+  return {
+    apy: apiFarm,
+    facts: { ...base, src: 'api', reason: `${reason}; earlier figure kept`, apy: null, ...empty },
   };
 }
 
 /** The snapshot's `source` line. */
 export const kaminoSourceLine = (rpc: string) =>
-  `On-chain: Kamino kvault program ${KVAULT_PROGRAM} (VaultState accounts) and the Kamino Lend reserves and markets they lend into, via ${rpc}. Kamino API (${KAMINO_API}): holders, reward APYs, Kamino's own APY windows, reward APY per reserve.`;
+  `On-chain: Kamino kvault program ${KVAULT_PROGRAM} (VaultState accounts), the Kamino Lend reserves and markets they lend into, the vault farms of the Kamino farms program ${KFARMS_PROGRAM} (reward APY) and the shares' token accounts and farm stakers (holders), via ${rpc}. Kamino API (${KAMINO_API}): Kamino's own APY windows, the vault incentive APY and the reserve reward APYs.`;

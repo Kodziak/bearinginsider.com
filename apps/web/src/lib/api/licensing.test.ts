@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { withPolicy } from '@bearing/core/api';
 import type { VaultSummary } from '@/lib/data';
-import { apySourceKey, gateSummary, priceSourceKey, tagsOf } from './licensing';
+import { apySourceKey, gateSummary, incentiveSourceKey, priceSourceKey, tagsOf } from './licensing';
 import { vaultRow } from './vaults';
 
 const base = {
@@ -366,7 +366,7 @@ describe('Nest rows: figures read on Plume are on-chain, the rest stay nest-api'
   });
 });
 
-describe('kamino: chain reads are on-chain, holders and rewards stay Kamino API', () => {
+describe('kamino: chain reads are on-chain, vault incentives stay Kamino API', () => {
   const kamino = (k: Record<string, unknown>, apySource = 'kamino-share-price') =>
     ({
       ...base,
@@ -392,10 +392,22 @@ describe('kamino: chain reads are on-chain, holders and rewards stay Kamino API'
     expect(apySourceKey(kamino({ chain }, 'kamino-api'))).toBe('kamino-api');
   });
 
-  test('rewards are tagged Kamino API', () => {
-    const tags = tagsOf(gateSummary(kamino({ chain, realised: { onchain: true } })));
+  test('rewards are tagged Kamino API unless the farm figure is the chain read', () => {
+    const incentives = { farm: 0.02, incentives: 0, reserves: 0 };
+    const tags = tagsOf(gateSummary(kamino({ chain, realised: { onchain: true }, incentives })));
     expect(tags.sources).toContainEqual(
       expect.objectContaining({ field: 'incentives', source: 'kamino-api' }),
+    );
+    const farmRewards = { src: 'chain' };
+    expect(incentiveSourceKey(kamino({ chain, incentives, farmRewards }))).toBe('on-chain');
+    // Kamino's vault incentive APY is in the rows too: API.
+    expect(
+      incentiveSourceKey(
+        kamino({ chain, incentives: { ...incentives, incentives: 0.01 }, farmRewards }),
+      ),
+    ).toBe('kamino-api');
+    expect(incentiveSourceKey(kamino({ chain, incentives, farmRewards: { src: 'api' } }))).toBe(
+      'kamino-api',
     );
   });
 });

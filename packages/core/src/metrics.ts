@@ -723,7 +723,7 @@ const defs = {
         kind: 'kamino-api',
         scope: 'Kamino',
         detail:
-          'apy30d, apyFarmRewards and apyIncentives from /kvaults/{address}/metrics for the fallback when fewer than 7 days are stored.',
+          'apy30d and apyIncentives from /kvaults/{address}/metrics for the fallback when fewer than 7 days are stored; the farm reward APY taken off it is our read of the farm account on Solana (apyFarmRewards where that cannot be valued).',
       },
       {
         kind: 'upshift-api',
@@ -1175,7 +1175,7 @@ const defs = {
     definition:
       'What a holder of a Kamino Earn vault earned over about the last 30 days: the growth of the tokens one share redeems for, annualised and compounded. It is after the vault’s performance and management fees, because those are taken out of what shares are worth.',
     formula:
-      'APY = (tokens per share today ÷ tokens per share ~30 days earlier) ^ (365 ÷ days between) − 1, from the stored daily series.\nTokens per share = (tokens held + Σ cTokens × reserve exchange rate − fees not yet charged) ÷ shares issued, read from the vault and reserve accounts on Solana.\nTotal = APY + the farm and incentive reward APYs Kamino’s API states now. Reserve-level rewards are not added again.',
+      'APY = (tokens per share today ÷ tokens per share ~30 days earlier) ^ (365 ÷ days between) − 1, from the stored daily series.\nTokens per share = (tokens held + Σ cTokens × reserve exchange rate − fees not yet charged) ÷ shares issued, read from the vault and reserve accounts on Solana.\nTotal = APY + the farm reward APY + the incentive APY Kamino’s API states now. Farm reward APY = Σ rewards (reward per second ÷ 10^decimals × seconds a year × reward token price) ÷ (shares staked in the farm × tokens per share × deposit token price), read from the farm account on Solana. Reserve-level rewards are not added again.',
     unit: 'percent per year',
     window:
       '30 days, needs at least 7 days of history; otherwise Kamino’s own 30-day APY less its stated rewards',
@@ -1184,20 +1184,20 @@ const defs = {
         kind: 'on-chain',
         scope: 'Kamino',
         detail:
-          'Tokens per share read hourly from the kvault VaultState account and the Kamino Lend reserves it lends into; the first read of each UTC day is added to the stored daily series.',
+          'Tokens per share read hourly from the kvault VaultState account and the Kamino Lend reserves it lends into; the first read of each UTC day is added to the stored daily series. The farm reward APY from the vault’s FarmState account (Kamino farms program), its reward tokens priced at the oracle price stored on a Kamino Lend reserve of that token.',
       },
       {
         kind: 'kamino-api',
         scope: 'Kamino',
         detail:
-          'Daily points before the move to chain reads in December 2026 and a newly listed vault’s first 90 days from /kvaults/{address}/metrics/history; apyFarmRewards, apyIncentives and apy30d from /kvaults/{address}/metrics.',
+          'Daily points before the move to chain reads in December 2026 and a newly listed vault’s first 90 days from /kvaults/{address}/metrics/history; apyIncentives and apy30d from /kvaults/{address}/metrics, and apyFarmRewards where the farm account cannot be valued (a reward token with no stored price, or a farm that issues per slot).',
       },
     ],
     caveats: [
       'For about 30 days after the move to chain reads, the start of the 30-day window is a point Kamino’s API reported, not our read. Where both were taken at the same moment they agreed within 0.1 basis point of tokens per share.',
       'A day the indexer did not read stays empty: there is no past account state to read it later.',
       'Kamino’s own 30-day figure (apy30d) can include farm rewards (seen on a vault whose apy30d was about 3 points above its share growth); we do not use it when share growth is available.',
-      'Reward APYs are Kamino’s current rates, not a trailing average.',
+      'Reward APYs are current rates, not a trailing average. Our farm figure matched Kamino’s apyFarmRewards within rounding when both were read at the same time (December 2026).',
     ],
   },
   'upshift-apy': {
